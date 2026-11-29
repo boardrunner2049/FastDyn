@@ -36,3 +36,23 @@ PYTHONPATH=tools/scopt python3 -m experiments.bolt_weighted \
 ```
 
 Use identical guest inputs and timing markers for stock QEMU, the original warm cache, and these candidates. Measure the guest work window separately from cache construction and startup.
+
+## FreeRTOS Cortex-M3 compute result
+
+Measured on 2026-11-29 with LLVM BOLT 20.1.8, an ordinary warm cache captured by FastDyn QEMU `aacca05` (10.0.50), and Ubuntu stock QEMU 8.2.2. The firmware ran on `mps2-an385` with single-threaded TCG, a 32 MiB TB cache, a pinned CPU, and ASLR disabled. The three older held-out inputs supplied evaluation data only. Each input had one warm-up and eight randomized paired blocks. All 135 launches matched the stock 16-word output. Timings cover the guest START–DONE window.
+
+| Candidate | Reference | Speedup | Paired 95% bootstrap interval |
+|---|---|---:|---:|
+| Original warm cache | Stock QEMU | 0.929× | 0.909–0.942 |
+| Unprofiled BOLT, capture order | Original warm cache | 0.990× | 0.977–1.014 |
+| Heuristic BOLT, capture order | Original warm cache | 1.004× | 0.991–1.018 |
+| Heuristic BOLT, BOLT function order | Original warm cache | 0.999× | 0.988–1.008 |
+| Heuristic BOLT, BOLT function order | Stock QEMU | 0.923× | 0.906–0.939 |
+
+Speedup is reference time divided by candidate time. Each estimate is the geometric mean of three per-input median paired ratios. The intervals resample whole paired blocks across the inputs. The synthetic profile supplied 20,085 internal edges and resolved 1,234 static guest transfers, including 288 static lookup exits.
+
+BOLT accepted a profile for all 1,101 TBs, shortened 10,036 instructions in the offline ELF, and reported basic-block layout changes in 545 functions. A separate count of matched operations found a changed relative order in 448 TBs. The final cache preserved BOLT's order of those operations in all 1,101 TBs. The linker restored QEMU-specific patch fields and reset stubs. The public code and pool footprint decreased from 527,924 to 520,996 bytes.
+
+In separate runs with TB-chaining disabled for entry counting, all 1,101 TB bodies matched the candidate bytes in QEMU's live memory at the start marker. Those bodies covered 99.964–99.969% of the measured entries. All ten busiest TBs on each input ran changed code. Rebuilding the candidate produced byte-identical output.
+
+On input 1, the profile recorded 112.29 million matched chained exits. Weighting the shortest native path to each observed exit by its count gave 66.383 instructions for the original cache and 66.356 for the BOLT cache. The mean byte count along these paths fell from 292.21 to 285.37. These static path estimates quantify the change in the hot code. They do not measure retired instructions. Across three separate vCPU sampling runs on input 1 with normal chaining, 1,645 of 3,341 samples landed in the QEMU runtime, including 772 in `helper_lookup_tb_ptr` itself. The BOLT rewrite changed the layout around these lookups and preserved their runtime semantics.
