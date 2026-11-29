@@ -1798,7 +1798,8 @@ class NativeLinkerV2:
 
     def _layout_firmware_region(self, plan: Any, effective: Sequence[TBUnit],
                                 guarded_fields: Mapping[tuple[int, str], int], start: int,
-                                by_uid: Mapping[str, TBUnit], *, alias: bool
+                                by_uid: Mapping[str, TBUnit], *, alias: bool,
+                                code_sizes: Sequence[int] | None = None, emit_code=None
                                 ) -> tuple[tuple[FirmwareMemberLink, ...], int]:
         """Place one region; ``alias`` selects the legacy shared trusted descriptor."""
         from .formats.region_v1 import unit_exits
@@ -1816,12 +1817,13 @@ class NativeLinkerV2:
         # Member descriptors only pad each member to MEMBER_CODE_ALIGN; the
         # writer fills the padding with NOPs.
         tc_offsets: list[int] = []
+        sizes = code_sizes if code_sizes is not None else [u.tc_size for u in effective]
         at = code_start
-        for source in effective:
+        for size in sizes:
             if member_descriptors:
                 at = round_up(at, MEMBER_CODE_ALIGN)
             tc_offsets.append(at)
-            at += source.tc_size
+            at += size
         search_offsets: list[int] = []
         if plan.trusted:
             search_offsets = [at] * len(effective)
@@ -1869,11 +1871,14 @@ class NativeLinkerV2:
                                     f"firmware edge {source.uid}+{field:#x}", source.uid)
                 struct.pack_into("<i", code, field, disp)
                 patched.append((edge.exit_id, field, edge.target_member))
+            emitted = bytes(code[:sizes[i]]) if emit_code is None else emit_code(i, tc_offsets[i], bytes(code))
+            if len(emitted) != sizes[i]:
+                raise LinkError("firmware_region_size", "member size changed after placement", source.uid)
             member_links.append(FirmwareMemberLink(
                 member.source_uid, member.inline_context,
-                member_tb, tc_offsets[i], len(code), search_offsets[i],
+                member_tb, tc_offsets[i], sizes[i], search_offsets[i],
                 0 if plan.trusted else len(source.search),
-                b"\0" * self.header.tb_size, bytes(code),
+                b"\0" * self.header.tb_size, emitted,
                 b"" if plan.trusted else source.search,
                 member.source_hash, source.vaddrs[0],
                 tuple(patched), source))

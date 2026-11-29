@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+native-bolt-study = ["iced-x86==1.21.0"]
 zstd = ["zstandard"]
 
 [project.scripts]

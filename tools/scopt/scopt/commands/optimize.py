@@ -538,13 +538,15 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
               help="After packaging, compare against the original warm snapshot using these timing cases.")
 @click.option("--selection-out", type=click.Path(path_type=Path, file_okay=False),
               help="Fresh evidence directory for --select-with.")
+@click.option("--native-pass-study", type=click.Path(path_type=Path, file_okay=False),
+              help="Emit independent experimental x86-64 pass candidates from the published -O4 result.")
 @selection_timing_options
 @click.option("--json", "as_json", is_flag=True)
 def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, params_file, b3_mode,
                  ri_file, semantic_exes, v7_exes, trusted_v7_exes, member_skip_exes, selftest_file, prep,
                  elf, as_json, select_with=None, selection_out=None,
                  qemu=None, pairs=12, seed=193483, timeout=90.0, alpha=0.05, warm_baseline=None, warm_stage=(),
-                 helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None):
+                 helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None, native_pass_study=None):
     """Run PIPELINE on SNAPSHOT, link, check loadability, and publish the artifact.
 
     SNAPSHOT is a store snapshot directory or a SnapshotId in --store. Exit
@@ -557,6 +559,15 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     from ..passes.base import B3_EDIT_KINDS, NATIVE_EDIT_KINDS, EditKind
     from ..validate import optimize
 
+    if native_pass_study is not None:
+        if opt_level != "4":
+            raise click.UsageError("--native-pass-study requires packaged -O4")
+        if native_pass_study.exists() and any(native_pass_study.iterdir()):
+            raise click.UsageError("--native-pass-study requires an empty output directory")
+        try:
+            import iced_x86  # noqa: F401
+        except ImportError as exc:
+            raise click.UsageError("install scopt[native-bolt-study]") from exc
     if (pipeline is None) == (opt_level is None):
         raise click.UsageError("give exactly one of --pipeline and -O4")
     if opt_level == "4":
@@ -715,7 +726,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                      semantic_exes, v7_exes, trusted_v7_exes,
                      selftest_file, prep, elf, as_json, native_stage=native_stage,
                      selection=(original_snapshot, select_with, selection_out, timing), enable=enable,
-                     training_phase=training_phase, member_skip_exes=member_skip_exes, o4=o4)
+                     training_phase=training_phase, member_skip_exes=member_skip_exes, o4=o4,
+                     native_pass_study=native_pass_study)
         return
     if o4 is not None:
         raise click.UsageError("scopt O4 needs the B3 path (" + _O4_HELP + ")")
@@ -761,7 +773,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
 def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
                  semantic_exes, v7_exes, trusted_v7_exes,
                  selftest_file, prep, elf, as_json, native_stage=None, selection=None, enable=(),
-                 training_phase=None, member_skip_exes=(), o4=None):
+                 training_phase=None, member_skip_exes=(), o4=None, native_pass_study=None):
     from ..analysis.b3_inputs import resolve_for_snapshot
     from ..manager import PipelineError
     from ..manager_b3 import B3Env, optimize_b3
@@ -802,6 +814,9 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
 
         doc["o4"] = o4
         doc["effective_configuration"] = effective_configuration(doc, status=gate_status)
+    if native_pass_study is not None and pk.status == "published":
+        from ..native_bolt.campaign import build_study
+        doc["native_pass_study"] = build_study(native_pass_study, snap, m.plan, pk, ri)
     if selection and pk.status == "published":
         _select_output(doc, *selection)
     if as_json:
