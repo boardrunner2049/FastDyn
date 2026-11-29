@@ -141,3 +141,92 @@ functions. The scopt linker moved 576 public TBs overall. The graph carried
 24.0 million of 375.2 million counted transfers (6.4%), including estimated
 reuse of guarded static targets. The interval spans a small gain and a small
 regression. These results support retaining packaged O4 as the reference.
+
+### Copy-aware synthetic profile for O4
+
+To exercise BOLT on the private code, keep the packaged O4 reference and the
+`hotcold-partition` step above. Replace the experimental candidate's final
+`llvm-cache-layout` step with the following. Use a bridge wrapper with
+`--work <fresh-directory>` to retain the independent ELF evidence for replay
+verification.
+
+```toml
+[[pass]]
+name = "bolt-copy-layout"
+version = 1
+params = { bridge = "/absolute/path/to/bridge-wrapper" }
+```
+
+The pass previews O4's linked cache and constructs a node for every public TB,
+specialized variant and private region member. A linked private edge names its
+exact member and displacement field. Residual static exits use the sealed
+translation context, and a specialization guard can target its variant.
+The synthetic counts seed firmware entry candidates, split a small prior among
+copies of each source, favor backward guest branches four to one, and propagate
+flow with damping. Unknown exits absorb flow. Counts are estimates. O4 uses
+its training profile for its own passes and for selecting movable public TBs.
+
+QEMU expects region members to be contiguous with the entry first. The bridge
+creates an ELF for each set of functions it can legally reorder together.
+Counts arriving from outside each set contribute to the function entry counts.
+The global graph retains cross-set edges for the distance calculation. Each
+optimized ELF supplies the order for its public set or its region's movable
+members. The linker remaps member indices and patches branches into the new
+addresses. Region activation priority stays in the original order.
+
+Verify a candidate against its exact packaged O4 reference and the retained
+bridge work directory:
+
+```sh
+PYTHONPATH=tools/scopt python3 -m experiments.bolt_copy_verify \
+  reference/cache.sc candidate/cache.sc work
+```
+
+The verifier reads the optimized ELF symbols, the bridge's order, both native
+directories and their branch displacements. It checks each layout group against
+its actual cache addresses, each private jump against its original logical
+destination, and every linked private jump against a positive synthetic profile
+edge. Supplying the original cache as the candidate detects a dropped reorder.
+
+On the older FreeRTOS compute workload, the graph contained **22,151 native
+bodies** (13,772 public TBs, 8,378 private members and one specialized variant).
+It assigned positive weights to all 9,691 linked private branches. BOLT 20.1.8
+read nonempty profiles for all 8,787 movable functions in 66 placement groups.
+An independent reader checked the counts and native call destinations for the
+10,235 within-group transfers in the model ELFs. The final cache reproduced the
+optimized symbol order in every group. Relative positions changed for 473 public
+TBs and 8,162 private members. On each of the three evaluation inputs, a separate
+run verified all 9,691 private branch displacements in QEMU's live code arena at
+START, produced the stock output and activated 62 trusted regions.
+
+| Comparison | Speedup | Paired 95% bootstrap interval |
+|---|---:|---:|
+| Copy-aware BOLT vs packaged O4 | 0.985× | 0.974–0.998 |
+| Copy-aware BOLT vs same placement with original relative orders | 1.002× | 0.986–1.014 |
+| Same placement with original relative orders vs packaged O4 | 0.988× | 0.974–1.006 |
+
+Each input had one warm-up and 12 measured randomized blocks. All 117 launches
+matched the stock 16-word output. The comparison uses the same QEMU, board,
+cache contract, semihosting markers and inputs in every arm. The control sends
+the same sets through scopt's linker in their original relative address order.
+The linker still packs the public hot set, which differs from O4's placement.
+
+The modeled share of transfers within a 4 KiB page rose from 56.5% to 63.8%.
+In an independent vCPU sampling run on packaged O4, the hottest decile
+predicted by the synthetic counts contained 1,988 of 2,105 samples in movable
+code. Across all 3,493 samples, 1,316 fell outside the modeled native bodies.
+These observations show hot code was reached and layout changed. They do not
+measure hardware cache misses or attribute the timing difference to a particular
+CPU event.
+
+A private-only ablation (`place_public = false` in `bolt-copy-layout`) measured
+**0.999× versus packaged O4** (0.983–1.012×, 95% paired interval). The separate
+comparison used the same three inputs and 12 measured blocks after warm-up,
+with 78 matching launches. All 13,772 public records and bodies and the
+specialized variant were byte-identical to O4. The private layout reproduced
+BOLT's requested local orders and moved the same 8,162 private member positions
+as the combined candidate. Taken together, the timings show no measurable
+gain from private-member ordering alone. The combined slowdown is consistent
+with the cost of packing the public hot set. Hardware instruction-cache miss
+counters were unavailable on this host. This experiment exercises BOLT function
+ordering. O4 instruction-level rewriting is outside the measured path.

@@ -1041,6 +1041,16 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                 "outcome": "published" if res.status == "published" else
                 b3_reject_outcome(res.reason).value}
     m = materialize(st, b3)
+    if any(p.name == "bolt-copy-layout" and p.outcome == Outcome.CANDIDATE for p in cand.passes):
+        from .passes.bolt_copy_layout import ORDER_KEY, reorder_region
+
+        # Keep region activation priority and region slices in their original order.
+        ordered = []
+        for region in m.firmware_regions:
+            uid = region.members[region.entry_member].source_uid
+            orders = cand.working_set.annotations(uid)[ORDER_KEY]
+            ordered.append(reorder_region(region, orders[region.region_id]))
+        m.firmware_regions = m.plan.firmware_regions = tuple(ordered)
     # Enforce the shared cap on the linked artifact even if a chain stage found
     # no sites or an upstream specialization alone consumed the budget.
     limits = [record.params["max_total_growth_bytes"] for record in cand.passes

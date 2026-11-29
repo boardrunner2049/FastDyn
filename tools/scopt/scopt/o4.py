@@ -105,6 +105,9 @@ PASSES: Mapping[str, Decision] = MappingProxyType({
     "page-aware-local-layout": _exc(
         "unmeasured", f"{_OUT}: page-aware placement now composes with regions. Its marginal "
         "effect on sealed O4 is unmeasured", arm="page-aware-local-layout"),
+    "bolt-copy-layout": _exc("measured_slower", f"{_OUT}: on FreeRTOS compute, packaged O4 / "
+                             "O4 plus BOLT public and private placement 0.985x [0.974, 0.998]",
+                             arm="bolt-copy-layout"),
     "llvm-cache-layout": _exc(
         "unmeasured", f"{_OUT}: alternative to cluster-hot. Earlier C2 used B3 alone. "
         "Its LLVM order with firmware regions has no O4 timing", arm="b3l"),
