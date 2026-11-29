@@ -56,6 +56,21 @@ As a sensitivity check, we took the mean paired log speedup across the three inp
 * Lowering the helper inliner’s minimum from 1,000 observed site calls to one added exactly one splice of `helper_shl_cc`, at a site observed 581 times in that training run. The higher-volume shift site was already inlined. The widened run still reported 123 unsupported selected roots. Broadening the threshold alone cannot make those helper bodies eligible.
 * A live read at START compared every public and private body in each changed speed candidate with its emitted bytes, masking the four-byte QEMU chain slots that the runtime may repatch. It also decoded every registered private jump and checked its exact live target. Folding left 8,216 private members and 9,676 edges. Duplication produced 8,441 members and 9,759 edges. The other arms retained 8,378 members and 9,691 checked jumps. The runtime oracle and live comparisons cover this workload. Production validation on other firmware and asynchronous exception paths remains open.
 
+## Remaining headroom in the translated guest loop
+
+We sampled the active vCPU on packaged WHOPR with TB-chaining and private regions enabled, three repetitions per input. At START the sampler identified the vCPU by CPU ticks over 45 ms. It then interrupted that thread at randomized intervals until DONE. We matched native PCs to public TBs and private members, mapped each TB entry to its guest ELF symbol, and resolved QEMU text PCs against the running executable. All nine launches activated trusted regions and matched the stock guest output. These are sampled instruction pointers during execution. They estimate self-time, with sampling overhead and the first 45 ms excluded.
+
+| Input | All samples | Samples in translated `prvCrc16Byte` | Share of all samples |
+|---|---:|---:|---:|
+| 1 | 3,607 | 1,038 | 28.78% |
+| 2 | 3,586 | 1,019 | 28.42% |
+| 3 | 3,635 | 1,046 | 28.78% |
+| Total | 10,828 | 3,103 | 28.66% |
+
+The guest disassembly shows an eight-iteration bit loop. The CRC accumulator and the iteration counter repeatedly go through guest stack slots. A specific experiment is to carry those values in host registers across chained TBs when scopt can prove the memory behavior, with guest state materialized wherever faults, interrupts or other observers require it. The original firmware and interrupt behavior must remain part of the comparison. Targeting the loop through general scopt rules would also allow testing it on other firmware.
+
+If the work represented by that 28.66% share took half as long and everything else stayed constant, Amdahl’s law gives **1.167× over WHOPR**. That is a sensitivity calculation. The achievable reduction still needs a paired end-to-end measurement. Separately, 726 samples (6.70%) landed inside `helper_lookup_tb_ptr` itself. The named 32-bit MMU load and store wrapper symbols together accounted for eight samples. This count excludes their callees and inline TLB checks in the generated code, so it cannot estimate the total memory-access cost.
+
 ## Other passes and their disposition
 
 A byte-identical candidate has a structural ratio of 1.000× on this build. A separate wall-clock trial of identical code would measure run-to-run variation. The other rows explain why the class has no independent speed ratio.
