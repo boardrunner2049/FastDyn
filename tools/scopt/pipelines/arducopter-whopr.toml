@@ -1,0 +1,23 @@
+schema = "scopt.pipeline"
+version = 1
+name = "arducopter-whopr"
+description = "Measured-flight WHOPR reference for the IRQ-driven Courbet ArduCopter mission."
+allowed_capabilities = ["EMIT_FIRMWARE_REGION"]
+
+[[pass]]
+name = "firmware-inline"
+version = 1
+
+[pass.params]
+mode = "hot-loop"
+nested = "public"
+min_call_count = 100000
+planner = "whopr"
+partitions = 4
+workers = 4
+phase = "boot"
+cost_model = "off"
+trust = "safe"
+interrupts = "preserved"
+icount = "preserved"
+isb_boundary = true

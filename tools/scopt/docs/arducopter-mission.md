@@ -58,3 +58,16 @@ On an Intel Xeon w5-3435X, four balanced rounds of this mission produced the fol
 The one-block cache gave a 1.37× launch-to-landing speedup over the unmodified warm cache. ArduCopter's `__idle_thread` at `0x081721b8` branches to itself. It accounted for 3,765,244,511 of 4,044,137,589 TB entries in whole-mission training. Repeated entries run the TCG icount check back to back. On this host, scopt's rewrite lets the next load of the low half of the counter forward from the previous 16-bit store. A separate diagnostic flight matched the rewritten prefix in QEMU memory and sampled the vCPU host instruction pointer inside it. This one change also gave a 1.30× speedup over uncached FastDyn over a fixed 100 simulated seconds (40–140 s on the plant clock).
 
 The input ELF SHA-256 was `3fc6ee14e94f5f8b4133b06747145a8e40c7755940b9f87fdab1ad4323c0aa8c`. The warm snapshot ID was `sha256:8e8e3027808d8b997d89df490124894832e1e4f882d7e2a450b35d464207ba07`. Training and timing used the same mission with separate launches.
+
+## WHOPR reference for native pass experiments
+
+Reimport the published one-block cache with its matching derived capture and FastDyn manifest. Run the full mission in profile mode on this reimport and ingest the profile against its new snapshot ID. The native pass reference retains the one-block idle-loop rewrite and adds the private regions from the following build.
+
+```bash
+scopt optimize "$HOT_SNAPSHOT" --pipeline arducopter-whopr --profile "$HOT_PROFILE" \
+    --prep "$PREP" --elf "$FIRMWARE" --v7-exe "$VERIFIED_QEMU_SHA256" --store "$OUT/whopr"
+```
+
+The mission uses Cortex-M4 floating-point context, instruction-counted time and a periodic interrupt. WHOPR preserves the ordinary entry poll, instruction accounting and recovery data. It patches verified direct TB-chaining slots, leaves dynamic lookup and returns with QEMU, and drops private continuations that these side exits made unreachable. Four partitions plan roots with at least 100,000 observed calls. The price model rejected every region once it accounted for the public returns. This experimental reference disables that price gate so that a pass can be compared against an active WHOPR build.
+
+On the profiled 32,001-TB cache, WHOPR emitted 12 regions with 55 members. A diagnostic flight reached mission item 5, climbed to 15 m and landed. `QEMU_SC_V7_STATS` recorded safe mode, 12 activations, 104,449 successful region-entry lookups, zero dependency refusals and zero trusted activations. Those lookups are loader counters. The pass timings use independent flights with profiling and counters disabled.

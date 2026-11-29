@@ -344,19 +344,19 @@ class FirmwareInline:
             return max((len(m.inline_context) for m in plan.members), default=0)
 
         def finalize(call, plan):
-            """Trusted checks and edge sanitization of one complete plan.
+            """Check native edge encodings before pricing a private region.
 
             Returns ``(plan or None, pending rows, failure)``: ``None`` when the
             root edge itself is unpatchable, ``failure`` a (reason, detail)
             pair for a member whose trusted prefix or context is unproven."""
-            if not (trusted and plan.complete):
+            if not plan.complete or (not trusted and planner != "whopr"):
                 return plan, [], None
             from ..link import (TRUSTED_ENTRY_OFFSET, trusted_firmware_edge_problem,
                                 trusted_firmware_entry_problem, trusted_return_guard_problem)
 
             entry = ctx.b3.snapshot.unit(plan.members[plan.entry_member].source_uid)
             entry_context = (entry.key.flags, entry.key.cs_base, entry.key.cflags)
-            for member in plan.members:
+            for member in plan.members if trusted else ():
                 unit = ctx.b3.snapshot.unit(member.source_uid)
                 problem = trusted_firmware_entry_problem(unit)
                 if problem is not None:
@@ -373,7 +373,14 @@ class FirmwareInline:
                     continue
                 unit = ctx.b3.snapshot.unit(plan.members[edge.source_member].source_uid)
                 problem = trusted_firmware_edge_problem(unit, edge.exit_id)
-                if problem is None and edge.kind == "return":
+                exit_ = next((x for x in exits_of(unit.uid) if x.id == edge.exit_id), None)
+                if not trusted and problem is None and exit_.kind.value != "goto_ptr":
+                    field = exit_.insn_offset
+                    if (exit_.kind.value != "goto_tb" or edge.kind == "return" or
+                            field is None or exit_.reset_offset is None or unit.code[field - 1] != 0xe9):
+                        problem = "no_verified_direct_slot"
+                if problem is None and (edge.kind == "return" or
+                                        not trusted and exit_.kind.value == "goto_ptr"):
                     target = ctx.b3.snapshot.unit(plan.members[edge.target_member].source_uid)
                     problem = trusted_return_guard_problem(
                         unit, edge.exit_id, target.key, ctx.b3.offsets,
@@ -396,6 +403,27 @@ class FirmwareInline:
                 sanitized_edges.append(replace(
                     edge, kind="side_exit", target_member=None, guarded=False,
                     refusal_reason="unpatchable_native_exit"))
+            if not trusted:
+                # Once an edge returns to QEMU its private continuation may be dead.
+                successors = {}
+                for edge in sanitized_edges:
+                    if edge.target_member is not None:
+                        successors.setdefault(edge.source_member, []).append(edge.target_member)
+                reachable = set()
+                worklist = [plan.entry_member]
+                while worklist:
+                    source = worklist.pop()
+                    if source not in reachable:
+                        reachable.add(source)
+                        worklist.extend(successors.get(source, ()))
+                kept = sorted(reachable)
+                index = {old: new for new, old in enumerate(kept)}
+                sanitized_edges = [replace(e, source_member=index[e.source_member],
+                                           target_member=index.get(e.target_member))
+                                   for e in sanitized_edges if e.source_member in reachable]
+                plan = replace(plan, members=tuple(plan.members[i] for i in kept),
+                               edges=tuple(sanitized_edges), entry_member=index[plan.entry_member])
+                return plan, rows, None
             return (replace(plan, trusted=True, trusted_entry_offset=TRUSTED_ENTRY_OFFSET,
                             edges=tuple(sanitized_edges)), rows, None)
 

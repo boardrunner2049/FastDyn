@@ -1702,7 +1702,7 @@ class NativeLinkerV2:
                                     f"{source.uid}: private guard slots exhausted", source.uid)
                 target = region.members[edge.target_member]
                 key = by_uid[target.source_uid].key
-                if region.trusted and edge.kind == "return":
+                if not region.trusted or edge.kind == "return":
                     cpu = (self.snap.bundle or {}).get("target", {}).get("cpu")
                     problem = trusted_return_guard_problem(source, edge.exit_id, key, self.offsets,
                                                            self.header.code_address, cpu_model=cpu)

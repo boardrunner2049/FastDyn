@@ -1066,12 +1066,6 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                 if record.name == "firmware-inline" and record.outcome == Outcome.CANDIDATE]
     m.plan.member_slot_skip = bool(firmware) and all(
         record.stats.get("member_slot_skip") == 1 for record in firmware)
-    rows = b3.summaries()
-    # Normal optimization is a compiler/linker operation.  HostSym inputs and
-    # mutation self-tests are constructed by the explicit audit command, not
-    # on the publication critical path.
-    hs = None
-    hot = hot_set_bytes(pm.store, b3.units())
     cid = candidate_id or cand.candidate_id
     from .ledger import Ledger
 
@@ -1088,8 +1082,6 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                      runtime=env.runtime, semantic_exes=env.semantic_exes, v7_exes=env.v7_exes,
                      trusted_v7_exes=env.trusted_v7_exes,
                      member_skip_exes=env.member_skip_exes,
-                     summaries=rows, hostsym=hs,
-                     hot_set_bytes=hot, passes_byte_delta=m.pass_bytes,
                      compile_only=True,
                      ledger_rows=led.rows,
                      sidecar_extra={"x_b3_manager": b3_report(cand, m)})
