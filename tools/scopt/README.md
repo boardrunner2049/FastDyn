@@ -35,6 +35,7 @@ the pipeline and `--params` changes parameter values. Both respect the defaults.
 ## Start here
 
 - **Getting started** (fresh machine → first optimized artifact): `docs/getting-started.md`
+- [ArduCopter 4.6.2 mission](docs/arducopter-mission.md) covers full-flight capture, profile-guided optimization and warm replay with the Courbet rehost.
 - **QEMU** (the `scopt` QEMU branch, build options, binding to one executable, EnvLayout,
   helper effect table): `docs/qemu.md`
 - **Workflow** (prepare → optimize/publish → load → optional audit → run → report,

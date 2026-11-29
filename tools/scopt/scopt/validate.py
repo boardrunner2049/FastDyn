@@ -181,12 +181,12 @@ def scparse_compare(path: str | os.PathLike, sc: ScFile, *,
     The script prints the header on its first line and pickles ``(code_addr,
     prologue_end, records)`` (plain dicts/ints; loaded with no globals allowed).
     """
-    script = Path(script or SCPARSE)
+    script = Path(script or SCPARSE).resolve()
     if not script.is_file():
         return False, f"second parser {script} not found"
     with tempfile.TemporaryDirectory(prefix="scopt-scparse-") as td:
         out = Path(td) / "recs.pickle"
-        p = subprocess.run([sys.executable, "-I", str(script), os.fspath(path), str(out)],
+        p = subprocess.run([sys.executable, "-I", str(script), os.path.abspath(path), str(out)],
                            cwd=td, capture_output=True, text=True, timeout=timeout_s)
         if p.returncode != 0 or not out.is_file():
             return False, f"scparse exit {p.returncode}: {p.stderr.strip()[-300:]}"
