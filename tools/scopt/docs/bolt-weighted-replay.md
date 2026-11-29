@@ -1,5 +1,12 @@
 # BOLT replay of an ordinary x86-64 SuperCache
 
+For work aimed at improving production scopt, benchmark the current packaged
+`scopt optimize -O4` as the reference. Keep its pipeline ID and pass receipts,
+verify the artifact loads in the intended runtime, and compare the proposed
+addition directly against that artifact on the same workload, QEMU, board and
+inputs. Report the stock-QEMU comparison separately. The ordinary-cache
+experiment below measures the public-TB importer in isolation.
+
 Run the experiment from the repository root with the scopt Python dependencies, GNU binutils, and LLVM BOLT installed. Supply a fresh output directory and the SCM capture that belongs to the input cache.
 
 ```sh
@@ -56,3 +63,81 @@ BOLT accepted a profile for all 1,101 TBs, shortened 10,036 instructions in the 
 In separate runs with TB-chaining disabled for entry counting, all 1,101 TB bodies matched the candidate bytes in QEMU's live memory at the start marker. Those bodies covered 99.964–99.969% of the measured entries. All ten busiest TBs on each input ran changed code. Rebuilding the candidate produced byte-identical output.
 
 On input 1, the profile recorded 112.29 million matched chained exits. Weighting the shortest native path to each observed exit by its count gave 66.383 instructions for the original cache and 66.356 for the BOLT cache. The mean byte count along these paths fell from 292.21 to 285.37. These static path estimates quantify the change in the hot code. They do not measure retired instructions. Across three separate vCPU sampling runs on input 1 with normal chaining, 1,645 of 3,341 samples landed in the QEMU runtime, including 772 in `helper_lookup_tb_ptr` itself. The BOLT rewrite changed the layout around these lookups and preserved their runtime semantics.
+
+### Packaged O4 reference on the older compute workload
+
+On the same FreeRTOS ELF and three evaluation inputs, packaged O4-r3 ran all
+eight passes with edits. The fork used its generic Cortex-M3 board with flash
+at address zero, where the sealed producer requires immutable executable
+memory. The older MPS2 setup maps this range as writable RAM. The three training
+profiles matched the sealed snapshot exactly. Host-inline embedded one
+`helper_shl_cc` site. It selected 110 `helper_lookup_tb_ptr` sites accounting
+for 20,300,360 calls in the counted training replay and refused them as
+`selected_root_unsupported`. This QEMU implementation of the helper creates
+a stack frame and makes an indirect call. Both exceed the selected-root
+inliner's supported forms. O4 also made 104 return-chaining edits and 182
+static-chaining edits, and emitted 65 firmware regions. Separate counter runs
+confirmed that QEMU loaded the composed cache in trusted mode and activated
+62 regions on each evaluation input.
+
+| Reference | Reference time / packaged O4 time | Paired 95% bootstrap interval |
+|---|---:|---:|
+| Unoptimized sealed cache, same fork and board | 1.283× | 1.247–1.310 |
+| Uncached fork, same fork and board | 1.326× | 1.293–1.354 |
+| Ubuntu stock QEMU 8.2.2 on MPS2 | 1.062× | 1.040–1.072 |
+
+Each input had one warm-up and eight randomized paired blocks per comparison.
+All 108 launches matched the stock 16-word result. The guest START–DONE
+window excludes cache loading and process startup. These launches used guest
+semihosting directly. The stock comparison includes the board difference,
+and the production FastDyn plugin path needs separate timing. The ordinary
+public-TB BOLT importer rejects this O4 artifact at its extension check.
+
+### BOLT function ordering on top of O4
+
+`experiments/bolt_layout_bridge.py` accepts the `llvm-cache-layout` graph and
+runs LLVM BOLT's CDSort on an ELF model of its public TB footprints and
+profiled transfers. It verifies the function sizes and reads their order back
+from the ELF. The scopt linker applies that order while emitting the composed
+cache, including the native helper splice, chain slots and private firmware
+regions. This experiment measures public function placement. The machine
+instructions in the model serve only to communicate sizes and edges to BOLT.
+
+To reproduce the candidate, copy the current packaged `pipelines/O4.toml`,
+give the copy a new pipeline name, add `ANNOTATE`, `PIN` and `LAYOUT_ORDER`
+to its existing capabilities, and append these passes in order. Set `bridge`
+to the absolute executable path. For a BOLT installation outside the bridge's
+search path, point it at a wrapper that invokes the script with
+`--bolt /absolute/path/to/llvm-bolt`. Optional `--work <fresh-directory>`
+retains the graph, profile, ELFs and resulting order.
+
+```toml
+[[pass]]
+name = "hotcold-partition"
+version = 1
+params = { phase = "steady", coverage = 0.99 }
+
+[[pass]]
+name = "llvm-cache-layout"
+version = 1
+params = { phase = "steady", estimate_general_reuse = true, bridge = "/absolute/path/to/bolt_layout_bridge.py" }
+```
+
+Run the copy with `--pipeline <copy>` using the packaged reference's inputs.
+Verify that its O4 stages ran and that the layout receipt says
+`cache_directed_layout`. A fallback receipt measures scopt's fallback sorter.
+
+On the older compute workload, O4 with this layout measured **1.004× versus
+packaged O4** (paired 95% interval **0.990–1.013×**). All 54 launches matched
+the stock output in a separate randomized comparison with the same three
+inputs and eight measured blocks per input. Both builds produced identical
+host-inline cache bytes, made the same numbers of edits in every O4 stage,
+and activated 62 trusted regions on every input in diagnostic runs.
+
+Of 474 hot public TBs, 409 were also sources for private code. The training
+profile cannot distinguish executions of those copies, so the layout pass
+excluded them from BOLT's graph. BOLT reordered 63 of the 65 modeled
+functions. The scopt linker moved 576 public TBs overall. The graph carried
+24.0 million of 375.2 million counted transfers (6.4%), including estimated
+reuse of guarded static targets. The interval spans a small gain and a small
+regression. These results support retaining packaged O4 as the reference.
