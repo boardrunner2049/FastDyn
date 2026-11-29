@@ -42,4 +42,19 @@ scopt sfb package "$SNAPSHOT" --profile "$OUT/profile.json" --phase boot \
 
 Only time published artifacts. Stage a fresh copy of the artifact's `cache.sc` at `$SC` with the original, matching `$SC.fastdyn.json` before each flight. Leave capture, profiling and statistics disabled for timing. The uncached reference uses a copy of the same config with the two SuperCache settings omitted. The warm reference uses the frozen, unmodified cache.
 
-Scopt's packaged O4 preflight requires a sealed, icount-off capture. The mission uses instruction-counted time to drive the plant and IRQ 66. The scopt admission record also identifies the ArduPilot virtual in the list of asynchronous plugins currently excluded from guarded TB-chaining. The ordinary icount-entry rewrite preserves the entry's interrupt and instruction-count checks.
+Scopt's packaged O4 preflight requires a sealed, icount-off capture. The mission uses instruction-counted time to drive the plant and IRQ 66. The guarded TB-chaining validator reports two admission failures for this mission. Its CPU allowlist covers Cortex-M3, and this rehost uses Cortex-M4. Its asynchronous-plugin exclusion also names the ArduPilot virtual. The ordinary icount-entry rewrite preserves the entry's interrupt and instruction-count checks.
+
+## Reference measurement
+
+On an Intel Xeon w5-3435X, four balanced rounds of this mission produced the following times. Each of the 16 flights reached waypoint 5, exceeded 10 m and landed. Launch-to-landing and mission-start-to-landing times are medians. Speedups use the geometric mean of the four within-round launch-to-landing ratios.
+
+| Configuration | Launch to landing | Mission start to landing | Speedup over uncached FastDyn |
+|---|---:|---:|---:|
+| Uncached FastDyn QEMU | 50.02 s | 20.28 s | 1.00× |
+| Unmodified warm SuperCache | 49.53 s | 19.80 s | 0.98× |
+| Scopt, all 31,757 eligible blocks | 38.51 s | 16.89 s | 1.30× |
+| Scopt, one profile-selected block | 37.23 s | 15.98 s | 1.34× |
+
+The one-block cache gave a 1.37× launch-to-landing speedup over the unmodified warm cache. ArduCopter's `__idle_thread` at `0x081721b8` branches to itself. It accounted for 3,765,244,511 of 4,044,137,589 TB entries in whole-mission training. Repeated entries run the TCG icount check back to back. On this host, scopt's rewrite lets the next load of the low half of the counter forward from the previous 16-bit store. A separate diagnostic flight matched the rewritten prefix in QEMU memory and sampled the vCPU host instruction pointer inside it. This one change also gave a 1.30× speedup over uncached FastDyn over a fixed 100 simulated seconds (40–140 s on the plant clock).
+
+The input ELF SHA-256 was `3fc6ee14e94f5f8b4133b06747145a8e40c7755940b9f87fdab1ad4323c0aa8c`. The warm snapshot ID was `sha256:8e8e3027808d8b997d89df490124894832e1e4f882d7e2a450b35d464207ba07`. Training and timing used the same mission with separate launches.
