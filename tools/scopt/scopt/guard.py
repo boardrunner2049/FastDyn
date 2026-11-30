@@ -85,6 +85,47 @@ class GuardError(ValueError):
 
 
 @dataclass(frozen=True)
+class M4FPContext:
+    """Offsets used by the private guard for the verified ARM TB-key implementation."""
+
+    secure: int
+    fpccr_ns: int
+    fpccr_s: int
+    control_s: int
+    ltpsize: int
+
+    @classmethod
+    def from_layout(cls, layout):
+        # arm_get_tb_cpu_state and mve_no_pred in this QEMU executable.
+        if (getattr(layout, "exe_sha256", None) !=
+                "sha256:7e40ae4dbadd67c7d8d83971feb5b8f45631fe72f44036a3af440d93dde25249" or
+                getattr(layout, "envlayout_id", None) !=
+                "sha256:7ec0f0afc3251749399d07fa95b71ca02723b8890412a441a41a41c698169772"):
+            return None
+        fields = ("v7m.secure", "v7m.fpccr[0]", "v7m.fpccr[1]", "v7m.control[1]", "v7m.ltpsize")
+        if not all(layout.has_field(f) and layout.field(f).size == 4 for f in fields):
+            return None
+        return cls(*(layout.offset(f) for f in fields))
+
+    def checks(self):
+        """(entry label, comparison, Jcc opcode, destination) for each live-state check."""
+        # M_REG_NS=0, M_REG_S=1. The secure-bank S bit selects the bank
+        # for LSPACT. Nonsecure execution with S clear proves both the
+        # selected bank and FPCCR_S_WRONG=0. ASPEN requires CONTROL_S.FPCA.
+        # LTPSIZE < 4 is sufficient for mve_no_pred() to return false.
+        def test(offset, mask):
+            return b"\xf7\x85" + _d32(offset) + _u32(mask)
+        return (
+            (None, test(self.secure, 0xffffffff), _JNE, "F"),
+            (None, test(self.fpccr_s, 4), _JNE, "F"),
+            (None, test(self.fpccr_ns, 1), _JNE, "F"),
+            (None, test(self.fpccr_ns, 1 << 31), _JE, "m4_context_ok"),
+            (None, test(self.control_s, 4), _JE, "F"),
+            ("m4_context_ok", b"\x83\xbd" + _d32(self.ltpsize) + b"\x04", 0x83, "F"),  # unsigned JAE
+        )
+
+
+@dataclass(frozen=True)
 class GuardOffsets:
     """Env displacements from ``%rbp`` (design §0 G21), bound to an EnvLayout."""
 
@@ -96,6 +137,7 @@ class GuardOffsets:
     pc: int = 0x3C
     envlayout_id: str | None = None
     r0: int | None = None
+    m4_fp: M4FPContext | None = None
 
     #: EnvLayout element names (``scopt.formats.envlayout_v1.G21_NAMES`` values)
     FIELDS = {"bp": "cpu.breakpoints.tqh_first", "thumb": "thumb",
@@ -113,7 +155,7 @@ class GuardOffsets:
         except KeyError as e:
             raise GuardError("guard_layout_unbound", str(e)) from None
         r0 = layout.field("regs[0]") if getattr(layout, "has_field", lambda _name: False)("regs[0]") else None
-        return cls(**vals, envlayout_id=getattr(layout, "envlayout_id", None),
+        return cls(**vals, m4_fp=M4FPContext.from_layout(layout), envlayout_id=getattr(layout, "envlayout_id", None),
                    r0=r0.off if r0 is not None and r0.size == 4 else None)
 
     def env_field(self, atom: str) -> str:
@@ -268,7 +310,7 @@ _M_CALL, _M_EXIT_TB, _M_GOTO_TB, _M_GOTO_PTR = 1, 4, 5, 6
 def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_id: int,
                lookup_func: int, kf: int, kf2: int, targets: Sequence[GuardTarget],
                tc_abs: int, struct_abs: int, tb_ret_abs: int, goto_ptr_reg: int = 0,
-               offsets: GuardOffsets = GuardOffsets()) -> GuardStub:
+               offsets: GuardOffsets = GuardOffsets(), private_m4: bool = False) -> GuardStub:
     """Emit the stub for one exit at ``stub_off`` (relative to tc).
 
     ``tail`` is the original 11-byte tail (its ``mov rdi,rbp`` encoding is kept
@@ -333,6 +375,15 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
     else:
         buf += b"\x48\xb8" + struct.pack("<Q", kf2) + b"\x48\x39\x85" + _d32(o.flags2)
     jcc(_JNE, "F")
+    if private_m4:
+        if (o.m4_fp is None or kf2 & CS_M_FP_BITS or
+                any(t.registered or t.kind != "GENERAL" for t in targets)):
+            raise GuardError("guard_contract_violation", "unbound or non-private M4 guard")
+        for entry, comparison, cc, label in o.m4_fp.checks():
+            if entry is not None:
+                labels[entry] = len(buf)
+            buf += comparison
+            jcc(cc, label)
     if r0_zero:
         assert o.r0 is not None
         buf += b"\x83\xbd" + _d32(o.r0) + b"\x00"
@@ -410,6 +461,7 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
         out_sites.append(tuple(s))
     return GuardStub(stub_off, bytes(buf), f_off, kf, kf2, tuple(infos), tuple(out_sites),
                      tuple(sorted(marks)), tuple(fixups), offsets,
+                     "private-m4-fp-v1" if private_m4 else
                      REVERSED_GENERAL_PAIR if reversed_pair else COMPACT_GUARD if compact else GUARD_TEMPLATE_ID)
 
 
@@ -446,7 +498,8 @@ def _u32r(b: bytes, o: int) -> int:
 
 def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
                  offsets: GuardOffsets | None = None,
-                 registered: Mapping[int, tuple[int, int]] | None = None) -> DecodedGuard:
+                 registered: Mapping[int, tuple[int, int]] | None = None,
+                 private_m4: bool = False) -> DecodedGuard:
     """Decode the stub at ``off`` (relative to tc) against the template; raises
     :class:`GuardError` (``guard_contract_violation``) on any deviation.
 
@@ -524,6 +577,19 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
             raise GuardError(viol, "g_flags2 imm64 form for a small constant")
     atoms.append(("g_flags2", d, kf2))
     fs.append(jcc(_JNE, "g_flags2 jne"))
+    if private_m4:
+        if compact or registered or offsets is None or offsets.m4_fp is None or kf2 & CS_M_FP_BITS:
+            raise GuardError(viol, "private M4 guard requires a bound floating-point layout")
+        skip_fpca = None
+        for entry, comparison, cc, label in offsets.m4_fp.checks():
+            if entry is not None and skip_fpca != p:
+                raise GuardError(viol, "ASPEN branch must skip only the FPCA test")
+            need(comparison, "M4 floating-point context")
+            dest = jcc(cc, "M4 floating-point context branch")
+            if label == "F":
+                fs.append(dest)
+            else:
+                skip_fpca = dest
     r0_zero = b[p:p + 2] == b"\x83\xbd"
     if r0_zero:
         d = disp_cmp(b"\x83\xbd", "g_r0_zero")
@@ -607,7 +673,7 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
         raise GuardError(viol, "r0 check requires a registered single SPEC slot")
     if p != f_target:
         raise GuardError(viol, f"F at +{f_target:#x}, expected +{p:#x}")
-    if any(cc == _JNE and t != f_target for cc, t in jcc_targets):
+    if any(t != f_target for t in fs) or any(cc == _JNE and t != f_target for cc, t in jcc_targets):
         raise GuardError(viol, "a failing atom does not branch to F")
     f_off = p
     if b[p:p + 3] not in _MOV_RDI_RBP:

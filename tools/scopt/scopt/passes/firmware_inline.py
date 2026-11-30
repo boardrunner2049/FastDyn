@@ -99,7 +99,7 @@ class FirmwareInline:
                        "cost_guard_ns": float, "cost_dispatch_ns": float,
                        "cost_byte_ns": float, "cost_margin": float,
                        "cost_min_net_per_call_ns": float, "member_slot_skip": str,
-                       "isb_boundary": bool},
+                       "isb_boundary": bool, "m4_private_guard": bool},
     )
 
     def run(self, view: Any, ctx: Any, edits: Any) -> PassResult:
@@ -387,7 +387,8 @@ class FirmwareInline:
                     problem = trusted_return_guard_problem(
                         unit, edge.exit_id, target.key, ctx.b3.offsets,
                         ctx.b3.snapshot.header.code_address,
-                        cpu_model=(ctx.bundle or {}).get("target", {}).get("cpu"))
+                        cpu_model=(ctx.bundle or {}).get("target", {}).get("cpu"),
+                        private_m4=not trusted and ctx.params.get("m4_private_guard", False))
                 if problem is None:
                     sanitized_edges.append(edge)
                     continue

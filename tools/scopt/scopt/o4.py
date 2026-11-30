@@ -186,6 +186,9 @@ def _knobs():
                                  "H pooled +0.93%; the unpriced w7 arms, which also copied "
                                  "unbounded helper graphs, were slower: s6/w7 0.85 / 0.69 / 0.91)",
                                  params={"cost_model": "profile"}, arm="o4_pwhopr")
+    k[(fw, "m4_private_guard")] = _inc(
+        "default", f"{_IN}: enable the capture-bound Cortex-M4 private FP context guard explicitly.",
+        params={"m4_private_guard": False})
     k[(fw, "call_coverage_percent")] = _inc(
         "default", f"{_IN}: the sealed exhaustive policy considers every candidate. IRQ hot-loop "
         "selection ranks observed calls by volume.", params={"call_coverage_percent": 100})

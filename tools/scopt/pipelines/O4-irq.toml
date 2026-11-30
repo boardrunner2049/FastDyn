@@ -1,6 +1,6 @@
 # O4 for a live IRQ-driven Cortex-M rehost. Keep each member's instruction
 # counter, exit request, interrupt polling and ISB boundary in private regions.
-# Inline capture-bound scalar FP paths at measured helper sites.
+# The helper and TB-chaining passes use the same settings as O4-r3.
 schema = "scopt.pipeline"
 version = 1
 name = "O4-irq"
@@ -10,7 +10,7 @@ allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIREC
 [[pass]]
 name = "host-inline"
 version = 1
-params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, inline_scalar_fp_paths = true, hot_loop_only = true, min_site_calls = 1000 }
+params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, hot_loop_only = true, min_site_calls = 1000 }
 
 [[pass]]
 name = "specialize-returns"
@@ -45,4 +45,4 @@ params = { targets_per_exit = 2, rank_by_net_work = true, c_target_check = 0.0 }
 [[pass]]
 name = "firmware-inline"
 version = 1
-params = { mode = "hot-loop", nested = "public", min_call_count = 2, call_coverage_percent = 75, cost_model = "off", phase = "steady", trust = "safe", interrupts = "preserved", icount = "preserved", isb_boundary = true, planner = "whopr", partitions = 4, workers = 4, member_slot_skip = "off" }
+params = { mode = "hot-loop", nested = "public", min_call_count = 100000, cost_model = "off", phase = "steady", trust = "safe", interrupts = "preserved", icount = "preserved", isb_boundary = true, planner = "whopr", partitions = 4, workers = 4, member_slot_skip = "off" }
