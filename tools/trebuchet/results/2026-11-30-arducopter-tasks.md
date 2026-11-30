@@ -2,6 +2,8 @@
 
 FirmBOLT O4 plus scopt O4 WHOPR changed throughput by **+0.98%** for the plain FastDyn task mix (paired 95% bootstrap interval +0.42% to +1.53%). All 32 timed AUTO flights reached all five waypoints and landed. The observer counted 6,863,866 completed callbacks across the four configurations.
 
+A four-flight follow-up traced which guest function bodies and scopt call sites the two busiest callbacks reached. [Why the speedup was small](2026-11-30-arducopter-coverage.md).
+
 | Configuration | Fixed-mix throughput vs. plain FastDyn | Paired 95% interval |
 |---|---:|---:|
 | Plain FastDyn, original O0 firmware, cache off | baseline | — |
