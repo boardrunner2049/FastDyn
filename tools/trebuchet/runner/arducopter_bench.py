@@ -10,7 +10,7 @@ from statistics import fmean, median
 import tomllib
 
 from arducopter_mission import flight
-from arducopter_training import copy_cache, instrument, verify_restore, write_json
+from arducopter_training import copy_cache, frozen_cache, instrument, verify_restore, write_json
 from scopt.formats.artifact import verify_manifest
 
 
@@ -82,7 +82,7 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks):
     rows = []
     n = len(labels)
     first = (0, 1, 3, 2)
-    try:
+    with frozen_cache(training, active):
         for i in range(blocks):
             sequence = [labels[(j + i) % n] for j in first]
             if i // n % 2:
@@ -104,9 +104,6 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks):
                 block[name] = result
             rows.append(block)
             write_json(output / "blocks.json", rows)
-    finally:
-        copy_cache(training / "ordinary.sc", active)
-        shutil.copyfile(sidecar, active.with_suffix(".sc.fastdyn.json"))
     metrics = ("fixed_wall", "launch_landing", "start_landing")
     summary = {"blocks": len(rows), "reference": labels[0], "artifact_id": receipt["artifact_id"],
                "qemu_sha256": inputs[0][2]["qemu_sha256"], "plugin_sha256": inputs[0][2]["plugin_sha256"],

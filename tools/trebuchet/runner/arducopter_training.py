@@ -1,6 +1,7 @@
 """Train and compile an O4 scopt cache on the Courbet ArduCopter AUTO mission."""
 import argparse
 from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
@@ -30,6 +31,18 @@ def write_json(path, data):
 
 def copy_cache(source, target):
     subprocess.run(["cp", "--sparse=always", "--reflink=auto", source, target], check=True)
+
+
+@contextmanager
+def frozen_cache(training, active):
+    """Serialize campaigns that share a trained cache and restore its ordinary image on exit."""
+    with (training / ".staging.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            copy_cache(training / "ordinary.sc", active)
+            shutil.copyfile(training / "ordinary.sc.fastdyn.json", active.with_suffix(".sc.fastdyn.json"))
 
 
 def verify_restore(path):

@@ -71,3 +71,35 @@ simulated seconds 40 through 140. Speedup is the geometric mean of paired
 baseline/candidate time ratios. The interval resamples complete blocks.
 The benchmark writes the results to `bench/summary.json` and restores the
 ordinary cache after the campaign.
+
+## Per-task service throughput
+
+The task campaign observes the existing ArduCopter scheduler and frozen cache
+from a separate physical host core. Use the unstripped O0 ELF for the DWARF
+layout and the scopt envlayout matching the measured QEMU SHA. The host needs
+GDB, a C compiler, and Linux procfs access to its own QEMU child. Use the
+same flight CPU set as the plain FastDyn control.
+
+```sh
+taskset -c "$CPUS" "$treb" arducopter tasks --o0-config "$O0_CONFIG" \
+    --firmware-config "$RUN/guest/uncached.toml" --training "$RUN/train" \
+    --debug "$O0_ELF" --envlayout "$ENVLAYOUT_JSON" --repo "$FASTDYN_ROOT" \
+    --work "$RUN/work" --output "$RUN/tasks" --observer-cpu "$OBSERVER_CPU" --blocks 8
+"$treb" arducopter task-report "$RUN/tasks" --output "$RUN/task-report"
+```
+
+Each work unit is one completed application scheduler callback during AUTO
+flight. The observer reads the dispatch ID, the per-task completion stamps,
+the ChibiOS current thread, the Cortex-M exception state, and the Linux vCPU
+thread state. It counts completed scheduler sweeps and estimates active time
+for each callback from randomized samples. Samples during other guest threads,
+interrupt handlers, blocked host execution, or scheduler idle time accrue to
+none of the application tasks. Linux runnable time includes host run-queue
+wait, which the report measures separately using the kernel scheduler counters.
+
+The CSV lists the median callback rate per active second for each configuration
+and paired throughput changes. The fixed-mix comparison prices the plain
+FastDyn callback counts at each configuration's measured time per callback.
+The summary records the fraction of sweeps covered and compares two sampling
+densities. The underlying firmware, emulator, and deployed cache are the same
+binaries used by the flight benchmark.

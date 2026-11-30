@@ -51,7 +51,7 @@ def wall_at(samples, target):
     return x + (y - x) * (target - a) / (b - a)
 
 
-def flight(config, repo, work, output, timeout=440, at_landing=None):
+def flight(config, repo, work, output, timeout=440, at_landing=None, on_mark=None):
     import fcntl
 
     config, repo, work, output = map(Path.resolve, (config, repo, work, output))
@@ -95,8 +95,10 @@ def flight(config, repo, work, output, timeout=440, at_landing=None):
                     log.write(f"{elapsed:.4f} {s}\n")
                     log.flush()
                     for text, key in MARKERS.items():
-                        if text in s:
-                            marks.setdefault(key, elapsed)
+                        if text in s and key not in marks:
+                            marks[key] = elapsed
+                            if on_mark:
+                                on_mark(key, proc.pid)
                     if m := re.search(r"\[mission\] rel_alt=([-+.\d]+)m", s):
                         altitudes.append(float(m[1]))
                     if m := re.search(r"\[mission\] current item (\d+)/", s):
