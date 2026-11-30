@@ -1,8 +1,9 @@
 """Build the relocation-bearing ArduCopter 4.6.2 ELF for the Courbet simulator."""
 import argparse
 from pathlib import Path
-import shutil
 import subprocess
+
+from unwind_relocs import repair_unwind_relocations
 
 ARDUPILOT = "1ebd4d996e8b6bbeb1462a9655c00aa861d5beef"
 CHIBIOS = "88b84600b59d2f39c9d9137aacdc9f098b374b4a"
@@ -55,6 +56,14 @@ def build(args):
     common = hal / "hwdef/common/common.ld"
     replace_once(common, "= ORIGIN(ram0);", "= ABSOLUTE(ORIGIN(ram0));")
 
+    # Keep extra range records in the same flash PT_LOAD when BOLT moves
+    # code covered by a nontrivial ChibiOS/libgcc unwind program.
+    replace_once(common, "    .eh_frame_hdr :", """    .firmbolt.exidx.end ADDR(.ARM.exidx) + SIZEOF(.ARM.exidx) + 256 : {
+        BYTE(0)
+    } > flash
+
+    .eh_frame_hdr :""")
+
     flags = "-Wl,--emit-relocs"
     if args.library_dir:
         flags += ",-L," + str(args.library_dir.resolve(strict=True))
@@ -71,7 +80,7 @@ def build(args):
     elf = board / "bin/arducopter"
     verify(elf)
     output = work / "arducopter-courbet-o0.elf"
-    shutil.copyfile(elf, output)
+    repair_unwind_relocations(elf, output)
     print(output)
 
 
@@ -84,6 +93,10 @@ def verify(elf):
         table = image.get_section_by_name("startup")
         vector, = symbols.get_symbol_by_name("_vectors")
         ram, = symbols.get_symbol_by_name("__ram0_start__")
+        unwind = image.get_section_by_name(".ARM.exidx")
+        bound = image.get_section_by_name(".firmbolt.exidx.end")
+        if not unwind or not bound or bound["sh_addr"] != unwind["sh_addr"] + unwind["sh_size"] + 256:
+            raise ValueError("missing CubeBlack unwind index growth area")
         pointers = list(image.get_section_by_name(".relstartup").iter_relocations())
         offsets = range(table["sh_addr"], table["sh_addr"] + table["sh_size"], 4)
         if (vector["st_info"]["type"] != "STT_OBJECT" or vector["st_value"] != table["sh_addr"]
