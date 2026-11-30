@@ -515,20 +515,22 @@ static void send_gps_mavlink_message(void *opaque)
     send_mavlink_gps_input(1, 220, &gps_message);
 }
 
-void gps_get_type_mavlink(unsigned int cpu_index, void *udata)
+static void gps_start_mavlink(unsigned int cpu_index, void *udata)
 {
     (void)cpu_index;
     (void)udata;
 
     static bool requested_timer = false;
-    uint8_t gps_type = 14;
-
-    qemu_set_register(gps_type, ARM_V7M_R6);
-
     if (!requested_timer) {
         requested_timer = true;
         qemu_plugin_timer_new_period_ns(send_gps_mavlink_message, NULL, 100000000ULL);
     }
+}
+
+void gps_get_type_mavlink(unsigned int cpu_index, void *udata)
+{
+    qemu_set_register(14, ARM_V7M_R6);
+    gps_start_mavlink(cpu_index, udata);
 }
 
 
@@ -1718,19 +1720,12 @@ void ap_fs_fsync(unsigned int cpu_index, void *udata)
  */
 void copter_allocate_motors(unsigned int cpu_index, void *udata)
 {
-    // uint32_t frame_class_addr = 0x20008284; // AP_Copter::FrameClass static instance
-    // uint32_t frame_class = 11; // dual
+    // CubeBlack ArduCopter 4.6.2 embeds ParametersG2 in Copter. Its
+    // AP_Int8 frame_class moves with the object when the guest is relinked.
+    const uint32_t frame_class_offset = 0x42c8 + 0xaac;
     uint8_t frame_class = 1; // quad
     uint32_t copter_base = (uint32_t)qemu_get_register(ARM_V7M_R0);
-    uint32_t g2_ref = copter_base + 0x42c8;
-    uint32_t g2_addr = 0;
-    qemu_plugin_read_memory(g2_ref, (uint8_t *)&g2_addr, sizeof(uint32_t));
-    uint32_t frame_class_addr = g2_addr + 0xaac;
-    if (0x20008284 != frame_class_addr)
-    {
-        fprintf(stderr, "Copter frame class address mismatch: expected 0x20008284, got 0x%08X\n", frame_class_addr);
-    }
-    qemu_plugin_write_memory(0x20008284, (uint8_t *)&frame_class, sizeof(uint8_t));
+    qemu_plugin_write_memory(copter_base + frame_class_offset, &frame_class, sizeof(frame_class));
 }
 
 /**
@@ -2484,6 +2479,7 @@ int ardupilot_init_virtuals(int argc, char **argv)
 
     // GPS
     virtual_register("gps_get_type_mavlink", gps_get_type_mavlink);
+    virtual_register("gps_start_mavlink", gps_start_mavlink);
 
     // Lidar360 / Proximity
     virtual_register("proximity_get_type", proximity_get_type);
