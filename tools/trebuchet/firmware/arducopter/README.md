@@ -72,6 +72,21 @@ baseline/candidate time ratios. The interval resamples complete blocks.
 The benchmark writes the results to `bench/summary.json` and restores the
 ordinary cache after the campaign.
 
+## Firmware dispatch
+
+FastDyn's Cortex-M QEMU sizes the live TB index when it loads the kernel.
+For ELF firmware it uses the span from the first to the last file-backed
+executable virtual address. For a raw kernel it uses the load address and
+loaded byte count. A span of up to 16 MiB gets one slot per Thumb halfword.
+Each lookup checks the translation flags and CPU context. Page and TB
+invalidation retire affected entries. Addresses outside the span, oversized
+images and failed allocations use the ordinary jump cache.
+
+This applies to plain FastDyn and to Trebuchet. Set
+`QEMU_TB_FIRMWARE_INDEX=off` in the launch environment to measure the old
+lookup path in the same executable. After rebuilding QEMU, bind the scopt
+layout and helper effects and train a cache for that executable.
+
 ## Per-task service throughput
 
 The task campaign observes the existing ArduCopter scheduler and frozen cache

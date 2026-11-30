@@ -253,11 +253,10 @@ and are not candidates. The native host-inline pipelines need the LLVM 20.1.2 br
 
 ### Binding scopt to the QEMU build
 
-`bind` runs `scopt envlayout produce` and `scopt helper-effects rebind`. On the QEMU
-this branch pins, the rebind refuses: one reviewed source, `include/tcg/tcg.h`, differs
-from the tree the shipped table was written for. The difference is two `TCGContext`
-fields; no call flag and no helper declaration changed. `lib/rebind_helper_effects.py`
-accepts exactly that file with exactly that content and refuses any other difference.
+`bind` runs `scopt envlayout produce` and `scopt helper-effects rebind`. For the pinned
+QEMU, the fallback checks reviewed source hashes for the TCG context header
+and the live TB dispatcher. It preserves the shipped helper effects and
+rejects other source differences.
 
 ### Timing
 
