@@ -92,8 +92,8 @@ def test_irq_pipeline_retains_o4_r3_passes_and_uses_the_measured_irq_loop_policy
     assert reference.allowed_capabilities == irq.allowed_capabilities
     expected = {"trust": "safe", "interrupts": "preserved", "icount": "preserved",
                 "member_slot_skip": "off", "isb_boundary": True, "mode": "hot-loop",
-                "nested": "public", "min_call_count": 100000, "cost_model": "off"}
+                "nested": "public", "min_call_count": 2, "call_coverage_percent": 75, "cost_model": "off"}
     for before, after in zip(reference.passes, irq.passes, strict=True):
         assert (after.name, after.enabled, after.version) == (before.name, before.enabled, before.version)
-        changes = expected if before.name == "firmware-inline" else {}
+        changes = {"firmware-inline": expected, "host-inline": {"inline_scalar_fp_paths": True}}.get(before.name, {})
         assert after.params == {**before.params, **changes}

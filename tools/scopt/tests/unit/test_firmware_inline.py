@@ -1360,3 +1360,16 @@ def test_safe_whopr_keeps_cortex_m4_return_public(monkeypatch):
         ("call", 1), ("side_exit", None)]
     assert not region.trusted and region.trusted_entry_offset == 0
     assert json.loads(result.detail)["pending"][0]["reason"] == "unpatchable_native_exit"
+
+
+def test_hot_call_coverage_is_independent_of_replay_length_and_keeps_ties():
+    from types import SimpleNamespace
+    from scopt.passes.firmware_policy import _cover_transfers
+
+    calls = [SimpleNamespace(callsite_id=str(i), source_uid=str(i)) for i in range(5)]
+    for scale in (1, 100):
+        counts = {c.callsite_id: n * scale for c, n in zip(calls, (40, 16, 16, 16, 12))}
+        residual = []
+        assert _cover_transfers(calls, counts, residual, 50) == calls[:4]
+        assert residual == [{"callsite_id": "4", "source_uid": "4",
+                             "reason": "outside_call_coverage", "observed_call_edges": 12 * scale}]

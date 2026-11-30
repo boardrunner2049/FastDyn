@@ -186,6 +186,9 @@ def _knobs():
                                  "H pooled +0.93%; the unpriced w7 arms, which also copied "
                                  "unbounded helper graphs, were slower: s6/w7 0.85 / 0.69 / 0.91)",
                                  params={"cost_model": "profile"}, arm="o4_pwhopr")
+    k[(fw, "call_coverage_percent")] = _inc(
+        "default", f"{_IN}: the sealed exhaustive policy considers every candidate. IRQ hot-loop "
+        "selection ranks observed calls by volume.", params={"call_coverage_percent": 100})
     k[(fw, "min_call_count")] = _exc(
         "superseded", f"{_CAND}: O4-r1's hot-loop gate (1000); priced exhaustive selection "
         "prices every call instead (A7 at 2 on hot-loop: +0.10%, not shown)",
@@ -256,6 +259,8 @@ def _knobs():
         k[(hi, name)] = _inc("reference", f"{_CAND}: sealed-pgo-7's host-inline policy (H1), "
                              "as c7b3; ablation X1, alternatives A4 and A6",
                              params={name: value}, arm="o4_nohi")
+    k[(hi, "inline_scalar_fp_paths")] = _inc(
+        "default", f"{_IN}: scalar FP paths are opt-in for IRQ O4.", params={"inline_scalar_fp_paths": False})
     k[(hi, "trusted_max_source_graph_bytes")] = _inc(
         "default", f"{_CAND}: unbounded; with trusted_selected_root it never copies "
         "helper_lookup_tb_ptr (H2, H3). A4 and A6 bound it at 32768", arm="o4_hotgraph")
