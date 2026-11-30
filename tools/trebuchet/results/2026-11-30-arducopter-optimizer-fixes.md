@@ -13,6 +13,8 @@ The final configuration uses FirmBOLT O4, including its ChibiOS stage, and scopt
 
 For this mission, plain FastDyn had higher fixed-mix throughput than the revised O4 pipeline. The dominant callbacks reached much more of FirmBOLT’s output and still executed a similar number of guest instructions. On the host side, the scopt policy that inlined 1,716 scalar FP sites and widened WHOPR regions reduced throughput relative to the prior thresholds. The measurements support retaining the existing scopt thresholds and keeping the M4 guard opt-in.
 
+A follow-up isolated the effect of redirecting 18,951 retained calls and measured jump-cache conflicts in the two busiest tasks. [Dispatch and call-target investigation](2026-11-30-arducopter-dispatch-debug.md)
+
 ## Per-task throughput
 
 Rates are median completed callbacks per active host second. Each percentage uses paired flights in the same block. [All 83 callbacks, counts, sampling and intervals](2026-11-30-arducopter-optimizer-fixes.csv)
