@@ -67,7 +67,7 @@ class SpecializeReturns:
         requires_profile_phase="steady", min_profile_match=0.95,
         capabilities=frozenset({EditKind.CLONE, EditKind.REDIRECT_EXIT, EditKind.ADD_ENTRY,
                                 EditKind.ATTACH_FACT}),
-        budgets=Budgets(max_wall_s=120.0, max_region_members=2, max_context_versions=2),
+        budgets=Budgets(max_wall_s=600.0, max_region_members=2, max_context_versions=2),
         preserves=frozenset({"profile.counts", "callee-summary"}),
         invalidates=frozenset({"code", "meta", "layout"}),
         params_schema={"max_variants_per_c": int, "max_variants": int,
@@ -93,7 +93,7 @@ class SpecializeReturns:
         sid = ScopeRef("snapshot", ctx.snapshot_id)
         edges = ctx.analysis("return-edges", sid).value
         ctx.analysis("envlayout", sid)
-        rows = {(r["return_unit"], r["exit_id"]): r for r in b3.summaries()}
+        rows = None
         units = b3.units()
         refused: Counter[str] = Counter()
         plans: list[dict[str, Any]] = []
@@ -107,6 +107,8 @@ class SpecializeReturns:
             if not row.admitted:
                 refused[row.reason_codes[0]] += 1
                 continue
+            if rows is None:
+                rows = {(r["return_unit"], r["exit_id"]): r for r in b3.summaries()}
             srow = rows.get((row.uid, row.exit_id))
             cf = certified_facts(srow)
             if not cf:

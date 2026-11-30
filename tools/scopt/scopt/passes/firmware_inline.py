@@ -367,6 +367,7 @@ class FirmwareInline:
                                       f"{unit.uid}: {context} != {entry_context}")
             sanitized_edges = []
             rows = []
+            source_region_id = None
             for edge in plan.edges:
                 if edge.target_member is None:
                     sanitized_edges.append(edge)
@@ -389,8 +390,10 @@ class FirmwareInline:
                 if problem is None:
                     sanitized_edges.append(edge)
                     continue
+                if source_region_id is None:
+                    source_region_id = plan.region_id
                 rows.append({"callsite_id": call.callsite_id,
-                             "region_id": plan.region_id,
+                             "region_id": source_region_id,
                              "source_uid": unit.uid,
                              "exit_id": edge.exit_id,
                              "inline_context": list(

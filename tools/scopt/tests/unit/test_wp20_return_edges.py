@@ -372,6 +372,38 @@ def test_parse_modifier_forms():
     assert parse_modifier("0x10 0x20000000 <- 1", 0).form == "mem"
 
 
+def test_native_modifier_triples_keep_pc_boundaries_and_value_provenance():
+    from scopt.analysis.patch_join import parse_modifier
+
+    for target, value in (("r0", "3"), ("r15", "r14"), ("[r1]", "0x42")):
+        raw = parse_modifier(f"0x10 {target} {value}", 7)
+        spelled = parse_modifier(f"0x10 {target} <- {value}", 7)
+        assert (raw.vaddr, raw.form, raw.field, raw.imm) == (
+            spelled.vaddr, spelled.form, spelled.field, spelled.imm)
+    assert parse_modifier("0x10 r0 <-", 7) is None
+
+
+def test_m4_dynamic_return_cannot_use_the_m3_continuation_guard():
+    from dataclasses import replace
+
+    from scopt.analysis.hostops import build_hostops
+    from scopt.analysis.return_edges import build_return_edges
+    from scopt.formats.enums import OpMarkKind
+    from scopt.model.unit import OpMark
+    from .test_firmware_inline import _snapshot
+
+    snapshot, image = _snapshot()
+    ret = next(unit for unit in snapshot.units() if 0x1100 in unit.vaddrs)
+    ret = replace(ret, opmarks=(OpMark(0, OpMarkKind.GOTO_PTR, 0, None),))
+    for cpu in ("cortex-m3", "cortex-m4"):
+        edges = build_return_edges([ret], snapshot_id=snapshot.snapshot_id,
+                                   hostops_of=lambda u: build_hostops(u, None, snapshot.header.code_address),
+                                   guest=image, guard_cpu=cpu)
+        row, = edges.exits
+        assert row.exit_class == "return"
+        assert ("unsupported_guest" in row.reason_codes) == (cpu == "cortex-m4")
+
+
 def test_plan_load_checks_content(tmp_path):
     plan = _plan(tmp_path, "0x10002 r0 <- 0\n")
     assert plan.modifiers_status == "verified" and len(plan.at(0x10002)) == 1

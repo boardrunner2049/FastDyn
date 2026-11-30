@@ -269,7 +269,7 @@ def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, helpers, t
 
 #: Frozen revisions, the current alias and the layout comparison all require the
 #: packaged pipeline, the sealed runtime preflight and the complete stage gate.
-O4_PIPELINE_NAME = re.compile(r"O4(?:-r\d+|-layout)?")
+O4_PIPELINE_NAME = re.compile(r"O4(?:-r\d+|-layout|-irq)?")
 #: capability -> (flag, environment variable) of its explicit allowlist.
 _O4_ALLOWLISTS = {"semantic": ("--semantic-exe", "SCOPT_SEMANTIC_EXES"),
                   "trusted_v7": ("--v7-trusted-exe", "SCOPT_V7_TRUSTED_EXES"),
@@ -313,7 +313,8 @@ def _o4_profiles(paths, snap):
     return views, problems
 
 
-def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_launch, exes):
+def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_launch, exes,
+                  helper_site_profile=None):
     """Fail fast, before any build work, when scopt O4 could not run as measured.
 
     ``customized``: the option names given that change what runs.  ``exes``:
@@ -369,7 +370,10 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
     run_info = snap.run_info
     icount = run_info is None or bool(run_info.flags & RunInfoFlag.ICOUNT_ENABLED)
     ordinary = any(is_pcrel(u.key.cflags) for u in snap.units())
-    if icount or ordinary:
+    if pl.name == "O4-irq":
+        if run_info is None or not icount:
+            problems.append("O4-irq requires a capture with instruction counting enabled")
+    elif icount or ordinary:
         problems.append(
             ("the snapshot was captured with icount on (or has no run info)" if icount else
              "the snapshot is not a sealed whole-firmware capture (CF_PCREL entry keys)")
@@ -435,7 +439,9 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
 
     if any(e.name == "host-inline" and e.params.get("hot_loop_only") for e in pl.passes):
         launch = None
-        if pgo_launch:
+        if helper_site_profile:
+            launch = "--helper-site-profile"
+        elif pgo_launch:
             launch = "--pgo-launch"
         elif prep and (Path(prep) / "launch.json").is_file():
             launch = "prep launch.json"
@@ -443,7 +449,7 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
             launch = "prep run.toml"
         if launch is None:
             problems.append("host-inline hot_loop_only needs a training launch: --pgo-launch "
-                            "<sealed compiled launch.json>, or a --prep with launch.json, or "
+                            "<sealed compiled launch.json>, a complete --helper-site-profile with --profile, or a --prep with launch.json, or "
                             "with run.toml and fastdyn on PATH")
         report["pgo_launch"] = launch
     if problems:
@@ -486,6 +492,10 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
                    "gate (docs/O4.md). Exclusive with --pipeline.")
 @click.option("--store", required=True, type=click.Path(file_okay=False),
               help="Store: artifacts/ and rejections/ are written here.")
+@click.option("--helper-site-profile", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="Complete per-site call counts collected on this snapshot. Requires its exact edge --profile.")
+@click.option("--o4-runtime", type=click.Choice(["sealed", "irq"]), default=None,
+              help="Runtime contract for -O4. Use irq for instruction-counted execution with live interrupts.")
 @click.option("--trusted", "trust_input", is_flag=True,
               help="Use trusted-development record reads during compilation and training.")
 @click.option("--profile", "profiles", multiple=True, type=click.Path(exists=True),
@@ -546,7 +556,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                  ri_file, semantic_exes, v7_exes, trusted_v7_exes, member_skip_exes, selftest_file, prep,
                  elf, as_json, select_with=None, selection_out=None,
                  qemu=None, pairs=12, seed=193483, timeout=90.0, alpha=0.05, warm_baseline=None, warm_stage=(),
-                 helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None, native_pass_study=None):
+                 helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None, native_pass_study=None,
+                 o4_runtime=None, helper_site_profile=None):
     """Run PIPELINE on SNAPSHOT, link, check loadability, and publish the artifact.
 
     SNAPSHOT is a store snapshot directory or a SnapshotId in --store. Exit
@@ -570,8 +581,12 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
             raise click.UsageError("install scopt[native-bolt-study]") from exc
     if (pipeline is None) == (opt_level is None):
         raise click.UsageError("give exactly one of --pipeline and -O4")
+    if o4_runtime and opt_level != "4":
+        raise click.UsageError("--o4-runtime requires -O4")
+    if helper_site_profile and (not profiles or helper_pgo_launch):
+        raise click.UsageError("--helper-site-profile requires --profile and is exclusive with --pgo-launch")
     if opt_level == "4":
-        pipeline = str(PIPELINES_DIR / "O4.toml")      # the packaged O4, never $SCOPT_PIPELINES_DIR
+        pipeline = str(PIPELINES_DIR / ("O4-irq.toml" if o4_runtime == "irq" else "O4.toml"))
     customized = [flag for flag, given in (("--disable", disable), ("--enable", enable),
                                            ("--only", only), ("--params", params_file),
                                            (f"--pgo-phase {pgo_phase}", pgo_phase != "auto"))
@@ -594,7 +609,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     if is_o4_pipeline(pl):
         exes, o4 = _o4_preflight(
             snap, pl, customized=customized, profiles=profiles, ri_file=ri_file, prep=prep,
-            elf=elf, pgo_launch=helper_pgo_launch,
+            elf=elf, pgo_launch=helper_pgo_launch, helper_site_profile=helper_site_profile,
             exes={"semantic": semantic_exes, "trusted_v7": trusted_v7_exes, "member_skip": member_skip_exes})
         semantic_exes, trusted_v7_exes, member_skip_exes = (
             exes["semantic"], exes["trusted_v7"], exes["member_skip"])
@@ -626,6 +641,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     auto_loop_phase = None
     training_phase = None
     firmware_needs_edges = False
+    reused_helper_sites = False
     for hot in pl.passes:
         policy = {**hot.params, **(params or {}).get(hot.name, {})}
         if hot.name in disable or only not in (None, hot.name):
@@ -653,6 +669,22 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         params = dict(params or {})
         overrides = dict(params.get(hot.name, {}))
         collecting_edges = not views
+        if helpers and helper_site_profile:
+            from ..analysis.helper_hot_loop import exact_loop_profile, load_site_counts
+            from ..canon import sha256_id
+
+            phase = policy.get("phase", "steady")
+            if not any(exact_loop_profile(v, snap.snapshot_id, phase) for v in views):
+                raise click.UsageError(f"--helper-site-profile needs an exact edge profile reaching {phase!r}")
+            try:
+                digest = sha256_id(helper_site_profile.read_bytes())
+                load_site_counts(helper_site_profile, snap, digest)
+            except (KeyError, OSError, TypeError, ValueError) as e:
+                raise click.UsageError(f"invalid --helper-site-profile: {e}") from e
+            params[hot.name] = {**overrides, "site_profile_path": str(helper_site_profile.resolve()),
+                                "site_profile_sha256": digest, "phase": phase}
+            reused_helper_sites = True
+            continue
         from ..run.helper_pgo import PhaseSpecError, TrainingPhaseError
         try:
             trained = _automatic_loop_pgo(snap, store, helper_pgo_launch, prep, views, overrides,
@@ -667,6 +699,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         if collecting_edges:
             auto_loop_phase = overrides["phase"]
             training_phase = trained
+    if helper_site_profile and not reused_helper_sites:
+        raise click.UsageError("--helper-site-profile requires an enabled hot-loop host-inline pass")
     ignored = None
     if pgo_phase != "auto" and training_phase is None:
         ignored = ("no training edge profile was collected (it applies to --pgo-launch "

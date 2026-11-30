@@ -29,7 +29,7 @@ def load_site_counts(path, snapshot, expected_digest):
     if sha256_id(raw) != expected_digest:
         raise ValueError("helper profile differs from the selected training run")
     doc = json.loads(raw)
-    if (doc.get("schema") != "scopt.helper-call-profile/1"
+    if (not isinstance(doc, dict) or doc.get("schema") != "scopt.helper-call-profile/1"
             or doc.get("complete") is not True or doc.get("snapshot_id") != snapshot.snapshot_id):
         raise ValueError("a complete helper profile of this snapshot is required")
     counts = {}

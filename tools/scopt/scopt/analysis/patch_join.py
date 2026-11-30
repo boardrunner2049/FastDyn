@@ -97,12 +97,20 @@ def _int(s: str) -> int | None:
 
 def parse_modifier(line: str, index: int) -> PlanEntry | None:
     m = _ASSIGN.match(line)
-    if not m:
-        return None
-    addr = _int(m.group(1))
+    if m:
+        address, target, value = m.group(1), m.group(2), m.group(4)
+    else:
+        # Native FastDyn writes the same triple without an assignment token.
+        parts = line.split()
+        if len(parts) != 3:
+            return None
+        address, target, value = parts
+        if value in ("<-", ":=", "->", "="):
+            return None
+    addr = _int(address)
     if addr is None:
         return None
-    tgt, val = m.group(2).lower(), m.group(4).lower()
+    tgt, val = target.lower(), value.lower()
     imm = _int(val)
     form, fld = "other", None
     rm = _REG.match(tgt)
