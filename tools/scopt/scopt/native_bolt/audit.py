@@ -159,3 +159,46 @@ def audit(link, eff, runtime=None):
         },
         "resolved_host_symbols": names,
     }
+
+
+def tail_wrapper_targets(runtime, symbols):
+    """Bind exact ENDBR64; JMP rel32 helper wrappers to IBT-valid function entries."""
+    from elftools.elf.elffile import ELFFile
+
+    path = Path(runtime.get("qemu_exe_stat", {}).get("path", ""))
+    if not path.is_file():
+        return {}
+    with path.open("rb") as stream:
+        if "sha256:" + sha256(stream.read()).hexdigest() != runtime.get("qemu_sha256"):
+            return {}
+        stream.seek(0)
+        elf = ELFFile(stream)
+        section = elf.get_section_by_name(".text")
+        table = elf.get_section_by_name(".symtab")
+        if section is None or table is None:
+            return {}
+        text = section.data()
+        base = section["sh_addr"]
+        funcs = {s.name: (s["st_value"], s["st_size"]) for s in table.iter_symbols()
+                 if s["st_info"]["type"] == "STT_FUNC"}
+        entries = {v for v, size in funcs.values() if size > 0}
+        anchors = [int(k, 16) - funcs[name][0] for k, name in symbols.items()
+                   if name == "helper_lookup_tb_ptr" and name in funcs]
+        if len(anchors) != 1:
+            return {}
+        bias, = anchors
+        bound = {}
+        endbr = bytes.fromhex("f30f1efa")
+        for addr, name in symbols.items():
+            if not name or not name.startswith("helper_") or name not in funcs:
+                continue
+            v, size = funcs[name]
+            i = v - base
+            if (v + bias != int(addr, 16) or size != 9 or i < 0 or i + 9 > len(text)
+                    or text[i:i + 5] != endbr + b"\xe9"):
+                continue
+            dest = v + 9 + int.from_bytes(text[i + 5:i + 9], "little", signed=True)
+            off = dest - base
+            if dest in entries and 0 <= off <= len(text) - 4 and text[off:off + 4] == endbr:
+                bound[v + bias] = dest + bias
+        return bound

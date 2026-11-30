@@ -128,3 +128,57 @@ def test_bound_veneer_and_speculation_trap_have_the_requested_targets():
     assert ops[0].near_branch_target == ops[4].ip
     assert ops[3].near_branch_target == ops[1].ip
     assert ops[5].immediate64 == target and ops[-1].mnemonic == ix.Mnemonic.RET
+
+
+def test_wrapper_inlining_preserves_call_pc_and_requires_exclusive_call_users():
+    from scopt.native_bolt.opportunities import inline_tail_wrappers
+
+    old, new = 0x12345678, 0x87654321
+    call = bytes.fromhex("ff150a000000")
+    unit = NS(pool=[NS(slot_off=16, user_field_off=2, nlong=1)], native_fragments=(),
+              splice_applied=False, inline_start=None, stub_start=None, ldst_end=16)
+    code = call + b"\x90" * 10 + old.to_bytes(8, "little")
+    counts = Counter()
+    result = inline_tail_wrappers(code, 0x1000, unit, {old: new}, counts)
+    assert result == code[:16] + new.to_bytes(8, "little")
+    assert counts["inlined_wrapper_calls"] == 1
+    # Another user takes the address of the wrapper. Its identity is observable.
+    shared = call + bytes.fromhex("488d0503000000") + code[13:]
+    assert inline_tail_wrappers(shared, 0x1000, unit, {old: new}, Counter()) == shared
+    unit.pool[0].user_field_off = 3
+    assert inline_tail_wrappers(code, 0x1000, unit, {old: new}, Counter()) == code
+
+
+@pytest.mark.parametrize("middle,allowed", [
+    ("90", True), ("ffc0", False), ("894c2412", False), ("eb00", False),
+    ("4883ec08", False), ("8911", False), ("894c2418", True),
+])
+def test_frame_forwarding_requires_a_live_register_and_unmodified_slot(middle, allowed):
+    from scopt.native_bolt.opportunities import forward_frame_loads
+
+    code = bytes.fromhex("89442410" + middle + "8b542410")
+    ops = list(ix.Decoder(64, code, ip=0x1000))
+    edits = forward_frame_loads(ops, 0x1000, set(), Counter())
+    assert bool(edits) == allowed
+    assert not forward_frame_loads(ops, 0x1000, {len(code) - 4}, Counter())
+
+
+def test_frame_reload_checks_the_slow_path_and_every_entry():
+    from scopt.native_bolt.opportunities import forward_saved_spills
+
+    # Both the TLB-hit path and the returning helper path reach offset 22.
+    prefix = bytes.fromhex("4189c4 89442410 85ff 7503 90 eb08")
+    suffix = bytes.fromhex("eb00 8b542410 c3")
+    empty = (65535, 65535)
+    rec = NS(jmp_reset_offset=empty)
+    ld = NS(slow_start=14, slow_end=22, raddr_off=22, is_ld=True)
+    unit = NS(bindings=NS(helpers=()), pool=(), sites=(), ldst=(ld,))
+    def edits(cold):
+        ops = list(ix.Decoder(64, prefix + bytes.fromhex(cold) + suffix, ip=0))
+        return forward_saved_spills(ops, 0, unit, rec, Counter())
+    assert edits("ff1500000000")[22].op1_register == ix.Register.R12D
+    # A write to the low byte clobbers the saved 32-bit value.
+    assert not edits("41b400 909090")
+    # A side entry can skip the defining register copy.
+    rec.jmp_reset_offset = (7, 65535)
+    assert not edits("ff1500000000")

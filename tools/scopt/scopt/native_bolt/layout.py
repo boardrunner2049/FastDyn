@@ -45,17 +45,18 @@ class AlignHotMembers(NativeLinkerV2):
     def _layout_firmware_region(
         self, plan, effective, guarded_fields, start, by_uid, *, alias
     ):
-        if alias or not plan.trusted:
+        if alias:
             raise ValueError(
-                "native alignment requires independently described trusted members"
+                "native alignment requires independently described members"
             )
         units = list(effective)
         cursor = round_up(start + len(units) * self.header.tb_size, 16)
         for idx, u in enumerate(units[:-1]):
-            cursor = round_up(cursor, 16)
+            if plan.trusted:
+                cursor = round_up(cursor, 16)
             end = cursor + u.tc_size
             if (plan.callsite.callsite_id, idx + 1) in self.hot:
-                size = round_up(end, 64) - round_up(end, 16)
+                size = round_up(end, 64) - (round_up(end, 16) if plan.trusted else end)
                 if size:
                     rec = ScRecord.from_bytes(u.record)
                     rec = rec.replace(
@@ -85,7 +86,7 @@ class TrimUnreachable(NativeLinkerV2):
 
         args = (plan, effective, guarded_fields, start, by_uid)
         members, end = super()._layout_firmware_region(*args, alias=alias)
-        if alias or not plan.trusted:
+        if alias:
             return members, end
         sizes = [
             reachable_size(
@@ -361,7 +362,7 @@ class PromoteHelperCalls(NativeLinkerV2):
 
         args = (plan, effective, guarded_fields, start, by_uid)
         members, end = super()._layout_firmware_region(*args, alias=alias)
-        if alias or not plan.trusted:
+        if alias:
             return members, end
         sites = []
         for idx, m in enumerate(members):
@@ -428,3 +429,120 @@ class RetpolineHelperCalls(PromoteHelperCalls):
             + target.to_bytes(8, "little")
             + bytes.fromhex("4c895c2408 415b c3")
         )
+
+
+class SharedCallVeneers(NativeLinkerV2):
+    """Keep the veneer island in the linked arena, after the last member's code."""
+
+    def _layout_firmware_region(self, plan, effective, guarded_fields, start, by_uid, *, alias):
+        if plan.callsite.callsite_id != self.last_region:
+            return super()._layout_firmware_region(plan, effective, guarded_fields, start,
+                                                  by_uid, alias=alias)
+        last = effective[-1]
+        body = b"".join(self.thunks.values())
+        size = len(body)
+        rec = ScRecord.from_bytes(last.record).replace(
+            tc_size=last.tc_size + size, end_offset=last.end_offset + size).with_checksum()
+        grown = replace(last, record=rec.to_bytes(), code=last.code + body,
+                        tc_size=last.tc_size + size, end_offset=last.end_offset + size)
+        members, end = super()._layout_firmware_region(
+            plan, [*effective[:-1], grown], guarded_fields, start, by_uid, alias=alias)
+        addr = self.header.code_address + members[-1].tc_offset + last.tc_size
+        for target, thunk in self.thunks.items():
+            self.destinations[target] = addr
+            addr += len(thunk)
+        return members, end
+
+
+def whole_cache_calls(snapshot, plan, offsets, effective, audit, retpoline):
+    """Promote immutable calls in public and private TBs without moving their return PC."""
+    import struct
+
+    import iced_x86 as ix
+    from .campaign import instructions_arm
+    from .instructions import pool_constant
+
+    linker = SharedCallVeneers(snapshot, plan, offsets=offsets, derive_captures=False)
+    linker.last_region = plan.firmware_regions[-1].callsite.callsite_id
+    linker.destinations = {}
+    make_thunk = RetpolineHelperCalls.thunk if retpoline else PromoteHelperCalls.thunk
+    linker.thunks = {target: make_thunk(target) for target in sorted(
+        int(a, 16) for a, name in audit["resolved_host_symbols"].items() if name)}
+    link = linker.link()
+    if not link.ok:
+        raise ValueError(str(link.failures))
+
+    def edit(code, ip, unit, counts):
+        if not unit.pool or unit.native_fragments or unit.stub_start is not None:
+            return code
+        out = bytearray(code)
+        for ins in ix.Decoder(64, code[:unit.ldst_end], ip=ip):
+            if ins.code != ix.Code.CALL_RM64 or ins.len != 6:
+                continue
+            target = pool_constant(ins, code, ip, unit)
+            if target not in linker.destinations:
+                continue
+            disp = linker.destinations[target] - ins.next_ip
+            if -(1 << 31) <= disp < (1 << 31):
+                off = ins.ip - ip
+                out[off:off + 6] = b"\x90\xe8" + struct.pack("<i", disp)
+                counts["promoted_calls"] += 1
+        return bytes(out)
+
+    candidate, stats = instructions_arm(link, effective, "shared-veneers", body_edit=edit)
+    stats["veneer_bytes"] = sum(map(len, linker.thunks.values()))
+    return candidate, stats
+
+
+def observed_public_layout(snapshot, plan, offsets, profile, phase):
+    """Place public TBs using exact guest transitions from the matching ordinary cache."""
+    from scopt.analysis.helper_hot_loop import exact_loop_profile
+    from scopt.model.snapshot import WorkingSet
+
+    if not exact_loop_profile(profile, snapshot.snapshot_id, phase):
+        raise ValueError("public layout requires an exact profile of the input snapshot")
+    movable = {u.uid for u in snapshot.units() if u.reloc.relocatable
+               and not u.native_fragments and not u.splice_applied}
+    weights = Counter()
+    for edge in profile.edges(phase):
+        src, dst = edge["src"], edge["dst"]
+        if src != dst and src in movable and dst in movable:
+            weights[src, dst] += edge["count"]
+    heat = {}
+    for uid in movable:
+        count = profile.count(uid, phase, "entries")
+        heat[uid] = count.value if count.exact else 0
+    order = cluster(movable, weights, heat)
+    placement = WorkingSet(snapshot, sections={"hot": tuple(order)})
+    link = NativeLinkerV2(snapshot, plan, offsets=offsets, placement=placement,
+                          derive_captures=False).link()
+    if not link.ok:
+        raise ValueError(str(link.failures))
+    return link, {"public_ordered": len(order), "distinct_observed_edges": len(weights),
+                  "observed_nonself_transfers": sum(weights.values())}
+
+
+def observed_split_layout(snapshot, plan, offsets, profile, phase, graph):
+    """Use measured edge frequencies to estimate private hot/cold membership per root."""
+    from scopt.analysis.firmware_profit import DispatchCosts, ProfitIndex, estimate_region
+    from scopt.analysis.helper_hot_loop import exact_loop_profile
+
+    if not exact_loop_profile(profile, snapshot.snapshot_id, phase):
+        raise ValueError("region splitting requires an exact profile of the input snapshot")
+    index = ProfitIndex.build(profile, phase)
+    captured = Counter()
+    counts = {}
+    for region in plan.firmware_regions:
+        estimate = estimate_region(region, snapshot.unit, index, DispatchCosts(),
+                                   residual_goto_tb="chained", entry_chain="chained",
+                                   captured=captured)
+        for i, (member, flow) in enumerate(zip(region.members, estimate.member_flow)):
+            counts[region.callsite.callsite_id, i] = flow
+            captured[member.source_uid] += flow
+    nodes = []
+    for node in graph["nodes"]:
+        identity = node["id"]
+        if identity[0] == "member" and tuple(identity[1:]) in counts:
+            node = {**node, "count": counts[tuple(identity[1:])]}
+        nodes.append(node)
+    return native_layout(snapshot, plan, offsets, {**graph, "nodes": nodes}, "SplitFunctions")

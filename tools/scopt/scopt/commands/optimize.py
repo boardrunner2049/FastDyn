@@ -539,7 +539,7 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
 @click.option("--selection-out", type=click.Path(path_type=Path, file_okay=False),
               help="Fresh evidence directory for --select-with.")
 @click.option("--native-pass-study", type=click.Path(path_type=Path, file_okay=False),
-              help="Emit independent experimental x86-64 pass candidates from the published -O4 result.")
+              help="Emit independent experimental x86-64 pass candidates from a published WHOPR result.")
 @selection_timing_options
 @click.option("--json", "as_json", is_flag=True)
 def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, params_file, b3_mode,
@@ -560,8 +560,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     from ..validate import optimize
 
     if native_pass_study is not None:
-        if opt_level != "4":
-            raise click.UsageError("--native-pass-study requires packaged -O4")
+        if opt_level != "4" and pipeline is None:
+            raise click.UsageError("--native-pass-study requires -O4 or a WHOPR pipeline")
         if native_pass_study.exists() and any(native_pass_study.iterdir()):
             raise click.UsageError("--native-pass-study requires an empty output directory")
         try:
@@ -584,6 +584,12 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         pl.validate_pass_options(enable, disable, only)
     except PipelineError as e:
         raise click.UsageError(str(e)) from e
+    if native_pass_study is not None and opt_level != "4":
+        if not any(p.name == "firmware-inline" and p.name not in disable
+                   and only in (None, p.name)
+                   and {**p.params, **(params or {}).get(p.name, {})}.get("planner") == "whopr"
+                   for p in pl.passes):
+            raise click.UsageError("--native-pass-study needs an active WHOPR firmware-inline pass")
     o4 = None
     if is_o4_pipeline(pl):
         exes, o4 = _o4_preflight(
@@ -816,7 +822,7 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
         doc["effective_configuration"] = effective_configuration(doc, status=gate_status)
     if native_pass_study is not None and pk.status == "published":
         from ..native_bolt.campaign import build_study
-        doc["native_pass_study"] = build_study(native_pass_study, snap, m.plan, pk, ri)
+        doc["native_pass_study"] = build_study(native_pass_study, snap, m.plan, pk, ri, profiles=views)
     if selection and pk.status == "published":
         _select_output(doc, *selection)
     if as_json:

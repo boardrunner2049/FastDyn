@@ -168,6 +168,19 @@ def rewrite(code, ip, unit, member, record, mode, stats):
     if mode == "ReorderData":
         return reorder_pool(code, ip, unit, stats)
     changes = {}
+    if mode == "FrameOptimizerPass":
+        if unit.stub_start is not None or unit.splice_applied or unit.inline_start is not None:
+            return code
+        from .opportunities import forward_frame_loads, forward_saved_spills
+
+        entries = {i.near_branch_target - ip for i in ops if i.flow_control in DIRECT}
+        entries.update(i.ip_rel_memory_address - ip for i in ops if i.is_ip_rel_memory_operand)
+        entries.update(site.value - ip for site in unit.sites if ip <= site.value < ip + len(code))
+        entries.update(r.host_return_offset for r in unit.recovery)
+        entries.update(x for ld in unit.ldst for x in (ld.slow_start, ld.raddr_off))
+        entries.update(x for x in record.jmp_reset_offset if x != 65535)
+        changes.update(forward_frame_loads(ops, ip, entries, stats))
+        changes.update(forward_saved_spills(ops, ip, unit, record, stats))
     if mode == "RegReAssign":
         live = live_after(ops, ip)
         boundaries = sorted(anchors)

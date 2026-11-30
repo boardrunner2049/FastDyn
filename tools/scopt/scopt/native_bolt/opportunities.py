@@ -5,7 +5,7 @@ from collections import Counter
 
 import iced_x86 as ix
 
-from .instructions import DIRECT, STOP, F, K, M, R, encode
+from .instructions import C, DIRECT, STOP, F, K, M, R, encode
 
 INFO = ix.InstructionInfoFactory()
 LOW = (R.RAX, R.RCX, R.RDX, R.RBX, R.RSI, R.RDI)
@@ -242,8 +242,187 @@ def reachable_size(member, record, arena, stats):
             todo.append(i.near_branch_target - ip)
         if i.flow_control not in STOP:
             todo.append(i.next_ip - ip)
+    if member.search:
+        # QEMU decodes the original guest instruction boundaries for safe members.
+        limit = max(limit, max((ins.host_end for ins in u.insns), default=0))
     if limit < member.tc_size:
         stats["removed_code_bytes"] += max(0, u.ldst_end - limit)
         stats["removed_trailing_bytes"] += member.tc_size - limit
         stats["trimmed_members"] += 1
     return limit
+
+
+def stack_displacement(ins):
+    value = ins.memory_displacement
+    return value if value < 1 << 63 else value - (1 << 64)
+
+
+def forward_frame_loads(ops, ip, anchors, stats):
+    """Forward exact-width TCG stack spills inside an uninterrupted anchored window."""
+    changes = {}
+    stored = {}
+    writes = {ix.OpAccess.WRITE, ix.OpAccess.COND_WRITE, ix.OpAccess.READ_WRITE,
+              ix.OpAccess.READ_COND_WRITE}
+    widths = {C.MOV_RM32_R32: 4, C.MOV_RM64_R64: 8,
+              C.MOV_R32_RM32: 4, C.MOV_R64_RM64: 8}
+    for ins in ops:
+        off = ins.ip - ip
+        if off in anchors:
+            stored.clear()
+        if ins.flow_control not in (F.NEXT, F.CONDITIONAL_BRANCH):
+            stored.clear()
+            continue
+        info = INFO.info(ins)
+        width = widths.get(ins.code)
+        stack_slot = (width and ins.memory_base == R.RSP
+                      and ins.memory_index == R.NONE and not ins.has_segment_prefix)
+        slot = stack_displacement(ins)
+        if stack_slot and ins.op1_kind == K.MEMORY and (slot, width) in stored:
+            source = stored[slot, width]
+            reg_move = C.MOV_R32_RM32 if width == 4 else C.MOV_R64_RM64
+            changes[off] = ix.Instruction.create_reg_reg(reg_move, ins.op0_register, source)
+            stats["forwarded_spill_loads"] += 1
+        changed = {ix.RegisterExt.full_register(r.register)
+                   for r in info.used_registers() if r.access in writes}
+        if R.RSP in changed:
+            stored.clear()
+        else:
+            stored = {key: r for key, r in stored.items()
+                      if ix.RegisterExt.full_register(r) not in changed}
+        if stack_slot and ins.op1_kind == K.MEMORY and R.RSP not in changed:
+            # A completed load is also a witness for another read of this slot.
+            stored[slot, width] = ins.op0_register
+        if any(m.access in writes for m in info.used_memory()):
+            if stack_slot and ins.op0_kind == K.MEMORY and ins.op1_kind == K.REGISTER:
+                stored = {(s, w): r for (s, w), r in stored.items()
+                          if s + w <= slot or slot + width <= s}
+                stored[slot, width] = ins.op1_register
+            elif not (ins.memory_base == R.RBP and ins.memory_index == R.NONE
+                      and not ins.has_segment_prefix
+                      and all(m.base == R.RBP and m.index == R.NONE for m in info.used_memory())):
+                # TCG's fixed RBP points to CPUArchState, disjoint from its host stack.
+                stored.clear()
+    return changes
+
+
+def inline_tail_wrappers(code, ip, unit, targets, stats):
+    """Substitute the callee of a tail-only wrapper at its existing host call."""
+    if (not targets or not unit.pool or unit.native_fragments or unit.splice_applied
+            or unit.stub_start is not None or unit.inline_start is not None):
+        return code
+    slots = {p.slot_off for p in unit.pool if p.nlong == 1 and
+             int.from_bytes(code[p.slot_off:p.slot_off + 8], "little") in targets}
+    if not slots:
+        return code
+    expected = {(p.slot_off, p.user_field_off) for p in unit.pool if p.slot_off in slots}
+    seen = set()
+    users = Counter()
+    decoder = ix.Decoder(64, code[:unit.ldst_end], ip=ip)
+    for ins in decoder:
+        if ins.is_invalid:
+            return code
+        if not ins.is_ip_rel_memory_operand:
+            continue
+        loc = ins.ip_rel_memory_address - ip
+        if ins.code == C.CALL_RM64 and ins.len == 6 and loc in slots:
+            field = ins.ip - ip + decoder.get_constant_offsets(ins).displacement_offset
+            seen.add((loc, field))
+            users[loc] += 1
+        else:
+            # Include overlapping loads and addresses of interior bytes.
+            width = max(1, ix.MemorySizeExt.size(ins.memory_size))
+            slots = {slot for slot in slots if loc + width <= slot or slot + 8 <= loc}
+    slots.difference_update(slot for slot, _ in expected ^ seen)
+    out = bytearray(code)
+    for slot in sorted(slots & users.keys()):
+        old = int.from_bytes(code[slot:slot + 8], "little")
+        out[slot:slot + 8] = targets[old].to_bytes(8, "little")
+        stats["inlined_wrapper_calls"] += users[slot]
+        stats["inlined_wrapper_literals"] += 1
+    return bytes(out)
+
+
+def forward_saved_spills(ops, ip, unit, record, stats):
+    """Prove a callee-saved alias holds a 32-bit spill on every path to its reload."""
+    from collections import defaultdict
+    from scopt.link import lookup_tails
+
+    registers = {R.EBX, R.R12D, R.R13D, R.R14D, R.R15D}
+    stored = {}
+    candidates = []
+    for j, ins in enumerate(ops):
+        if ins.memory_base != R.RSP or ins.memory_index != R.NONE or ins.has_segment_prefix:
+            continue
+        slot = stack_displacement(ins)
+        if ins.code == C.MOV_RM32_R32 and ins.op0_kind == K.MEMORY and j:
+            stored.pop(slot, None)
+            prev = ops[j - 1]
+            if (prev.code in (C.MOV_R32_RM32, C.MOV_RM32_R32)
+                    and prev.op0_kind == prev.op1_kind == K.REGISTER):
+                pair = {prev.op0_register, prev.op1_register}
+                aliases = (pair - {ins.op1_register}) & registers
+                if ins.op1_register in pair and aliases:
+                    stored[slot] = (j, min(aliases))
+        elif ins.code == C.MOV_R32_RM32 and ins.op1_kind == K.MEMORY and slot in stored:
+            candidates.append((j, slot, *stored[slot]))
+    if not candidates:
+        return {}
+    starts = {ins.ip: j for j, ins in enumerate(ops)}
+    pred = defaultdict(set)
+    known_tails = {ip + tail.end - 2 for tail in lookup_tails(unit)}
+    for j, ins in enumerate(ops):
+        if ins.flow_control == F.INDIRECT_BRANCH and ins.ip not in known_tails:
+            return {}
+        if ins.flow_control in DIRECT and ins.near_branch_target in starts:
+            pred[starts[ins.near_branch_target]].add(j)
+        if ins.flow_control not in STOP and j + 1 < len(ops):
+            pred[j + 1].add(j)
+    entries = {ip, *(ip + v for v in record.jmp_reset_offset if v != 65535)}
+    writes = {ix.OpAccess.WRITE, ix.OpAccess.COND_WRITE, ix.OpAccess.READ_WRITE,
+              ix.OpAccess.READ_COND_WRITE}
+    changes = {}
+    for load, slot, store, alias in candidates:
+        if ops[store].ip in entries or pred[store] != {store - 1} or ops[load].ip in entries:
+            continue
+        # Backward proof over both the TLB hit and the out-of-line miss paths.
+        # A different entry or a path without this defining store invalidates it.
+        pending = list(pred[load])
+        visited = set()
+        reached = False
+        while pending:
+            j = pending.pop()
+            if j == store:
+                reached = True
+                continue
+            if j in visited:
+                continue
+            visited.add(j)
+            ins = ops[j]
+            if not pred[j] or ins.ip in entries or len(visited) > 256:
+                break
+            info = INFO.info(ins)
+            written = {ix.RegisterExt.full_register(r.register)
+                       for r in info.used_registers() if r.access in writes}
+            if ins.flow_control in (F.CALL, F.INDIRECT_CALL):
+                # Captured SoftMMU miss helpers receive guest operands and a code
+                # return address. The SysV ABI preserves RBX and R12 through R15.
+                if not any(ld.slow_start <= ins.ip - ip < ld.slow_end for ld in unit.ldst):
+                    break
+            elif R.RSP in written or ix.RegisterExt.full_register(alias) in written:
+                break
+            elif any(m.access in writes for m in info.used_memory()):
+                guest_store = any(not ld.is_ld and ld.raddr_off == ins.next_ip - ip
+                                  for ld in unit.ldst)
+                env_store = ins.memory_base == R.RBP and ins.memory_index == R.NONE
+                stack_store = (ins.memory_base == R.RSP and ins.memory_index == R.NONE and
+                               (stack_displacement(ins) >= slot + 4 or
+                                stack_displacement(ins) + ix.MemorySizeExt.size(ins.memory_size) <= slot))
+                if ins.has_segment_prefix or not (guest_store or env_store or stack_store):
+                    break
+            pending.extend(pred[j])
+        else:
+            if reached:
+                changes[ops[load].ip - ip] = ix.Instruction.create_reg_reg(
+                    C.MOV_R32_RM32, ops[load].op0_register, alias)
+                stats["forwarded_across_mmu_paths"] += 1
+    return changes

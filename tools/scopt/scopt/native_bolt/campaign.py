@@ -1,14 +1,13 @@
-"""Run native WHOPR add-ons against one linked, trusted O4 cache."""
+"""Run native WHOPR add-ons against one linked WHOPR cache."""
 
-import hashlib
 import json
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
 from scopt.canon import fnv1a64
-from scopt.formats.sc_records import ScRecord
-from scopt.formats.supercache import read_region_directory, write_composed_cache
+from scopt.formats.sc_records import ScRecord, sha256_sparse
+from scopt.formats.supercache import read_region_directory, write_composed_cache, write_region_cache
 
 from .instructions import rewrite
 
@@ -19,32 +18,38 @@ def publish(directory, name, link, stats):
     stage.mkdir(parents=True, exist_ok=True)
     cache = stage / "cache.sc"
     tmp = stage / "candidate.tmp"
-    write_composed_cache(
-        tmp,
-        link.header,
-        [(u.record, u.body) for u in link.units],
-        link,
-        [v.body for v in link.variants],
-        rewritten=bool(link.grown or link.rewritten),
-    )
+    parts = [(u.record, u.body) for u in link.units]
+    if link.ext is None:
+        write_region_cache(tmp, link.header, parts, link)
+    else:
+        write_composed_cache(
+            tmp, link.header, parts, link, [v.body for v in link.variants],
+            rewritten=bool(link.grown or link.rewritten),
+        )
     read_region_directory(tmp)
     tmp.replace(cache)
     receipt = {
         "pass": name,
-        "sha256": hashlib.sha256(cache.read_bytes()).hexdigest(),
+        "sha256": sha256_sparse(cache),
         "stats": dict(stats),
     }
     (stage / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     return receipt
 
 
-def instructions_arm(link, effective, name):
+def instructions_arm(link, effective, name, wrapper_targets=None, body_edit=None):
     stats = Counter()
     records = {u.uid: ScRecord.from_bytes(u.record) for u in link.units}
     arena = link.header.code_address
 
     def edit(code, tc, uid, unit, member, kind):
-        new = rewrite(code, arena + tc, unit, member, records[uid], name, stats)
+        if body_edit is not None:
+            new = body_edit(code, arena + tc, unit, stats)
+        elif name == "Inliner":
+            from .opportunities import inline_tail_wrappers
+            new = inline_tail_wrappers(code, arena + tc, unit, wrapper_targets, stats)
+        else:
+            new = rewrite(code, arena + tc, unit, member, records[uid], name, stats)
         stats[kind + "_visited"] += 1
         if new != code:
             stats[kind + "_changed"] += 1
@@ -65,7 +70,7 @@ def instructions_arm(link, effective, name):
         regions.append(replace(region, members=tuple(members)))
     variants = []
     entries = []
-    for v, e in zip(link.variants, link.ext.variants, strict=True):
+    for v, e in zip(link.variants, link.ext.variants if link.ext else (), strict=True):
         out = edit(
             v.code, v.tc_offset, v.src_uid, effective[v.src_uid], None, "variant"
         )
@@ -77,7 +82,7 @@ def instructions_arm(link, effective, name):
         units=tuple(public),
         firmware_regions=tuple(regions),
         variants=tuple(variants),
-        ext=replace(link.ext, variants=tuple(entries)),
+        ext=replace(link.ext, variants=tuple(entries)) if link.ext else None,
     ), stats
 
 
@@ -92,6 +97,8 @@ INSTRUCTION_PASSES = (
     "SimplifyConditionalTailCalls",
     "ReorderData",
     "RegReAssign",
+    "FrameOptimizerPass",
+    "Inliner",
 )
 LAYOUT_PASSES = (
     "IdenticalCodeFolding",
@@ -110,13 +117,13 @@ LAYOUT_PASSES = (
 )
 
 
-def build_study(directory, snapshot, plan, package, runtime):
+def build_study(directory, snapshot, plan, package, runtime, profiles=()):
     from scopt.formats.envlayout_v1 import find_envlayout
     from scopt.guard import GuardOffsets
     from scopt.link import NativeLinkerV2
     from scopt.passes.bolt_copy_layout import synthetic_graph
 
-    from .audit import audit
+    from .audit import audit, tail_wrapper_targets
     from .layout import native_layout
 
     directory = Path(directory)
@@ -124,18 +131,17 @@ def build_study(directory, snapshot, plan, package, runtime):
     if (
         not link
         or not link.firmware_regions
-        or not all(r.member_descriptors and r.trusted for r in link.firmware_regions)
+        or any(r.trusted and not r.member_descriptors for r in link.firmware_regions)
     ):
-        raise ValueError("study requires trusted O4 private member descriptors")
+        raise ValueError("study requires independently described firmware region members")
+    runtime = runtime or snapshot.runtime
     offsets = GuardOffsets.from_layout(find_envlayout(runtime["qemu_sha256"]))
     linker = NativeLinkerV2(snapshot, plan, offsets=offsets, derive_captures=False)
     effective, _ = linker.effective_units(list(snapshot.units()))
     identity = publish(directory, "identity", link, {})
-    expected = hashlib.sha256(
-        (Path(package.artifact_dir) / "cache.sc").read_bytes()
-    ).hexdigest()
+    expected = sha256_sparse(Path(package.artifact_dir) / "cache.sc")
     if identity["sha256"] != expected:
-        raise ValueError("study control differs from published O4")
+        raise ValueError("study control differs from published WHOPR cache")
     graph, _, _ = synthetic_graph(snapshot, link)
     baseline, _ = native_layout(snapshot, plan, offsets, graph, "identity")
     if (
@@ -143,18 +149,37 @@ def build_study(directory, snapshot, plan, package, runtime):
         or baseline.firmware_regions != link.firmware_regions
         or baseline.variants != link.variants
     ):
-        raise ValueError("native relink differs from O4 placement")
+        raise ValueError("native relink differs from WHOPR placement")
     report = {
         "baseline": expected,
         "audit": audit(link, effective, runtime),
         "arms": {},
     }
+    wrappers = tail_wrapper_targets(runtime, report["audit"]["resolved_host_symbols"])
     for name in (*INSTRUCTION_PASSES, *LAYOUT_PASSES):
         if name in INSTRUCTION_PASSES:
-            candidate, stats = instructions_arm(link, effective, name)
+            candidate, stats = instructions_arm(link, effective, name, wrappers)
         else:
             candidate, stats = native_layout(snapshot, plan, offsets, graph, name)
         report["arms"][name] = publish(directory, name, candidate, stats)
+    if all(not r.trusted for r in link.firmware_regions):
+        from scopt.analysis.helper_hot_loop import exact_loop_profile
+        from .layout import whole_cache_calls, observed_public_layout, observed_split_layout
+        for name, mitigation in (("WholeCacheIndirectCallPromotion", False),
+                                 ("WholeCacheRetpolineInsertion", True)):
+            candidate, stats = whole_cache_calls(snapshot, plan, offsets, effective,
+                                                 report["audit"], mitigation)
+            report["arms"][name] = publish(directory, name, candidate, stats)
+        for profile in profiles:
+            if exact_loop_profile(profile, snapshot.snapshot_id, "boot"):
+                name = "ObservedPublicReorderFunctions"
+                candidate, stats = observed_public_layout(snapshot, plan, offsets, profile, "boot")
+                report["arms"][name] = publish(directory, name, candidate, stats)
+                name = "ObservedSplitFunctions"
+                candidate, stats = observed_split_layout(snapshot, plan, offsets, profile,
+                                                         "boot", graph)
+                report["arms"][name] = publish(directory, name, candidate, stats)
+                break
     (directory / "study.json").write_text(json.dumps(report, indent=2) + "\n")
     return {
         "directory": str(directory),

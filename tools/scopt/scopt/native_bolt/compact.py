@@ -1,4 +1,4 @@
-"""Physical suffix compaction for trusted private TBs while preserving all runtime entries and bound pool users."""
+"""Physical suffix compaction for private TBs while preserving all runtime entries and bound pool users."""
 
 import iced_x86 as ix
 
@@ -8,7 +8,7 @@ from scopt.link import NativeLinkerV2
 from .instructions import DIRECT, F, M, encode, short_form
 
 
-def compact(code, ip, unit, record, fields, mode):
+def compact(code, ip, unit, record, fields, mode, *, preserve_search=False):
     if (
         unit.stub_start is not None
         or unit.native_fragments
@@ -44,6 +44,9 @@ def compact(code, ip, unit, record, fields, mode):
         + [x for ld in unit.ldst for x in (ld.slow_start, ld.raddr_off)]
         + [i.next_ip - ip for i in ops if i.flow_control in (F.CALL, F.INDIRECT_CALL)]
     )
+    if preserve_search:
+        pinned = max([pinned, *(i.host_end for i in unit.insns),
+                      *(ld.slow_end for ld in unit.ldst)])
     continuations = {ip + ld.raddr_off for ld in unit.ldst}
     if any(
         i.is_ip_rel_memory_operand
@@ -123,7 +126,7 @@ class CompactPrivateMembers(NativeLinkerV2):
     ):
         args = (plan, effective, guarded_fields, start, by_uid)
         members, end = super()._layout_firmware_region(*args, alias=alias)
-        if alias or not plan.trusted:
+        if alias:
             return members, end
 
         def emit(idx, tc, code):
@@ -135,7 +138,7 @@ class CompactPrivateMembers(NativeLinkerV2):
                 m.effective_unit,
                 record,
                 [f for _, f, _ in m.patched_edges],
-                self.mode,
+                self.mode, preserve_search=not plan.trusted,
             )
 
         lengths = [len(emit(i, m.tc_offset, m.code)) for i, m in enumerate(members)]

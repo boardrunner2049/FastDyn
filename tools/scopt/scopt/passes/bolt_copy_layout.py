@@ -116,7 +116,7 @@ def synthetic_graph(snapshot, linked):
 
     guarded = defaultdict(list)
     by_offset = {u.new_tb_offset: u.uid for u in linked.units}
-    for s in linked.ext.slots:
+    for s in (linked.ext.slots if linked.ext else ()):
         uid = by_offset[s.src_tb_offset]
         r = ScRecord.from_bytes(linked.units[public[uid]].record)
         guarded[uid].append(
