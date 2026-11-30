@@ -24,6 +24,13 @@ each stage, and where does that leave it against stock QEMU? One driver,
 Two more arms give context and cost little: `stock-fb` (the FirmBOLT image on stock
 QEMU) and `fd-O0-warm` (the `-O0` image with an ordinary warm cache).
 
+## ArduCopter AUTO mission
+
+The Courbet four-arm comparison uses plain FastDyn with the original O0 guest
+as its baseline. All 32 timed flights completed the five-waypoint mission.
+[Build and run the mission](firmware/arducopter/README.md).
+[See the O4 WHOPR timing results](results/2026-11-30-arducopter.md).
+
 ## Dataset
 
 Results are always reported as the five numbers for every category of this dataset.
