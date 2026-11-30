@@ -72,11 +72,14 @@ def summarize(root):
             ts = [b[arm]["tasks"][index] for b in blocks]
             rates = [1e9 * t["calls"] / t["active_ns"] if t["active_ns"] and t["calls"] else None for t in ts]
             rates_by_arm[arm] = rates
+            calls = sum(t["calls"] for t in ts)
+            active_s = sum(t["active_ns"] for t in ts) / 1e9
             arms[arm] = {
                 "median_per_s": median(rates) if all(rates) else None,
-                "calls": sum(t["calls"] for t in ts),
+                "pooled_per_s": calls / active_s if active_s else None,
+                "calls": calls,
                 "samples": sum(t["samples"] for t in ts),
-                "active_s": sum(t["active_ns"] for t in ts) / 1e9,
+                "active_s": active_s,
             }
         comparable = all(all(rates) for rates in rates_by_arm.values())
         row = {
@@ -159,6 +162,10 @@ def outputs(summary, directory):
         "plain_samples",
         "scopt_samples",
         "well_sampled",
+        "plain_pooled_per_s",
+        "firmbolt_pooled_per_s",
+        "warm_pooled_per_s",
+        "scopt_pooled_per_s",
     ]
     with (directory / "task-throughput.csv").open("w", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
@@ -180,6 +187,10 @@ def outputs(summary, directory):
                     a["fastdyn-o0"]["samples"],
                     a["scopt"]["samples"],
                     row["well_sampled"],
+                    *[
+                        round(a[t]["pooled_per_s"], 2) if a[t]["pooled_per_s"] is not None else ""
+                        for t in ARMS
+                    ],
                 ]
             )
 

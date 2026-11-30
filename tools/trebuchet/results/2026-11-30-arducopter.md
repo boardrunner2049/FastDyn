@@ -2,6 +2,8 @@
 
 All 32 timed flights completed the five-waypoint Courbet mission and landed. The baseline was plain FastDyn with the original O0 firmware and SuperCache off. The combined pipeline’s paired launch-to-landing speedup was +0.45% (+0.33% to +0.58%).
 
+The per-task study measures completed callbacks per active host second during AUTO flight. [See the throughput results for all 83 scheduler tasks](2026-11-30-arducopter-tasks.md).
+
 | Configuration | Launch to landing | Speedup vs. baseline | Simulated seconds 40–140 | Speedup vs. baseline | Mission start to landing |
 |---|---:|---:|---:|---:|---:|
 | Plain FastDyn, original O0 guest | 51.36 s | baseline | 31.86 s | baseline | 21.70 s |

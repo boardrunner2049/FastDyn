@@ -27,9 +27,11 @@ QEMU) and `fd-O0-warm` (the `-O0` image with an ordinary warm cache).
 ## ArduCopter AUTO mission
 
 The Courbet four-arm comparison uses plain FastDyn with the original O0 guest
-as its baseline. All 32 timed flights completed the five-waypoint mission.
+as its baseline. Task throughput is completed application callbacks per active
+host second during the five-waypoint AUTO mission.
+[View the per-task results](results/2026-11-30-arducopter-tasks.md).
+[View launch-to-landing timing](results/2026-11-30-arducopter.md).
 [Build and run the mission](firmware/arducopter/README.md).
-[See the O4 WHOPR timing results](results/2026-11-30-arducopter.md).
 
 ## Dataset
 
