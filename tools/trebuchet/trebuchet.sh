@@ -7,6 +7,17 @@ T=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 F=$(cd "$T/../.." && pwd)
 # Real campaigns use pinned registries and explicit operational protocols.
 case ${1:-} in
+    arducopter)
+        shift
+        python=${TREBUCHET_PYTHON:-"$F/scopt-env/bin/python"}
+        case ${1:-} in
+            build) shift; exec "$python" "$T/firmware/arducopter/build.py" "$@" ;;
+            guest) shift; exec "$python" "$T/runner/arducopter_guest.py" "$@" ;;
+            mission) shift; exec "$python" "$T/runner/arducopter_mission.py" "$@" ;;
+            train) shift; exec "$python" "$T/runner/arducopter_training.py" "$@" ;;
+            bench) shift; exec "$python" "$T/runner/arducopter_bench.py" "$@" ;;
+            *) echo "usage: trebuchet.sh arducopter {build|guest|mission|train|bench} ..." >&2; exit 2 ;;
+        esac ;;
     candidates|select|final|dataset|dataset_report)
         command=$1
         shift
@@ -19,7 +30,7 @@ case ${1:-} in
             dataset) exec "$python" "$T/lib/real_dataset.py" "$@" ;;
         esac ;;
     fixture) shift ;;
-    *) echo "usage: trebuchet.sh {candidates|select|final|dataset|dataset_report} ... (archived correctness runner: fixture STAGE)" >&2; exit 2 ;;
+    *) echo "usage: trebuchet.sh {arducopter|candidates|select|final|dataset|dataset_report} ... (archived correctness runner: fixture STAGE)" >&2; exit 2 ;;
 esac
 : "${TREBUCHET_WORK:?set TREBUCHET_WORK to a work directory outside the checkout}"
 FIRMBOLT_REPO=${FIRMBOLT_REPO:-"$F/third_party/firmbolt"}
