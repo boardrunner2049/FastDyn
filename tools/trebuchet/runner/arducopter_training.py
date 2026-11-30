@@ -32,6 +32,14 @@ def copy_cache(source, target):
     subprocess.run(["cp", "--sparse=always", "--reflink=auto", source, target], check=True)
 
 
+def verify_restore(path):
+    if not path.is_file():
+        raise ValueError(f"no warm restore receipt at {path}; check the FastDyn configuration fingerprint")
+    stats = json.loads(path.read_bytes())
+    if not stats["records_validated"] or not stats["all"]["attempted"]:
+        raise ValueError(f"the flight restored no translation records: {path}")
+
+
 @contextmanager
 def instrument(**settings):
     # A capture and an exact edge profile use different QEMU execution modes.
@@ -108,7 +116,8 @@ def train(config, repo, work, output, runtime_source):
     cold, warm = output / "cold.scm", output / "warm.scm"
     run("cold", QEMU_SC_CAPTURE=cold)
     run("warm", lambda _pid, _qmp: model_evidence(work, evidence, json.loads(sidecar.read_bytes())),
-        QEMU_SC_CAPTURE=warm)
+        QEMU_SC_CAPTURE=warm, QEMU_SC_RESTORE_STATS=output / "warm/restore.json")
+    verify_restore(output / "warm/restore.json")
     ordinary = output / "ordinary.sc"
     ordinary_manifest = ordinary.with_suffix(".sc.fastdyn.json")
     copy_cache(cache, ordinary)
@@ -181,7 +190,9 @@ def train(config, repo, work, output, runtime_source):
     artifact = Path(result["artifact_dir"])
     try:
         copy_cache(artifact / "cache.sc", cache)
-        run("optimized-flight")
+        restore = output / "optimized-flight/restore.json"
+        run("optimized-flight", QEMU_SC_RESTORE_STATS=restore)
+        verify_restore(restore)
     finally:
         copy_cache(ordinary, cache)
         shutil.copyfile(ordinary_manifest, sidecar)

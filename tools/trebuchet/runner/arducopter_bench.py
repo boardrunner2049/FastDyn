@@ -10,7 +10,7 @@ from statistics import fmean, median
 import tomllib
 
 from arducopter_mission import flight
-from arducopter_training import copy_cache, instrument, write_json
+from arducopter_training import copy_cache, instrument, verify_restore, write_json
 from scopt.formats.artifact import verify_manifest
 
 
@@ -100,9 +100,7 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks):
                 if not result["valid"]:
                     raise ValueError(f"{path.name} failed mission validation")
                 if env:
-                    restore = read(path / "restore.json")
-                    if not restore["records_validated"] or not restore["all"]["attempted"]:
-                        raise ValueError(f"{path.name} did not exercise the frozen cache")
+                    verify_restore(path / "restore.json")
                 block[name] = result
             rows.append(block)
             write_json(output / "blocks.json", rows)
