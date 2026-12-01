@@ -2,6 +2,8 @@
 
 `heap_sanitizer` is FastDyn's opt-in, page-granular guarded heap checker. It is not compiler AddressSanitizer and does not claim its coverage. The first supported target is a single-vCPU Cortex-M3/M4 FreeRTOS firmware using declared `pvPortMalloc` and `vPortFree` interfaces.
 
+> **Measured single-worker result — 7.9% faster with left placement and 9.3% faster with right placement in the FreeRTOS queue workload interval.** Across 30 runs per configuration, mean interval time fell from 5.179 ms to 4.771 ms / 4.697 ms with UAF and guard checking enabled. Whole-command wall time, including startup and reporting, increased by **0.7% / 2.1%** respectively. These results measure the combined effect of allocator replacement and protection on this one workload. A fully checked input requires both placements, and the paired pilot averaged **1.187 s wall time**. [Measurement details and reproduction commands](#queue-workload-performance)
+
 ## Run it
 
 Build with `source ./setup.sh --build-qemu` from the checkout root. The submodule pin is the published QEMU revision `957530a`. Setup applies the tracked RAM-span and sparse-window patches in order and builds the matching runtime. The QEMU `FastSan` review branch contains the same code at `7af3b4f`. Build the queue firmware with the pinned kernel before running either placement.
@@ -110,11 +112,11 @@ The probe suite validates both placements' valid accesses for sizes 1, 7, 8, 9, 
 
 The acceptance threshold was at most 5% added mean elapsed time in the single-worker FreeRTOS queue interval. Each run starts at reset and ends at the second task-delay entry, including arena reservation, 70 allocations and 64 frees. Each of 30 blocks ran the original allocator, guarded left and guarded right sequentially on the same host core. The order rotated through all six permutations. All 90 runs completed. The original build used FastDyn `5f2ed335` and QEMU `957530a`. The sparse-window QEMU change is `9b5518a`. The workload ELF was identical across builds.
 
-| Mode | Mean interval | Change from original | Mean whole-command wall |
-| --- | ---: | ---: | ---: |
-| Original FreeRTOS allocator | 5.179 ms | reference | 966.5 ms |
-| Guarded left | 4.771 ms | −7.9% | 972.8 ms |
-| Guarded right | 4.697 ms | −9.3% | 987.0 ms |
+| Mode | Mean interval | Interval time change | Mean whole-command wall | Whole-command time change |
+| --- | ---: | ---: | ---: | ---: |
+| Original FreeRTOS allocator | 5.179 ms | reference | 966.5 ms | reference |
+| Guarded left | 4.771 ms | −7.9% | 972.8 ms | +0.7% |
+| Guarded right | 4.697 ms | −9.3% | 987.0 ms | +2.1% |
 
 Both placements met the threshold on this workload. A paired-block percentile bootstrap of the ratio of means (10,000 resamples, seed 803) gives 95% intervals of −12.5% to −2.4% for left and −12.6% to −5.9% for right. The replacement bypasses the original FreeRTOS heap bookkeeping. The comparison measures the net effect of replacement and protection. Mean reservation cost was 0.18 ms and map plus revoke cost was 0.20 ms per run. The guest-interval clock stops at the workload endpoint, before writing the report. Whole-command wall time includes preparation, reporting and shutdown.
 
