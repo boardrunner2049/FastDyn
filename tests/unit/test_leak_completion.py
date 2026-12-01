@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import signal
 from pathlib import Path
 
 import pytest
@@ -110,3 +111,15 @@ def test_repeated_candidate_requires_one_unique_object_in_worker_summary(campaig
     result = completion.reconcile(campaign, tmp_path, 0, False)
     assert result['status'] == 'analysis_incomplete'
     assert any('candidate count' in reason for reason in result['evidence_errors'])
+
+
+def test_terminal_interrupt_keeps_prior_checkpoint_evidence(campaign, tmp_path):
+    report = tmp_path / 'results.jsonl'
+    report.write_text(report.read_text().splitlines()[0] + '\n')
+    (tmp_path / 'worker.json').unlink()
+    result = completion.reconcile(campaign, tmp_path, -signal.SIGINT, True)
+    assert result['status'] == 'analysis_incomplete'
+    assert result['checkpoint_counts']['completed'] == 1
+    assert result['missing_checkpoints'] == 1
+    assert completion.reconcile(campaign, tmp_path, -signal.SIGINT, False)['status'] == 'worker_error'
+    assert completion.reconcile(campaign, tmp_path, -signal.SIGKILL, True)['status'] == 'worker_error'

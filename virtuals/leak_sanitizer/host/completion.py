@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import signal
 import stat
 from pathlib import Path
 
@@ -121,7 +122,8 @@ def reconcile(manifest: dict, directory: Path, exit_code: int, interrupted: bool
     if exit_code or error_path.exists():
         errors.append(f'worker failed (exit {exit_code})')
         producer_disconnected = interrupted and worker_error.get('type') == 'EOFError'
-        if not terminated_by_harness and not producer_disconnected:
+        terminal_interrupt = interrupted and exit_code == -signal.SIGINT
+        if not (terminated_by_harness or producer_disconnected or terminal_interrupt):
             status = 'worker_error'
     diagnostic_complete = mode == 'capture_only' and counts['checkpoint_skipped'] == required
     if not errors and counts['completed'] == required and mode != 'capture_only':

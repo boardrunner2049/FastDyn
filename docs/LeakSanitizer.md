@@ -95,6 +95,13 @@ reuses a slot after its acknowledgement. Both peers check Linux Unix-socket
 credentials for the current account. If the launcher exits unexpectedly, Linux
 signals the worker. Run jobs and store evidence under a trusted OS account.
 
+For unattended jobs, use a fresh output directory and a supervisor that stops
+the whole process group or cgroup on cancellation. A foreground Ctrl-C preserves
+completed checkpoint rows and marks unfinished coverage. Killing the launcher
+with SIGKILL prevents it from writing a terminal manifest. A stalled emulator
+can survive that signal when it is sent to the launcher alone. Treat a missing
+or pending manifest as an unsuccessful run.
+
 Firmware may take an arbitrary time between checkpoints. The idle worker starts
 its frame deadline upon receipt of the first header byte. Incomplete frames,
 failed acknowledgements, scan resource exhaustion and failed final draining
