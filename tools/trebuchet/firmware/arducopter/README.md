@@ -98,6 +98,11 @@ it to `arducopter train` also enables checks during O4 qualification and sets
 the checked policy for subsequent benchmarks. Older qualification receipts
 use the checked policy. [scopt restore option](../../../scopt/docs/workflow.md#restoring-immutable-firmware)
 
+On the indexed runtime this removed all 7,030 guest-code checks seen from
+AUTO start to landing in a checked diagnostic flight. Across 18 timed flights,
+the fixed-mix throughput change was +0.43% with a paired 95% interval of
+−0.11% to +1.00%. [ArduCopter measurements](../../results/2026-12-01-arducopter-immutable-firmware.md)
+
 ## Per-task service throughput
 
 The task campaign observes the existing ArduCopter scheduler and frozen cache
