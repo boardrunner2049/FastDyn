@@ -64,6 +64,7 @@ source. An installation can recur after invalidation.
 
 Run `python3 third_party/common/qemu/tests/tcg/arm/test-direct-bl.py /path/to/qemu-system-arm`
 to check callback delivery, a target PC modifier and an MPU execute-permission fault.
+[ArduCopter pass effects and per-task throughput](results/2026-12-01-arducopter-runtime-pass-options.md) · [Ordinary PC-relative TB-chaining study](results/2026-12-01-arducopter-pcrel-direct.md)
 
 ## Dataset
 

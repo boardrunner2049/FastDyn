@@ -1,0 +1,14 @@
+category,open_samples,open_pooled_sample_percent,open_fixed_mix_cost_percent_of_open,full-open_samples,full-open_pooled_sample_percent,full-open_fixed_mix_cost_percent_of_open,sealed_samples,sealed_pooled_sample_percent,sealed_fixed_mix_cost_percent_of_open
+arena_other,7,0.082,0.081,4,0.047,0.047,3,0.036,0.036
+fmu,158,1.852,1.86,147,1.721,1.748,126,1.494,1.467
+hot_o4_multi,2670,31.294,31.254,2660,31.133,31.189,2662,31.57,30.917
+hot_o4_one,60,0.703,0.702,57,0.667,0.667,77,0.913,0.898
+lookup_helper,3022,35.42,35.444,3142,36.774,36.928,3137,37.204,36.46
+other_host,277,3.247,3.236,255,2.985,3.031,202,2.396,2.345
+other_qemu,1525,17.874,17.904,1490,17.439,17.578,1429,16.947,16.735
+plugin,53,0.621,0.624,49,0.574,0.584,41,0.486,0.484
+private_sc7,31,0.363,0.357,29,0.339,0.34,34,0.403,0.384
+qemu_icount,2,0.023,0.024,3,0.035,0.035,1,0.012,0.011
+qemu_lookup_dispatch_or_translate,66,0.774,0.768,82,0.96,0.968,94,1.115,1.088
+qemu_tb_state_key,661,7.747,7.745,625,7.315,7.34,624,7.4,7.258
+sealed_prefix_one,0,0.0,0.0,1,0.012,0.012,2,0.024,0.024

@@ -1,0 +1,4 @@
+trace,attributed_lookup_samples,direct_offpage_bl,single_instruction,second_page,strict_old,strict_marker_aware,integer_prefix_old,integer_prefix_marker_aware,any_prefix_upper_bound,star_at_bl,star_in_prefix,unmarked_at_bl,unmarked_in_prefix,r15_at_bl,r15_in_prefix,external_callback_in_source,star_at_target,r15_at_target
+d,3166,1352,49,2,47,47,216,216,1350,0,0,0,0,0,0,0,4,4
+e,3149,1356,41,1,40,40,177,177,1355,0,0,0,0,0,0,0,7,3
+de,6315,2708,90,3,87,87,393,393,2705,0,0,0,0,0,0,0,11,7
