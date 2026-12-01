@@ -4,7 +4,7 @@
 
 ## Run it
 
-Build FastDyn and its pinned QEMU submodule, then run either placement:
+Build with `source ./setup.sh --build-qemu` from the checkout root. The submodule pin is the published QEMU revision `957530a`. Setup applies the tracked RAM-span and sparse-window patches in order and builds the matching runtime. The local QEMU review branch contains the same code at `9b5518a`. Then run either placement.
 
 ```sh
 fastdyn run -c configs/heap_sanitizer/left.toml -o out-left
