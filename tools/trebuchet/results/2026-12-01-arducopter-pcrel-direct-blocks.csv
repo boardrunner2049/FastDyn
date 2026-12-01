@@ -1,0 +1,13 @@
+reference,candidate,block,fixed_mix_ratio
+o4-direct-off,o4-direct-on,1,0.998959319
+o4-direct-off,o4-direct-on,2,1.003884883
+o4-direct-off,o4-direct-on,3,0.989808180
+o4-direct-off,o4-direct-on,4,1.006211472
+plain-fastdyn,o4-direct-off,1,1.003079799
+plain-fastdyn,o4-direct-off,2,1.014521346
+plain-fastdyn,o4-direct-off,3,1.012722292
+plain-fastdyn,o4-direct-off,4,1.006713674
+plain-fastdyn,o4-direct-on,1,1.002022825
+plain-fastdyn,o4-direct-on,2,1.018474530
+plain-fastdyn,o4-direct-on,3,1.002403978
+plain-fastdyn,o4-direct-on,4,1.013012719
