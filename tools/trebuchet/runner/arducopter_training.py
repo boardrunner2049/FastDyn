@@ -21,6 +21,7 @@ from scopt.formats.sc_records import read_sc
 from scopt.formats.scm_v1 import read_scm
 from scopt.importer.import_cache import import_snapshot, open_compiler_snapshot
 from scopt.run.helper_pgo import _COUNTER_MAGIC, _diagnostic_cache
+from scopt.run.restore_stats import check_immutable_firmware, restore_environment
 
 from arducopter_mission import flight, qmp
 
@@ -45,12 +46,23 @@ def frozen_cache(training, active):
             shutil.copyfile(training / "ordinary.sc.fastdyn.json", active.with_suffix(".sc.fastdyn.json"))
 
 
-def verify_restore(path):
+def verify_restore(path, *, immutable_firmware=False):
     if not path.is_file():
         raise ValueError(f"no warm restore receipt at {path}; check the FastDyn configuration fingerprint")
     stats = json.loads(path.read_bytes())
     if not stats["records_validated"] or not stats["all"]["attempted"]:
         raise ValueError(f"the flight restored no translation records: {path}")
+    if immutable_firmware:
+        check_immutable_firmware(stats)
+
+
+def qualified_immutable_firmware(training):
+    receipt = training / "optimized-flight/restore.json"
+    stats = json.loads(receipt.read_bytes())
+    if stats.get("immutable_firmware") is True:
+        check_immutable_firmware(stats)
+        return True
+    return False
 
 
 @contextmanager
@@ -97,7 +109,7 @@ def model_evidence(work, output, manifest):
         (output / (name + ".txt")).write_bytes(content)
 
 
-def train(config, repo, work, output, runtime_source):
+def train(config, repo, work, output, runtime_source, immutable_firmware=True):
     config, repo, work, output, runtime_source = (
         p.resolve() for p in (config, repo, work, output, runtime_source))
     source = config.read_text()
@@ -204,8 +216,8 @@ def train(config, repo, work, output, runtime_source):
     try:
         copy_cache(artifact / "cache.sc", cache)
         restore = output / "optimized-flight/restore.json"
-        run("optimized-flight", QEMU_SC_RESTORE_STATS=restore)
-        verify_restore(restore)
+        run("optimized-flight", **restore_environment(restore, immutable_firmware=immutable_firmware))
+        verify_restore(restore, immutable_firmware=immutable_firmware)
     finally:
         copy_cache(ordinary, cache)
         shutil.copyfile(ordinary_manifest, sidecar)
@@ -216,4 +228,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("config", "repo", "work", "output", "runtime-source"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--verify-guest-code", dest="immutable_firmware", action="store_false",
+                        help="Hash live guest instructions when restoring the optimized cache.")
     print(train(**vars(parser.parse_args())))

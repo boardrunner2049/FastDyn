@@ -60,3 +60,17 @@ def test_missing_fast_callback_invalidates_a_sweep(tmp_path):
     path.write_text(json.dumps(doc))
     with pytest.raises(ValueError, match="fast-task counters"):
         summarize(tmp_path)
+
+
+def test_immutable_campaign_requires_matching_receipts(tmp_path):
+    path = campaign(tmp_path)
+    doc = json.loads(path.read_bytes())
+    doc["immutable_firmware"] = True
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="guest-code policy"):
+        summarize(tmp_path)
+    for arm in ("scopt", "warm"):
+        for receipt in tmp_path.glob(f"block-*-{arm}/restore.json"):
+            stats = json.loads(receipt.read_bytes())
+            receipt.write_text(json.dumps(dict(stats, immutable_firmware=True, guest_hash_checks=0)))
+    assert summarize(tmp_path)["immutable_firmware"] is True

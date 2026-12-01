@@ -16,12 +16,14 @@ from arducopter_training import (
     copy_cache,
     frozen_cache,
     instrument,
+    qualified_immutable_firmware,
     qemu_child,
     verify_restore,
     write_json,
 )
 from elftools.elf.elffile import ELFFile
 from scopt.formats.artifact import verify_manifest
+from scopt.run.restore_stats import restore_environment
 
 
 def symbols(image, names):
@@ -233,6 +235,7 @@ def run(args):
         raise ValueError("expected a published IRQ-compatible O4 cache")
     if not json.loads((args.training / "optimized-flight/result.json").read_text())["valid"]:
         raise ValueError("the trained cache must pass its qualification flight")
+    immutable = qualified_immutable_firmware(args.training) and not args.verify_guest_code
     artifact = Path(receipt["artifact_dir"])
 
     if verify_manifest(artifact):
@@ -263,6 +266,7 @@ def run(args):
     labels = ("fastdyn-o0", "firmbolt", "warm", "scopt")
     provenance = {
         "artifact": receipt["artifact_id"],
+        "immutable_firmware": immutable,
         "planned_blocks": args.blocks,
         "qemu_sha256": inputs[0][2]["qemu_sha256"],
         "plugin_sha256": inputs[0][2]["plugin_sha256"],
@@ -291,7 +295,7 @@ def run(args):
                 if ix >= 2:
                     copy_cache(source if ix == 2 else artifact / "cache.sc", active)
                     shutil.copyfile(sidecar, active.with_suffix(".sc.fastdyn.json"))
-                    env["QEMU_SC_RESTORE_STATS"] = d / "restore.json"
+                    env = restore_environment(d / "restore.json", immutable_firmware=immutable)
                 # Interleave two independent observer sampling densities across the paired blocks.
                 step = (3500, 7000)[block % 2]
                 obs = Observer(
@@ -315,7 +319,7 @@ def run(args):
                 if not flight_result["valid"]:
                     raise ValueError(f"invalid mission {d}")
                 if env:
-                    verify_restore(d / "restore.json")
+                    verify_restore(d / "restore.json", immutable_firmware=immutable)
                 m = json.loads((d / "tasks.json").read_text())
                 current_names = obs.names
                 if names is None:
@@ -343,4 +347,6 @@ if __name__ == "__main__":
         parser.add_argument("--" + key, required=True, type=Path)
     parser.add_argument("--blocks", default=8, type=int)
     parser.add_argument("--observer-cpu", required=True, type=int)
+    parser.add_argument("--verify-guest-code", action="store_true",
+                        help="Restore with guest-code checks even for an immutable-qualified cache.")
     run(parser.parse_args())

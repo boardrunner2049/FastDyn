@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from ..paths import fastdyn_root, fastdyn_src
+from .restore_stats import check_immutable_firmware, restore_environment
 from .toml_rewrite import memory_banks, rewrite_toml
 
 __all__ = [
@@ -573,7 +574,7 @@ def launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
            run_json: str = "run.json", reference_norm: str | os.PathLike | None = None,
            allow_rerun: bool = False, capture_files_ok: bool = False,
            inputs: Mapping[str, str | os.PathLike] | None = None,
-           peer: Callable | None = None) -> dict[str, Any]:
+           peer: Callable | None = None, immutable_firmware: bool = False) -> dict[str, Any]:
     """Run FastDyn once in ``rd`` and write ``run.json``.
 
     Before the run: refuse a used run directory (unless ``allow_rerun``),
@@ -591,7 +592,8 @@ def launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
         with context as collect:
             result = _launch(rd, timeout_s=timeout_s, extra_env=extra_env, prove=prove,
                              run_json=run_json, reference_norm=reference_norm, allow_rerun=allow_rerun,
-                             capture_files_ok=capture_files_ok, inputs=inputs)
+                             capture_files_ok=capture_files_ok, inputs=inputs,
+                             immutable_firmware=immutable_firmware)
             if collect is not None:
                 try:
                     result["application_peer"] = collect(result)
@@ -609,7 +611,8 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
            extra_env: Mapping[str, str | None] | None = None, prove: bool | None = None,
            run_json: str = "run.json", reference_norm: str | os.PathLike | None = None,
            allow_rerun: bool = False, capture_files_ok: bool = False,
-           inputs: Mapping[str, str | os.PathLike] | None = None) -> dict[str, Any]:
+           inputs: Mapping[str, str | os.PathLike] | None = None,
+           immutable_firmware: bool = False) -> dict[str, Any]:
     from .proof import deploy_refusal, prove_run
 
     refused = deploy_refusal(rd)
@@ -625,6 +628,10 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
     reset_end = time.monotonic_ns()
     loaded = load_inputs(rd, inputs) if inputs else {}
     inputs_ready = time.monotonic_ns()
+    if immutable_firmware:
+        receipt = rjson.with_suffix(".restore.json")
+        receipt.unlink(missing_ok=True)
+        extra_env = {**(extra_env or {}), **restore_environment(receipt, immutable_firmware=True)}
     env, env_diff = scrub_env(qemu=rd.qemu, extra=extra_env)
     cmd = ["setarch", "x86_64", "-R", "timeout", "--signal=TERM", "--kill-after=10",
            f"{timeout_s:g}", str(FASTDYN_BIN), *fastdyn_args(rd)]
@@ -731,6 +738,15 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
         verdict = "INVALID_stray_capture_files"
     if rc != 0:
         verdict = "INVALID_exit_code" if verdict in ("PASS", "NOT_PROVED") else verdict
+    if immutable_firmware:
+        try:
+            stats = json.loads(receipt.read_text())
+            check_immutable_firmware(stats)
+            doc["immutable_firmware"] = True
+        except (ValueError, OSError) as exc:
+            doc["immutable_firmware_error"] = str(exc)
+            if verdict in ("PASS", "NOT_PROVED"):
+                verdict = "INVALID_immutable_firmware"
     doc["verdict"] = verdict
     write_json(rjson, doc)
     return doc

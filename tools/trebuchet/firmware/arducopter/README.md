@@ -87,6 +87,17 @@ This applies to plain FastDyn and to Trebuchet. Set
 lookup path in the same executable. After rebuilding QEMU, bind the scopt
 layout and helper effects and train a cache for that executable.
 
+Courbet's O4 qualification uses the immutable firmware option because the
+mission runs the captured image with fixed executable bytes. Both cached arms
+in `arducopter tasks` and `arducopter bench` inherit that qualification.
+Each flight records the setting and zero live guest-code hash checks in
+`restore.json`. Cache capture still records the original guest hashes.
+To compare the same trained artifact with checks enabled, add
+`--verify-guest-code` to `arducopter tasks` or `arducopter bench`. Supplying
+it to `arducopter train` also enables checks during O4 qualification and sets
+the checked policy for subsequent benchmarks. Older qualification receipts
+use the checked policy. [scopt restore option](../../../scopt/docs/workflow.md#restoring-immutable-firmware)
+
 ## Per-task service throughput
 
 The task campaign observes the existing ArduCopter scheduler and frozen cache

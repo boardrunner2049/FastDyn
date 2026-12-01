@@ -21,6 +21,7 @@ def paired(ratios, draws):
 def summarize(root):
     doc = json.loads((root / "cases.json").read_bytes())
     names = doc["names"]
+    immutable = doc.get("immutable_firmware", False)
     cases = doc["cases"]
     ids = sorted({c["block"] for c in cases})
     if (
@@ -52,6 +53,9 @@ def summarize(root):
                 restore = json.loads((where / "restore.json").read_bytes())
                 if not restore["all"]["attempted"] or not restore["records_validated"]:
                     raise ValueError("missing cache restore")
+                if (restore.get("immutable_firmware", False) is not immutable
+                        or (immutable and restore.get("guest_hash_checks") != 0)):
+                    raise ValueError(f"{where.name} does not match the campaign guest-code policy")
             kernel = (host["running_ns"] + host["runnable_wait_ns"]) / host["wall_ns"]
             sampled = c["runnable_ns"] / c["window_ns"]
             coverage = c["kept_ticks"] / (c["observed_ticks"] + c["missed_ticks"])
@@ -133,6 +137,7 @@ def summarize(root):
     return {
         "blocks": len(ids),
         "artifact": doc["artifact"],
+        "immutable_firmware": immutable,
         "tasks": tasks,
         "fixed_mix": fixed,
         "matched_tasks": len(matched),

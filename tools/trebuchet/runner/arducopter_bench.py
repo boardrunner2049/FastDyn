@@ -10,8 +10,11 @@ from statistics import fmean, median
 import tomllib
 
 from arducopter_mission import flight
-from arducopter_training import copy_cache, frozen_cache, instrument, verify_restore, write_json
+from arducopter_training import (
+    copy_cache, frozen_cache, instrument, qualified_immutable_firmware, verify_restore, write_json,
+)
 from scopt.formats.artifact import verify_manifest
+from scopt.run.restore_stats import restore_environment
 
 
 def read(path):
@@ -45,7 +48,7 @@ def gain(rows, label, reference, metric):
             "paired_bootstrap_95_percent": [pct(draws[249]), pct(draws[9749])]}
 
 
-def bench(o0_config, firmware_config, training, repo, work, output, blocks):
+def bench(o0_config, firmware_config, training, repo, work, output, blocks, verify_guest_code=False):
     o0_config, firmware_config, training, repo, work, output = (
         p.resolve() for p in (o0_config, firmware_config, training, repo, work, output))
     if blocks < 2:
@@ -63,6 +66,7 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks):
         raise ValueError(f"optimized cache manifest failed verification: {problems}")
     if not read(training / "optimized-flight/result.json")["valid"]:
         raise ValueError("the deployed O4 cache must complete a qualification flight")
+    immutable = qualified_immutable_firmware(training) and not verify_guest_code
     labels = ("fastdyn-o0", "firmbolt", "warm", "scopt")
     configs = (o0_config, firmware_config, training / "warm.toml", training / "warm.toml")
     inputs = [config_inputs(path, repo) for path in configs]
@@ -94,18 +98,19 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks):
                 if name in sources:
                     copy_cache(sources[name], active)
                     shutil.copyfile(sidecar, active.with_suffix(".sc.fastdyn.json"))
-                    env["QEMU_SC_RESTORE_STATS"] = path / "restore.json"
+                    env = restore_environment(path / "restore.json", immutable_firmware=immutable)
                 with instrument(**env):
                     result = flight(configs[labels.index(name)], repo, work, path)
                 if not result["valid"]:
                     raise ValueError(f"{path.name} failed mission validation")
                 if env:
-                    verify_restore(path / "restore.json")
+                    verify_restore(path / "restore.json", immutable_firmware=immutable)
                 block[name] = result
             rows.append(block)
             write_json(output / "blocks.json", rows)
     metrics = ("fixed_wall", "launch_landing", "start_landing")
     summary = {"blocks": len(rows), "reference": labels[0], "artifact_id": receipt["artifact_id"],
+               "immutable_firmware": immutable,
                "qemu_sha256": inputs[0][2]["qemu_sha256"], "plugin_sha256": inputs[0][2]["plugin_sha256"],
                "firmware_sha256": dict(zip(labels, hashes, strict=True)), "arms": {}}
     for name in labels:
@@ -122,4 +127,6 @@ if __name__ == "__main__":
     for name in ("o0-config", "firmware-config", "training", "repo", "work", "output"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--blocks", type=int, default=8)
+    parser.add_argument("--verify-guest-code", action="store_true",
+                        help="Restore with guest-code checks even for an immutable-qualified cache.")
     print(json.dumps(bench(**vars(parser.parse_args())), indent=2))

@@ -152,8 +152,12 @@ def rundir_oracle(run_dir, timeout_s):
               help="Id of the file-backed memory bank that receives --inputs.")
 @click.option("--v7-stats", is_flag=True,
               help="Collect QEMU_SC_V7_STATS=<run-dir>/v7-stats.json (diagnostic run).")
+@click.option("--immutable-firmware", is_flag=True,
+              help="Skip live guest-instruction checks on restore. Use the exact firmware "
+                   "that produced the cache and keep its executable bytes immutable.")
 @click.option("--json", "as_json", is_flag=True)
-def rundir_launch(run_dir, timeout_s, reference_norm, input_file, input_bank, v7_stats, as_json):
+def rundir_launch(run_dir, timeout_s, reference_norm, input_file, input_bank, v7_stats,
+                  immutable_firmware, as_json):
     """Run FastDyn once in RUN_DIR, then the post-run proof; writes run.json.
 
     Exit status 0 only when the verdict is PASS (or NOT_PROVED for an
@@ -167,7 +171,7 @@ def rundir_launch(run_dir, timeout_s, reference_norm, input_file, input_bank, v7
     extra_env = {"QEMU_SC_V7_STATS": str(stats_path)} if v7_stats else None
     try:
         doc = launch(RunDir.open(run_dir), timeout_s=timeout_s, reference_norm=reference_norm,
-                     inputs=inputs, extra_env=extra_env)
+                     inputs=inputs, extra_env=extra_env, immutable_firmware=immutable_firmware)
     except RunDirError as e:
         click.echo(f"refused: {e}", err=True)
         sys.exit(2)
@@ -210,6 +214,8 @@ def rundir_launch(run_dir, timeout_s, reference_norm, input_file, input_bank, v7
     if v7_stats and not doc["v7_stats"]["loaded_artifact_identity_ok"]:
         click.echo("v7 loaded artifact identity was not proved", err=True)
         ok = False
+    if doc.get("immutable_firmware_error"):
+        click.echo(doc["immutable_firmware_error"], err=True)
     sys.exit(0 if ok else 1)
 
 
