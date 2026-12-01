@@ -410,7 +410,8 @@ _load_run_plugins()
 def _instruction_mode_for_cpu(cpu: object) -> str:
     architecture = str(getattr(cpu, "arch")).lower()
     machine = str(getattr(cpu, "machine")).lower()
-    if architecture == "arm" and machine == "cortexm":
+    model = str(getattr(cpu, "cpu", "")).lower()
+    if architecture == "arm" and (machine == "cortexm" or model.startswith("cortex-m")):
         return "thumb-mclass"
     return "default"
 

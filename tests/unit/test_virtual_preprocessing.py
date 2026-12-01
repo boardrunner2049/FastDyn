@@ -284,6 +284,7 @@ def test_function_tracer_generates_dwarf_argument_schema_for_structures(tmp_path
 
 def test_object_sanitizer_resolves_a_static_dwarf_object(tmp_path):
     cpu = _Cpu(plugin_config={"object_sanitizer": {"enabled": True, "object": "thread_a_sem"}})
+    cpu.machine, cpu.cpu = "lm3s6965evb", "cortex-m3"
     cpu.binary = str(Path("tests/binaries/rtos/zephyr.elf").resolve())
     machine = _Machine(cpu)
 
