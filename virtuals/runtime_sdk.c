@@ -431,3 +431,10 @@ int virtual_load_external_plugins(const char *paths) {
     free(list);
     return status;
 }
+
+const struct qemu_plugin_span_api *virtual_span_api(const VirtualContext *ctx)
+{
+    const struct qemu_plugin_span_api *(*discover)(void);
+    discover = dlsym(RTLD_DEFAULT, "qemu_plugin_get_span_api");
+    return ctx && discover ? discover() : NULL;
+}

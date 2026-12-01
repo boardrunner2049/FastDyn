@@ -76,6 +76,10 @@ void virtual_log(const VirtualContext *ctx, VirtualLogLevel level,
                  const char *format, ...)
     __attribute__((format(printf, 3, 4)));
 
+/* Optional system TCG interface; NULL on unsupported runtimes. */
+#include <qemu/plugin-spans.h>
+const struct qemu_plugin_span_api *virtual_span_api(const VirtualContext *ctx);
+
 /* Guest state. These operations are meaningful from a runtime callback/hook. */
 uint64_t virtual_pc(const VirtualContext *ctx);
 uint64_t virtual_sp(const VirtualContext *ctx);
