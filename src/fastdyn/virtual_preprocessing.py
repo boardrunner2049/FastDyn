@@ -96,6 +96,7 @@ class RunContext:
     cpu_count: int = 1
     plugin_name: str = ""
     settings: Mapping[str, object] = field(default_factory=dict)
+    plugins: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     _analysis: AnalysisSession | None = field(default=None, repr=False, compare=False)
 
     @property
@@ -460,6 +461,8 @@ def _run_context_for_cpu(cpu: object, workdir: Path, plugin_name: str,
         })),
         cpu_count=len(getattr(machine_obj, "cpus", ()) or (cpu,)),
         plugin_name=plugin_name,
+        plugins={name: dict(settings) for name, settings in
+                 (getattr(cpu, "plugin_config", {}) or {}).items()},
         settings=dict(
             (getattr(cpu, "plugin_config", {}) or {}).get(plugin_name, {})
         ),

@@ -80,6 +80,24 @@ void virtual_log(const VirtualContext *ctx, VirtualLogLevel level,
 #include <qemu/plugin-spans.h>
 const struct qemu_plugin_span_api *virtual_span_api(const VirtualContext *ctx);
 
+#include <qemu/plugin-capture.h>
+const struct qemu_plugin_capture_api *virtual_capture_api(const VirtualContext *ctx);
+
+/* Composable boundary notifications. Callbacks execute synchronously on the
+ * publishing thread. Strings and input bytes are valid only during dispatch.
+ * Consumers copy identity before returning. A nonzero result aborts dispatch. */
+typedef struct {
+    const char *source;
+    const char *phase;
+    uint64_t generation, sequence;
+    const uint8_t *input;
+    size_t input_size;
+} VirtualBoundary;
+typedef int (*VirtualBoundaryCallback)(const VirtualBoundary *, void *);
+int virtual_subscribe_boundary(const VirtualContext *, const char *source,
+                               VirtualBoundaryCallback, void *);
+int virtual_publish_boundary(const VirtualBoundary *);
+
 /* Guest state. These operations are meaningful from a runtime callback/hook. */
 uint64_t virtual_pc(const VirtualContext *ctx);
 uint64_t virtual_sp(const VirtualContext *ctx);

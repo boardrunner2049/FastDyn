@@ -438,3 +438,46 @@ const struct qemu_plugin_span_api *virtual_span_api(const VirtualContext *ctx)
     discover = dlsym(RTLD_DEFAULT, "qemu_plugin_get_span_api");
     return ctx && discover ? discover() : NULL;
 }
+
+const struct qemu_plugin_capture_api *virtual_capture_api(const VirtualContext *ctx)
+{
+    const struct qemu_plugin_capture_api *(*discover)(void);
+    discover = dlsym(RTLD_DEFAULT, "qemu_plugin_get_capture_api");
+    return ctx && discover ? discover() : NULL;
+}
+
+typedef struct {
+    char *source;
+    VirtualBoundaryCallback callback;
+    void *opaque;
+} BoundarySubscription;
+static BoundarySubscription boundary_subscriptions[VIRTUAL_RUNTIME_MAX_PLUGINS];
+static size_t boundary_subscription_count;
+
+int virtual_subscribe_boundary(const VirtualContext *ctx, const char *source,
+                               VirtualBoundaryCallback callback, void *opaque)
+{
+    if (!ctx || !source || !callback || boundary_subscription_count == VIRTUAL_RUNTIME_MAX_PLUGINS) {
+        return -1;
+    }
+    boundary_subscriptions[boundary_subscription_count++] = (BoundarySubscription){
+        g_strdup(source), callback, opaque,
+    };
+    return 0;
+}
+
+int virtual_publish_boundary(const VirtualBoundary *event)
+{
+    if (!event || !event->source || !event->phase) {
+        return -1;
+    }
+    int status = 0;
+    for (size_t i = 0; i < boundary_subscription_count; ++i) {
+        BoundarySubscription *subscription = &boundary_subscriptions[i];
+        if (!strcmp(subscription->source, event->source) &&
+            subscription->callback(event, subscription->opaque)) {
+            status = -1;
+        }
+    }
+    return status;
+}

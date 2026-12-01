@@ -17,6 +17,7 @@ fastdyn_setup_qemu_patch() {
     "$repo_root/patches/qemu-fastdyn-ram-spans.patch"
     "$repo_root/patches/qemu-fastdyn-sparse-spans.patch"
     "$repo_root/patches/qemu-fastdyn-prepared-spans.patch"
+    "$repo_root/patches/qemu-fastdyn-capture.patch"
   )
 
   # Find the tip of an already-applied prefix from newest to oldest. This also
@@ -128,7 +129,7 @@ fastdyn_setup_qemu_hint() {
   local qemu_repo="$3"
   local qemu_ref="$4"
   local qemu_bin="$qemu_root/build/qemu-system-arm"
-  local qemu_patch="$repo_root/patches/qemu-fastdyn-prepared-spans.patch"
+  local qemu_patch="$repo_root/patches/qemu-fastdyn-capture.patch"
 
   if [[ -x "$qemu_bin" ]]; then
     if fastdyn_setup_qemu_source_exists "$qemu_root" &&

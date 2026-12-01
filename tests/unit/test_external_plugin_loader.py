@@ -68,9 +68,18 @@ extern const char *artifact_root;
 extern int virtual_run_post_device_init(void);
 
 /* One compiled-in plugin, as in libfastdyn.so. */
+static int boundary_calls, boundary_failure;
+static int boundary_a(const VirtualBoundary *event, void *opaque) {
+    if (event->sequence != 42 || event->input_size != 3) return -1;
+    boundary_calls += *(int *)opaque;
+    return boundary_failure;
+}
+static int first_weight = 1, second_weight = 10;
 static int post_device_calls;
 static int post_device(const VirtualContext *ctx) { (void)ctx; post_device_calls++; return 0; }
 static int builtin_initialize(const VirtualContext *ctx) {
+    if (virtual_subscribe_boundary(ctx, "test", boundary_a, &first_weight) ||
+        virtual_subscribe_boundary(ctx, "test", boundary_a, &second_weight)) return -1;
     return virtual_register_post_device_init(ctx, post_device);
 }
 VIRTUAL_PLUGIN("builtin", builtin_initialize);
@@ -80,6 +89,10 @@ int main(int argc, char **argv) {
     virtual_initialize_plugins();
     if (virtual_run_post_device_init() != 0) return 4;
     if (post_device_calls != 1) return 5;
+    VirtualBoundary event = {"test", "completed", 1, 42, (const uint8_t *)"abc", 3};
+    if (virtual_publish_boundary(&event) || boundary_calls != 11) return 6;
+    boundary_failure = 1;
+    if (!virtual_publish_boundary(&event) || boundary_calls != 22) return 7;
     if (virtual_load_external_plugins(argv[2]) != 0) {
         return 3;
     }

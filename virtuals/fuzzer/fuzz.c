@@ -18,6 +18,7 @@
 #include <immintrin.h>
 
 #include "virtuals.h"
+#include <fastdyn_runtime.h>
 #include "fuzz.h"
 #include "cov_bbl.h"
 #include "cov_trace.h"
@@ -162,6 +163,15 @@ typedef enum {
 static _Atomic int g_active_msg_state = FUZZ_MSG_INACTIVE;
 static const uint8_t *g_active_msg_data = NULL;
 static size_t g_active_msg_len = 0;
+static uint64_t boundary_generation = 1, boundary_sequence;
+
+static bool publish_boundary(const char *phase)
+{
+    VirtualBoundary event = {"fuzzer", phase, boundary_generation, boundary_sequence,
+                             !strcmp(phase, "completed") ? g_active_msg_data : NULL,
+                             !strcmp(phase, "completed") ? g_active_msg_len : 0};
+    return virtual_publish_boundary(&event) == 0;
+}
 
 /* Some protocols finish their reply from an IRQ.  An AFLNet exchange must not
  * happen there: the next request has to start at thread level after the IRQ
@@ -256,6 +266,7 @@ static void fuzz_set_message_state(fuzz_msg_state_t state)
 static void fuzz_activate_message(const fuzz_backend_msg_t *msg)
 {
     (void)fuzz_active_message_state();
+    ++boundary_sequence;
     g_active_msg_data = msg->data;
     g_active_msg_len = msg->len;
     atomic_store_explicit(&g_active_msg_state, FUZZ_MSG_READY, memory_order_release);
@@ -752,9 +763,12 @@ static bool fuzz_snapshot_ensure(void)
 
 bool fuzz_restore_snapshot(void)
 {
-    if (!fuzz_state_restore(&g_fuzz_snapshot)) {
+    if (!publish_boundary("before_reset") || !fuzz_state_restore(&g_fuzz_snapshot)) {
         return false;
     }
+
+    ++boundary_generation;
+    if (!publish_boundary("reset")) { return false; }
 
     /* The guest snapshot contains its timeout queues, so its deterministic
      * coverage clock must start from the same origin. Keep time advancing
@@ -998,6 +1012,9 @@ static void fuzz_sync_point(unsigned int cpu_index, void *udata)
 
     static bool clear_next = false;
 
+    if (fuzz_active_message_state() == FUZZ_MSG_CONSUMED && !publish_boundary("completed")) {
+        utils_die("[fuzz_sync] completion subscriber failed");
+    }
     fuzz_msg_state_t oldState = fuzz_deactivate_message();
 
     fuzz_sync_coverage();
