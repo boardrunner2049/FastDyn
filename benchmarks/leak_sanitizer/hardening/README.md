@@ -49,15 +49,15 @@ Two additional 256-checkpoint campaigns exercised process failures. Killing the 
 
 ## Reproduction
 
-Run from the checkout root after building FastDyn and its patched QEMU. Use new output directories. The firmware gate fetches the pinned kernel and builds both firmware variants. Retain the same baseline ELF throughout timing and cache diagnostics because a rebuild changes the cache's file fingerprint.
+Run from the checkout root after building FastDyn and its patched QEMU. Use new output directories. Supercache requires the Linux no-randomize personality for its process tree. The smoke runner sets it locally with `setarch`, and the timing commands below do the same. The firmware gate fetches the pinned kernel and builds both firmware variants. Retain the same baseline ELF throughout timing and cache diagnostics because a rebuild changes the cache's file fingerprint.
 
 ```sh
 source fastdyn-env/bin/activate
 bash tests/integration/run_leak_sanitizer_smoke.sh /tmp/fastsan-gate
-python benchmarks/leak_sanitizer/measure.py /tmp/fastsan-left --placement left --blocks 10 --vcpu-core 3 --worker-core 4
-python benchmarks/leak_sanitizer/measure.py /tmp/fastsan-right --placement right --blocks 10 --vcpu-core 3 --worker-core 4
+setarch "$(uname -m)" -R python benchmarks/leak_sanitizer/measure.py /tmp/fastsan-left --placement left --blocks 10 --vcpu-core 3 --worker-core 4
+setarch "$(uname -m)" -R python benchmarks/leak_sanitizer/measure.py /tmp/fastsan-right --placement right --blocks 10 --vcpu-core 3 --worker-core 4
 python benchmarks/leak_sanitizer/summarize.py /tmp/fastsan-left/samples.jsonl /tmp/fastsan-right/samples.jsonl
-python benchmarks/leak_sanitizer/memory.py /tmp/fastsan-left /tmp/fastsan-memory
+setarch "$(uname -m)" -R python benchmarks/leak_sanitizer/memory.py /tmp/fastsan-left /tmp/fastsan-memory
 ```
 
 An independent summary can also be computed directly from the two published gzip files. Modes use distinct writable caches. Cold executions use a fresh cache. The first warm execution primes a cache per mode and placement. Both series retain all priming runs. No timing sample was removed for its measured duration.
@@ -67,7 +67,7 @@ python benchmarks/leak_sanitizer/summarize.py benchmarks/leak_sanitizer/hardenin
 mkdir /tmp/fastsan-cache-diagnostics
 for side in left right; do
   for mode in A B C D E; do
-    QEMU_SC_V6_STATS="/tmp/fastsan-cache-diagnostics/$side-$mode.json" taskset -c 3 fastdyn -q run \
+    QEMU_SC_V6_STATS="/tmp/fastsan-cache-diagnostics/$side-$mode.json" setarch "$(uname -m)" -R taskset -c 3 fastdyn -q run \
       -c "/tmp/fastsan-$side/$mode.toml" -o "/tmp/fastsan-cache-diagnostics/run-$side-$mode"
   done
 done

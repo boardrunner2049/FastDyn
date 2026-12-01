@@ -20,7 +20,8 @@ fi
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 bash tests/integration/heap_sanitizer/build-queue.sh "$kernel"
-if ! python tests/integration/leak_sanitizer/check.py "$workdir/checks" --kernel "$kernel"; then
+# QEMU requires the per-process no-randomize personality to load its supercache.
+if ! setarch "$(uname -m)" -R python tests/integration/leak_sanitizer/check.py "$workdir/checks" --kernel "$kernel"; then
     shopt -s nullglob
     for log in "$workdir/checks"/*.log; do
         echo "$log" >&2

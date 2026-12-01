@@ -220,9 +220,9 @@ they lack independent ledger totals.
 
 ```sh
 python -m pytest -q tests/unit
-python tests/integration/leak_sanitizer/check.py /tmp/leak-checks --kernel /tmp/fastsan-kernel
-python tests/integration/heap_sanitizer/check.py /tmp/heap-regression
-python tests/integration/heap_sanitizer/check.py /tmp/bin-regression --preallocate
+setarch "$(uname -m)" -R python tests/integration/leak_sanitizer/check.py /tmp/leak-checks --kernel /tmp/fastsan-kernel
+setarch "$(uname -m)" -R python tests/integration/heap_sanitizer/check.py /tmp/heap-regression
+setarch "$(uname -m)" -R python tests/integration/heap_sanitizer/check.py /tmp/bin-regression --preallocate
 fastdyn -q run -c configs/minimal.toml
 ```
 
@@ -249,8 +249,8 @@ an input with a completed result. Use a separate worker core and collect both
 cold and warm samples. The raw data records host and build identities.
 
 ```sh
-python benchmarks/leak_sanitizer/measure.py /tmp/leak-measure-left --blocks 10 --vcpu-core 3 --worker-core 4
-python benchmarks/leak_sanitizer/measure.py /tmp/leak-measure-right --blocks 10 --placement right --vcpu-core 3 --worker-core 4
+setarch "$(uname -m)" -R python benchmarks/leak_sanitizer/measure.py /tmp/leak-measure-left --blocks 10 --vcpu-core 3 --worker-core 4
+setarch "$(uname -m)" -R python benchmarks/leak_sanitizer/measure.py /tmp/leak-measure-right --blocks 10 --placement right --vcpu-core 3 --worker-core 4
 ```
 
 For current measurements, see the release benchmark report.
