@@ -1,13 +1,14 @@
 name: FastDyn CI
 
 # Builds FastDyn the way the README does, runs the unit tests, the README's
-# minimal example and the bundled FreeRTOS introspection smoke test.
+# minimal example and the FreeRTOS integration tests.
 # No board, network service or API key is needed.
 
 on:
   push:
     branches:
       - main
+      - FastSan
   pull_request:
   workflow_dispatch:
 
@@ -37,6 +38,11 @@ jobs:
         run: |
           source fastdyn-env/bin/activate
           python -m pytest -q tests/unit src/fastdyn/binary/tests/test_mmiofinder.py
+
+      - name: Build the pinned FreeRTOS queue firmware and verify leak detection
+        run: |
+          source fastdyn-env/bin/activate
+          bash tests/integration/run_leak_sanitizer_smoke.sh "$RUNNER_TEMP/leak-sanitizer"
 
       - name: Automatic MMIO baseline and optimized regressions
         env:
