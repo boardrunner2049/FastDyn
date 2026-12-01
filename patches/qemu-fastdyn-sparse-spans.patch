@@ -1,0 +1,219 @@
+diff --git a/include/qemu/plugin-spans.h b/include/qemu/plugin-spans.h
+index 00a6c36..a1f6d88 100644
+--- a/include/qemu/plugin-spans.h
++++ b/include/qemu/plugin-spans.h
+@@ -15,6 +15,9 @@ struct qemu_plugin_span_api {
+     unsigned translation_page;
+     unsigned host_page;
+     PluginArena *(*reserve)(uint64_t, uint64_t, PluginSpanFault, void *);
++    /* v2: map fresh pages once. Map/revoke synchronously invalidate the
++     * current CPU's cached permissions. The host reservation (including
++     * retired backing) lives until process exit. No retained DMA pointers. */
+     PluginSpan *(*map)(PluginArena *, uint64_t, uint64_t);
+     void (*revoke)(PluginArena *, PluginSpan *);
+     /* End the TB and drain pending CPU work before the next guest instruction.
+diff --git a/include/system/memory.h b/include/system/memory.h
+index fbbf4cf..397c15c 100644
+--- a/include/system/memory.h
++++ b/include/system/memory.h
+@@ -330,6 +330,11 @@ struct MemoryRegionOps {
+          */
+         bool unaligned;
+     } impl;
++    /* Optional page-granular RAM window. Called during address translation
++     * under RCU. Clamp plen to the current contiguous extent. Return a
++     * private RAM address space indexed by the original region offset, or
++     * NULL to dispatch through this region's normal I/O operations. */
++    AddressSpace *(*resolve_ram)(void *opaque, hwaddr offset, hwaddr *plen);
+ };
+ 
+ typedef struct MemoryRegionClass {
+diff --git a/plugins/api-system.c b/plugins/api-system.c
+index 2e768e0..a79da12 100644
+--- a/plugins/api-system.c
++++ b/plugins/api-system.c
+@@ -130,16 +130,21 @@ void qemu_plugin_update_ns(const void *handle, int64_t new_time)
+     }
+ }
+ 
+-/* Process-lifetime reservation. Live RAM owners are reference counted by
+- * FlatViews, so retiring a region cannot free it under an RCU reader. */
++/* Process-lifetime data window, one vCPU, no external DMA mappings. */
+ #include "qemu/plugin-spans.h"
+ #include "exec/target_page.h"
++#include "exec/cputlb.h"
++#include "qemu/madvise.h"
+ #include "exec/cpu-common.h"
+ #include "system/address-spaces.h"
+ #include "hw/misc/unimp.h"
+ 
+ struct PluginArena {
+     MemoryRegion background;
++    MemoryRegion ram;
++    AddressSpace backing;
++    uint8_t *state;
++    unsigned page;
+     uint64_t base;
+     uint64_t size;
+     PluginSpanFault fault;
+@@ -147,10 +152,20 @@ struct PluginArena {
+ };
+ 
+ struct PluginSpan {
+-    MemoryRegion ram;
+-    Object *owner;
++    uint64_t offset;
++    uint64_t size;
+ };
+ 
++enum SpanPageState { SPAN_FRESH, SPAN_LIVE, SPAN_RETIRED };
++
++static AddressSpace *span_resolve(void *opaque, hwaddr offset, hwaddr *plen)
++{
++    PluginArena *arena = opaque;
++    *plen = MIN(*plen, arena->page - (offset & (arena->page - 1)));
++    return qatomic_read(&arena->state[offset / arena->page]) == SPAN_LIVE
++           ? &arena->backing : NULL;
++}
++
+ static bool span_access(void *opaque, hwaddr offset, unsigned size,
+                         bool write, MemTxAttrs attrs)
+ {
+@@ -167,6 +182,7 @@ static bool span_access(void *opaque, hwaddr offset, unsigned size,
+ }
+ 
+ static const MemoryRegionOps span_denied = {
++    .resolve_ram = span_resolve,
+     .endianness = DEVICE_NATIVE_ENDIAN,
+     .valid = { .accepts = span_access, .unaligned = true },
+ };
+@@ -193,11 +209,14 @@ static PluginArena *span_reserve(uint64_t base, uint64_t size,
+     unsigned page = qemu_target_page_size();
+     PluginArena *arena;
+ 
+-    if (!current_cpu || CPU_NEXT(first_cpu) || !fault || !size ||
++    if (!current_cpu || CPU_NEXT(first_cpu) || !fault || !size || size > SIZE_MAX ||
+         base > UINT64_MAX - size || ((base | size) & (page - 1))) {
+         return NULL;
+     }
+-    arena = g_new0(PluginArena, 1);
++    arena = g_try_new0(PluginArena, 1);
++    if (!arena) {
++        return NULL;
++    }
+     arena->base = base;
+     arena->size = size;
+     arena->fault = fault;
+@@ -208,6 +227,19 @@ static PluginArena *span_reserve(uint64_t base, uint64_t size,
+         g_free(arena);
+         return NULL;
+     }
++    arena->page = page;
++    arena->state = g_try_malloc0_n(size / page, sizeof(*arena->state));
++    if (!arena->state || !memory_region_init_ram_nomigrate(&arena->ram, NULL,
++                                      "plugin-arena-ram", size, NULL)) {
++        g_free(arena->state);
++        g_free(arena);
++        return NULL;
++    }
++    /* Sparse slots usually touch one base page per object. Avoid promoting
++     * an entire huge page (and synchronous host compaction) on first use. */
++    qemu_madvise(memory_region_get_ram_ptr(&arena->ram), size,
++                 QEMU_MADV_NOHUGEPAGE);
++    address_space_init(&arena->backing, &arena->ram, "plugin-private-ram");
+     memory_region_init_io(&arena->background, NULL, &span_denied, arena,
+                           "plugin-reservation", size);
+     memory_region_add_subregion_overlap(get_system_memory(), base,
+@@ -217,44 +249,38 @@ static PluginArena *span_reserve(uint64_t base, uint64_t size,
+ 
+ static PluginSpan *span_map(PluginArena *arena, uint64_t offset, uint64_t size)
+ {
+-    BQL_LOCK_GUARD();
+     unsigned page = qemu_target_page_size();
+     PluginSpan *span;
+-    Object *owner;
+ 
+     if (!arena || !size || size > arena->size || offset > arena->size - size ||
+         ((offset | size) & (page - 1))) {
+         return NULL;
+     }
+-    MemoryRegionSection section = memory_region_find(&arena->background,
+-                                                      offset, size);
+-    bool available = section.mr == &arena->background &&
+-                     int128_eq(section.size, int128_make64(size));
+-    memory_region_unref(section.mr);
+-    if (!available) {
+-        return NULL;
++    for (uint64_t pos = offset; pos < offset + size; pos += page) {
++        if (qatomic_read(&arena->state[pos / page]) != SPAN_FRESH) {
++            return NULL;
++        }
+     }
+-    span = g_new0(PluginSpan, 1);
+-    owner = object_new(TYPE_CONTAINER);
+-    span->owner = owner;
+-    if (!memory_region_init_ram_nomigrate(&span->ram, owner, "plugin-payload",
+-                                          size, NULL)) {
+-        object_unref(owner);
+-        g_free(span);
++    span = g_try_new(PluginSpan, 1);
++    if (!span) {
+         return NULL;
+     }
+-    /* First field is ram, so finalization frees the entire span. */
+-    OBJECT(&span->ram)->free = g_free;
+-    memory_region_add_subregion(&arena->background, offset, &span->ram);
++    *span = (PluginSpan) { offset, size };
++    for (uint64_t pos = offset; pos < offset + size; pos += page) {
++        qatomic_set(&arena->state[pos / page], SPAN_LIVE);
++    }
++    tlb_flush(current_cpu);
+     return span;
+ }
+ 
+ static void span_revoke(PluginArena *arena, PluginSpan *span)
+ {
+-    BQL_LOCK_GUARD();
+-    Object *owner = span->owner;
+-    memory_region_del_subregion(&arena->background, &span->ram);
+-    object_unref(owner);
++    for (uint64_t pos = span->offset; pos < span->offset + span->size;
++         pos += arena->page) {
++        qatomic_set(&arena->state[pos / arena->page], SPAN_RETIRED);
++    }
++    tlb_flush(current_cpu);
++    g_free(span);
+ }
+ 
+ static void span_resume(uint64_t pc)
+@@ -272,7 +298,7 @@ const struct qemu_plugin_span_api *qemu_plugin_get_span_api(void)
+         return NULL;
+     }
+     api = (struct qemu_plugin_span_api) {
+-        1, qemu_target_page_size(), qemu_real_host_page_size(),
++        2, qemu_target_page_size(), qemu_real_host_page_size(),
+         span_reserve, span_map, span_revoke, span_resume
+     };
+     return &api;
+diff --git a/system/physmem.c b/system/physmem.c
+index a8a9ca3..17bffc3 100644
+--- a/system/physmem.c
++++ b/system/physmem.c
+@@ -379,6 +379,17 @@ address_space_translate_internal(AddressSpaceDispatch *d, hwaddr addr, hwaddr *x
+     *xlat = addr + section->offset_within_region;
+ 
+     mr = section->mr;
++    if (unlikely(mr->ops && mr->ops->resolve_ram) && !section->readonly) {
++        AddressSpace *backing = mr->ops->resolve_ram(mr->opaque, *xlat, plen);
++        if (backing) {
++            /* The window's backing is a RAM root starting at offset zero. */
++            section = address_space_lookup_region(address_space_to_dispatch(backing),
++                                                  *xlat, false);
++            mr = section->mr;
++            assert(memory_region_is_ram(mr));
++            addr = *xlat;
++        }
++    }
+ 
+     /* MMIO registers can be expected to perform full-width accesses based only
+      * on their address, without considering adjacent registers that could

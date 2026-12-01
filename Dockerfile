@@ -49,19 +49,8 @@ RUN python3 -m venv "$VIRTUAL_ENV" \
     && pip install --no-cache-dir -e src
 
 # The patched QEMU FastDyn runs in (FastDyn's patch applied to the pinned submodule)
-RUN cd third_party/common/qemu \
-    && FEATURE=../../../patches/qemu-fastdyn-ram-spans.patch \
-    && if patch -p1 -R -s -f --dry-run < "$FEATURE" >/dev/null; then :; \
-       else for P in ../../../patches/qemu-fastdyn-plugin-icount.patch \
-                     ../../../patches/qemu-fastdyn-insn-fragments.patch \
-                     ../../../patches/qemu-fastdyn-mmio.patch \
-                     ../../../patches/qemu-fastdyn-mmio-pc.patch \
-                     ../../../patches/qemu-fastdyn-constant-pc.patch \
-                     ../../../patches/qemu-fastdyn-translation-overhead.patch \
-                     "$FEATURE"; do \
-           if patch -p1 -R -s -f --dry-run < "$P" >/dev/null; then :; \
-           else patch -p1 --dry-run < "$P" && patch -p1 < "$P" || exit 1; fi; \
-       done; fi \
+RUN bash -ec 'source scripts/setup/qemu.sh; fastdyn_setup_qemu_patch "$PWD" "$PWD/third_party/common/qemu"' \
+    && cd third_party/common/qemu \
     && mkdir build && cd build \
     && ../configure --target-list=arm-softmmu,aarch64-softmmu,x86_64-softmmu,riscv32-softmmu,riscv64-softmmu --enable-plugins \
     && make -j"$(nproc)" qemu-system-arm qemu-system-aarch64 qemu-system-x86_64 qemu-system-riscv32 qemu-system-riscv64
