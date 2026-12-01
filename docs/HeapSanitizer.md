@@ -33,7 +33,7 @@ Invalid settings are rejected before guest execution. The arena must be a 4-KiB-
 
 ## Layout and lifetime
 
-The QEMU span API reserves a faulting background MemoryRegion over the arena. Each live allocation overlays ordinary RAM for just its payload pages. The background region has higher-priority fault handling and is not an unimplemented-device fallback. Revocation removes the payload mapping; the background then catches guards and retired pages.
+The QEMU span API reserves one guest window and one private RAM backing for the epoch. During address translation the window resolves each live page to ordinary RAM. Guards and retired pages resolve to the window's fault handler. A cached live load or store uses the usual TCG RAM instruction sequence. The page-state lookup occurs on refill. On Linux the backing requests base pages so touching a small payload avoids transparent huge-page allocation and compaction.
 
 For requested size `n`, ABI alignment `A = 8`, and effective granule `G = max(QEMU translation page, host page)`:
 
@@ -45,9 +45,9 @@ left pointer  = payload start
 right pointer = payload end - rounded
 ```
 
-Slots are monotonically consumed during an execution epoch. `free` revokes every payload page before returning to guest code, and a retired guest range is never made live again. Payload backing is released by QEMU and can be reused behind a different guest slot. Exhausting the arena, ledger, or mapping budget ends the execution as `resource_exhausted`; the checker never falls back to the original allocator or recycles an address.
+Slots are monotonically consumed during an execution epoch. Free retires every payload page before returning to guest code. The backend keeps backing for touched pages until process exit and reports reserved, revoked, and reclaimed bytes separately. The example reserves 16 MiB of guest address space, 16 MiB of host RAM address space and a 16 KiB page-state table. Host RSS depends on the pages touched. Exhausting the slot or history budget yields `resource_exhausted`.
 
-The generic QEMU support is deliberately separate from feature policy. `qemu_plugin_get_span_api` reserves, maps, revokes, resumes after a topology change, and reports an arena fault. Mapping mutations use normal QEMU memory-topology invalidation, including the fork's soft-TLB and supercache mapping-change paths. `resume_at` exits the current translated block, so the original allocator/free body is bypassed rather than merely changing its PC in an instruction callback.
+Initial reservation changes the QEMU memory topology. The reset hook exits to the outer CPU loop so pending dispatch updates complete. Subsequent map and revoke operations publish page-state changes and synchronously call the existing full TLB flush on the sole vCPU. That flush covers the main and victim entries across MMU contexts, clears the jump cache, and notifies supercache. The allocator hooks set the ABI result and Thumb PC and use FastDyn's control-flow-changing callback flag to emit an unconditional translated-block exit.
 
 ## Coverage matrix
 
@@ -103,7 +103,28 @@ python -m pytest -q tests/unit/test_virtual_preprocessing.py
 
 The probe suite validates both placements' valid accesses for sizes 1, 7, 8, 9, 13, 4095, 4096, 4097, and 12320; read/write guards; wide cross-boundary accesses; every large-object page after free; warm stale accesses; no slot reuse; invalid frees; exhaustion; padding; and guard-skipping expected misses. It also verifies that the original fixture allocator bodies cannot run.
 
-## Reproducible measurements
+## Queue workload performance
+
+The acceptance threshold was at most 5% added mean elapsed time in the single-worker FreeRTOS queue interval. Each run starts at reset and ends at the second task-delay entry, including arena reservation, 70 allocations and 64 frees. Each of 30 blocks ran the original allocator, guarded left and guarded right sequentially on the same host core. The order rotated through all six permutations. All 90 runs completed. The original build used FastDyn `5f2ed335` and QEMU `957530a`. The sparse-window QEMU change is `9b5518a`. The workload ELF was identical across builds.
+
+| Mode | Mean interval | Change from original | Mean whole-command wall |
+| --- | ---: | ---: | ---: |
+| Original FreeRTOS allocator | 5.179 ms | reference | 966.5 ms |
+| Guarded left | 4.771 ms | −7.9% | 972.8 ms |
+| Guarded right | 4.697 ms | −9.3% | 987.0 ms |
+
+Both placements met the threshold on this workload. A paired-block percentile bootstrap of the ratio of means (10,000 resamples, seed 803) gives 95% intervals of −12.5% to −2.4% for left and −12.6% to −5.9% for right. The replacement bypasses the original FreeRTOS heap bookkeeping. The comparison measures the net effect of replacement and protection. Mean reservation cost was 0.18 ms and map plus revoke cost was 0.20 ms per run. The guest-interval clock stops at the workload endpoint, before writing the report. Whole-command wall time includes preparation, reporting and shutdown.
+
+Eight additional two-core trials per configuration measured **1.187 s wall and 2.007 child CPU-seconds per checked left/right pair**. Two independent original runs took 1.031 s wall and 1.915 child CPU-seconds combined. This gives 0.84 fully checked inputs/s versus 1.94 original-allocator executions/s on the same two-core budget.
+
+Reproduce from the FastSan root with the venv active and a separately built original checkout at the revisions above. Select available host CPUs with `taskset`. Each output directory must be new. Individual measurements and host details accompany the benchmark in [sparse.jsonl](../benchmarks/heap_sanitizer/sparse.jsonl).
+
+```sh
+taskset -c 3 python benchmarks/heap_sanitizer/compare.py /path/to/original out-single --blocks 30
+taskset -c 3,4 python benchmarks/heap_sanitizer/compare.py /path/to/original out-pairs --blocks 0 --pairs 8
+```
+
+## Earlier per-allocation MemoryRegion backend
 
 The initial real-firmware workload is a queue create/send/receive/delete loop. It performs 70 allocations and 64 frees per run. Five runs used FastDyn `5f2ed335` as the original-allocator baseline and QEMU `957530a`; cold process startup is included. `guest_interval` is the instrumented guest interval and `vCPU` is its thread CPU time. Values are mean plus/minus sample standard deviation, milliseconds unless stated.
 

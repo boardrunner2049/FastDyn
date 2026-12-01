@@ -19,9 +19,9 @@ typedef struct {
     Allocation *slots;
     unsigned base, bytes, limit, right, hits, start_pc, granule;
     unsigned cursor, count, capacity, frees, live, peak_live, peak_objects;
-    unsigned live_span, peak_span, reclaimed;
+    unsigned live_span, peak_span, retired_bytes;
     unsigned mapping_operations, revocation_operations;
-    uint64_t started, cpu_started, mapping_ns, requested_total;
+    uint64_t started, cpu_started, reservation_ns, mapping_ns, requested_total;
     bool restart;
     char output[PATH_MAX];
 } Heap;
@@ -41,6 +41,8 @@ static void finish(Heap *h, int code, const char *status, const char *reason,
                    unsigned address, uint64_t pc, const char *op, unsigned width,
                    Allocation *a)
 {
+    uint64_t elapsed = now(CLOCK_MONOTONIC) - h->started;
+    uint64_t cpu_elapsed = now(CLOCK_THREAD_CPUTIME_ID) - h->cpu_started;
     FILE *out = fopen(h->output, "w");
     if (!out) {
         virtual_log(h->sdk, VIRTUAL_LOG_ERROR, "cannot write heap result");
@@ -52,18 +54,20 @@ static void finish(Heap *h, int code, const char *status, const char *reason,
             "\"allocations\":%u,\"frees\":%u,\"requested_total\":%" G_GUINT64_FORMAT ","
             "\"peak_live_bytes\":%u,\"peak_objects\":%u,\"arena_used\":%u,"
             "\"ledger_bytes\":%zu,\"peak_payload_mapping_bytes\":%u,"
-            "\"unmapped_payload_bytes\":%u,\"granule\":%u,\"host_page\":%u,\"tcg_page\":%u,"
-            "\"mapping_ns\":%" G_GUINT64_FORMAT ",\"mapping_operations\":%u,"
+            "\"revoked_payload_bytes\":%u,\"reclaimed_payload_bytes\":0,"
+            "\"backing_reserved_bytes\":%u,\"page_state_bytes\":%u,"
+            "\"granule\":%u,\"host_page\":%u,\"tcg_page\":%u,"
+            "\"reservation_ns\":%" G_GUINT64_FORMAT ",\"mapping_ns\":%" G_GUINT64_FORMAT ",\"mapping_operations\":%u,"
             "\"revocation_operations\":%u,\"translated_live_access_checks\":0,"
             "\"guest_interval_ns\":%" G_GUINT64_FORMAT ","
             "\"vcpu_thread_ns\":%" G_GUINT64_FORMAT,
             status, reason, address, pc, op, width, h->right ? "right" : "left",
             h->count, h->frees, h->requested_total, h->peak_live, h->peak_objects,
-            h->cursor, h->capacity * sizeof(*a), h->peak_span, h->reclaimed,
+            h->cursor, h->capacity * sizeof(*a), h->peak_span, h->retired_bytes,
+            h->arena ? h->bytes : 0, h->arena ? h->bytes / h->ops->translation_page : 0,
             h->granule, h->ops ? h->ops->host_page : 0, h->ops ? h->ops->translation_page : 0,
-            h->mapping_ns, h->mapping_operations, h->revocation_operations,
-            now(CLOCK_MONOTONIC) - h->started,
-            now(CLOCK_THREAD_CPUTIME_ID) - h->cpu_started);
+            h->reservation_ns, h->mapping_ns, h->mapping_operations, h->revocation_operations,
+            elapsed, cpu_elapsed);
     if (a) {
         fprintf(out, ",\"allocation_id\":%zu,\"pointer\":%u,\"requested\":%u,"
                 "\"rounded\":%u,\"tail_slack\":%u,\"leading_guard\":[%u,%u],"
@@ -117,6 +121,7 @@ static void start(unsigned cpu, void *userdata)
     char plan[PATH_MAX];
     if (h->restart) {
         h->restart = false;
+        h->reservation_ns = now(CLOCK_MONOTONIC) - h->started;
         return;
     }
     if (h->arena) {
@@ -134,7 +139,7 @@ static void start(unsigned cpu, void *userdata)
         exit(74);
     }
     h->ops = virtual_span_api(h->sdk);
-    if (!h->ops || h->ops->version != 1) {
+    if (!h->ops || h->ops->version != 2) {
         finish(h, 88, "unsupported", "mapping_api", 0, h->start_pc, "reserve", 0, NULL);
     }
     h->granule = MAX(h->ops->translation_page, h->ops->host_page);
@@ -162,7 +167,7 @@ static void allocate(unsigned cpu, void *userdata)
     unsigned n = virtual_read_register(h->sdk, VIRTUAL_ARM_V7M_R0);
     if (!n) {
         virtual_write_register(h->sdk, VIRTUAL_ARM_V7M_R0, 0);
-        h->ops->resume_at(lr);
+        virtual_write_register(h->sdk, VIRTUAL_ARM_V7M_PC, lr);
         return;
     }
     uint64_t g = h->granule;
@@ -199,7 +204,8 @@ static void allocate(unsigned cpu, void *userdata)
     h->peak_objects = MAX(h->peak_objects, h->count - h->frees);
     h->peak_span = MAX(h->peak_span, h->live_span);
     virtual_write_register(h->sdk, VIRTUAL_ARM_V7M_R0, a->pointer);
-    h->ops->resume_at(lr);
+    /* The rule's RW_CFI flag emits an unconditional exit from this TB. */
+    virtual_write_register(h->sdk, VIRTUAL_ARM_V7M_PC, lr);
 }
 
 static void release(unsigned cpu, void *userdata)
@@ -227,9 +233,9 @@ static void release(unsigned cpu, void *userdata)
         h->frees++;
         h->live -= a->requested;
         h->live_span -= a->end - a->begin;
-        h->reclaimed += a->end - a->begin;
+        h->retired_bytes += a->end - a->begin;
     }
-    h->ops->resume_at(lr);
+    virtual_write_register(h->sdk, VIRTUAL_ARM_V7M_PC, lr);
 }
 
 static void checkpoint(unsigned cpu, void *userdata)

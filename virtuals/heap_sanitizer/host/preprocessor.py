@@ -82,7 +82,8 @@ class HeapPreparation:
                 manifest.write_text(json.dumps(data, indent=2) + "\n")
 
         return RunPrepareResult(
-            virtuals=[VirtualInstruction(at=pc, instruction=f"heap_sanitizer_{key}")
+            virtuals=[VirtualInstruction(at=pc, instruction=f"heap_sanitizer_{key}",
+                                         args=["*"] if key in ("alloc", "free") else [])
                       for key, pc in symbols.items()],
             artifacts=[manifest, plan], cleanup=[finalize],
         )
