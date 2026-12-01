@@ -150,8 +150,11 @@ def rundir_oracle(run_dir, timeout_s):
                    "(launch resets every RAM bank, so a file put there by hand is lost).")
 @click.option("--input-bank", default="input", show_default=True,
               help="Id of the file-backed memory bank that receives --inputs.")
+@click.option("--immutable-firmware", is_flag=True,
+              help="Skip live guest-instruction checks on restore. Use the exact firmware "
+                   "that produced the cache and keep its executable bytes immutable.")
 @click.option("--json", "as_json", is_flag=True)
-def rundir_launch(run_dir, timeout_s, reference_norm, input_file, input_bank, as_json):
+def rundir_launch(run_dir, timeout_s, reference_norm, input_file, input_bank, immutable_firmware, as_json):
     """Run FastDyn once in RUN_DIR, then the post-run proof; writes run.json.
 
     Exit status 0 only when the verdict is PASS (or NOT_PROVED for an
@@ -163,7 +166,7 @@ def rundir_launch(run_dir, timeout_s, reference_norm, input_file, input_bank, as
     inputs = {input_bank: input_file} if input_file else None
     try:
         doc = launch(RunDir.open(run_dir), timeout_s=timeout_s, reference_norm=reference_norm,
-                     inputs=inputs)
+                     inputs=inputs, immutable_firmware=immutable_firmware)
     except RunDirError as e:
         click.echo(f"refused: {e}", err=True)
         sys.exit(2)
@@ -177,6 +180,8 @@ def rundir_launch(run_dir, timeout_s, reference_norm, input_file, input_bank, as
     if reference_norm is not None and ref_equal is not True:
         click.echo("output differs from --reference-norm", err=True)
         ok = False
+    if doc.get("immutable_firmware_error"):
+        click.echo(doc["immutable_firmware_error"], err=True)
     sys.exit(0 if ok else 1)
 
 

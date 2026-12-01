@@ -103,6 +103,29 @@ An untimed single run (no campaign) is `scopt deploy` + `scopt rundir launch`
 Arms, pairing, sample validity and freeze rules are documented in
 `docs/timing-and-report.md` and `docs/b5-campaign.md`.
 
+### Restoring immutable firmware
+
+By default, FastDyn checks each saved translation block's guest instructions
+against live guest memory on restore. If the deployed firmware is the exact
+image used for capture and its executable bytes stay fixed, enable immutable
+firmware for that launch.
+
+```sh
+scopt rundir launch "$RUN_DIR" --immutable-firmware
+```
+
+This skips live guest-code hash verification during restore. It applies
+to all cached executable addresses, including executable RAM. Rebuild the
+cache when the image changes. Use the default for firmware that patches or
+overlays code at runtime. Cache record checksums, translation keys, mapping
+checks, invalidation and interrupt handling still apply. Capture stores the
+usual hashes, so a later launch can use the same artifact with verification.
+
+Direct FastDyn launches can set `QEMU_SC_IMMUTABLE_FIRMWARE=1`. Leave it unset
+for the default. With the scopt option, `run.restore.json` records
+`immutable_firmware: true` and `guest_hash_checks: 0` for the whole process.
+The launcher reports an error if QEMU cannot confirm the requested policy.
+
 ## 5. Report (one command, from the measurements)
 
 ```sh

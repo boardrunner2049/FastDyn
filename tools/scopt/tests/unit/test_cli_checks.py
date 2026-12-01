@@ -160,3 +160,65 @@ def test_launch_loads_input_after_ram_reset(run_dir, tmp_path):
     data = Path(info["input"]["bank_file"]).read_bytes()
     assert Path(info["input"]["bank_file"]).parent == bank
     assert data[:2] == b"\xaa\xbb" and len(data) == 4096
+
+
+@pytest.mark.parametrize(("immutable", "expected"), [(False, False), (True, True)])
+def test_rundir_immutable_firmware_option(run_dir, monkeypatch, immutable, expected):
+    from scopt.run import launcher
+
+    def fake_launch(rd, **kwargs):
+        assert kwargs["immutable_firmware"] is expected
+        return {"verdict": "PASS", "exit_code": 0, "appended": 0, "bench": None, "proof": None}
+
+    monkeypatch.setattr(launcher, "launch", fake_launch)
+    args = ["rundir", "launch", str(run_dir.root)]
+    if immutable:
+        args.append("--immutable-firmware")
+    load_commands()
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 0, result.output
+
+
+def test_immutable_firmware_restore_evidence(tmp_path):
+    from scopt.run.restore_stats import check_immutable_firmware, restore_environment
+
+    path = tmp_path / "run.restore.json"
+    checked = restore_environment(path, immutable_firmware=False)
+    assert checked == {"QEMU_SC_RESTORE_STATS": str(path)}
+    assert restore_environment(path, immutable_firmware=True) == {
+        **checked, "QEMU_SC_IMMUTABLE_FIRMWARE": "1",
+    }
+    stats = {"schema": "fastdyn.supercache_restore_stats/1",
+             "immutable_firmware": True, "guest_hash_checks": 0}
+    check_immutable_firmware(stats)
+    for invalid in ({}, dict(stats, immutable_firmware=False), dict(stats, guest_hash_checks=1)):
+        with pytest.raises(ValueError, match="zero guest-code checks"):
+            check_immutable_firmware(invalid)
+
+
+@pytest.mark.parametrize("supports_option", [True, False])
+def test_launcher_requires_fresh_immutable_firmware_evidence(run_dir, tmp_path, monkeypatch, supports_option):
+    from scopt.run import launcher
+
+    # The unit fixture runs a stand-in for FastDyn on any test host.
+    setarch = tmp_path / "setarch"
+    setarch.write_text('#!/bin/sh\nshift 2\nexec "$@"\n')
+    setarch.chmod(0o755)
+    binary = tmp_path / "fastdyn"
+    receipt = json.dumps({"schema": "fastdyn.supercache_restore_stats/1", "immutable_firmware": True,
+                          "guest_hash_checks": 0})
+    script = '#!/bin/sh\ntest "$QEMU_SC_IMMUTABLE_FIRMWARE" = 1 || exit 3\n'
+    if supports_option:
+        script += f"""echo '{receipt}' > "$QEMU_SC_RESTORE_STATS"\n"""
+    binary.write_text(script)
+    binary.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setattr(launcher, "FASTDYN_BIN", binary)
+    monkeypatch.setattr(launcher, "FASTDYN_SRC", tmp_path)
+    (run_dir.root / "run.restore.json").write_text(receipt)
+    observed = launcher.launch(run_dir, immutable_firmware=True)
+    if supports_option:
+        assert observed["verdict"] == "NOT_PROVED" and observed["immutable_firmware"] is True
+    else:
+        assert observed["verdict"] == "INVALID_immutable_firmware"
+        assert "immutable_firmware_error" in observed
