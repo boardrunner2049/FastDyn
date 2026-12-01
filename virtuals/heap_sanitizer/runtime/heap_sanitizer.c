@@ -8,20 +8,26 @@
 #include <time.h>
 
 typedef struct {
-    unsigned begin, end, pointer, requested, rounded, alloc_pc, free_pc;
+    unsigned begin, end, pointer, requested, rounded, alloc_pc, free_pc, id;
     PluginSpan *mapping;
 } Allocation;
+
+typedef struct {
+    unsigned size, next, end;
+} Bin;
 
 typedef struct {
     const VirtualContext *sdk;
     const struct qemu_plugin_span_api *ops;
     PluginArena *arena;
     Allocation *slots;
+    Bin *bins;
+    unsigned bin_count, slot_count, prepared_slots, prepared_hits, prepared_bytes;
     unsigned base, bytes, limit, right, hits, start_pc, granule;
     unsigned cursor, count, capacity, frees, live, peak_live, peak_objects;
     unsigned live_span, peak_span, retired_bytes;
     unsigned mapping_operations, revocation_operations;
-    uint64_t started, cpu_started, reservation_ns, mapping_ns, requested_total;
+    uint64_t started, cpu_started, reservation_ns, mapping_ns, requested_total, preallocation_ns;
     bool restart;
     char output[PATH_MAX];
 } Heap;
@@ -59,6 +65,10 @@ static void finish(Heap *h, int code, const char *status, const char *reason,
             "\"granule\":%u,\"host_page\":%u,\"tcg_page\":%u,"
             "\"reservation_ns\":%" G_GUINT64_FORMAT ",\"mapping_ns\":%" G_GUINT64_FORMAT ",\"mapping_operations\":%u,"
             "\"revocation_operations\":%u,\"translated_live_access_checks\":0,"
+            "\"preallocated_slots\":%u,\"preallocated_hits\":%u,"
+            "\"preallocated_payload_bytes\":%u,\"bin_metadata_bytes\":%zu,"
+            "\"preallocation_ns\":%" G_GUINT64_FORMAT ","
+            "\"execution_after_setup_ns\":%" G_GUINT64_FORMAT ","
             "\"guest_interval_ns\":%" G_GUINT64_FORMAT ","
             "\"vcpu_thread_ns\":%" G_GUINT64_FORMAT,
             status, reason, address, pc, op, width, h->right ? "right" : "left",
@@ -67,13 +77,16 @@ static void finish(Heap *h, int code, const char *status, const char *reason,
             h->arena ? h->bytes : 0, h->arena ? h->bytes / h->ops->translation_page : 0,
             h->granule, h->ops ? h->ops->host_page : 0, h->ops ? h->ops->translation_page : 0,
             h->reservation_ns, h->mapping_ns, h->mapping_operations, h->revocation_operations,
+            h->prepared_slots, h->prepared_hits, h->prepared_bytes,
+            h->bin_count * sizeof(*h->bins), h->preallocation_ns,
+            elapsed - h->reservation_ns,
             elapsed, cpu_elapsed);
     if (a) {
-        fprintf(out, ",\"allocation_id\":%zu,\"pointer\":%u,\"requested\":%u,"
+        fprintf(out, ",\"allocation_id\":%u,\"pointer\":%u,\"requested\":%u,"
                 "\"rounded\":%u,\"tail_slack\":%u,\"leading_guard\":[%u,%u],"
                 "\"payload\":[%u,%u],\"trailing_guard\":[%u,%u],"
                 "\"alloc_return_pc\":%u,\"free_return_pc\":%u",
-                (size_t)(a - h->slots) + 1, a->pointer, a->requested, a->rounded,
+                a->id, a->pointer, a->requested, a->rounded,
                 a->rounded - a->requested, a->begin - h->granule, a->begin,
                 a->begin, a->end, a->end, a->end + h->granule, a->alloc_pc, a->free_pc);
     }
@@ -89,7 +102,7 @@ static void finish(Heap *h, int code, const char *status, const char *reason,
 
 static Allocation *lookup(Heap *h, uint64_t addr)
 {
-    size_t lo = 0, hi = h->count;
+    size_t lo = 0, hi = h->slot_count;
     while (lo < hi) {
         size_t mid = lo + (hi - lo) / 2;
         Allocation *a = &h->slots[mid];
@@ -109,10 +122,72 @@ static void fault(void *opaque, uint64_t addr, unsigned width, bool write, uint6
     Heap *h = opaque;
     Allocation *a = lookup(h, addr);
     const char *reason = "unallocated_arena";
-    if (a) {
+    if (a && a->id) {
         reason = addr >= a->begin && addr < a->end ? "use_after_free" : "spatial_guard";
+    } else {
+        a = NULL;
     }
     finish(h, 86, "violation", reason, addr, pc, write ? "write" : "read", width, a);
+}
+
+static void grow_ledger(Heap *h, unsigned needed, unsigned pc)
+{
+    if (needed <= h->capacity) {
+        return;
+    }
+    unsigned capacity = MIN((uint64_t)h->limit,
+                            MAX(needed, MAX(16u, 2ull * h->capacity)));
+    Allocation *slots = g_try_realloc_n(h->slots, capacity, sizeof(*slots));
+    if (!slots) {
+        finish(h, 87, "resource_exhausted", "history", 0, pc, "allocate", 0, NULL);
+    }
+    h->slots = slots;
+    h->capacity = capacity;
+}
+
+static void prepare_bins(Heap *h, FILE *plan)
+{
+    uint64_t started = now(CLOCK_MONOTONIC);
+    if (!h->bin_count) {
+        return;
+    }
+    if (h->ops->version < 3 || !h->ops->prepare || !h->ops->activate) {
+        finish(h, 88, "unsupported", "prepared_span_api", 0, h->start_pc, "prepare", 0, NULL);
+    }
+    h->bins = g_try_new0(Bin, h->bin_count);
+    if (!h->bins) {
+        finish(h, 87, "resource_exhausted", "bin_metadata", 0, h->start_pc, "prepare", 0, NULL);
+    }
+    for (unsigned i = 0; i < h->bin_count; ++i) {
+        unsigned size, count;
+        if (fscanf(plan, "%u%u", &size, &count) != 2) {
+            exit(74);
+        }
+        uint64_t g = h->granule;
+        uint64_t span = ((uint64_t)size + g - 1) & ~(g - 1);
+        if (!size || !count || count > h->limit - h->slot_count ||
+            (span + 2*g) * count > h->bytes - h->cursor) {
+            finish(h, 87, "resource_exhausted", "preallocation_budget", 0,
+                   h->start_pc, "prepare", 0, NULL);
+        }
+        grow_ledger(h, h->slot_count + count, h->start_pc);
+        h->bins[i] = (Bin){span, h->slot_count, h->slot_count + count};
+        for (unsigned j = 0; j < count; ++j) {
+            unsigned begin = h->base + h->cursor + g;
+            PluginSpan *mapping = h->ops->prepare(h->arena, begin - h->base, span, true);
+            if (!mapping) {
+                finish(h, 87, "resource_exhausted", "payload_preparation", begin,
+                       h->start_pc, "prepare", 0, NULL);
+            }
+            h->slots[h->slot_count++] = (Allocation){
+                .begin = begin, .end = begin + span, .mapping = mapping,
+            };
+            h->cursor += span + 2*g;
+            h->prepared_bytes += span;
+            h->prepared_slots++;
+        }
+    }
+    h->preallocation_ns = now(CLOCK_MONOTONIC) - started;
 }
 
 static void start(unsigned cpu, void *userdata)
@@ -135,17 +210,26 @@ static void start(unsigned cpu, void *userdata)
     }
     FILE *in = fopen(plan, "r");
     if (!in || fscanf(in, "%u%u%u%u%u%u", &h->base, &h->bytes, &h->limit,
-                      &h->right, &h->hits, &h->start_pc) != 6 || fclose(in)) {
+                      &h->right, &h->hits, &h->start_pc) != 6) {
+        exit(74);
+    }
+    /* A six-field plan from an older host means no prepared bins. */
+    int fields = fscanf(in, "%u", &h->bin_count);
+    if ((fields != 1 && fields != EOF) || h->bin_count > h->limit) {
         exit(74);
     }
     h->ops = virtual_span_api(h->sdk);
-    if (!h->ops || h->ops->version != 2) {
+    if (!h->ops || h->ops->version < 2 || h->ops->version > 3) {
         finish(h, 88, "unsupported", "mapping_api", 0, h->start_pc, "reserve", 0, NULL);
     }
     h->granule = MAX(h->ops->translation_page, h->ops->host_page);
     if ((h->base | h->bytes) % h->granule || h->granule % 8 ||
         !(h->arena = h->ops->reserve(h->base, h->bytes, fault, h))) {
         finish(h, 88, "unsupported", "arena_reservation", h->base, h->start_pc, "reserve", 0, NULL);
+    }
+    prepare_bins(h, in);
+    if (fclose(in)) {
+        exit(74);
     }
     h->restart = true;
     h->ops->resume_at(h->start_pc | 1);
@@ -173,30 +257,44 @@ static void allocate(unsigned cpu, void *userdata)
     uint64_t g = h->granule;
     uint64_t rounded = ((uint64_t)n + 7) & ~UINT64_C(7);
     uint64_t span = (rounded + g - 1) & ~(g - 1);
-    if (h->count >= h->limit || span + 2*g > h->bytes - h->cursor) {
-        finish(h, 87, "resource_exhausted", "slot_budget", 0, lr, "allocate", n, NULL);
-    }
-    if (h->count == h->capacity) {
-        unsigned capacity = MIN((uint64_t)h->limit, MAX(16u, 2ull * h->capacity));
-        Allocation *slots = g_try_realloc_n(h->slots, capacity, sizeof(*slots));
-        if (!slots) {
-            finish(h, 87, "resource_exhausted", "history", 0, lr, "allocate", n, NULL);
+    Allocation *a = NULL;
+    for (unsigned i = 0; i < h->bin_count; ++i) {
+        Bin *bin = &h->bins[i];
+        if (span <= bin->size && bin->next < bin->end) {
+            a = &h->slots[bin->next++];
+            break;
         }
-        h->slots = slots;
-        h->capacity = capacity;
     }
-    unsigned begin = h->base + h->cursor + g;
-    unsigned end = begin + span;
+    if (!a) {
+        if (h->slot_count >= h->limit || span + 2*g > h->bytes - h->cursor) {
+            finish(h, 87, "resource_exhausted", "slot_budget", 0, lr, "allocate", n, NULL);
+        }
+        grow_ledger(h, h->slot_count + 1, lr);
+        unsigned begin = h->base + h->cursor + g;
+        a = &h->slots[h->slot_count++];
+        *a = (Allocation){ .begin = begin, .end = begin + span };
+        h->cursor += span + 2*g;
+    }
+    span = a->end - a->begin;
     uint64_t t = now(CLOCK_MONOTONIC);
-    PluginSpan *mapping = h->ops->map(h->arena, begin - h->base, span);
-    h->mapping_ns += now(CLOCK_MONOTONIC) - t;
-    if (!mapping) {
-        finish(h, 87, "resource_exhausted", "payload_mapping", begin, lr, "allocate", n, NULL);
+    if (a->mapping) {
+        if (!h->ops->activate(h->arena, a->mapping)) {
+            finish(h, 88, "unsupported", "payload_activation", a->begin, lr, "allocate", n, NULL);
+        }
+        h->prepared_hits++;
+    } else {
+        a->mapping = h->ops->map(h->arena, a->begin - h->base, span);
     }
-    Allocation *a = &h->slots[h->count++];
+    h->mapping_ns += now(CLOCK_MONOTONIC) - t;
+    if (!a->mapping) {
+        finish(h, 87, "resource_exhausted", "payload_mapping", a->begin, lr, "allocate", n, NULL);
+    }
     h->mapping_operations++;
-    *a = (Allocation){begin, end, h->right ? end - rounded : begin, n, rounded, lr, 0, mapping};
-    h->cursor += span + 2*g;
+    a->id = ++h->count;
+    a->pointer = h->right ? a->end - rounded : a->begin;
+    a->requested = n;
+    a->rounded = rounded;
+    a->alloc_pc = lr;
     h->requested_total += n;
     h->live += n;
     h->live_span += span;
@@ -215,14 +313,14 @@ static void release(unsigned cpu, void *userdata)
     unsigned p = virtual_read_register(h->sdk, VIRTUAL_ARM_V7M_R0);
     if (p) {
         Allocation *a = lookup(h, p);
-        if (!a || p != a->pointer || !a->mapping) {
+        if (!a || !a->id || p != a->pointer || !a->mapping) {
             const char *reason = "invalid_free";
             if (a && p == a->pointer) {
                 reason = "double_free";
             } else if (a && p > a->pointer && p - a->pointer < a->requested) {
                 reason = "interior_free";
             }
-            finish(h, 86, "violation", reason, p, lr, "free", 0, a);
+            finish(h, 86, "violation", reason, p, lr, "free", 0, a && a->id ? a : NULL);
         }
         a->free_pc = lr;
         uint64_t t = now(CLOCK_MONOTONIC);

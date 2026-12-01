@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -331,7 +332,8 @@ def test_object_sanitizer_normalizes_a_selected_custom_allocation_site(tmp_path)
     assert "Reset_Handler" in sites
 
 
-def test_heap_sanitizer_prepares_a_complete_freertos_interception_plan(tmp_path):
+@pytest.mark.parametrize("bins", [[], [{"size": 4096, "count": 128}]])
+def test_heap_sanitizer_prepares_a_complete_freertos_interception_plan(tmp_path, bins):
     cpu = _Cpu(plugin_config={"heap_sanitizer": {
         "enabled": True,
         "placement": "left",
@@ -341,6 +343,7 @@ def test_heap_sanitizer_prepares_a_complete_freertos_interception_plan(tmp_path)
         "history_limit": 1024,
         "finish_at": "vTaskDelay",
         "finish_hits": 2,
+        "preallocate": bins,
     }})
     cpu.binary = str(Path("tests/binaries/heap_sanitizer/queue_workload.elf").resolve())
     machine = _Machine(cpu)
@@ -358,6 +361,28 @@ def test_heap_sanitizer_prepares_a_complete_freertos_interception_plan(tmp_path)
     assert '"live_access_instrumentation": "none"' in manifest
     assert '"pvPortMalloc(size) -> pointer"' in manifest
     assert plan.startswith("1610612736 16777216 1024 0 2 ")
+    assert json.loads(manifest)["preallocate"] == bins
+
+
+@pytest.mark.parametrize("bins", [
+    True, {"size": 4096, "count": 1}, [{"size": 4096}],
+    [{"size": 4096, "count": True}], [{"size": 4097, "count": 1}],
+    [{"size": 4096, "count": 1}, {"size": 4096, "count": 2}],
+    [{"size": 4096, "count": 513}, {"size": 8192, "count": 512}],
+    [{"size": 16777216, "count": 1}],
+])
+def test_heap_sanitizer_rejects_invalid_preallocation_budgets(tmp_path, bins):
+    context = RunContext(
+        binary=Path("tests/binaries/heap_sanitizer/queue_workload.elf").resolve(),
+        architecture="arm", machine="cortexm", cpu="cortex-m4", workdir=tmp_path,
+        plugin_name="heap_sanitizer", settings={
+            "placement": "left", "allocator_model": "freertos", "preallocate": bins,
+            "arena_base": 0x60000000, "arena_size": 0x01000000,
+            "history_limit": 1024, "finish_at": "vTaskDelay",
+        },
+    )
+    with pytest.raises(VirtualPreparationError):
+        RUN_PREPROCESSORS["heap_sanitizer"].prepare.prepare(context)
 
 
 def test_heap_sanitizer_rejects_an_unsafe_device_access_configuration(tmp_path):

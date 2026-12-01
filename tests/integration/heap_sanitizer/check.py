@@ -26,6 +26,11 @@ def run(args, test):
     cfg = Path(f"configs/heap_sanitizer/{side}.toml").read_text()
     cfg = cfg.replace(FIRMWARE, str(elf)).replace("STM32F429", "generic-cortexm")
     cfg = cfg.replace('"vTaskDelay"', '"probe_done"').replace("finish_hits = 2", "finish_hits = 1")
+    if args.preallocate:
+        bins = "[{size = 4096, count = 8}, {size = 12288, count = 2}]"
+        if case == 12:
+            bins = "[{size = 12288, count = 1}]"
+        cfg += f"\npreallocate = {bins}\n"
     if case == 12:
         cfg = cfg.replace("history_limit = 1024", "history_limit = 1")
     if case in (5, 11):
@@ -50,12 +55,20 @@ def run(args, test):
                 assert manifest["free_return_pc"] and manifest["allocation_id"] == 1
         if case == 0:
             assert manifest["allocations"] == manifest["frees"] == 9
+        if args.preallocate:
+            assert manifest["preallocated_slots"] == (1 if case == 12 else 10)
+            assert manifest["preallocated_hits"] > 0
+            if case == 13:
+                assert manifest["allocations"] > manifest["preallocated_hits"]
+        if case == 14:
+            assert "allocation_id" not in manifest
     return name
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("output", type=lambda s: Path(s).resolve())
+    p.add_argument("--preallocate", action="store_true", help="exercise guarded bins and fallback")
     args = p.parse_args()
     args.output.mkdir(parents=True)
     tests = []
@@ -71,6 +84,10 @@ def main():
             for page in range(3):
                 add(side, 5 if page == 1 else 11, "use_after_free", write, page, 7 if page else 0)
     add("right", 3, "workload_endpoint", 1)
+    if args.preallocate:
+        for side in ("left", "right"):
+            add(side, 13, "workload_endpoint")
+            add(side, 14, "unallocated_arena")
     for case, reason in [(6, "double_free"), (7, "interior_free"), (8, "invalid_free"),
                          (9, "slot_budget"), (12, "slot_budget")]:
         add("left", case, reason)

@@ -6,7 +6,7 @@
 
 ## Run it
 
-Build with `source ./setup.sh --build-qemu` from the checkout root. The submodule pin is the published QEMU revision `957530a`. Setup applies the tracked RAM-span and sparse-window patches in order and builds the matching runtime. The QEMU `FastSan` review branch contains the same code at `7af3b4f`. Build the queue firmware with the pinned kernel before running either placement.
+Build with `source ./setup.sh --build-qemu` from the checkout root. The submodule pin is the published QEMU revision `957530a`. Setup applies the tracked RAM-span, sparse-window and prepared-span patches in order and builds the matching runtime. The QEMU `FastSan` review branch contains the same code. Build the queue firmware with the pinned kernel before running either placement.
 
 ```sh
 git clone --branch V11.1.0 --depth 1 https://github.com/FreeRTOS/FreeRTOS-Kernel.git /tmp/fastsan-freertos-kernel
@@ -32,6 +32,8 @@ history_limit = 1024
 finish_at = "vTaskDelay"
 finish_hits = 2
 input_id = "optional-stable-input-name"
+# Optional, empty by default. Each slot is consumed once per epoch.
+preallocate = [{size = 4096, count = 128}]
 ```
 
 Invalid settings are rejected before guest execution. The arena must be a 4-KiB-aligned range in Cortex-M external RAM, outside configured device ranges. The preprocessor resolves `Reset_Handler`, allocator functions, and the named finish hook from the firmware's symbols.
@@ -53,6 +55,37 @@ right pointer = payload end - rounded
 Slots are monotonically consumed during an execution epoch. Free retires every payload page before returning to guest code. The backend keeps backing for touched pages until process exit and reports reserved, revoked, and reclaimed bytes separately. The example reserves 16 MiB of guest address space, 16 MiB of host RAM address space and a 16 KiB page-state table. Host RSS depends on the pages touched. Exhausting the slot or history budget yields `resource_exhausted`.
 
 Initial reservation changes the QEMU memory topology. The reset hook exits to the outer CPU loop so pending dispatch updates complete. Subsequent map and revoke operations publish page-state changes and synchronously call the existing full TLB flush on the sole vCPU. That flush covers the main and victim entries across MMU contexts, clears the jump cache, and notifies supercache. The allocator hooks set the ABI result and Thumb PC and use FastDyn's control-flow-changing callback flag to emit an unconditional translated-block exit.
+
+## Optional guarded bins
+
+`preallocate` accepts an array of `{size, count}` tables. Sizes must be distinct
+positive multiples of 4096 and counts must be positive integers. Preparation
+sorts bins by size and checks their combined history and arena budgets. At
+runtime each payload capacity is rounded up to the effective enforcement
+granule. Every slot has its own leading and trailing guards.
+
+The generic QEMU span API v3 adds `prepare` and `activate` operations. At reset,
+the plugin prepares each slot's descriptor, host-owned ledger entry and populated
+RAM backing. Prepared payloads and guards stay inaccessible to the guest.
+Allocation consumes the next unused slot from the smallest available bin that
+fits, then activates that payload and returns the correctly aligned pointer.
+Requests outside the available bins use fresh on-demand slots after the bin
+reservations. Free revokes the payload permanently for the epoch. Bin counts
+therefore describe cumulative allocation capacity. A freed slot remains retired.
+
+Both activation and free retain the established TLB and supercache invalidation.
+The ordinary translated live-access path is identical for both allocation modes.
+The ledger remains sorted by slot address and records allocation IDs separately,
+so a large-bin allocation followed by a small-bin allocation is attributed
+correctly. An access to a prepared but unissued payload reports `unallocated_arena`.
+
+Prepared slots consume arena and history capacity immediately. The reported
+`arena_used` includes their guards and payload spans, including unused slots.
+`preallocated_payload_bytes` records the populated payload backing,
+`preallocated_slots` counts prepared slots, and `preallocated_hits` counts those
+issued to the guest. `preallocation_ns` is part of `reservation_ns` and the
+complete `guest_interval_ns`. `execution_after_setup_ns` records the interval
+after initial preparation. Whole-command timing includes every phase.
 
 ## Coverage matrix
 
@@ -103,10 +136,17 @@ Run the focused suite after building:
 
 ```sh
 python tests/integration/heap_sanitizer/check.py /tmp/heap-sanitizer-probes
+python tests/integration/heap_sanitizer/check.py /tmp/heap-sanitizer-bin-probes --preallocate
 python -m pytest -q tests/unit/test_virtual_preprocessing.py
 ```
 
 The probe suite validates both placements' valid accesses for sizes 1, 7, 8, 9, 13, 4095, 4096, 4097, and 12320; read/write guards; wide cross-boundary accesses; every large-object page after free; warm stale accesses; no slot reuse; invalid frees; exhaustion; padding; and guard-skipping expected misses. It also verifies that the original fixture allocator bodies cannot run.
+
+The bin variant also validates inaccessible unissued payloads, mixed size-class
+allocation order, exhaustion of prepared slots followed by fallback, and
+nonreuse after free. The 38 bin cases and 34 on-demand cases pass with both
+placements represented. The repository unit suite passes 378 tests, and the
+ordinary FreeRTOS example and a paired bin execution complete successfully.
 
 ## Queue workload performance
 
@@ -127,6 +167,41 @@ Reproduce from the FastSan root with the venv active and a separately built orig
 ```sh
 taskset -c 3 python benchmarks/heap_sanitizer/compare.py /path/to/original out-single --blocks 30
 taskset -c 3,4 python benchmarks/heap_sanitizer/compare.py /path/to/original out-pairs --blocks 0 --pairs 8
+```
+
+## Guarded-bin measurement
+
+Thirty fresh-process trials per mode compared the same build with on-demand
+slots and a prepared bin of 128 slots, each with a 4096-byte payload. Runs used
+host CPU 3 and rotated through the permutations of the four modes. Every run
+completed 70 allocations and 64 frees. All 70 allocations in each bin run used
+prepared slots. The bin populated 512 KiB of payload backing and reserved
+1.5 MiB of guest slot space including guards.
+
+| Placement and mode | Setup | Execution after setup | Complete guest interval | Whole-command wall |
+| --- | ---: | ---: | ---: | ---: |
+| Left, on demand | 0.169 ms | 4.261 ms | 4.431 ms | 959.8 ms |
+| Left, prepared bins | 0.339 ms | 4.280 ms | 4.619 ms | 968.4 ms |
+| Right, on demand | 0.169 ms | 4.267 ms | 4.436 ms | 964.9 ms |
+| Right, prepared bins | 0.329 ms | 4.233 ms | 4.562 ms | 961.5 ms |
+
+Preparation added about 0.16–0.17 ms. Complete guest-interval means increased
+4.2% left and 2.8% right. After setup, the mean changes were +0.4% and −0.8%.
+A paired-block bootstrap of the ratio of means (10,000 resamples, seed 803)
+gave 95% intervals of −4.1% to +6.4% and −4.7% to +3.3% for those after-setup
+changes. This experiment found no clear execution-time benefit on the short
+queue workload. Preparation moves host allocation and page population into
+startup, while each activation and revocation still invalidates cached access.
+The option is disabled by default. Longer steady-state workloads remain
+unmeasured.
+
+Reproduce with the corpus already built and an available host core selected.
+The harness generates local configurations and logs in a new output directory.
+Final samples and executable hashes are in
+[preallocation.jsonl](../benchmarks/heap_sanitizer/preallocation.jsonl).
+
+```sh
+taskset -c 3 python benchmarks/heap_sanitizer/preallocation.py out-bins --blocks 30 --count 128
 ```
 
 ## Earlier per-allocation MemoryRegion backend

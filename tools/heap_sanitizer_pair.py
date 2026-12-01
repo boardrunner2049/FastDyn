@@ -34,7 +34,7 @@ def _validate_pair(left: Path, right: Path) -> None:
         raise ValueError("both heap_sanitizer replicas must be enabled")
     if (left_settings.get("placement"), right_settings.get("placement")) != ("left", "right"):
         raise ValueError("--left must use placement=\"left\" and --right placement=\"right\"")
-    for key in ("allocator_model", "arena_base", "arena_size", "history_limit", "finish_at", "input_id"):
+    for key in ("allocator_model", "arena_base", "arena_size", "history_limit", "finish_at", "input_id", "preallocate"):
         if left_settings.get(key) != right_settings.get(key):
             raise ValueError(f"replicas differ in heap_sanitizer.{key}")
 

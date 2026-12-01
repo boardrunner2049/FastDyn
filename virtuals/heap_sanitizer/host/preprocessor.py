@@ -26,7 +26,7 @@ class HeapPreparation:
         """Validate the declared ABI and produce entry hooks and a run manifest."""
         s = ctx.settings
         allowed = {"enabled", "placement", "allocator_model", "arena_base", "arena_size",
-                   "history_limit", "finish_at", "finish_hits", "input_id"}
+                   "history_limit", "finish_at", "finish_hits", "input_id", "preallocate"}
         if unknown := set(s) - allowed:
             raise VirtualPreparationError(f"unknown heap_sanitizer settings: {sorted(unknown)}")
         unsafe = ctx.capabilities & {"finline", "fuzzing", "fmu", "twintrace",
@@ -44,6 +44,22 @@ class HeapPreparation:
         if (base | size) & 4095 or any(lo < base + size and hi >= base for lo, hi in ctx.device_ranges):
             raise VirtualPreparationError("arena must be 4 KiB aligned and clear of configured devices")
         limit = _integer(s, "history_limit", 1, 0x7fffffff)
+        bins = s.get("preallocate", [])
+        if not isinstance(bins, list):
+            raise VirtualPreparationError("heap_sanitizer.preallocate must be an array of tables")
+        for bin_config in bins:
+            if not isinstance(bin_config, dict) or set(bin_config) != {"size", "count"}:
+                raise VirtualPreparationError("each preallocate bin requires size and count")
+            bin_size = _integer(bin_config, "size", 4096, size)
+            _integer(bin_config, "count", 1, limit)
+            if bin_size % 4096:
+                raise VirtualPreparationError("preallocate bin size must be a multiple of 4096")
+        bins = sorted(bins, key=lambda entry: entry["size"])
+        if len({entry["size"] for entry in bins}) != len(bins):
+            raise VirtualPreparationError("preallocate bin sizes must be distinct")
+        if (sum(entry["count"] for entry in bins) > limit or
+                sum((entry["size"] + 8192) * entry["count"] for entry in bins) > size):
+            raise VirtualPreparationError("preallocate bins exceed the history or arena budget")
         hits = _integer({**s, "finish_hits": s.get("finish_hits", 1)}, "finish_hits", 1, 0xffffffff)
         api, = MODELS[model].apis
         entries = {"start": "Reset_Handler", "alloc": api.allocate, "free": api.free,
@@ -64,6 +80,7 @@ class HeapPreparation:
             "replica": placement, "allocator_model": model, "entry_points": entries,
             "entry_addresses": symbols, "alignment": 8, "arena_base": base,
             "arena_size": size, "history_limit": limit, "finish_hits": hits,
+            "preallocate": bins,
             "allocator_apis": ["pvPortMalloc(size) -> pointer", "vPortFree(pointer)"],
             "capabilities": sorted(ctx.capabilities), "coverage": "cpu-data-only",
             "live_access_instrumentation": "none", "nonreuse": "execution_epoch",
@@ -73,7 +90,9 @@ class HeapPreparation:
         result = ctx.plugin_artifact_path("result.json")
         result.unlink(missing_ok=True)
         plan = ctx.plugin_artifact_path("plan.txt")
-        plan.write_text(f"{base} {size} {limit} {int(placement == 'right')} {hits} {symbols['start']}\n")
+        plan.write_text(
+            f"{base} {size} {limit} {int(placement == 'right')} {hits} {symbols['start']}\n"
+            f"{len(bins)}\n" + "".join(f"{b['size']} {b['count']}\n" for b in bins))
 
         def finalize():
             if result.exists():
@@ -97,6 +116,8 @@ register_run_preprocessor(RunDefinition(
     help=ConfigurationHelp("Guard every declared FreeRTOS heap allocation.",
                            '[CPU.cpu0.plugins.heap_sanitizer]\nenabled = true\nplacement = "left"\n'
                            'allocator_model = "freertos"\narena_base = 0x60000000\n'
-                           'arena_size = 0x1000000\nhistory_limit = 1024\nfinish_at = "vTaskDelay"',
+                           'arena_size = 0x1000000\nhistory_limit = 1024\nfinish_at = "vTaskDelay"\n'
+                           '# Optional guarded bins, consumed once per epoch\n'
+                           'preallocate = [{size = 4096, count = 128}]',
                            "docs/HeapSanitizer.md"),
 ))

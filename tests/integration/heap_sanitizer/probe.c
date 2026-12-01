@@ -75,6 +75,25 @@ void Reset_Handler(void)
             touch(q, WRITE);
         }
         if (CASE == 12) get(1);
+        if (CASE == 13) {
+            /* Consume a large bin first, then smaller bins at lower addresses.
+             * Retired large slots must never feed the smaller bin or fallback. */
+            put((void *)p);
+            uintptr_t previous = 0;
+            for (unsigned i = 0; i < 12; ++i) {
+                volatile Byte *small = get(13);
+                if ((uintptr_t)small <= previous ||
+                    ((uintptr_t)small >= (uintptr_t)p &&
+                     (uintptr_t)small < (uintptr_t)p + 3 * width)) failed();
+                previous = (uintptr_t)small;
+                touch(small, 1);
+                put((void *)small);
+            }
+        }
+        if (CASE == 14) {
+            /* A prepared, unissued small-bin payload must still fault. */
+            touch((volatile Byte *)0x60001000, 0);
+        }
     }
     probe_done();
 }

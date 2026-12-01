@@ -29,6 +29,7 @@ Generate and execute the adversarial corpus with:
 
 ```sh
 python tests/integration/heap_sanitizer/check.py /tmp/heap-probes
+python tests/integration/heap_sanitizer/check.py /tmp/heap-bin-probes --preallocate
 ```
 
 Use a new output directory for each invocation. The harness compiles `probe.c`
@@ -36,3 +37,6 @@ for every case and retains its ELF, configuration and structured results there.
 This corpus needs the Arm toolchain and the board linker script already in the
 repository. See [HeapSanitizer.md](../../../docs/HeapSanitizer.md) for the paired
 runner and the performance measurement commands.
+
+`--preallocate` runs the checks with guarded bins and adds cases for unused
+payload protection, mixed size classes and fallback after prepared slots run out.
