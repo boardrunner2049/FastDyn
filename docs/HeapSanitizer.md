@@ -4,15 +4,18 @@
 
 ## Run it
 
-Build with `source ./setup.sh --build-qemu` from the checkout root. The submodule pin is the published QEMU revision `957530a`. Setup applies the tracked RAM-span and sparse-window patches in order and builds the matching runtime. The local QEMU review branch contains the same code at `9b5518a`. Then run either placement.
+Build with `source ./setup.sh --build-qemu` from the checkout root. The submodule pin is the published QEMU revision `957530a`. Setup applies the tracked RAM-span and sparse-window patches in order and builds the matching runtime. The QEMU `FastSan` review branch contains the same code at `7af3b4f`. Build the queue firmware with the pinned kernel before running either placement.
 
 ```sh
+git clone --branch V11.1.0 --depth 1 https://github.com/FreeRTOS/FreeRTOS-Kernel.git /tmp/fastsan-freertos-kernel
+git -C /tmp/fastsan-freertos-kernel checkout --detach dbf70559b27d39c1fdb68dfb9a32140b6a6777a0
+tests/integration/heap_sanitizer/build-queue.sh /tmp/fastsan-freertos-kernel
 fastdyn run -c configs/heap_sanitizer/left.toml -o out-left
 fastdyn run -c configs/heap_sanitizer/right.toml -o out-right
 python tools/heap_sanitizer_pair.py --left configs/heap_sanitizer/left.toml --right configs/heap_sanitizer/right.toml --output out-pair
 ```
 
-The example configurations use the checked-in, regenerable FreeRTOS queue workload at `tests/binaries/heap_sanitizer/queue_workload.elf`. Regenerate it with `tests/integration/heap_sanitizer/build-queue.sh`; this requires an `arm-none-eabi` toolchain and FreeRTOS-Kernel v11.1.0 at commit `dbf70559b27d39c1fdb68dfb9a32140b6a6777a0`. Pass its path as the first argument or set `FREERTOS_KERNEL`.
+The build generates `tests/binaries/heap_sanitizer/queue_workload.elf` in an ignored directory. It requires the GNU Arm Embedded toolchain (`gcc-arm-none-eabi` and `binutils-arm-none-eabi` on Debian/Ubuntu). Pass the kernel path as the first argument or set `FREERTOS_KERNEL`. The [corpus instructions](../tests/integration/heap_sanitizer/README.md) also describe how to generate the adversarial fixtures in a separate output directory.
 
 The feature is off by default. Its table accepts only these settings:
 

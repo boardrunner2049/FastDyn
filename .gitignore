@@ -32,3 +32,6 @@ build
 
 # Local documentation
 /docs/local/
+
+# Generated heap sanitizer corpus
+/tests/binaries/heap_sanitizer/
