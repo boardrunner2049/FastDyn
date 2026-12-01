@@ -21,6 +21,7 @@ REVIEWED = {
     "accel/tcg/cpu-exec.c": {
         "sha256:5d53edeb1dc897c0ee665e140e6c850348c8f547519770cfa38a61f4bc05c0f1",
         "sha256:1cce182787dd9208b5d4af215d5897eb3ddc28965ab7c60257bc6d95758d94fe",
+        "sha256:4a11ea36de934811b0ae20061d217f83abcb7e9145a6e1116a67b2ff8e4fc986",
     },
 }
 
