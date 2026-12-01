@@ -906,7 +906,8 @@ def build_qemu_cmd(machine, dev_config_path, out_path):
         }
         if opts.finline not in (None, "None") and os.path.isfile(str(opts.finline)):
             content_files["finline"] = opts.finline
-        for index, artifact in enumerate(getattr(machine, "preprocessing_artifacts", []) or []):
+        for index, artifact in enumerate(getattr(machine, "preprocessing_cache_artifacts",
+                                       getattr(machine, "preprocessing_artifacts", [])) or []):
             content_files[f"preprocessing_artifact_{index}"] = artifact
 
         native_files = {

@@ -135,7 +135,8 @@ def test_virtual_definition_requires_declared_capability(monkeypatch, tmp_path):
         )
 
 
-def test_run_preprocessor_results_remain_declarative(monkeypatch, tmp_path):
+@pytest.mark.parametrize("runtime_only", [False, True])
+def test_run_preprocessor_results_remain_declarative(monkeypatch, tmp_path, runtime_only):
     class FakeIntrospection:
         def prepare(self, ctx):
             artifact = ctx.artifact_path("fake/schema.txt")
@@ -143,6 +144,7 @@ def test_run_preprocessor_results_remain_declarative(monkeypatch, tmp_path):
             return RunPrepareResult(
                 virtuals=[VirtualInstruction("0x8000100", "debug_log", ["ready"])],
                 artifacts=[artifact],
+                cache_artifacts=[] if runtime_only else None,
             )
 
     monkeypatch.setitem(
@@ -167,6 +169,8 @@ def test_run_preprocessor_results_remain_declarative(monkeypatch, tmp_path):
     assert machine.preprocessing_artifacts == [
         tmp_path.resolve() / "run-artifacts" / "fake" / "schema.txt"
     ]
+
+    assert machine.preprocessing_cache_artifacts == ([] if runtime_only else machine.preprocessing_artifacts)
 
 
 def test_run_preprocessor_cannot_return_plugin_command_line_arguments():

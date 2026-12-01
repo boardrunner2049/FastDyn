@@ -140,6 +140,8 @@ class RunPrepareResult:
     virtuals: list[VirtualInstruction] = field(default_factory=list)
     artifacts: list[Path] = field(default_factory=list)
     cleanup: list[Callable[[], None]] = field(default_factory=list)
+    # None preserves the default: every artifact affects translation caching.
+    cache_artifacts: list[Path] | None = None
 
 
 class VirtualPreprocessor(Protocol):
@@ -515,6 +517,7 @@ def prepare_run_preprocessors(machine: object, workdir: str | Path) -> None:
     workdir_path = Path(workdir).expanduser().resolve()
     generated: dict[int, list[VirtualRule]] = {}
     artifacts: list[Path] = []
+    cache_artifacts: list[Path] = []
     cleanup: list[Callable[[], None]] = []
     analysis_pool = AnalysisSessionPool()
 
@@ -539,6 +542,10 @@ def prepare_run_preprocessors(machine: object, workdir: str | Path) -> None:
                     for virtual in result.virtuals
                 )
                 artifacts.extend(result.artifacts)
+                selected = result.artifacts if result.cache_artifacts is None else result.cache_artifacts
+                if any(path not in result.artifacts for path in selected):
+                    raise VirtualPreparationError("cache_artifacts must be a subset of artifacts")
+                cache_artifacts.extend(selected)
                 cleanup.extend(result.cleanup)
     except Exception:
         for close in reversed(cleanup):
@@ -557,6 +564,7 @@ def prepare_run_preprocessors(machine: object, workdir: str | Path) -> None:
     machine.virtual_libraries = libraries
     machine.generated_virtual_rules = generated
     machine.preprocessing_artifacts = artifacts
+    machine.preprocessing_cache_artifacts = cache_artifacts
     # Keep analysis available while virtual rules are prepared. Existing run
     # cleanup closes plugin resources first and the shared immutable sessions last.
     cleanup.insert(0, analysis_pool.close)

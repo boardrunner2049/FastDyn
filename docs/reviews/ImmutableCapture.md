@@ -79,3 +79,20 @@ full fuzz campaign is outside the first supported leak profile.
 
 Apply `patches/qemu-fastdyn-capture.patch` after prepared spans; `setup.sh` does so.
 The new header and export follow QEMU's existing plugin export generation.
+
+## Translation-cache artifact dependency
+
+A second generic dependency adds `RunPrepareResult.cache_artifacts`. Its default
+`None` preserves hashing every artifact. An explicit subset identifies the files
+whose content can affect translated code; omitted files remain normal SDK-owned
+artifacts. The frontend validates the subset and still fingerprints configuration,
+firmware, native libraries, generated virtual rules and device configuration.
+
+Runtime-only files may be excluded only when their bytes are read at execution
+time and cannot change translation. Both sanitizer plans/manifests meet that
+contract: their callbacks are generated from the separately fingerprinted virtual
+rules and read plans through the SDK during execution. Fresh diagnostic identities
+and worker socket names must not invalidate otherwise reusable code. This change
+was motivated by observed cache misses, and is validated with actual persisted
+cache loading plus repeated warm UAF/leak checks. It does not bypass QEMU's runtime
+signature, TLB or mapping invalidation checks.
