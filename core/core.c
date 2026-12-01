@@ -493,6 +493,11 @@ int main() {
 
 
 QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
+
+/* Older FastDyn QEMU builds accept the original register and redirect flags. */
+extern unsigned int qemu_plugin_fastdyn_callback_effects(void) __attribute__((weak));
+static unsigned int observer_effect;
+
 int counter;
 
 #define HOOK_POINT	(0x106d6)
@@ -1015,13 +1020,15 @@ static void vcpu_tb_trans(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
 		//Second Highest prioirity is Virtual instructions
 		rule_t  *rule;
         if (check_rules && find_rule_by_address(insn_pc, &rule)) {
-				if (rule->args[0] == '*') {
-					qemu_plugin_register_vcpu_insn_exec_cb(
-                        insn, rule->func, QEMU_PLUGIN_CB_RW_REGS | QEMU_PLUGIN_CB_RW_CFI, rule->args);
-				} else {
-                	qemu_plugin_register_vcpu_insn_exec_cb(
-                    	insn, rule->func, QEMU_PLUGIN_CB_RW_REGS, rule->args);
-				}
+            /* The star requests a dispatcher exit after the callback. An
+             * observer may read guest registers and cannot update the TB key. */
+            enum qemu_plugin_cb_flags flags = QEMU_PLUGIN_CB_RW_REGS;
+            if (rule->args[0] == '*') {
+                flags |= QEMU_PLUGIN_CB_RW_CFI;
+            } else if (virtual_callback_is_observer(rule->func)) {
+                flags = QEMU_PLUGIN_CB_R_REGS | observer_effect;
+            }
+            qemu_plugin_register_vcpu_insn_exec_cb(insn, rule->func, flags, rule->args);
         }
 
 		//2.5 Inline IO
@@ -1627,6 +1634,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
 	if (qemu_plugin_fastdyn_const_pc_chain_version() != 1) {
 		utils_die("FastDyn requires the constant-PC QEMU overlay API v1");
 	}
+    if (qemu_plugin_fastdyn_callback_effects) {
+        observer_effect = qemu_plugin_fastdyn_callback_effects() &
+                          QEMU_PLUGIN_CB_PRESERVES_TB_KEY;
+    }
 	core_set_guest_target(info->target_name);
 	qemu_plugin_vmstate();
 	if (utils_init(argc, argv) != 0) {

@@ -204,6 +204,23 @@ class Observer:
         write_json(self.output.with_name("vcpu.json"), dict(zip(keys, elapsed, strict=True)))
 
 
+def build_meter(meter):
+    subprocess.run(
+        [
+            "cc",
+            "-O2",
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            str(Path(__file__).with_name("arducopter_task_meter.c")),
+            "-o",
+            str(meter),
+        ],
+        check=True,
+    )
+
+
 def run(args):
     args.training = args.training.resolve(strict=True)
     args.repo = args.repo.resolve(strict=True)
@@ -249,20 +266,7 @@ def run(args):
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     meter = output / "meter"
-    subprocess.run(
-        [
-            "cc",
-            "-O2",
-            "-std=c11",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            str(Path(__file__).with_name("arducopter_task_meter.c")),
-            "-o",
-            str(meter),
-        ],
-        check=True,
-    )
+    build_meter(meter)
     labels = ("fastdyn-o0", "firmbolt", "warm", "scopt")
     provenance = {
         "artifact": receipt["artifact_id"],

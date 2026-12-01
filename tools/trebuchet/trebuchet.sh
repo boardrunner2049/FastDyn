@@ -18,7 +18,9 @@ case ${1:-} in
             bench) shift; exec "$python" "$T/runner/arducopter_bench.py" "$@" ;;
             tasks) shift; exec "$python" "$T/runner/arducopter_tasks.py" "$@" ;;
             task-report) shift; exec "$python" "$T/runner/arducopter_task_report.py" "$@" ;;
-            *) echo "usage: trebuchet.sh arducopter {build|guest|mission|train|bench|tasks|task-report} ..." >&2; exit 2 ;;
+            task-sample) shift; exec "$python" "$T/runner/arducopter_task_sample.py" "$@" ;;
+            pass-report) shift; exec "$python" "$T/runner/arducopter_pass_report.py" "$@" ;;
+            *) echo "usage: trebuchet.sh arducopter {build|guest|mission|train|bench|tasks|task-report|task-sample|pass-report} ..." >&2; exit 2 ;;
         esac ;;
     candidates|select|final|dataset|dataset_report)
         command=$1

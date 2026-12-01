@@ -134,3 +134,130 @@ FastDyn callback counts at each configuration's measured time per callback.
 The summary records the fraction of sweeps covered and compares two sampling
 densities. The underlying firmware, emulator, and deployed cache are the same
 binaries used by the flight benchmark.
+
+## Runtime passes and their switches
+
+| Pass or mode | Enable | Control used in the measurements |
+|---|---|---|
+| Direct-call TB chaining for eligible off-page Thumb `BL` | Set `QEMU_TB_DIRECT_BL=on` for capture, profiling, O4 qualification and replay. | Set `QEMU_TB_DIRECT_BL=off` throughout and build a separate cache. Off is the default. |
+| Instruction-counted sealed pre-JIT | Prepare the full coverage cache, use `arducopter train --sealed-icount` to compose it with hot O4 code, and set `QEMU_SC_SEALED=icount` for replay. | Leave `QEMU_SC_SEALED` unset and replay the matched hot O4 cache. The exact-PC producer settings for this control are described below. |
+| WHOPR firmware regions (`firmware-inline`) | The scopt `-O4 --o4-runtime irq` pipeline builds four partitions. Leave `QEMU_SC_V7_EXPERIMENT` unset for ordinary region entry. | Set `QEMU_SC_V7_EXPERIMENT=no-regions` when replaying the same optimized cache to isolate region entry. |
+| Immutable firmware restore | Set `QEMU_SC_IMMUTABLE_FIRMWARE=1` for a qualified fixed-ROM image to skip live guest-byte hashing. | Both optimized arms in this study use immutable restore. |
+
+The direct-call pass and sealed replay can be enabled independently. With sealed replay enabled, a missing translation key stops the run. The direct-call pass installs a jump only after validating the destination and uses the complete destination entry on subsequent calls.
+
+## Qualify sealed icount with scopt O4
+
+The per-task comparison used scopt compiler revision `faca869d6ed7087de66671b021fed3e4cb48f9e5`. The producer, QEMU and FastDyn plugin must match the cache being staged. [Compiler source](https://github.com/boardrunner2049/FastDyn/tree/faca869d6ed7087de66671b021fed3e4cb48f9e5/tools/scopt)
+
+`arducopter train --sealed-icount` uses a verified immutable firmware image,
+the `O4-irq` pipeline and four WHOPR partitions in `firmware-inline`. The
+runtime option is `QEMU_SC_SEALED=icount`. A missing guest PC or execution
+context stops the sealed replay. IRQ polls, instruction deadlines and precise
+state recovery remain active. This contract requires a matching sealed-capable
+QEMU, its scopt envlayout and helper effects, and the producer's original
+plugin, FMU, ELF and machine settings.
+
+Start with the cached mission TOML for the FirmBOLT firmware. Set
+`[Machine].supercache` to an absolute path in a new private producer directory,
+with `supercache_flat = false`. Use the same RAM backing paths, work root,
+port environment and native options throughout. For example, when enabling
+direct-call TB chaining, export `QEMU_TB_DIRECT_BL=on` before capture and
+keep it set during qualification and replay.
+
+The following produces a coverage certificate from the Courbet mission.
+Set `PRODUCER` to the directory holding its TOML and `ELF` and `QEMU` to
+the same executables named there. The example expects the producer cache at
+`$PRODUCER/warm.sc`. The live application context `10:800400` is specific
+to this Cortex-M4 mission and image. The verifier checks the executable
+ranges, the observed additional context pages and the captured records.
+
+```sh
+treb=tools/trebuchet/trebuchet.sh
+RANGES=$(python3 -c 'import sys; from pathlib import Path; from scopt.formats.sealed_firmware import executable_ranges,range_argument; print(range_argument(executable_ranges(Path(sys.argv[1]))))' "$ELF")
+QEMU_SCOPT_SEALED_RANGES="$RANGES" QEMU_SCOPT_SEALED_TRACE="$PRODUCER/coverage.trace" \
+    QEMU_SCOPT_SEALED_CONTEXT=10:800400 QEMU_SCOPT_SEALED_THUMB_IT=1 \
+    QEMU_SCOPT_SEALED_CONTEXT_PAGES=1 "$treb" arducopter mission \
+    --config "$PRODUCER/machine.toml" --repo "$FASTDYN_ROOT" \
+    --work "$PRODUCER/work" --output "$PRODUCER/capture"
+python3 tools/scopt/scripts/verify_sealed_firmware.py --elf "$ELF" --qemu "$QEMU" \
+    --cache "$PRODUCER/warm.sc" --trace "$PRODUCER/coverage.trace" \
+    --out "$PRODUCER/coverage.json"
+```
+
+Supply these files to a fresh training directory. The default fingerprint
+sidecar is `<producer-cache>.fastdyn.json`. Use `--producer-sidecar` to
+supply a saved copy. `--config` accepts the producer TOML directly or its
+uncached equivalent. FastDyn checks the staged fingerprint before each
+flight.
+
+```sh
+"$treb" arducopter train --sealed-icount --config "$PRODUCER/machine.toml" \
+    --repo "$FASTDYN_ROOT" --runtime-source "$FASTDYN_SOURCE" \
+    --work "$PRODUCER/work" --output "$RUN/sealed-train" \
+    --producer-config "$PRODUCER/machine.toml" --producer-cache "$PRODUCER/warm.sc" \
+    --producer-coverage "$PRODUCER/coverage.json" --producer-trace "$PRODUCER/coverage.trace"
+```
+
+The cold and warm captures reserve the producer's native address range. The
+runner removes the reservation and verifies the association of every captured
+translation with its native bytes before collecting edge and helper profiles.
+It publishes the hot O4 artifact, reinstates the verified coverage and flies
+the composed cache through waypoint 5 and landing with strict sealed icount.
+The printed `sealed/` directory contains `cache.sc`, its staging fingerprint
+and `qualification.json`. The receipt binds the composed bytes to the
+producer certificate, the O4 artifact and the runtime evidence. The adjacent
+`ordinary.sc` holds the exact-PC hot control. The runner restores that
+control to `active.sc` on exit. To replay the sealed output, stage its
+`cache.sc` and `cache.sc.fastdyn.json` at the corresponding `active.sc`
+paths and run `arducopter mission` against the generated `warm.toml` with
+`QEMU_SC_SEALED=icount QEMU_SC_IMMUTABLE_FIRMWARE=1`.
+
+### Reproduce individual pass timings
+
+`arducopter task-sample` times one complete AUTO mission between mission start and confirmed landing with the same callback observer as `arducopter tasks`. Its `plain` mode takes an uncached O0 TOML. The `open` and `sealed` modes take a completed O4 training directory. Open exact-PC replay also takes the producer’s coverage and trace. Both optimized modes stage a sparse copy under the original training lock, restore immutable firmware, and then restore the ordinary training cache. A separate `--diagnostic` flight writes region and restore counters. The normal timed command disables V7 counters.
+
+For the five-arm comparison, prepare two training outputs with the combined QEMU and plugin using the sealed-icount training instructions above. Set `TRAIN_OFF` and `TRAIN_ON` to those outputs and `PRODUCER_OFF` and `PRODUCER_ON` to the matching producer directories. Set `WORK_OFF` and `WORK_ON` to the original plugin work directories. The O0 TOML in `O0_CONFIG` must use the same QEMU, plugin, mission and shift-4 clock as the two optimized guests. Use the original `O0_ELF`, matching `ENVLAYOUT_JSON`, and `FASTDYN_ROOT` from the task-measurement command above. Set `OUTPUT` to a new results directory. Supply the same port exports used when producing each cache in `PORTS_OFF` and `PORTS_ON`. An empty shell file uses the environment’s existing ports.
+
+The following Bash loop runs two open-mode diagnostics and the 25 timed flights. Each arm visits each of the five positions once. The sealed training qualifications contain the corresponding sealed diagnostics.
+
+```bash
+mkdir -p "$OUTPUT"
+common=(--repo "$FASTDYN_ROOT" --debug "$O0_ELF" --envlayout "$ENVLAYOUT_JSON" --observer-cpu "$OBSERVER_CPU")
+sample() (
+    label=$1
+    destination=$2
+    shift 2
+    direct=off
+    training=$TRAIN_OFF producer=$PRODUCER_OFF work=$WORK_OFF ports=$PORTS_OFF
+    case $label in
+        *-on) direct=on; training=$TRAIN_ON; producer=$PRODUCER_ON; work=$WORK_ON; ports=$PORTS_ON ;;
+    esac
+    source "$ports"
+    case $label in
+        plain)    options=(--mode plain --config "$O0_CONFIG") ;;
+        open-*)   options=(--mode open --training "$training" --coverage "$producer/coverage.json" --trace "$producer/coverage.trace") ;;
+        sealed-*) options=(--mode sealed --training "$training") ;;
+    esac
+    taskset -c "$CPUS" "$treb" arducopter task-sample "${common[@]}" "${options[@]}" \
+        --work "$work" --direct-bl "$direct" --output "$destination" "$@"
+)
+for arm in open-off open-on; do sample "$arm" "$OUTPUT/diag-$arm" --diagnostic || exit 1; done
+order=("open-off open-on plain sealed-off sealed-on" "open-on sealed-off open-off sealed-on plain"
+       "sealed-off sealed-on open-on plain open-off" "sealed-on plain sealed-off open-off open-on"
+       "plain open-off sealed-on open-on sealed-off")
+for i in "${!order[@]}"; do
+    block=$(printf '%02d' "$((i + 1))")
+    for arm in ${order[i]}; do
+        sample "$arm" "$OUTPUT/block-$block-$arm" --step-ns "$((3500 * (1 + i % 2)))" \
+            --seed "$((9341 + 101 * i))" || exit 1
+    done
+done
+"$treb" arducopter pass-report --campaign "$OUTPUT" --expect-blocks 5 --factorial \
+    --comparison open-off,open-on --comparison sealed-off,sealed-on \
+    --comparison open-off,sealed-off --comparison open-on,sealed-on \
+    --comparison open-off,sealed-on --comparison plain,open-off \
+    --comparison plain,sealed-on --prefix "$OUTPUT/throughput"
+```
+
+The report includes per-task invocation counts, callbacks per active host second, active nanoseconds per call, fixed-mix throughput, and paired 95% t intervals and block ratios. Factorial estimates use the same tasks and the ordinary direct-call-off invocation mix in each block. For a PC-relative direct-call pair, use `--mode open` with its ordinary O4 training output and omit the exact-PC coverage and trace arguments. [Per-flight measurement](../../runner/arducopter_task_sample.py) · [Pass report](../../runner/arducopter_pass_report.py)

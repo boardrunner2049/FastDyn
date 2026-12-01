@@ -1,11 +1,14 @@
 # Sealed whole-firmware SuperCache
 
-Sealed mode is an explicit user-trust runtime contract for immutable Cortex-M
-firmware.  It is not a semantic strengthening of ordinary SuperCache.  The
-producer translates every Thumb halfword in every executable ELF `PT_LOAD`
+Sealed replay requires immutable Cortex-M firmware. Its producer translates
+every Thumb halfword in the canonical context of each executable ELF `PT_LOAD`
 range, then runs the training input to append ordinary multi-instruction hot
 TBs.  Replay prefers the hot duplicate and retains the one-instruction record
 as exhaustive fallback coverage.
+
+Use `--icount` during coverage preparation and `QEMU_SC_SEALED=icount` for firmware that uses instruction counting. This mode retains IRQ polling, instruction debits and precise in-TB guest-state recovery. ArduCopter's `--sealed-icount` training option layers its hot O4-IRQ / four-partition WHOPR translations over the verified firmware coverage. [ArduCopter preparation and replay](../../trebuchet/firmware/arducopter/README.md#qualify-sealed-icount-with-scopt-o4)
+
+## Legacy replay with `QEMU_SC_SEALED=1`
 
 The loader uses an exact-PC direct index.  A missing translation key is fatal;
 sealed replay never compiles a replacement TB or appends to the cache.  It

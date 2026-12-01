@@ -24,6 +24,7 @@ from scopt.run.helper_pgo import _COUNTER_MAGIC, _diagnostic_cache
 from scopt.run.restore_stats import check_immutable_firmware, restore_environment
 
 from arducopter_mission import flight, qmp
+import arducopter_sealed as sealed
 
 
 def write_json(path, data):
@@ -66,9 +67,10 @@ def qualified_immutable_firmware(training):
 
 
 @contextmanager
-def instrument(**settings):
+def instrument(*, clean_sealed_producer=False, **settings):
     # A capture and an exact edge profile use different QEMU execution modes.
-    saved = {k: v for k, v in os.environ.items() if k.startswith("QEMU_SC_")}
+    saved = {k: v for k, v in os.environ.items() if k.startswith("QEMU_SC_") or
+             (clean_sealed_producer and k.startswith("QEMU_SCOPT_SEALED_"))}
     for key in saved:
         del os.environ[key]
     os.environ.update({k: str(v) for k, v in settings.items()})
@@ -109,14 +111,16 @@ def model_evidence(work, output, manifest):
         (output / (name + ".txt")).write_bytes(content)
 
 
-def train(config, repo, work, output, runtime_source, immutable_firmware=True):
+def train(config, repo, work, output, runtime_source, immutable_firmware=True, sealed_producer=None):
     config, repo, work, output, runtime_source = (
         p.resolve() for p in (config, repo, work, output, runtime_source))
     source = config.read_text()
     cfg = tomllib.loads(source)
     cpu, = cfg["CPU"]["cpu0"]
     machine = cfg["Machine"]
-    if "supercache" in machine or source.count("[Machine]") != 1:
+    if sealed_producer and not immutable_firmware:
+        raise ValueError("sealed icount requires immutable firmware")
+    if ("supercache" in machine and not sealed_producer) or source.count("[Machine]") != 1:
         raise ValueError("supply the uncached mission TOML with a single [Machine] table")
     qemu = Path(machine["qemu_path"]).resolve(strict=True)
     plugin = Path(cpu["plugin_library"]).resolve(strict=True)
@@ -128,12 +132,18 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True):
     evidence.mkdir(parents=True)
     cache = output / "active.sc"
     config = output / "warm.toml"
-    config.write_text(source.replace("[Machine]", "[Machine]\nsupercache = " +
-                                     json.dumps(str(cache)) + "\nsupercache_flat = false"))
+    config.write_text(sealed.staged_config(source, cache))
     shutil.copyfile(config, prep / "run.toml")
     sidecar = cache.with_suffix(".sc.fastdyn.json")
-    def run(label, callback=None, **env):
-        with instrument(**env):
+    capture_env = {}
+    if sealed_producer:
+        staged_manifest, capture_env = sealed_producer.prepare(config, qemu, elf, plugin)
+        sealed_producer.layer("seed", cache)
+        write_json(sidecar, staged_manifest)
+
+    def run(label, callback=None, *, strict=False, **env):
+        phase_env = env if strict else capture_env | env
+        with instrument(clean_sealed_producer=bool(sealed_producer), **phase_env):
             result = flight(config, repo, work, output / label, at_landing=callback)
         if not result["valid"]:
             raise ValueError(f"{label} did not complete the AUTO mission")
@@ -143,6 +153,8 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True):
     run("warm", lambda _pid, _qmp: model_evidence(work, evidence, json.loads(sidecar.read_bytes())),
         QEMU_SC_CAPTURE=warm, QEMU_SC_RESTORE_STATS=output / "warm/restore.json")
     verify_restore(output / "warm/restore.json")
+    if sealed_producer:
+        cold, warm = sealed_producer.extract_capture(cache, cold, warm, output)
     ordinary = output / "ordinary.sc"
     ordinary_manifest = ordinary.with_suffix(".sc.fastdyn.json")
     copy_cache(cache, ordinary)
@@ -162,6 +174,9 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True):
     imported = import_snapshot(sc=str(ordinary), scms=[str(cold), str(warm)],
                                manifest=str(ordinary_manifest), bundle=str(output / "bundle.json"),
                                runtime_identity=str(runtime_file), firmware=str(elf), store=str(output / "store"))
+    if sealed_producer and (len(imported.join.captures) != 2 or
+                            imported.join.histogram() != {"bound": header.record_count}):
+        raise ValueError("expected both rebound SCMs to bind every public hot record before profiling")
     snapshot_dir = Path(imported.store_dir)
     del imported
     with elf.open("rb") as stream:
@@ -213,21 +228,50 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True):
     if result.get("status") != "published" or result.get("downgraded"):
         raise RuntimeError(f"O4 publication failed: {result.get('reason')}")
     artifact = Path(result["artifact_dir"])
+    if sealed_producer:
+        hot_artifact = artifact
+        artifact = output / "sealed"
+        artifact.mkdir()
+        sealed_producer.layer("compose", artifact / "cache.sc", hot_artifact / "cache.sc")
+        shutil.copyfile(ordinary_manifest, artifact / "cache.sc.fastdyn.json")
     try:
         copy_cache(artifact / "cache.sc", cache)
         restore = output / "optimized-flight/restore.json"
-        run("optimized-flight", **restore_environment(restore, immutable_firmware=immutable_firmware))
+        env = restore_environment(restore, immutable_firmware=immutable_firmware)
+        if sealed_producer:
+            stats = output / "optimized-flight/regions.json"
+            env.update(QEMU_SC_SEALED="icount", QEMU_SC_V7_STATS=stats)
+        run("optimized-flight", strict=bool(sealed_producer), **env)
         verify_restore(restore, immutable_firmware=immutable_firmware)
+        if sealed_producer:
+            sealed.verify_qualification(result, json.loads(stats.read_bytes()))
+            write_json(artifact / "qualification.json", {
+                "schema": "trebuchet.arducopter-sealed-icount/1",
+                "cache": sealed.sha256_file(artifact / "cache.sc"),
+                "producer_coverage": sealed.sha256_file(sealed_producer.coverage),
+                "config": sealed.sha256_file(config),
+                "hot_artifact": result["artifact_id"], "optimization": str(receipt),
+                "mission": str(restore.parent / "result.json"),
+                "restore": str(restore), "runtime": str(stats),
+            })
     finally:
         copy_cache(ordinary, cache)
         shutil.copyfile(ordinary_manifest, sidecar)
     return artifact
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("config", "repo", "work", "output", "runtime-source"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--verify-guest-code", dest="immutable_firmware", action="store_false",
                         help="Hash live guest instructions when restoring the optimized cache.")
-    print(train(**vars(parser.parse_args())))
+    sealed.add_arguments(parser)
+    args = parser.parse_args(argv)
+    producer = sealed.arguments(parser, args)
+    print(train(args.config, args.repo, args.work, args.output, args.runtime_source,
+                immutable_firmware=args.immutable_firmware, sealed_producer=producer))
+
+
+if __name__ == "__main__":
+    main()
