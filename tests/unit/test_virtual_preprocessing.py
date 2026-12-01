@@ -20,6 +20,10 @@ from fastdyn.virtual_preprocessing import (
     prepare_virtual_rules,
 )
 
+FREERTOS_BOARD_ELF = Path(
+    "tests/binaries/freertos_stm32f429i_discovery/freertos_stm32f429i_discovery.elf"
+).resolve()
+
 
 class _MachineContext:
     def __init__(self, irq_map=None):
@@ -349,7 +353,7 @@ def test_heap_sanitizer_prepares_a_complete_freertos_interception_plan(tmp_path,
         "finish_hits": 2,
         "preallocate": bins,
     }})
-    cpu.binary = str(Path("tests/binaries/heap_sanitizer/queue_workload.elf").resolve())
+    cpu.binary = str(FREERTOS_BOARD_ELF)
     machine = _Machine(cpu)
 
     prepare_run_preprocessors(machine, tmp_path)
@@ -377,7 +381,7 @@ def test_heap_sanitizer_prepares_a_complete_freertos_interception_plan(tmp_path,
 ])
 def test_heap_sanitizer_rejects_invalid_preallocation_budgets(tmp_path, bins):
     context = RunContext(
-        binary=Path("tests/binaries/heap_sanitizer/queue_workload.elf").resolve(),
+        binary=FREERTOS_BOARD_ELF,
         architecture="arm", machine="cortexm", cpu="cortex-m4", workdir=tmp_path,
         plugin_name="heap_sanitizer", settings={
             "placement": "left", "allocator_model": "freertos", "preallocate": bins,
@@ -391,7 +395,7 @@ def test_heap_sanitizer_rejects_invalid_preallocation_budgets(tmp_path, bins):
 
 def test_heap_sanitizer_rejects_an_unsafe_device_access_configuration(tmp_path):
     context = RunContext(
-        binary=Path("tests/binaries/heap_sanitizer/queue_workload.elf").resolve(),
+        binary=FREERTOS_BOARD_ELF,
         architecture="arm", machine="cortexm", cpu="cortex-m4", workdir=tmp_path,
         plugin_name="heap_sanitizer", capabilities=frozenset({"external_memory_access"}),
         settings={
