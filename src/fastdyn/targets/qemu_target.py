@@ -17,6 +17,7 @@ from ..binary import binary_wrange
 import logging
 
 from .. import logs, profiling, timing
+from ..memory_layout import parse_memory_size as _parse_memory_size
 from ..virtual_preprocessing import (
     VirtualRule,
     prepare_run_preprocessors,
@@ -214,32 +215,6 @@ def _configure_supercache(cache_path, *, flat, settings, content_files, native_f
     if flat:
         accel += ",supercache-flat=on"
     return accel
-
-
-_MEMORY_SIZE_RE = re.compile(r"^(0x[0-9a-fA-F]+|\d+)\s*([kmgtpeKMGTPE]?)(?:i?[bB])?$")
-_MEMORY_SIZE_MULTIPLIERS = {
-    "": 1,
-    "K": 1024,
-    "M": 1024 ** 2,
-    "G": 1024 ** 3,
-    "T": 1024 ** 4,
-    "P": 1024 ** 5,
-    "E": 1024 ** 6,
-}
-
-
-def _parse_memory_size(size):
-    if isinstance(size, int):
-        return size
-
-    text = str(size).strip()
-    match = _MEMORY_SIZE_RE.match(text)
-    if not match:
-        raise ValueError(f"Unsupported QEMU memory size: {size!r}")
-
-    value = int(match.group(1), 0)
-    suffix = match.group(2).upper()
-    return value * _MEMORY_SIZE_MULTIPLIERS[suffix]
 
 
 def _memory_backend_is_file(memory):

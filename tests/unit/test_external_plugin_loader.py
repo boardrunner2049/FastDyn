@@ -40,6 +40,7 @@ uint64_t core_get_pc(void) { return 0; }
 uint64_t core_get_sp(void) { return 0; }
 uint64_t core_get_icount(void) { return 0; }
 void core_wait_for_trace_drain(void) {}
+int core_has_rule_callback(void *callback) { return callback != NULL; }
 int core_register_virtual_rule(void) { return 0; }
 int core_register_register_update(void) { return 0; }
 int core_register_instruction_fragment(void) { return 1; }

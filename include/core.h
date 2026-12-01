@@ -64,6 +64,7 @@ void core_register_tb_trans_hook(core_tb_trans_hook_t cb);
 void core_register_exit_hook(void (*cb)(void));
 
 /* Rules and updates constructed programmatically by virtual subsystems. */
+bool core_has_rule_callback(cb_func_t callback);
 bool core_register_virtual_rule(uint64_t address, cb_func_t func,
                                 const char *args);
 bool core_register_register_update(uint64_t address, int reg,

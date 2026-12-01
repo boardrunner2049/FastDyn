@@ -135,3 +135,23 @@ def test_shutdown_does_not_kill_a_qemu_that_exits(monkeypatch):
     qemu_target.stop_qemu_process(5555, timeout_ms=200)
 
     assert signals == [qemu_target.signal.SIGINT]
+
+def test_routing_failure_releases_every_prepared_resource(monkeypatch, machine_runner):
+    closed = []
+
+    def broken_cleanup():
+        closed.append("second")
+        raise OSError("cleanup failed")
+
+    def prepare(machine, _workdir):
+        machine.preprocessing_cleanup = [lambda: closed.append("first"), broken_cleanup]
+
+    def fail_routing(*args, **kwargs):
+        raise ValueError("routing failed")
+
+    monkeypatch.setattr(virtual_preprocessing, "prepare_run_preprocessors", prepare)
+    monkeypatch.setattr(fastdyn_module, "compile_device_routing", fail_routing)
+    with pytest.raises(OSError, match="cleanup failed") as error:
+        machine_runner(["true"])
+    assert isinstance(error.value.__context__, ValueError)
+    assert closed == ["second", "first"]

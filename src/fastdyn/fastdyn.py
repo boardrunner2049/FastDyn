@@ -2,6 +2,7 @@
 This package can be used independently as well to include as a tool.
 See configs/python_api/ for examples
 '''
+from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -42,21 +43,17 @@ class Fastdyn:
         """
         machine = self.machines[machine_name]
         machine.shutdown_requested = False
-        if target.lower() == "qemu":
-            # Firmware-wide modules prepare
-            # declarative virtual rules and artifacts here.  The QEMU
-            # target later sends every generated and user rule through the
-            # same per-virtual preparation pipeline.
-            from .virtual_preprocessing import prepare_run_preprocessors
+        with ExitStack() as resources:
+            if target.lower() == "qemu":
+                from .virtual_preprocessing import prepare_run_preprocessors
+                prepare_run_preprocessors(machine, out_path or "fastdyn_work")
+                for cleanup in getattr(machine, "preprocessing_cleanup", []):
+                    resources.callback(cleanup)
 
-            prepare_run_preprocessors(machine, out_path or "fastdyn_work")
+            with timing.phase(f"{machine_name}.compile_device_routing"):
+                compile_device_routing(machine.devices, machine.parsed_device, models=machine.models)
 
-        #before running resolve the device models for each machine
-        with timing.phase(f"{machine_name}.compile_device_routing"):
-            compile_device_routing(machine.devices, machine.parsed_device, models=machine.models) #return value will be written to machine.parsed_device
-
-        if target.lower() == "qemu":
-            try:
+            if target.lower() == "qemu":
                 python_endpoints = _python_endpoints_for_machine(machine)
                 #write device config to the json file
                 with timing.phase(f"{machine_name}.qemu_setup"):
@@ -77,10 +74,6 @@ class Fastdyn:
                     if exit_code and not machine.shutdown_requested:
                         raise qemu_target.QemuExitError(machine_name, exit_code, out_path)
                 return exit_code
-            finally:
-                for cleanup in reversed(getattr(machine, "preprocessing_cleanup", [])):
-                    cleanup()
-
 
     def shutdown(self, machine_name=None):
         machines = [self.machines[machine_name]] if machine_name is not None else self.machines.values()
