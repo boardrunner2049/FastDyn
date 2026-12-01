@@ -5,6 +5,7 @@ subdir('introspection')
 subdir('function_counter')
 subdir('function_tracer')
 subdir('object_sanitizer')
+subdir('heap_sanitizer')
 subdir('variable_watch')
 subdir('world')
 

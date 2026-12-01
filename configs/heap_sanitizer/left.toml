@@ -1,0 +1,46 @@
+[Machine]
+platform = "STM32F429"
+display = "none"
+serial = "none"
+monitor_port = 0
+log_options = "none"
+reset_memory_files = true
+
+[Memory.main]
+id = "ram0"
+base_address = "0x20000000"
+memory_size = "192K"
+memory_type = "SRAM"
+backend = "ram"
+
+[CPU]
+[[CPU.cpu0]]
+arch = "arm"
+machine = "cortexm"
+cpu = "cortex-m4"
+binary = "tests/binaries/heap_sanitizer/queue_workload.elf"
+plugin_library = "build/libfastdyn.so"
+init_nsvtor = "0x08000000"
+
+[CPU.cpu0.plugins.introspection]
+enabled = false
+
+[Device.Models.classic]
+
+[Device.unmapped_peripherals]
+ranges = [["0x40000000", "0x5fffffff"]]
+description = "STM32F429 peripheral window handled by FastDyn's classic model."
+
+[[Device.unmapped_peripherals.handlers]]
+model = "classic"
+enabled = true
+
+[CPU.cpu0.plugins.heap_sanitizer]
+enabled = true
+placement = "left"
+allocator_model = "freertos"
+arena_base = 0x60000000
+arena_size = 0x01000000
+history_limit = 1024
+finish_at = "vTaskDelay"
+finish_hits = 2

@@ -493,6 +493,14 @@ def _capabilities_for_cpu(cpu: object) -> frozenset[str]:
         capabilities.add("twintrace")
     if getattr(cpu, "hardware_trace", None):
         capabilities.add("hardware_trace")
+    if getattr(opts, "supercache", None):
+        capabilities.add("supercache")
+    if any(getattr(handler, "enabled", True) and getattr(handler, "model", "") != "classic"
+           for device in (getattr(machine_obj, "devices", {}) or {}).values()
+           for handler in device.handlers):
+        capabilities.add("external_memory_access")
+    if getattr(cpu, "plugin_sources", None):
+        capabilities.add("external_memory_access")
     if getattr(machine_obj, "fmu_path", None):
         capabilities.add("fmu")
     return frozenset(capabilities)

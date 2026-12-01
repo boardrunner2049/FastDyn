@@ -330,6 +330,51 @@ def test_object_sanitizer_normalizes_a_selected_custom_allocation_site(tmp_path)
     assert "Reset_Handler" in sites
 
 
+def test_heap_sanitizer_prepares_a_complete_freertos_interception_plan(tmp_path):
+    cpu = _Cpu(plugin_config={"heap_sanitizer": {
+        "enabled": True,
+        "placement": "left",
+        "allocator_model": "freertos",
+        "arena_base": 0x60000000,
+        "arena_size": 0x01000000,
+        "history_limit": 1024,
+        "finish_at": "vTaskDelay",
+        "finish_hits": 2,
+    }})
+    cpu.binary = str(Path("tests/binaries/heap_sanitizer/queue_workload.elf").resolve())
+    machine = _Machine(cpu)
+
+    prepare_run_preprocessors(machine, tmp_path)
+
+    rules = [rule.virtual for rule in machine.generated_virtual_rules[id(cpu)]
+             if rule.origin == "heap_sanitizer"]
+    assert [rule.instruction for rule in rules] == [
+        "heap_sanitizer_start", "heap_sanitizer_alloc", "heap_sanitizer_free",
+        "heap_sanitizer_finish",
+    ]
+    manifest = (tmp_path / "run-artifacts" / "heap_sanitizer" / "manifest.json").read_text()
+    plan = (tmp_path / "run-artifacts" / "heap_sanitizer" / "plan.txt").read_text()
+    assert '"live_access_instrumentation": "none"' in manifest
+    assert '"pvPortMalloc(size) -> pointer"' in manifest
+    assert plan.startswith("1610612736 16777216 1024 0 2 ")
+
+
+def test_heap_sanitizer_rejects_an_unsafe_device_access_configuration(tmp_path):
+    context = RunContext(
+        binary=Path("tests/binaries/heap_sanitizer/queue_workload.elf").resolve(),
+        architecture="arm", machine="cortexm", cpu="cortex-m4", workdir=tmp_path,
+        plugin_name="heap_sanitizer", capabilities=frozenset({"external_memory_access"}),
+        settings={
+            "enabled": True, "placement": "left", "allocator_model": "freertos",
+            "arena_base": 0x60000000, "arena_size": 0x01000000,
+            "history_limit": 1, "finish_at": "vTaskDelay",
+        },
+    )
+
+    with pytest.raises(VirtualPreparationError, match="CPU-only Cortex-M3/M4"):
+        RUN_PREPROCESSORS["heap_sanitizer"].prepare.prepare(context)
+
+
 def test_variable_watch_resolves_a_dwarf_structure_field(tmp_path):
     cpu = _Cpu(plugin_config={"variable_watch": {
         "enabled": True,
