@@ -59,6 +59,11 @@ void virtual_register_exit(const VirtualContext *ctx,
     }
 }
 
+bool virtual_callback_configured(const VirtualContext *ctx, cb_func_t callback)
+{
+    return ctx && callback && core_has_rule_callback(callback);
+}
+
 int virtual_register_post_device_init(const VirtualContext *ctx,
                                       VirtualPostDeviceInitCallback callback) {
     if (!ctx || !callback || post_device_init_ran ||

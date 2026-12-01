@@ -1207,6 +1207,21 @@ bool find_rule_by_address(unsigned long long addr, rule_t **out_rule)
     return false;
 }
 
+bool core_has_rule_callback(cb_func_t callback)
+{
+    bool found = false;
+
+    g_mutex_lock(&rule_registration_lock);
+    for (unsigned i = 0; i < rules_count; ++i) {
+        if (rules[i].func == callback) {
+            found = true;
+            break;
+        }
+    }
+    g_mutex_unlock(&rule_registration_lock);
+    return found;
+}
+
 bool core_register_virtual_rule(uint64_t address, cb_func_t func,
                                 const char *args)
 {

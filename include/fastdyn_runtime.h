@@ -68,6 +68,8 @@ int virtual_artifact_path(const VirtualContext *ctx,
                                   size_t out_size);
 void virtual_register_exit(const VirtualContext *ctx,
                                    VirtualExitCallback callback);
+/* Query configured execution rules by callback during post-device init. */
+bool virtual_callback_configured(const VirtualContext *ctx, cb_func_t callback);
 /* Register initialization that needs resolved device-model instances. The
  * callback runs after successful dev_init and before guest translation. */
 int virtual_register_post_device_init(const VirtualContext *ctx,

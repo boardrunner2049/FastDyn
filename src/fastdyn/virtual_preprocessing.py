@@ -8,6 +8,8 @@ particular, preprocessing cannot add QEMU/plugin command-line arguments.
 
 from __future__ import annotations
 
+from contextlib import ExitStack
+
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping, Protocol, Sequence
@@ -21,6 +23,7 @@ import types
 
 from . import paths
 from .machine import VirtualInstruction
+from .memory_layout import RunMemoryBank
 from .utils import parse_config as parse_helper
 from .host import AnalysisSession, AnalysisSessionPool
 
@@ -98,6 +101,10 @@ class RunContext:
     settings: Mapping[str, object] = field(default_factory=dict)
     plugins: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     _analysis: AnalysisSession | None = field(default=None, repr=False, compare=False)
+
+    memory_banks: tuple[RunMemoryBank, ...] = ()
+    device_models: frozenset[str] = frozenset()
+    initial_vector: int | str | None = None
 
     @property
     def analysis(self) -> AnalysisSession:
@@ -456,6 +463,17 @@ def _run_context_for_cpu(cpu: object, workdir: Path, plugin_name: str,
         symbols=dict(getattr(cpu, "symbol_dict", {}) or {}),
         irq_map=dict(getattr(machine_obj, "irq_map", {}) or {}),
         capabilities=_capabilities_for_cpu(cpu),
+        memory_banks=tuple(
+            RunMemoryBank(name, bank.memory_start, bank.memory_size,
+                          getattr(bank.memory_type, "name", str(bank.memory_type)).lower(),
+                          getattr(bank.memory_backend, "name", str(bank.memory_backend)).lower(),
+                          bank.memory_share)
+            for name, bank in (getattr(machine_obj, "memories", {}) or {}).items()
+        ),
+        device_models=frozenset(handler.model
+                                for device in (getattr(machine_obj, "devices", {}) or {}).values()
+                                for handler in device.handlers if handler.enabled),
+        initial_vector=getattr(cpu, "init_nsvtor", None),
         device_ranges=tuple(sorted({
             (int(start), int(end))
             for device in (getattr(machine_obj, "devices", {}) or {}).values()
@@ -505,6 +523,25 @@ def _capabilities_for_cpu(cpu: object) -> frozenset[str]:
            for device in (getattr(machine_obj, "devices", {}) or {}).values()
            for handler in device.handlers):
         capabilities.add("external_memory_access")
+    for device in (getattr(machine_obj, "devices", {}) or {}).values():
+        if any(conn.get("enabled", True) for conn in getattr(device, "connections", ())):
+            capabilities.add("device_connections")
+        if (getattr(device, "config", None) or
+                any(h.enabled and any(getattr(h, key, None) for key in ("scroll", "args", "type"))
+                    for h in device.handlers)):
+            capabilities.add("custom_device_configuration")
+    if any(model.get("backend") for model in (getattr(machine_obj, "models", {}) or {}).values()):
+        capabilities.add("device_backend")
+    if getattr(opts, "enable_gdb", False) or getattr(opts, "launch_gdb", False):
+        capabilities.add("debugger")
+    if getattr(opts, "semihosting", False):
+        capabilities.add("semihosting")
+    if getattr(opts, "globals", None):
+        capabilities.add("machine_property_overrides")
+    if any(getattr(cpu, name, None) for name in ("virtuals", "modifiers", "exstng_config_path")):
+        capabilities.add("user_instruction_rules")
+    if any(getattr(obj, key, None) for obj in (opts, cpu) for key in ("drive_file", "bios")):
+        capabilities.add("additional_boot_media")
     if getattr(cpu, "plugin_sources", None):
         capabilities.add("external_memory_access")
     if getattr(machine_obj, "fmu_path", None):
@@ -528,7 +565,8 @@ def prepare_run_preprocessors(machine: object, workdir: str | Path) -> None:
             sources[name] = EXTERNAL_PLUGIN_SOURCES[name]
     enabled_external: set[str] = set()
 
-    try:
+    with ExitStack() as rollback:
+        rollback.callback(analysis_pool.close)
         for cpu in getattr(machine, "cpus", []):
             for definition in RUN_PREPROCESSORS.values():
                 context = _run_context_for_cpu(cpu, workdir_path, definition.name, analysis_pool)
@@ -537,6 +575,9 @@ def prepare_run_preprocessors(machine: object, workdir: str | Path) -> None:
                 if definition.name in sources:
                     enabled_external.add(definition.name)
                 result = definition.prepare.prepare(context)
+                for close in result.cleanup:
+                    rollback.callback(close)
+                cleanup.extend(result.cleanup)
                 generated.setdefault(id(cpu), []).extend(
                     VirtualRule(virtual=virtual, origin=definition.name)
                     for virtual in result.virtuals
@@ -546,25 +587,20 @@ def prepare_run_preprocessors(machine: object, workdir: str | Path) -> None:
                 if any(path not in result.artifacts for path in selected):
                     raise VirtualPreparationError("cache_artifacts must be a subset of artifacts")
                 cache_artifacts.extend(selected)
-                cleanup.extend(result.cleanup)
-    except Exception:
-        for close in reversed(cleanup):
-            close()
-        analysis_pool.close()
-        raise
 
-    # Native code of out-of-tree plugins: run plugins when enabled, plugins
-    # that only define virtuals whenever their table names a source.
-    libraries: list[Path] = []
-    for name, source in sources.items():
-        if name in RUN_PREPROCESSORS and name not in enabled_external:
-            continue
-        libraries.extend(library for library in _runtime_libraries(name, source)
-                         if library not in libraries)
-    machine.virtual_libraries = libraries
-    machine.generated_virtual_rules = generated
-    machine.preprocessing_artifacts = artifacts
-    machine.preprocessing_cache_artifacts = cache_artifacts
+        # Native code of out-of-tree plugins: run plugins when enabled, plugins
+        # that only define virtuals whenever their table names a source.
+        libraries: list[Path] = []
+        for name, source in sources.items():
+            if name in RUN_PREPROCESSORS and name not in enabled_external:
+                continue
+            libraries.extend(library for library in _runtime_libraries(name, source)
+                             if library not in libraries)
+        machine.virtual_libraries = libraries
+        machine.generated_virtual_rules = generated
+        machine.preprocessing_artifacts = artifacts
+        machine.preprocessing_cache_artifacts = cache_artifacts
+        rollback.pop_all()
     # Keep analysis available while virtual rules are prepared. Existing run
     # cleanup closes plugin resources first and the shared immutable sessions last.
     cleanup.insert(0, analysis_pool.close)

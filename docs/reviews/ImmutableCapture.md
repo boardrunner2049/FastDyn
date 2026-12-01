@@ -66,6 +66,23 @@ validating feature dependencies. Each plugin still owns and interprets its own
 settings. It allows a dependent feature to reject incompatible allocator or
 execution configuration without a frontend dispatch branch.
 
+## Rule discovery and setup resource lifetime
+
+During post-device initialization, native plugins can call
+`virtual_callback_configured(ctx, callback)` to determine whether any parsed
+execution rule uses that callback. The core compares function pointers under
+the rule-registration lock. A plugin can establish its transport before the
+first guest instruction and leave it unopened when its rules are absent.
+
+A run preprocessor transfers ownership of its resources by returning cleanup
+callbacks in `RunPrepareResult`. Preparation registers each returned callback
+on an `ExitStack` before validating artifacts or resolving native libraries.
+After successful preparation, the runner owns those callbacks through device
+routing, launch and execution. Both setup rollback and run teardown invoke
+cleanups in reverse order, even when one raises. The shared analysis session
+pool closes after plugin resources. A preprocessor that raises before returning
+is responsible for releasing resources it acquired locally.
+
 ## Validation and reproduction
 
 The QEMU system build and native FastDyn build pass. The native SDK loader harness
@@ -76,6 +93,12 @@ payload reads in both placements; incomplete reads/budgets cannot become clean
 results. The ordinary FreeRTOS example and heap revocation regressions remain
 required delivery checks. The fuzzer lifecycle placement is source-audited; a
 full fuzz campaign is outside the first supported leak profile.
+
+The CI step runs the same FreeRTOS integration locally available with
+`bash tests/integration/run_leak_sanitizer_smoke.sh /tmp/leak-ci` in the active
+FastDyn environment. Supply a fresh output directory. An optional second
+argument selects an existing pinned kernel checkout for offline use. The
+runner builds the baseline and deliberately leaking firmware from source.
 
 Apply `patches/qemu-fastdyn-capture.patch` after prepared spans; `setup.sh` does so.
 The new header and export follow QEMU's existing plugin export generation.
@@ -96,3 +119,20 @@ and worker socket names must not invalidate otherwise reusable code. This change
 was motivated by observed cache misses, and is validated with actual persisted
 cache loading plus repeated warm UAF/leak checks. It does not bypass QEMU's runtime
 signature, TLB or mapping invalidation checks.
+
+## Machine state available to preprocessing
+
+A run preprocessor can inspect the effective memory banks, including their base,
+size, kind, backend and sharing flag, and the enabled device models and initial
+vector. These fields come from the machine passed to QEMU and include parser
+defaults and programmatic adjustments. The runner exposes a `host_processes`
+capability while configured helper processes are active. Other capabilities
+identify host endpoints, debugger or semihosting access, device configuration,
+property overrides, additional boot media and user instruction rules.
+A consumer can use these facts to admit the machine profiles its capture barrier
+supports. The trusted host still owns the emulator, native libraries and monitor.
+
+On Linux this fork implements `memory-backend-ram,share=on` via a shared
+descriptor when available. The queue capture profile therefore selects
+`memory-backend-ram,share=off` explicitly. An anonymous backend name alone
+does not establish a private backing.

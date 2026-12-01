@@ -137,6 +137,8 @@ class Session:
                 for idx, _machine in enumerate(handle.machines):
                     machine_name = f"machine{idx}"
                     with timing.phase(f"fastdyn.{machine_name}.run"):
+                        if process_manager is not None:
+                            handle.machines[machine_name].virtual_capabilities.add("host_processes")
                         exit_code = handle.run(
                             machine_name=machine_name,
                             target="qemu",
