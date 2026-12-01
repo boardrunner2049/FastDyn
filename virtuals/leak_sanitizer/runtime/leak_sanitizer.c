@@ -1,4 +1,5 @@
 /* Eager snapshots at committed operation boundaries. No memory-access hooks. */
+#define _GNU_SOURCE
 #include <fastdyn_runtime.h>
 #include "../../utils/heap_ledger.h"
 #include <glib.h>
@@ -29,7 +30,7 @@ typedef struct {
     const VirtualContext *sdk;
     const struct qemu_plugin_capture_api *capture;
     int fd;
-    unsigned budget, sync, timeout, expected, pending, head, requested, failed, peak_pending;
+    unsigned budget, mode, timeout, expected, pending, head, requested, failed, peak_pending;
     unsigned stack_low, stack_high, task_count, current_task, offsets[7];
     Range roots[MAX_ROOTS];
     unsigned lists[MAX_ROOTS], nroots, nlists;
@@ -104,7 +105,7 @@ static bool acknowledge(Leak *l)
         return false;
     }
     unsigned status = get(ack + 8, 4);
-    if (status != 0 && status != 3) { l->failed++; }
+    if (status != (l->mode == 2 ? 3u : 0u)) { l->failed++; }
     l->worker_cpu_ns += get(ack + 16, 8);
     l->worker_latency_ns += get(ack + 24, 8);
     l->slots[l->head].used = 0;
@@ -239,6 +240,14 @@ static void capture(Leak *l, Slot *s, uint64_t sequence)
     bool entered = l->capture && l->capture->version == 1 && l->capture->begin();
     if (entered) {
         if (!heap_ledger_visit(&identity, payload, l)) { s->status = 1; }
+        /* Independent totals from the ledger at this safe point allow the worker
+         * to reconcile copied records and detect incomplete payload inventories. */
+        uint8_t *ledger = record(l, s, 6, 24);
+        if (ledger) {
+            put(ledger, identity.allocations, 8);
+            put(ledger + 8, identity.frees, 8);
+            put(ledger + 16, identity.live_bytes, 8);
+        }
         l->saw_msp = l->saw_psp = false;
         bool registers = l->capture->registers(reg, l);
         provider(l, s, "cpu_registers", registers, 1);
@@ -268,7 +277,7 @@ static void capture(Leak *l, Slot *s, uint64_t sequence)
     uint8_t *metadata = record(l, s, 5, l->manifest_size);
     if (metadata) { memcpy(metadata, l->manifest, l->manifest_size); }
     uint8_t *p = s->bytes;
-    memcpy(p, "FDLEAK01", 8); put(p+8, 1, 4); put(p+12, 4, 4); put(p+16, 0, 4);
+    memcpy(p, "FDLEAK01", 8); put(p+8, 2, 4); put(p+12, 4, 4); put(p+16, 0, 4);
     put(p+20, s->status, 4); put(p+24, identity.generation, 8); put(p+32, sequence, 8);
     memcpy(p+40, identity.instance, 16);
     put(p+56, s->objects, 4); put(p+60, s->roots, 4); put(p+64, s->registers, 4);
@@ -311,6 +320,10 @@ static int boundary(const VirtualBoundary *event, void *opaque)
         return l->failed ? -1 : 0;
     }
     if (l->done || event->generation != 1) { l->failed++; return -1; }
+    if (event->sequence != (uint64_t)l->requested + 1 || l->requested >= l->expected) {
+        l->failed++;
+        return -1;
+    }
     ++l->requested;
     uint64_t t = now();
     /* Reserve a slot before taking BQL. Acknowledgements release ownership. */
@@ -327,12 +340,13 @@ static int boundary(const VirtualBoundary *event, void *opaque)
     for (unsigned i = 0; i < l->pending; ++i) { queued += l->slots[(l->head+i)%2].used; }
     l->peak_bytes = MAX(l->peak_bytes, queued);
     l->peak_pending = MAX(l->peak_pending, l->pending + 1);
-    uint8_t length[8]; put(length, s->used, 8);
+    uint8_t *frame = s->bytes - 8;
+    put(frame, s->used, 8);
     t = now();
-    if (!io(l, length, 8, true) || !io(l, s->bytes, s->used, true)) { l->failed++; return -1; }
+    if (!io(l, frame, s->used + 8, true)) { l->failed++; return -1; }
     l->transport_ns += now() - t;
     ++l->pending;
-    if (l->sync && !acknowledge(l)) { return -1; }
+    if (l->mode == 1 && !acknowledge(l)) { return -1; }
     return 0;
 }
 static int activate(const VirtualContext *ctx)
@@ -341,9 +355,10 @@ static int activate(const VirtualContext *ctx)
     char path[PATH_MAX], address[80];
     if (virtual_artifact_path(ctx, "plan.txt", path, sizeof(path))) { return -1; }
     FILE *plan = fopen(path, "r");
-    if (!plan) { return errno == ENOENT ? 0 : -1; }
+    if (!plan) { return -1; }
     l->sdk = ctx;
-    if (fscanf(plan, "%79s%u%u%u%u", address, &l->budget, &l->sync, &l->timeout, &l->expected) != 5 ||
+    if (fscanf(plan, "%79s%u%u%u%u", address, &l->budget, &l->mode, &l->timeout, &l->expected) != 5 ||
+        l->mode > 2 || !l->timeout || l->timeout > 300000 || !l->expected ||
         l->budget < 1024 || l->budget > 64*1024*1024 ||
         fscanf(plan, "%u%u%u%u", &l->stack_low, &l->stack_high, &l->task_count, &l->current_task) != 4) { fclose(plan); return -1; }
     for (unsigned i = 0; i < 7; ++i) { if (fscanf(plan, "%u", &l->offsets[i]) != 1) { fclose(plan); return -1; } }
@@ -361,14 +376,21 @@ static int activate(const VirtualContext *ctx)
     l->capture = virtual_capture_api(ctx);
     if (!l->capture || l->capture->version != 1) { return -1; }
     for (unsigned i = 0; i < 2; ++i) {
-        l->slots[i].bytes = g_try_malloc(l->budget);
-        if (!l->slots[i].bytes) { return -1; }
+        /* The prefix precedes the immutable snapshot so a single socket write
+         * transfers an entire small frame without copying the payload. */
+        uint8_t *frame = g_try_malloc(l->budget + 8u);
+        if (!frame) { return -1; }
+        l->slots[i].bytes = frame + 8;
     }
     l->fd = socket(AF_UNIX, SOCK_STREAM, 0);
     struct sockaddr_un remote = {.sun_family = AF_UNIX};
     memcpy(remote.sun_path + 1, address, strlen(address));
     if (l->fd < 0 || connect(l->fd, (struct sockaddr *)&remote,
                             offsetof(struct sockaddr_un, sun_path) + 1 + strlen(address))) { return -1; }
+    struct ucred peer;
+    socklen_t peer_size = sizeof(peer);
+    if (getsockopt(l->fd, SOL_SOCKET, SO_PEERCRED, &peer, &peer_size) ||
+        peer_size != sizeof(peer) || peer.uid != geteuid()) { return -1; }
     if (virtual_artifact_path(ctx, "capture.json", l->output, sizeof(l->output)) ||
         virtual_artifact_path(ctx, "pauses.txt", path, sizeof(path))) { return -1; }
     l->pauses = fopen(path, "w");
@@ -379,14 +401,21 @@ static int activate(const VirtualContext *ctx)
 }
 static void start(unsigned cpu, void *opaque)
 {
-    if (!worker.active && activate(worker.sdk)) {
+    if (!worker.active) {
         virtual_log(worker.sdk, VIRTUAL_LOG_ERROR, "leak worker activation failed");
         exit(89);
     }
 }
+static int prepare_worker(const VirtualContext *ctx)
+{
+    if (!virtual_callback_configured(ctx, start)) { return 0; }
+    return activate(ctx);
+}
+
 static int initialize(const VirtualContext *ctx)
 {
     worker.sdk = ctx;
-    return virtual_register_callback(ctx, "leak_sanitizer_start", start);
+    if (virtual_register_callback(ctx, "leak_sanitizer_start", start)) { return -1; }
+    return virtual_register_post_device_init(ctx, prepare_worker);
 }
 VIRTUAL_PLUGIN("leak_sanitizer", initialize);

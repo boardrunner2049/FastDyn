@@ -1,22 +1,26 @@
 # Asynchronous heap leak sanitizer
 
-`leak_sanitizer` is an opt-in conservative reachability checker. It copies live
-allocation payloads and program roots at a firmware operation boundary, then scans
-that immutable snapshot in a persistent worker. It uses the guarded allocator's
-single authoritative ledger. It adds no callbacks or checks to ordinary guest
-loads/stores and does not change heap placement, nonreuse or revocation.
+`leak_sanitizer` reports live allocations that it cannot reach from the guest's
+roots at the end of a firmware operation. A separate Linux process analyzes an
+immutable snapshot while the guest continues. The vCPU copies the snapshot and
+sends it at the boundary. A third outstanding checkpoint waits for a snapshot
+slot, and the harness waits for the last scan before reporting success.
 
-A complete result means that traversal finished under the declared pointer/root
-model. Its unmarked objects are **conservative leak candidates**, not precise
-faulting instructions. No allocation is freed by the detector.
+The release profile covers the supplied Cortex-M4 FreeRTOS queue firmware with
+the guarded heap. The allocator's host ledger supplies allocation identities,
+sizes, sites and lifetimes in both placements. Ordinary translated guest loads
+and stores execute without leak callbacks. A completed scan can contain leak
+candidates. Conservative retention can hide a semantic leak.
 
 ## Build and run
 
-From the checkout root, use the existing environment and patched QEMU build:
+From the checkout root on Linux, install the project's usual build prerequisites
+and the GNU Arm Embedded toolchain. Build the QEMU capture dependency and the
+firmware with its DWARF information.
 
 ```sh
-source fastdyn-env/bin/activate
 source setup.sh --build-qemu
+source fastdyn-env/bin/activate
 git clone --branch V11.1.0 --depth 1 https://github.com/FreeRTOS/FreeRTOS-Kernel.git /tmp/fastsan-kernel
 git -C /tmp/fastsan-kernel checkout --detach dbf70559b27d39c1fdb68dfb9a32140b6a6777a0
 bash tests/integration/heap_sanitizer/build-queue.sh /tmp/fastsan-kernel
@@ -24,170 +28,188 @@ fastdyn run -c configs/leak_sanitizer/left.toml -o /tmp/leak-left
 fastdyn run -c configs/leak_sanitizer/right.toml -o /tmp/leak-right
 ```
 
-GNU Arm Embedded GCC, Python dependencies from setup, Linux Unix-domain sockets,
-and the QEMU capture dependency are required. Generated firmware, caches, snapshots
-and logs belong in ignored/output directories. The [generic dependency review
-request](reviews/ImmutableCapture.md) describes the public contracts. Setup applies
-the capture patch after the existing heap patches; it does not change the public
-submodule pin.
+Each process handles one placement and has its own mutable state. The workload
+runs 64 FreeRTOS queue create/send/receive/delete operations from two LED tasks
+and reaches two `vTaskDelay` boundaries. It makes 70 allocations and 64 frees
+through `pvPortMalloc` and `vPortFree`. Both entry points are replaced before
+use. The six objects live at the final checkpoint are the three task control
+blocks and their stacks. An operation still in progress on another task can
+legitimately keep a queue reachable at the first boundary.
 
-Both examples use the real FreeRTOS STM32F429 queue workload and its actual
-`pvPortMalloc`/`vPortFree` entry points. Indirect calls reach the same allocator
-replacement. The original allocator is bypassed. No independent allocator
-observer, ObjectSan callbacks, or second lifetime registry is enabled.
-The workload performs 64 queue create/send/receive/delete operations from two LED
-tasks and reaches two `vTaskDelay` boundaries. It exercises 70 allocations and 64
-frees, retaining the three task stacks and three task control blocks. At the first
-boundary the other task can still own a queue; that object is legitimately rooted.
+## Admission and roots
 
-## Supported profile
+The `freertos_queue_v1` profile requires a single `cortex-m4` CPU with the
+validated floating-point register set, direct little-endian 32-bit pointers, and
+the `cortexm` machine. The reset vector is at `0x08000000`. The main memory bank
+is 192 KiB of private anonymous SRAM starting at `0x20000000`. Configure
+`backend = "ram"` and `share = false`. The approved device window is
+`0x40000000..0x5fffffff` using the classic peripheral model. Machine admission
+rejects shared or file-backed SRAM, extra banks, external device connections
+and unverified writer or execution capabilities before starting the worker or
+guest. Examples include attached host services, user instruction overrides,
+and debugging configurations.
 
-`freertos_queue_v1` is a specific CPU-only, single-vCPU, 32-bit little-endian
-Cortex-M3/M4 FreeRTOS profile, validated on the supplied Cortex-M4 workload.
-It requires direct physical guest pointers, the classic GPIO/clock model, no DMA,
-no externally retained guest pointers, no external memory writers, and no TLS,
-static tasks, task deletion/suspension, secure-state switching or heap execution.
-The firmware vector, writable image ranges and scheduler layouts are checked.
-Unknown companion plugins and incompatible execution modes are rejected.
-This profile is an explicit target contract, not automatic discovery of every
-possible reference held by arbitrary firmware or custom devices.
+The firmware's globals, scheduler list addresses and member offsets come from
+ELF/DWARF. Its contract requires an audited queue workload using dynamic tasks,
+the declared allocator entry points, CPU-only buffers, no TLS and direct guest
+references. Supporting another image, allocator, RTOS, device-held reference
+or pointer representation requires a corresponding profile and validation.
+The recorded SHA-256 identifies the binary used for a particular result.
+Admission checks the machine and layout. Operators must verify that a deployed
+image matches the reviewed firmware build and its root assumptions.
 
-| State | Captured roots and validation |
+| Root source | Evidence required for a completed production scan |
 | --- | --- |
-| Current CPU | All named architectural registers, including full-width FP state; every read checked. |
-| Tasks | Ready, both delayed and pending-ready lists traversed using DWARF offsets; unique TCB count must equal `uxCurrentNumberOfTasks`. |
-| Task stacks | TCB and stack owners explicitly retained; complete requested stack allocations scanned. Current PSP and saved stack tops checked against owners. |
-| Exceptions | MSP through the initial vector stack top, plus saved exception/FP frames in task stacks. Bounds must fit known SRAM above globals. |
-| Globals | Writable allocated ELF sections; `ucHeap` carved out. Scheduler roots remain included. Original heap bookkeeping is unused because its allocator is bypassed. |
-| Devices | Explicit empty provider for the validated GPIO/clock-only workload. DMA/host-pointer integrations need a real provider and writer barrier. |
-| Pointer model | Direct guest-width values, every byte offset, interior and exact one-past pointers. No arbitrary tag masking or host pointers. |
+| Current CPU | Exactly the validated 40 Cortex-M4F descriptors with their expected names, provider and widths, including all sixteen 64-bit FP registers. |
+| Globals | All writable static ranges declared by preflight, after carving the original heap storage `ucHeap` out of the broad roots. The scheduler's globals remain roots. |
+| Running and suspended tasks | Ready, both delayed, and pending-ready lists. The worker reconstructs the task set from copied RAM, checks the current task and task count, and reconciles its TCB and stack owners with the supplied roots. PSP and saved stack tops must lie inside the appropriate allocations. |
+| Interrupt state | The complete range from MSP to initial stack top, plus saved exception frames in task stacks. |
+| Devices | An explicit provider accounts for zero device-held references on this CPU-only GPIO/clock profile. DMA devices and host services retaining buffers are outside this profile. |
 
-Full stack scanning can retain allocations through stale stack bytes, including
-bytes below the active SP when a stack owner is traversed. Integers, padding and
-uninitialized bytes resembling pointers can also hide leaks. Unsupported encodings
-or missing roots could cause false candidates; known missing coverage produces an
-incomplete result. The detector does not clear stacks or modify firmware bytes to
-improve its apparent precision.
+The allocator tracks all successful positive-size allocations through its
+declared layer, treats `free(NULL)` as a no-op, and returns NULL for a zero-size
+request. Arena or history exhaustion ends the execution. This profile does not
+cover `realloc`, `calloc`, C++ allocation, custom pools or output-pointer APIs.
 
-Only positive `pvPortMalloc` and `vPortFree` semantics are claimed. The shared
-allocator handles failed capacity as resource exhaustion, zero-size allocation as
-NULL, `free(NULL)`, and rejects invalid frees. `calloc`, `realloc`, C++ allocators,
-custom pools and output-pointer APIs are unsupported by this profile. Managed
-allocation coverage is at the FreeRTOS allocator layer, including queue/task
-clients; queue substructures are not duplicate ledger objects.
+## Runtime and snapshot contract
 
-## Capture, identity and worker lifetime
+Host preparation validates the machine and the firmware layout, creates the
+worker, and waits for it to open the result stream and acknowledge readiness.
+Native initialization prepares the two buffers, reads the plan and connects to
+the worker during QEMU device setup. Scheduler entry checks activation. The heap
+ledger starts at reset, so this sequence preserves the origins of earlier
+allocations. Each instance runs in a fresh emulator process with generation 1.
+Boot allocations receive the same reachability treatment as later allocations.
 
-The allocator starts at reset. Leak capture activates at scheduler entry and
-subscribes to the allocator harness's completed-operation boundary. It sees each
-committed allocation transition; there is no pending allocator call to race.
-A boundary is reached before any teardown and after the current queue batch. It
-is not an all-task-idle assertion: other pending work remains rooted.
+At a completed operation, the producer reserves one of the two slots before the
+capture barrier. The sole vCPU has committed architectural registers and
+synchronously acquires the QEMU big lock (BQL). In this profile, the lock and
+the restrictions on other writers give RAM, registers, task state and the host
+ledger the same capture instant. The producer uses checked RAM reads for root
+ranges and the requested bytes of each live allocation. Guards, retired
+allocations and page padding stay outside the snapshots.
 
-The generic capture API requires synchronized architectural state and acquires
-BQL synchronously on the only vCPU. SRAM, sparse live payloads, registers, task
-state and ledger therefore represent one safe point for this profile. MMIO is
-never read to discover roots. Every copy is checked. Guards, retired payloads,
-unused slots and page padding are never captured as program roots.
+The producer releases the capture barrier before sending the frame. The worker
+retains only owned bytes and processes checkpoints in FIFO order. The producer
+reuses a slot after its acknowledgement. Both peers check Linux Unix-socket
+credentials for the current account. If the launcher exits unexpectedly, Linux
+signals the worker. Run jobs and store evidence under a trusted OS account.
 
-The producer reserves one of two snapshot slots before acquiring BQL. One worker
-process starts during host preparation and acknowledges readiness before guest
-launch. A slot remains owned until its result acknowledgement, covering capture,
-transport, queueing and analysis. A third checkpoint blocks outside BQL. No worker
-is forked from QEMU. Socket I/O has deadlines and uses no borrowed guest pointers.
-The worker receives immutable binary bytes and cannot query live emulator state.
+Firmware may take an arbitrary time between checkpoints. The idle worker starts
+its frame deadline upon receipt of the first header byte. Incomplete frames,
+failed acknowledgements, scan resource exhaustion and failed final draining
+prevent complete coverage. The frame/ack timeout, traversal budget, and per-slot
+byte budget bound different resources. Actual RSS also includes the worker,
+socket buffers, decoded objects and indexes.
 
-There are exactly two logical snapshots in flight. Each has the configured byte
-limit. QEMU reserves two buffers; the transport and Python decoder make additional
-bounded copies of those same snapshots. The limits are not a claim that total RSS
-equals two times the snapshot limit. The scanner separately bounds traversal bytes
-and index size; timeouts, malformed input, worker loss and missing providers remain
-explicit failures. Queue waiting, copying, transport and final drain are measured.
+Wire version **2** has an 88-byte header, checked lengths, explicit little-endian
+integer fields and a separate guest pointer model. Records contain allocation
+metadata and payloads, root descriptors, named register bytes, provider statuses,
+a copy of the launch manifest and independent allocation-ledger totals. The worker
+checks the launch manifest against its own copy. It reconciles object IDs, object
+count and requested payload bytes against allocation count, free count and live
+bytes from the authoritative ledger.
 
-Each snapshot carries a random execution-instance namespace, generation, checkpoint
-sequence, allocation IDs and origin boundary intervals. The only supported reset
-is a fresh process. A new process may reuse addresses but has a new namespace.
-No allocation exists in the fresh starting state, so `starting_state_member` is
-false. Allocations before the first boundary have origin interval zero; this is
-not a boot-time exemption. Delayed results cannot modify a later execution.
-Snapshots stay stable after live payloads change or their allocations are freed.
+The worker validates actual provider evidence before reachability analysis. It
+starts from explicit roots and root owners, then scans the requested payload of
+each reachable allocation once. Every byte offset can hold a candidate pointer.
+The page index and exact-end index retain objects for base, interior and one-past
+pointers. A value that is both an end and another object's base retains both.
+Disconnected cycles remain candidates. The generic scanner also handles zero-size
+tokens and packed heaps. Full stack owners are scanned, including inactive bytes
+which may retain other objects. Integers, stale stack words and uninitialized
+data can all resemble pointers and hide leaks.
 
-Normal completion drains every requested checkpoint before the harness succeeds.
-Reports retain the original instance, input and checkpoint. A candidate does not
-terminate an unrelated later operation. Missing captures, crashes or analysis
-failures make the campaign incomplete. An optional CI consumer can fail a campaign
-on nonempty candidates. `capture_only` is an explicitly incomplete diagnostic,
-never a leak-clean result.
+The reachability algorithm follows established conservative leak detection.
+[LeakSanitizer design](https://github.com/google/sanitizers/wiki/AddressSanitizerLeakSanitizerDesignDocument) · [Linux kmemleak](https://www.kernel.org/doc/html/latest/dev-tools/kmemleak.html)
 
-## Snapshot and traversal
+## Configuration
 
-Wire version 1 uses explicit little-endian length fields, independently recording
-the guest pointer width/endianness. It has an 88-byte header and length-delimited
-object, root, named-register, provider-status and immutable run-manifest records.
-There are no native structs, host addresses or base64 memory dumps. Payloads contain
-only requested bytes. Failed capture discards partial records and emits an
-incomplete snapshot. Metadata JSON is small configuration metadata, not the memory
-transport. Finding snapshots are written by the worker after the capture barrier.
-
-The scanner uses a page-to-object index with per-page candidate lists for ordinary
-packed heaps, plus an exact-end index. Every candidate is checked against requested
-extents. It retains both objects when an address is one object's
-end and another's base. Zero-size non-NULL tokens can match their recorded base.
-Roots seed traversal; newly reached objects enter a work queue and are scanned
-once. Unreachable objects never seed it, so disconnected cycles are candidates.
-Freed objects and allocator metadata cannot root anything. Contiguous root segments
-are merged for candidates crossing record boundaries; gaps are never bridged.
-The synchronous mode and asynchronous worker call the same scanner.
-
-This follows established [LeakSanitizer reachability](https://github.com/google/sanitizers/wiki/AddressSanitizerLeakSanitizerDesignDocument)
-and [kmemleak](https://www.kernel.org/doc/html/latest/dev-tools/kmemleak.html)
-principles. Page isolation resolves ownership but is not a leak test by itself.
-
-## Configuration and artifacts
-
-Add this table beside an enabled, compatible heap sanitizer:
+Enable the plugin beside the compatible guarded allocator table. The examples
+include the full machine and allocator settings.
 
 ```toml
 [CPU.cpu0.plugins.leak_sanitizer]
 enabled = true
 root_profile = "freertos_queue_v1"
 checkpoint = "heap_boundary"
-analysis_mode = "async"          # async, sync, or diagnostic capture_only
+analysis_mode = "async"          # async, sync or diagnostic capture_only
 worker_count = 1
 snapshot_slots = 2
 queue_policy = "block"
 pointer_scan_stride = 1
 retain_one_past = true
-snapshot_bytes = 1048576         # per logical slot; 1 KiB .. 64 MiB
-scan_bytes = 4194304             # traversal/index budget
-worker_timeout_seconds = 30
+snapshot_bytes = 1048576         # per slot, 1 KiB through 64 MiB
+scan_bytes = 4194304             # traversal/index budget, 1 KiB through 512 MiB
+worker_timeout_seconds = 30     # 1 through 300 seconds
 save_finding_snapshots = true
-save_all_snapshots = false       # optional reproduction samples
+save_all_snapshots = false
 # worker_cpu = 4                # optional Linux CPU affinity
 ```
 
-Unsupported fixed values and unknown settings are rejected. Configuration help is
-registered through the normal run-preprocessor API. The default is disabled.
-Left and right workers have independent ledgers, socket names, artifacts and
-writable caches. The existing paired runner can use these example configurations;
-it remains a process-based pilot, not shared mutable VM state.
+The plugin defaults to disabled. The table accepts the fixed worker count, slot
+count, blocking queue policy and pointer rules shown above. `sync` uses the same
+worker and scanner and waits after each capture. `capture_only` is a performance
+control that skips reachability analysis. Its successful diagnostic exit produces
+`diagnostic_complete = true` with incomplete analysis status.
 
-`run-artifacts/leak_sanitizer/` contains the manifest, capture metrics, pause samples,
-worker summary and `results.jsonl`. Each result separates status/provider coverage
-from candidates and includes firmware/configuration identity, source revisions,
-placement, generation, input, checkpoint and allocation origin/site. Finding
-snapshots have instance/generation/checkpoint filenames and SHA-256 hashes.
-Worker summaries deduplicate allocation identities and group them by allocation
-site; repeated checkpoints do not add the same object's bytes repeatedly.
-Requested candidate bytes are separate from guarded spans and snapshot memory.
+## Results, replay and CI
 
-Replay a saved snapshot without FastDyn or QEMU:
+Evidence is under `run-artifacts/leak_sanitizer/`. The worker writes one
+`results.jsonl` row per processed checkpoint with instance, generation, sequence,
+input, firmware hash, configuration hash, root model, coverage and findings.
+The configuration hash covers the heap and leak plugin tables. Each candidate
+carries its requested size, mapped span, allocation site and stable ID. The
+worker summary deduplicates identity across checkpoints and groups by site.
+
+The final manifest reconciles ordered checkpoint rows and their identity fields,
+worker exit and drain evidence, producer acknowledgement/failure counts, total
+transferred bytes, and the filenames, lengths and SHA-256 digests of required
+snapshot files. Missing
+evidence, a disconnected or timed-out worker, or an interrupted guest prevents a
+completed campaign. Check `status`, `checkpoint_counts`, `missing_checkpoints`,
+`evidence_errors` and `worker_error` in the final manifest. A pending manifest
+after a killed run cannot establish clean coverage.
+
+CI can fail on either incomplete coverage or a conservative candidate. For a
+single placement, require a successful command and inspect the final manifest.
+Run the same policy independently for the other required placement.
 
 ```sh
-python virtuals/leak_sanitizer/host/scanner.py /path/to/finding.fdleak
+set -eu
+run_dir=$(mktemp -d)
+fastdyn -q run -c configs/leak_sanitizer/left.toml -o "$run_dir"
+python - "$run_dir/run-artifacts/leak_sanitizer/manifest.json" <<'PY'
+import json, sys
+from pathlib import Path
+report = json.loads(Path(sys.argv[1]).read_text())
+if report.get('status') != 'completed':
+    sys.exit('incomplete leak coverage')
+count = report['worker']['unique_candidate_objects']
+if count:
+    sys.exit(f'{count} conservative leak candidates')
+PY
 ```
 
-## Correctness and detection reproduction
+Finding snapshots are published atomically with owner-only file permissions.
+The associated row contains `snapshot` and `snapshot_sha256`. Store the report
+in access-controlled or signed CI artifacts together with the manifest, firmware
+identity and snapshot. To verify a snapshot against that trusted report and
+repeat the scan locally, use its exact filename and digest.
+
+```sh
+python virtuals/leak_sanitizer/host/scanner.py "$snapshot_path" --sha256 "$snapshot_sha256"
+```
+
+Replay exits zero when traversal completes, including when it finds candidates.
+A digest mismatch, malformed wire record or missing required state yields
+incomplete coverage and a nonzero exit. A digest obtained from a trusted report
+binds it to the saved bytes. A digest stored alongside a file under the same
+writable account has the same trust boundary as that file. Replay structurally
+decodes older version 1 captures and marks their evidence incomplete because
+they lack independent ledger totals.
+
+## Verification and measurement
 
 ```sh
 python -m pytest -q tests/unit
@@ -197,62 +219,41 @@ python tests/integration/heap_sanitizer/check.py /tmp/bin-regression --prealloca
 fastdyn -q run -c configs/minimal.toml
 ```
 
-The scanner tests cover rooted chains/cycles, disconnected cycles, interior/end/
-unaligned pointers, 32/64-bit little/big endian, zero tokens, shared endpoints,
-root owners, contiguous/split roots, conservative integer retention, invalid wire
-lengths/extents, incomplete providers/bytes/budgets and immutable reset identities.
-Native transport tests force two-slot saturation and peer failure. SDK tests verify
-composable subscribers. The real integration checks both placements with cold and
-reused supercache files, retained task objects, introduced leaks, offline identity
-agreement and intentionally incomplete captures.
+The leak integration runs both placements on the baseline, an introduced leak,
+preallocated guarded bins and deliberate capture exhaustion. It checks saved
+snapshot replay, task retention and distinct execution identities. The replay
+regression removes required evidence from a real snapshot and corrects the header
+counts and lengths. The omitted CPU/FP registers, global ranges, task/IRQ roots
+and ledger evidence must still prevent completion. Producer, worker and campaign
+tests exercise backpressure, idle periods, partial frames, peer failures and
+inconsistent completion reports.
 
-The introduced case adds two abandoned 24-byte allocations in the real queue path.
-It is a detection fixture, not a discovered vulnerability or the performance corpus:
+The introduced case deliberately abandons two 24-byte allocations from the queue
+deletion path. Generate it separately from the performance corpus.
 
 ```sh
-bash tests/integration/heap_sanitizer/build-queue.sh /tmp/fastsan-kernel /tmp/leak.elf introduced-leak
+bash tests/integration/heap_sanitizer/build-queue.sh /tmp/fastsan-kernel /tmp/introduced-leak.elf introduced-leak
 ```
 
-Ordinary memory access stays unchanged structurally: the feature registers one
-scheduler-entry callback and subscribes to existing completion boundaries. It
-registers no memory, TB-translation, per-instruction trace, or pointer-propagation
-callback. The QEMU dependency changes only plugin API implementations/exports;
-TCG load/store generation, TLB fast paths and supercache code are unchanged.
-Optimized paths remain enabled in integration and measurement; the existing heap
-mapping invalidation behavior still applies.
-
-## Measurements
-
-See `benchmarks/leak_sanitizer/` for the driver, raw final measurements and findings.
-The commands compare the same unmodified firmware and inputs:
+The A–E driver measures the original allocator (A), guarded heap alone (B),
+capture and transport (C), synchronous traversal (D), and asynchronous traversal
+(E). Compare E with B for incremental leak cost, and include the final drain for
+an input with a completed result. Use a separate worker core and collect both
+cold and warm samples. The raw data records host and build identities.
 
 ```sh
 python benchmarks/leak_sanitizer/measure.py /tmp/leak-measure-left --blocks 10 --vcpu-core 3 --worker-core 4
 python benchmarks/leak_sanitizer/measure.py /tmp/leak-measure-right --blocks 10 --placement right --vcpu-core 3 --worker-core 4
 ```
 
-A is ordinary FastDyn/original allocator. B is the same guarded allocator with
-leak checks disabled. C captures/transports and discards without reachability.
-D performs the same scan synchronously. E uses the asynchronous worker. B–E keep
-the allocator/layout, two checkpoints, firmware and optimization settings fixed.
-A–E all use one vCPU core. C–E additionally reserve one worker core. C is diagnostic;
-its queue behavior cannot stand in for E. Whole-command time includes preparation,
-worker startup, guest execution, final draining and cleanup. Interval time and
-final drain are separate raw fields; do not omit the drain from a completion claim.
+For current measurements, see the release benchmark report.
+[Release measurements and commands](../benchmarks/leak_sanitizer/hardening/README.md)
 
-The [measured engineering report](../benchmarks/leak_sanitizer/README.md) contains
-all A–E tables, variability, resource accounting, cache diagnostics and exact
-commands. On the validated short workload, asynchronous completion adds 19–23%
-in cold runs and 61–67% in warmed runs relative to the guarded baseline, including
-final drain. Warm completion grows from roughly 1.31 ms to 2.11–2.19 ms. Whole-command
-time increases 8–13%. Median capture pauses are about 20 µs. These are measured
-prototype costs, not a negligible-overhead claim.
-
-The delivery passes 402 unit tests, 14 real firmware integration executions,
-34 heap and 38 prepared-bin regressions, and the ordinary minimal example.
-Version-5 cache reuse is verified. Version-6 specialized artifacts, general RTOS
-profiles, SMP, DMA-held roots, TLS, encoded pointers, partial snapshot reset and
-original-allocator observation without the guarded allocator remain unsupported
-or unvalidated. The capture implementation itself does not disable optimized
-memory paths. A future optimization must retain complete root capture and final
-worker draining when comparing runtime.
+Historical measurements at FastDyn `eeeff85` used wire version 1. In those runs
+the guarded baseline's warm interval was 1.31 ms. Asynchronous firmware execution
+took 1.44–1.52 ms and completion including final drain took 2.11–2.19 ms.
+The release changes the producer setup, transport and evidence checks, so use
+release-specific samples when evaluating current performance. The historical
+data includes 10 cold and 9 measured warm repetitions per mode and placement,
+plus priming runs. Version-5 supercache reuse was verified in that experiment.
+[Historical measurements and commands](../benchmarks/leak_sanitizer/README.md)

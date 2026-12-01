@@ -37,7 +37,7 @@ def main():
     configs = {}
     for mode in modes:
         source = Path('configs/heap_sanitizer/baseline.toml') if mode == 'A' else Path(f'configs/heap_sanitizer/{args.placement}.toml')
-        config = source.read_text()
+        config = source.read_text().replace('backend = "ram"', 'backend = "ram"\nshare = false')
         if mode in ('C', 'D', 'E'):
             config += ('\n[CPU.cpu0.plugins.leak_sanitizer]\nenabled = true\n'
                        f'analysis_mode = "{dict(C="capture_only", D="sync", E="async")[mode]}"\n'

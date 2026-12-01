@@ -8,6 +8,7 @@ import socket
 import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -129,9 +130,9 @@ def test_bad_wire_and_address_wrap():
         scanner.decode(wire([(1, 0x1000, b'abcd'), (2, 0x1001, b'abcd')]))
 
 
-def start_worker(tmp_path):
+def start_worker(tmp_path, *, timeout=3):
     settings = dict(analysis_mode='async', snapshot_bytes=1048576, scan_bytes=1048576,
-                    worker_timeout_seconds=3, save_all_snapshots=True)
+                    worker_timeout_seconds=timeout, save_all_snapshots=True)
     manifest = tmp_path / 'manifest.json'
     manifest.write_text(json.dumps(dict(settings=settings, firmware_sha256='test',
         configuration_sha256='test', revisions={}, input_id='input-A', placement='left',
@@ -182,6 +183,66 @@ def test_persistent_worker_matches_sync_and_keeps_epoch_identity(tmp_path):
             assert result[key] == sync[key]
         assert result['input_id'] == 'input-A'
     assert json.loads((tmp_path / 'worker.json').read_text())['unique_candidate_objects'] == 2
+
+
+def test_idle_worker_accepts_checkpoint_after_deadline(tmp_path):
+    worker, sock = start_worker(tmp_path, timeout=1)
+    raw = wire([], checkpoint=1)
+    with sock:
+        time.sleep(1.2)
+        sock.sendall(struct.pack('<Q', len(raw)) + raw)
+        sequence, status, *_ = struct.unpack('<QIIQQ', receive(sock, 32))
+        assert (sequence, status) == (1, 0)
+        sock.sendall(bytes(8))
+    assert worker.wait(timeout=5) == 0
+    assert next(tmp_path.glob('*.fdleak')).stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize('partial', [bytes([7]), struct.pack('<Q', 2) + b'a'])
+def test_incomplete_frame_has_deadline(tmp_path, partial):
+    worker, sock = start_worker(tmp_path, timeout=1)
+    with sock:
+        sock.sendall(partial)
+        assert worker.wait(timeout=5) != 0
+    error = json.loads((tmp_path / 'worker-error.json').read_text())
+    assert error['status'] == 'worker_error' and error['type'] == 'TimeoutError'
+
+
+def test_worker_exits_if_launcher_dies_before_emulator_connects(tmp_path):
+    manifest = tmp_path / 'manifest.json'
+    manifest.write_text(json.dumps(dict(settings={'worker_timeout_seconds': 1})))
+    # Use an isolated subreaper so the test can collect both launcher and orphan.
+    script = """
+import ctypes, os, socket, subprocess, sys
+from pathlib import Path
+assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0  # PR_SET_CHILD_SUBREAPER
+if os.fork() == 0:
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(Path(sys.argv[2]).with_name('listener')))
+    listener.listen(1)
+    read_fd, write_fd = os.pipe()
+    proc = subprocess.Popen([sys.executable, sys.argv[1], sys.argv[2],
+        '--listen-fd', str(listener.fileno()), '--ready-fd', str(write_fd),
+        '--owner-pid', str(os.getpid())], pass_fds=(listener.fileno(), write_fd))
+    os.close(write_fd)
+    if os.read(read_fd, 1) != b'R':
+        os._exit(2)
+    os._exit(0)
+codes = sorted(os.waitstatus_to_exitcode(os.wait()[1]) for _ in range(2))
+assert codes == [0, 1], codes
+"""
+    subprocess.run([sys.executable, '-c', script, str(HOST / 'worker.py'), str(manifest)],
+                   check=True, capture_output=True, timeout=10)
+    error = json.loads((tmp_path / 'worker-error.json').read_text())
+    assert error['reason'] == 'worker launcher terminated'
+
+
+def test_peer_disconnect_before_drain_is_failure(tmp_path):
+    worker, sock = start_worker(tmp_path)
+    sock.close()
+    assert worker.wait(timeout=5) != 0
+    error = json.loads((tmp_path / 'worker-error.json').read_text())
+    assert error['status'] == 'worker_error' and error['type'] == 'EOFError'
 
 
 def test_malformed_worker_input_is_explicit_failure(tmp_path):

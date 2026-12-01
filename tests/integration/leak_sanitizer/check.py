@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from replay_evidence import verify as verify_replay_evidence
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -61,6 +63,8 @@ def main():
                         assert result['status'] == 'completed'
                         assert all(p['status'] == 0 for p in result['providers'])
                         assert result['reachable_objects'] >= 6
+                        if side == 'left' and fixture == 'introduced' and not attempt and result['checkpoint'] == 1:
+                            verify_replay_evidence(scanner, artifacts / result['snapshot'], result['snapshot_sha256'])
                         offline = scanner.analyze(scanner.decode((artifacts / result['snapshot']).read_bytes()))
                         for key in ('candidates', 'status', 'instance', 'generation', 'checkpoint'):
                             assert offline[key] == result[key], (key, offline, result)

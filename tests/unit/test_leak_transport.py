@@ -39,9 +39,9 @@ int main(int argc, char **argv) {
     }
     close(sockets[1]);
     Leak *l = &worker;
-    l->fd = sockets[0]; l->budget = 1024; l->timeout = argc > 1 && !strcmp(argv[1], "timeout") ? 50 : 1000; l->active = true;
+    l->fd = sockets[0]; l->budget = 1024; l->expected = 3; l->timeout = argc > 1 && !strcmp(argv[1], "timeout") ? 50 : 1000; l->active = true;
     strcpy(l->output, "capture.json");
-    for (unsigned i = 0; i < 2; ++i) l->slots[i].bytes = g_malloc(1024);
+    for (unsigned i = 0; i < 2; ++i) l->slots[i].bytes = (uint8_t *)g_malloc(1032) + 8;
     VirtualBoundary event = {"heap_sanitizer", "completed", 1, 1, NULL, 0};
     int failed = boundary(&event, l);
     if (argc > 1) {

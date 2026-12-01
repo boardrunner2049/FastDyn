@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+from .completion import reconcile
 from fastdyn.paths import repo_root as project_root
 from fastdyn.machine import VirtualInstruction
 from fastdyn.virtual_preprocessing import (
@@ -25,6 +26,28 @@ def integer(s, key, default, low, high):
     if type(value) is not int or not low <= value <= high:
         raise VirtualPreparationError(f'leak_sanitizer.{key} must be in [{low}, {high}]')
     return value
+
+
+def validate_machine_profile(ctx):
+    if ctx.architecture != 'arm' or ctx.machine != 'cortexm' or ctx.cpu != 'cortex-m4' or ctx.cpu_count != 1:
+        raise VirtualPreparationError('freertos_queue_v1 requires a single Cortex-M4 CPU')
+    if len(ctx.memory_banks) != 1:
+        raise VirtualPreparationError('freertos_queue_v1 requires exactly one private SRAM bank')
+    bank, = ctx.memory_banks
+    if bank.name != 'main' or bank.kind != 'sram' or bank.backend != 'ram' or bank.shared is not False:
+        raise VirtualPreparationError('freertos_queue_v1 requires anonymous private SRAM (backend="ram", share=false)')
+    try:
+        exact_layout = int(str(bank.base), 0) == 0x20000000 and bank.size_bytes == 192 * 1024
+        reset_vector = int(str(ctx.initial_vector or 0), 0)
+    except (TypeError, ValueError) as error:
+        raise VirtualPreparationError('invalid SRAM layout or reset vector') from error
+    if not exact_layout or reset_vector != 0x08000000:
+        raise VirtualPreparationError('freertos_queue_v1 requires 192 KiB at 0x20000000 and vector at 0x08000000')
+    if ctx.device_ranges != ((0x40000000, 0x5fffffff),) or ctx.device_models != {'classic'}:
+        raise VirtualPreparationError('freertos_queue_v1 requires classic peripheral coverage at 0x40000000..0x5fffffff')
+    unsupported = ctx.capabilities - {'core', 'supercache'}
+    if unsupported:
+        raise VirtualPreparationError(f'unverified writer or execution capability: {sorted(unsupported)}')
 
 
 def prepare(ctx):
@@ -50,11 +73,10 @@ def prepare(ctx):
     if type(settings['save_all_snapshots']) is not bool:
         raise VirtualPreparationError('save_all_snapshots must be boolean')
     heap = ctx.plugins.get('heap_sanitizer', {})
-    if (ctx.cpu_count != 1 or ctx.machine != 'cortexm' or ctx.cpu not in ('cortex-m3', 'cortex-m4')
-            or not heap.get('enabled') or heap.get('allocator_model') != 'freertos'
-            or heap.get('finish_at') != 'vTaskDelay' or ctx.capabilities &
-            {'fuzzing', 'finline', 'fmu', 'twintrace', 'external_memory_access'}):
-        raise VirtualPreparationError('leak_sanitizer requires the CPU-only guarded FreeRTOS queue profile')
+    validate_machine_profile(ctx)
+    if (not heap.get('enabled') or heap.get('allocator_model') != 'freertos'
+            or heap.get('finish_at') != 'vTaskDelay'):
+        raise VirtualPreparationError('leak_sanitizer requires the guarded FreeRTOS queue profile')
     if any(v.get('enabled', True) for k, v in ctx.plugins.items()
            if k not in ('heap_sanitizer', 'leak_sanitizer')):
         raise VirtualPreparationError('unverified companion plugin root/writer coverage')
@@ -127,47 +149,33 @@ def prepare(ctx):
                 root_profile=fixed['root_profile'], pointer_model='flat-u32-le-direct-interior-end-byte-stride',
                 expected_checkpoints=heap.get('finish_hits', 1), reset='fresh_process',
                 roots=roots, exclusions=excluded, task_lists=lists, task_offsets=offsets,
+                current_task_address=global_('pxCurrentTCB')[0],
+                task_count_address=global_('uxCurrentNumberOfTasks')[0],
+                memory_bank=dict(base=0x20000000, size=192 * 1024, backend='ram', shared=False),
                 devices='classic GPIO/clock only; no DMA or retained guest pointers',
                 optimized_paths=sorted(ctx.capabilities), socket=address, status='pending')
-    manifest.write_text(json.dumps(data, indent=2) + '\n')
-    plan.write_text(f'{address} {settings["snapshot_bytes"]} {int(mode == "sync")} '
+    publish_manifest(manifest, data)
+    plan.write_text(f'{address} {settings["snapshot_bytes"]} {("async", "sync", "capture_only").index(mode)} '
                     f'{settings["worker_timeout_seconds"] * 1000} {data["expected_checkpoints"]}\n'
                     f'{bss_end} 537067520 {global_("uxCurrentNumberOfTasks")[0]} '
                     f'{global_("pxCurrentTCB")[0]}\n' + ' '.join(map(str, offsets)) + '\n'
                     + f'{len(roots)}\n' + ''.join(f'{a} {n}\n' for a, n in roots)
                     + f'{len(lists)}\n' + ''.join(f'{a}\n' for a in lists))
-    listener = socket.socket(socket.AF_UNIX)
-    listener.bind('\0' + address)
-    listener.listen(1)
-    log = (directory / 'worker.log').open('w')
-    ready_read, ready_write = os.pipe()
     try:
-        worker = subprocess.Popen([sys.executable, str(Path(__file__).with_name('worker.py')),
-                                   str(manifest.resolve()), '--listen-fd', str(listener.fileno()),
-                                   '--ready-fd', str(ready_write)],
-                                  pass_fds=(listener.fileno(), ready_write), stdout=log, stderr=log)
-        os.close(ready_write)
-        ready_write = -1
-        if not select.select([ready_read], [], [], settings['worker_timeout_seconds'])[0] or os.read(ready_read, 1) != b'R':
-            raise VirtualPreparationError('leak worker startup failed')
-        if 'worker_cpu' in settings:
-            cpu = integer(settings, 'worker_cpu', 0, 0, os.cpu_count() - 1)
-            os.sched_setaffinity(worker.pid, {cpu})
-    except Exception:
-        if 'worker' in locals():
-            worker.kill()
-            worker.wait()
+        worker = launch_worker(manifest, data)
+    except BaseException as failure:
+        required = data['expected_checkpoints']
+        data.update(status='worker_error', requested=required, missing_checkpoints=required,
+                    checkpoint_counts={'completed': 0, 'analysis_incomplete': 0,
+                                       'checkpoint_skipped': 0},
+                    evidence_errors=[f'worker startup failed: {failure}'])
+        publish_manifest(manifest, data)
         raise
-    finally:
-        listener.close()
-        log.close()
-        os.close(ready_read)
-        if ready_write >= 0:
-            os.close(ready_write)
 
     def finalize():
         interrupted = sys.exc_info()[0] is not None
-        if interrupted and not (directory / 'capture.json').exists():
+        terminated = interrupted and worker.poll() is None and not (directory / 'capture.json').exists()
+        if terminated:
             worker.terminate()
         started = time.monotonic_ns()
         try:
@@ -175,28 +183,50 @@ def prepare(ctx):
         except subprocess.TimeoutExpired:
             worker.kill()
             code = worker.wait()
-        worker_file = directory / 'worker.json'
-        capture_file = directory / 'capture.json'
-        result = json.loads(worker_file.read_text()) if worker_file.exists() else {}
-        capture = json.loads(capture_file.read_text()) if capture_file.exists() else {}
-        required = data['expected_checkpoints']
-        complete = (code == 0 and result.get('drained') and result.get('captured') == required
-                    and result.get('analyzed') == required and not capture.get('failed'))
-        data.update(status='completed' if complete else 'analysis_incomplete',
-                    worker=result, capture=capture, worker_exit=code,
-                    final_join_ns=time.monotonic_ns() - started,
-                    requested=required, missing_checkpoints=max(0, required - result.get('captured', 0)))
-        manifest.write_text(json.dumps(data, indent=2) + '\n')
-        if interrupted:
-            return
-        if not complete and mode != 'capture_only':
-            raise RuntimeError(f'leak analysis incomplete: {manifest}')
-        if code or result.get('captured') != required:
-            raise RuntimeError(f'leak worker failed: {manifest}')
+        data.update(reconcile(data, directory, code, interrupted, terminated_by_harness=terminated),
+                    final_join_ns=time.monotonic_ns() - started)
+        publish_manifest(manifest, data)
+        if not interrupted and data['status'] != 'completed' and not data['diagnostic_complete']:
+            raise RuntimeError(f'leak analysis failed: {manifest}')
 
     return RunPrepareResult(artifacts=[plan, manifest], cache_artifacts=[], cleanup=[finalize], virtuals=[
         VirtualInstruction(at=activation_pc,
                            instruction='leak_sanitizer_start')])
+
+
+def publish_manifest(path, data):
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(data, indent=2) + '\n')
+    os.replace(temporary, path)
+
+
+def launch_worker(manifest, data):
+    settings = data['settings']
+    worker = None
+    with socket.socket(socket.AF_UNIX) as listener, manifest.with_name('worker.log').open('w') as log:
+        listener.bind('\0' + data['socket'])
+        listener.listen(1)
+        read_fd, write_fd = os.pipe()
+        with os.fdopen(read_fd, 'rb', buffering=0) as ready:
+            try:
+                with os.fdopen(write_fd, 'wb', buffering=0):
+                    worker = subprocess.Popen([
+                        sys.executable, str(Path(__file__).with_name('worker.py')),
+                        str(manifest.resolve()), '--listen-fd', str(listener.fileno()),
+                        '--ready-fd', str(write_fd), '--owner-pid', str(os.getpid())
+                    ], pass_fds=(listener.fileno(), write_fd), stdout=log, stderr=log)
+                readable, _, _ = select.select([ready], [], [], settings['worker_timeout_seconds'])
+                if not readable or ready.read(1) != b'R':
+                    raise VirtualPreparationError('leak worker startup failed')
+                if 'worker_cpu' in settings:
+                    cpu = integer(settings, 'worker_cpu', 0, 0, os.cpu_count() - 1)
+                    os.sched_setaffinity(worker.pid, {cpu})
+                return worker
+            except BaseException:
+                if worker is not None:
+                    worker.kill()
+                    worker.wait()
+                raise
 
 
 class LeakPreparation:

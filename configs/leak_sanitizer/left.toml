@@ -12,6 +12,7 @@ base_address = "0x20000000"
 memory_size = "192K"
 memory_type = "SRAM"
 backend = "ram"
+share = false
 
 [CPU]
 [[CPU.cpu0]]
