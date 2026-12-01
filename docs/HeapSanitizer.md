@@ -6,7 +6,7 @@
 
 ## Run it
 
-Build with `source ./setup.sh --build-qemu` from the checkout root. The submodule pin is the published QEMU revision `957530a`. Setup applies the tracked RAM-span, sparse-window and prepared-span patches in order and builds the matching runtime. The QEMU `FastSan` review branch contains the same code. Build the queue firmware with the pinned kernel before running either placement.
+Build with `source ./setup.sh --build-qemu` from the checkout root. The submodule pin is the published QEMU revision `957530a`. Setup applies the tracked RAM-span, sparse-window, prepared-span and capture patches in order and builds the matching runtime. The QEMU `FastSan` review branch contains the same code. Build the queue firmware with the pinned kernel before running either placement.
 
 ```sh
 git clone --branch V11.1.0 --depth 1 https://github.com/FreeRTOS/FreeRTOS-Kernel.git /tmp/fastsan-freertos-kernel
@@ -219,3 +219,11 @@ The initial real-firmware workload is a queue create/send/receive/delete loop. I
 The guarded workers consumed 860,160 bytes of guest arena cumulatively, had 32,768 bytes peak mapped payload, reclaimed 262,144 bytes of payload backing, and performed 70 mappings plus 64 revocations. Mapping/revocation topology work accounted for 10.612 ± 0.880 ms left and 11.280 ± 1.039 ms right. The effective enforcement granule and host page were 4096 bytes; QEMU's translation page was 1024 bytes. No run exhausted its arena/history budget.
 
 The paired result includes orchestration and uses separate writable cache/RAM paths. It is a correctness pilot for complementary placement, not evidence that two replicas share translated code or mutable state. Raw repetitions and exact commands are in `benchmarks/heap_sanitizer/raw.jsonl`.
+
+
+The companion [leak detector](LeakSanitizer.md) reuses this allocator's live ledger.
+Runtime-only plans/manifests are now excluded from translation dependencies through
+the generic `cache_artifacts` contract, so fresh execution identities do not prevent
+cache reuse. The [leak evaluation](../benchmarks/leak_sanitizer/README.md) includes
+actual warm version-5 cache measurements; the cold speedup above must not be
+interpreted as a speedup for every cache state.

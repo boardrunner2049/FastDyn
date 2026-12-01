@@ -1,11 +1,12 @@
 
-srcs += files('runtime_sdk.c')
+srcs += files('runtime_sdk.c', 'utils/heap_ledger.c')
 
 subdir('introspection')
 subdir('function_counter')
 subdir('function_tracer')
 subdir('object_sanitizer')
 subdir('heap_sanitizer')
+subdir('leak_sanitizer')
 subdir('variable_watch')
 subdir('world')
 

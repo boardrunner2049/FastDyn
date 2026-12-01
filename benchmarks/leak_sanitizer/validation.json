@@ -1,0 +1,2159 @@
+{
+  "unit_tests": 402,
+  "heap_regressions": 34,
+  "prepared_bin_regressions": 38,
+  "minimal": "Reg 0:0x00000003 and BENCH passed",
+  "fuzzer": "syntax check and source audit; full fuzz campaign unsupported",
+  "integration": [
+    {
+      "case": "left-baseline-0",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 1580625,
+        "worker_lifetime_ns": 61439213,
+        "allocation_sites": [],
+        "peak_rss_kib": 100444,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 14638,
+        "peak_queued_bytes": 14638,
+        "copy_ns": 40008,
+        "producer_wait_ns": 70,
+        "transport_ns": 12735,
+        "final_drain_ns": 1132814,
+        "worker_cpu_ns": 1042567,
+        "worker_latency_ns": 1042959,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 100444
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "3e80b17dbbbe2ffd83ffe5142a00dc0b",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "3f8b884f8beba9f6465a17867a9d98ba3154c7fde0386d1ec37f4820a00880f1"
+        },
+        {
+          "status": "completed",
+          "instance": "3e80b17dbbbe2ffd83ffe5142a00dc0b",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "7c6e2359115604a969dfe15e30d42b722da6dbbdd270e7b03d55542f2eefdecf"
+        }
+      ]
+    },
+    {
+      "case": "left-baseline-1",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 1374504,
+        "worker_lifetime_ns": 17690674,
+        "allocation_sites": [],
+        "peak_rss_kib": 100188,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 14802,
+        "peak_queued_bytes": 14802,
+        "copy_ns": 46188,
+        "producer_wait_ns": 60,
+        "transport_ns": 10658,
+        "final_drain_ns": 1035872,
+        "worker_cpu_ns": 989585,
+        "worker_latency_ns": 989983,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 100188
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "90bead94dc8ebe300a0549c07396918e",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 7,
+          "snapshot_sha256": "813e13ba3d01ce84d63474f9a8ded6d736b0254e6d8e5b891c7ce3e18a047afe"
+        },
+        {
+          "status": "completed",
+          "instance": "90bead94dc8ebe300a0549c07396918e",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "3b06e8369649408ab4e2a486e3d331f0dd104abd1953fffd2b3c6bd49c144a65"
+        }
+      ]
+    },
+    {
+      "case": "left-bins-0",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 1545451,
+        "worker_lifetime_ns": 66766027,
+        "allocation_sites": [],
+        "peak_rss_kib": 99892,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 14638,
+        "peak_queued_bytes": 14638,
+        "copy_ns": 46965,
+        "producer_wait_ns": 70,
+        "transport_ns": 12910,
+        "final_drain_ns": 1096724,
+        "worker_cpu_ns": 1011398,
+        "worker_latency_ns": 1011792,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 99892
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "75433a0e61b4c1bef9ef6080090cb600",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "3adbf69dd44df8a8f91ce2b6a24b3ff52c492830d4ae5065c4f8ca94d48896ef"
+        },
+        {
+          "status": "completed",
+          "instance": "75433a0e61b4c1bef9ef6080090cb600",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "4420dfe513fe700f4ea344a0a913193fafcfbfd7ab821893402b27348d82d901"
+        }
+      ]
+    },
+    {
+      "case": "left-bins-1",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 1883744,
+        "worker_lifetime_ns": 19186804,
+        "allocation_sites": [],
+        "peak_rss_kib": 100164,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 14638,
+        "peak_queued_bytes": 14638,
+        "copy_ns": 38143,
+        "producer_wait_ns": 60,
+        "transport_ns": 12248,
+        "final_drain_ns": 1377548,
+        "worker_cpu_ns": 1248494,
+        "worker_latency_ns": 1251696,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 100164
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "c8094f6b883471bda90d62647c6a729b",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "da423a2d19e1d326dd63765db86391e9434b127cdd6e297da5bb94e0b6675f3a"
+        },
+        {
+          "status": "completed",
+          "instance": "c8094f6b883471bda90d62647c6a729b",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "c8ef617732e1d2ba4537e12781fb39a749fd7977a03a80b2094f4e0013ed6591"
+        }
+      ]
+    },
+    {
+      "case": "left-incomplete-0",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "analysis_incomplete",
+      "worker": {
+        "captured": 2,
+        "analyzed": 0,
+        "failed": 2,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 533470,
+        "worker_lifetime_ns": 70927035,
+        "allocation_sites": [],
+        "peak_rss_kib": 99420,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 2,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 272,
+        "peak_queued_bytes": 272,
+        "copy_ns": 22536,
+        "producer_wait_ns": 70,
+        "transport_ns": 9842,
+        "final_drain_ns": 290127,
+        "worker_cpu_ns": 207608,
+        "worker_latency_ns": 208448,
+        "snapshot_buffer_reservation": 2048,
+        "qemu_peak_rss_kib": 99420
+      },
+      "results": [
+        {
+          "status": "analysis_incomplete",
+          "instance": "525cf075626d5d857cadf789ff87e57f",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "capture_incomplete",
+              "status": 1,
+              "reason": 1
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": null,
+          "snapshot_sha256": "09a72659f070110ffd6d17994f9629e842a4053ca4908acc4adb0455452ffc15"
+        },
+        {
+          "status": "analysis_incomplete",
+          "instance": "525cf075626d5d857cadf789ff87e57f",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "capture_incomplete",
+              "status": 1,
+              "reason": 1
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": null,
+          "snapshot_sha256": "d3b4a281682530319a75937983354c1fcbfa577e74d44ce931906640415c2190"
+        }
+      ]
+    },
+    {
+      "case": "left-introduced-0",
+      "firmware_sha256": "b65aaf068d1f78b84e669ea4453f1bdf57c660623c5c2ca8412d42434ec66d13",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 2,
+        "drained": true,
+        "worker_cpu_ns": 1424175,
+        "worker_lifetime_ns": 68075445,
+        "allocation_sites": [
+          {
+            "pc": 134217825,
+            "unique_objects": 2,
+            "requested_bytes": 48
+          }
+        ],
+        "peak_rss_kib": 99600,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 15030,
+        "peak_queued_bytes": 15030,
+        "copy_ns": 42142,
+        "producer_wait_ns": 71,
+        "transport_ns": 12215,
+        "final_drain_ns": 1204637,
+        "worker_cpu_ns": 1101352,
+        "worker_latency_ns": 1101546,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 99856
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "ce12cea56aa2fdbb16fdb39e99196fdc",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [
+            {
+              "allocation_id": 9,
+              "heap": "freertos",
+              "base": 1610715136,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610715136,
+                1610719232
+              ]
+            },
+            {
+              "allocation_id": 10,
+              "heap": "freertos",
+              "base": 1610727424,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610727424,
+                1610731520
+              ]
+            }
+          ],
+          "reachable_objects": 6,
+          "snapshot_sha256": "31523ff254fe4d1c18c1a92d88e8a3790b8964042474d4d9fa89903b8ce1d6dd"
+        },
+        {
+          "status": "completed",
+          "instance": "ce12cea56aa2fdbb16fdb39e99196fdc",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [
+            {
+              "allocation_id": 9,
+              "heap": "freertos",
+              "base": 1610715136,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610715136,
+                1610719232
+              ]
+            },
+            {
+              "allocation_id": 10,
+              "heap": "freertos",
+              "base": 1610727424,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610727424,
+                1610731520
+              ]
+            }
+          ],
+          "reachable_objects": 6,
+          "snapshot_sha256": "5a1352289f57b341e9490e8050bc0e6625b0234906f48fb82ee3ac38082183b4"
+        }
+      ]
+    },
+    {
+      "case": "left-introduced-1",
+      "firmware_sha256": "b65aaf068d1f78b84e669ea4453f1bdf57c660623c5c2ca8412d42434ec66d13",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 2,
+        "drained": true,
+        "worker_cpu_ns": 1534961,
+        "worker_lifetime_ns": 18992055,
+        "allocation_sites": [
+          {
+            "pc": 134217825,
+            "unique_objects": 2,
+            "requested_bytes": 48
+          }
+        ],
+        "peak_rss_kib": 99908,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 15030,
+        "peak_queued_bytes": 15030,
+        "copy_ns": 41676,
+        "producer_wait_ns": 58,
+        "transport_ns": 11041,
+        "final_drain_ns": 1159053,
+        "worker_cpu_ns": 1066521,
+        "worker_latency_ns": 1067763,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 99908
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "2ef5c9593df8b39039d9b7995973d1ed",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [
+            {
+              "allocation_id": 8,
+              "heap": "freertos",
+              "base": 1610702848,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610702848,
+                1610706944
+              ]
+            },
+            {
+              "allocation_id": 10,
+              "heap": "freertos",
+              "base": 1610727424,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610727424,
+                1610731520
+              ]
+            }
+          ],
+          "reachable_objects": 6,
+          "snapshot_sha256": "495939292e873a846748f872a5738d9d460b7a501a9c5254d5c9f4352e325063"
+        },
+        {
+          "status": "completed",
+          "instance": "2ef5c9593df8b39039d9b7995973d1ed",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [
+            {
+              "allocation_id": 8,
+              "heap": "freertos",
+              "base": 1610702848,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610702848,
+                1610706944
+              ]
+            },
+            {
+              "allocation_id": 10,
+              "heap": "freertos",
+              "base": 1610727424,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610727424,
+                1610731520
+              ]
+            }
+          ],
+          "reachable_objects": 6,
+          "snapshot_sha256": "5d607813b9a6eb70b576df254eed7082a3b5fd77126129d9d0400c30c5ec10ff"
+        }
+      ]
+    },
+    {
+      "case": "right-baseline-0",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 1749566,
+        "worker_lifetime_ns": 68918488,
+        "allocation_sites": [],
+        "peak_rss_kib": 100424,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 14800,
+        "peak_queued_bytes": 14800,
+        "copy_ns": 42836,
+        "producer_wait_ns": 71,
+        "transport_ns": 12156,
+        "final_drain_ns": 1140856,
+        "worker_cpu_ns": 1093880,
+        "worker_latency_ns": 1094451,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 100424
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "03b54113fcc29a6cd800d4572b217ee0",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 7,
+          "snapshot_sha256": "87c0fd0198bb2831accf3ed5eee05603bb1671bfcf083f5ec462fd6d8eb22508"
+        },
+        {
+          "status": "completed",
+          "instance": "03b54113fcc29a6cd800d4572b217ee0",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "f76adb38d2ac22c82fd38068d56e25fdc1b047f1a687d69aceeae1f937f65c5d"
+        }
+      ]
+    },
+    {
+      "case": "right-baseline-1",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 1773926,
+        "worker_lifetime_ns": 19706811,
+        "allocation_sites": [],
+        "peak_rss_kib": 99332,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 14812,
+        "peak_queued_bytes": 14812,
+        "copy_ns": 43217,
+        "producer_wait_ns": 59,
+        "transport_ns": 12162,
+        "final_drain_ns": 1547576,
+        "worker_cpu_ns": 1434375,
+        "worker_latency_ns": 1435384,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 99332
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "d50a680a3fdb6305bfc3fc3ff360cc66",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 7,
+          "snapshot_sha256": "ae92e21c5b80b069587a129aad080f8e5eaea4c0cb16f44b4bb54b4e85857cbc"
+        },
+        {
+          "status": "completed",
+          "instance": "d50a680a3fdb6305bfc3fc3ff360cc66",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "68a77c32628f53e5d75079b658d128764e29c305261fa24095b82e27bcc328c0"
+        }
+      ]
+    },
+    {
+      "case": "right-bins-0",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 1493947,
+        "worker_lifetime_ns": 55389165,
+        "allocation_sites": [],
+        "peak_rss_kib": 100600,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 14808,
+        "peak_queued_bytes": 14808,
+        "copy_ns": 45973,
+        "producer_wait_ns": 79,
+        "transport_ns": 12570,
+        "final_drain_ns": 1127057,
+        "worker_cpu_ns": 1083909,
+        "worker_latency_ns": 1084294,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 100600
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "757bd807edfdd9a5f25993bfb9481bf5",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 7,
+          "snapshot_sha256": "64398aecc2b6867c16165674c55772ea69237897f4b392d5f066fe8506622650"
+        },
+        {
+          "status": "completed",
+          "instance": "757bd807edfdd9a5f25993bfb9481bf5",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "ebc6ba4f35d48f1c826d679992c196e4c4f1b0d7ce93954ffd97f1638ce68449"
+        }
+      ]
+    },
+    {
+      "case": "right-bins-1",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 1319234,
+        "worker_lifetime_ns": 18454247,
+        "allocation_sites": [],
+        "peak_rss_kib": 100148,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 14804,
+        "peak_queued_bytes": 14804,
+        "copy_ns": 45038,
+        "producer_wait_ns": 93,
+        "transport_ns": 14523,
+        "final_drain_ns": 498329,
+        "worker_cpu_ns": 1022940,
+        "worker_latency_ns": 1023220,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 100148
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "9387bb47ef3488488688cde86a6d8dd7",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 7,
+          "snapshot_sha256": "63adfad8e41f615da42cfbd3179736c612b27bd8309900f74c38be20d5c9f7e4"
+        },
+        {
+          "status": "completed",
+          "instance": "9387bb47ef3488488688cde86a6d8dd7",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": 6,
+          "snapshot_sha256": "7351a105fe0fb779c7a1777b780ecba288a66746e18d5c1c5bc0b30b1b0e13f9"
+        }
+      ]
+    },
+    {
+      "case": "right-incomplete-0",
+      "firmware_sha256": "3f66873f09d1c7b0ee90952cedda3363bd06cbc2bac7cd62434c245f886bb553",
+      "status": "analysis_incomplete",
+      "worker": {
+        "captured": 2,
+        "analyzed": 0,
+        "failed": 2,
+        "diagnostic": 0,
+        "unique_candidate_objects": 0,
+        "drained": true,
+        "worker_cpu_ns": 831553,
+        "worker_lifetime_ns": 71483838,
+        "allocation_sites": [],
+        "peak_rss_kib": 100584,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 2,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 272,
+        "peak_queued_bytes": 272,
+        "copy_ns": 23608,
+        "producer_wait_ns": 70,
+        "transport_ns": 9573,
+        "final_drain_ns": 376813,
+        "worker_cpu_ns": 271923,
+        "worker_latency_ns": 272581,
+        "snapshot_buffer_reservation": 2048,
+        "qemu_peak_rss_kib": 100584
+      },
+      "results": [
+        {
+          "status": "analysis_incomplete",
+          "instance": "d4d570f32f965e92c182bc55efb64706",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "capture_incomplete",
+              "status": 1,
+              "reason": 1
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": null,
+          "snapshot_sha256": "2f3ec99f9912ee1a875cec2b59e2f2ddcfc7537f1e190a3a415efc480efe840a"
+        },
+        {
+          "status": "analysis_incomplete",
+          "instance": "d4d570f32f965e92c182bc55efb64706",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "capture_incomplete",
+              "status": 1,
+              "reason": 1
+            }
+          ],
+          "candidates": [],
+          "reachable_objects": null,
+          "snapshot_sha256": "05b5b4413aa282c31d23557ae4d706ff918808a022b0af85de4f9f2dfab473cb"
+        }
+      ]
+    },
+    {
+      "case": "right-introduced-0",
+      "firmware_sha256": "b65aaf068d1f78b84e669ea4453f1bdf57c660623c5c2ca8412d42434ec66d13",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 2,
+        "drained": true,
+        "worker_cpu_ns": 1784935,
+        "worker_lifetime_ns": 60965597,
+        "allocation_sites": [
+          {
+            "pc": 134217825,
+            "unique_objects": 2,
+            "requested_bytes": 48
+          }
+        ],
+        "peak_rss_kib": 99380,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 15032,
+        "peak_queued_bytes": 15032,
+        "copy_ns": 48101,
+        "producer_wait_ns": 60,
+        "transport_ns": 12234,
+        "final_drain_ns": 1391315,
+        "worker_cpu_ns": 1277616,
+        "worker_latency_ns": 1278260,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 99380
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "1da9321ce3ce82c82f262d22634e7f5d",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [
+            {
+              "allocation_id": 9,
+              "heap": "freertos",
+              "base": 1610719208,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610715136,
+                1610719232
+              ]
+            },
+            {
+              "allocation_id": 10,
+              "heap": "freertos",
+              "base": 1610731496,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610727424,
+                1610731520
+              ]
+            }
+          ],
+          "reachable_objects": 6,
+          "snapshot_sha256": "051ccadb3a03ebdf6082e686c17066f6325ba3a2ea8fa7af9138e77acef4528c"
+        },
+        {
+          "status": "completed",
+          "instance": "1da9321ce3ce82c82f262d22634e7f5d",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [
+            {
+              "allocation_id": 9,
+              "heap": "freertos",
+              "base": 1610719208,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610715136,
+                1610719232
+              ]
+            },
+            {
+              "allocation_id": 10,
+              "heap": "freertos",
+              "base": 1610731496,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610727424,
+                1610731520
+              ]
+            }
+          ],
+          "reachable_objects": 6,
+          "snapshot_sha256": "05b9583657682d8c3a31e0240757780d27f747ee44f49f0db5df5211253088fd"
+        }
+      ]
+    },
+    {
+      "case": "right-introduced-1",
+      "firmware_sha256": "b65aaf068d1f78b84e669ea4453f1bdf57c660623c5c2ca8412d42434ec66d13",
+      "status": "completed",
+      "worker": {
+        "captured": 2,
+        "analyzed": 2,
+        "failed": 0,
+        "diagnostic": 0,
+        "unique_candidate_objects": 2,
+        "drained": true,
+        "worker_cpu_ns": 1752003,
+        "worker_lifetime_ns": 25818637,
+        "allocation_sites": [
+          {
+            "pc": 134217825,
+            "unique_objects": 2,
+            "requested_bytes": 48
+          }
+        ],
+        "peak_rss_kib": 100612,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "capture": {
+        "requested": 2,
+        "failed": 0,
+        "pending": 0,
+        "peak_slots": 2,
+        "snapshot_bytes": 15196,
+        "peak_queued_bytes": 15196,
+        "copy_ns": 47565,
+        "producer_wait_ns": 80,
+        "transport_ns": 14398,
+        "final_drain_ns": 508689,
+        "worker_cpu_ns": 1097932,
+        "worker_latency_ns": 1099167,
+        "snapshot_buffer_reservation": 2097152,
+        "qemu_peak_rss_kib": 100612
+      },
+      "results": [
+        {
+          "status": "completed",
+          "instance": "76f074a5c51a95d6db4feda767e0dd1d",
+          "generation": 1,
+          "checkpoint": 1,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [
+            {
+              "allocation_id": 8,
+              "heap": "freertos",
+              "base": 1610706920,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610702848,
+                1610706944
+              ]
+            },
+            {
+              "allocation_id": 10,
+              "heap": "freertos",
+              "base": 1610731496,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610727424,
+                1610731520
+              ]
+            }
+          ],
+          "reachable_objects": 7,
+          "snapshot_sha256": "3cd142faab34683930e9e727523dc68c936357f7035fd6eb7343a29a42bbded6"
+        },
+        {
+          "status": "completed",
+          "instance": "76f074a5c51a95d6db4feda767e0dd1d",
+          "generation": 1,
+          "checkpoint": 2,
+          "providers": [
+            {
+              "name": "cpu_registers",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "globals_excluding_heap",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "all_task_contexts_and_stacks",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "exception_stack",
+              "status": 0,
+              "reason": 0
+            },
+            {
+              "name": "cpu_only_devices_no_references",
+              "status": 0,
+              "reason": 0
+            }
+          ],
+          "candidates": [
+            {
+              "allocation_id": 8,
+              "heap": "freertos",
+              "base": 1610706920,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610702848,
+                1610706944
+              ]
+            },
+            {
+              "allocation_id": 10,
+              "heap": "freertos",
+              "base": 1610731496,
+              "requested_bytes": 24,
+              "allocation_pc": 134217825,
+              "allocator_entry": 134225592,
+              "origin_operation": 0,
+              "starting_state_member": false,
+              "mapped_span": [
+                1610727424,
+                1610731520
+              ]
+            }
+          ],
+          "reachable_objects": 6,
+          "snapshot_sha256": "9317610699330a2c72b253bb1595f5716268ce5b96d11443c8333768abd91546"
+        }
+      ]
+    }
+  ]
+}

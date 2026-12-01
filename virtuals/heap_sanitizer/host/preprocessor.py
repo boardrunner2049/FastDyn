@@ -104,7 +104,7 @@ class HeapPreparation:
             virtuals=[VirtualInstruction(at=pc, instruction=f"heap_sanitizer_{key}",
                                          args=["*"] if key in ("alloc", "free") else [])
                       for key, pc in symbols.items()],
-            artifacts=[manifest, plan], cleanup=[finalize],
+            artifacts=[manifest, plan], cleanup=[finalize], cache_artifacts=[],
         )
 
 

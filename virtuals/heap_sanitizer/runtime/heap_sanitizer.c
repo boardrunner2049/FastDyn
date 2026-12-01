@@ -6,9 +6,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include "../../utils/heap_ledger.h"
 
 typedef struct {
     unsigned begin, end, pointer, requested, rounded, alloc_pc, free_pc, id;
+    uint64_t operation;
     PluginSpan *mapping;
 } Allocation;
 
@@ -29,6 +31,8 @@ typedef struct {
     unsigned mapping_operations, revocation_operations;
     uint64_t started, cpu_started, reservation_ns, mapping_ns, requested_total, preallocation_ns;
     bool restart;
+    HeapIdentity identity;
+    unsigned alloc_entry;
     char output[PATH_MAX];
 } Heap;
 
@@ -49,6 +53,9 @@ static void finish(Heap *h, int code, const char *status, const char *reason,
 {
     uint64_t elapsed = now(CLOCK_MONOTONIC) - h->started;
     uint64_t cpu_elapsed = now(CLOCK_THREAD_CPUTIME_ID) - h->cpu_started;
+    VirtualBoundary event = {.source = "heap_sanitizer", .phase = code ? "aborted" : "shutdown",
+                             .generation = 1, .sequence = h->identity.operation};
+    if (virtual_publish_boundary(&event) && !code) { code = 89; status = "analysis_error"; }
     FILE *out = fopen(h->output, "w");
     if (!out) {
         virtual_log(h->sdk, VIRTUAL_LOG_ERROR, "cannot write heap result");
@@ -218,6 +225,11 @@ static void start(unsigned cpu, void *userdata)
     if ((fields != 1 && fields != EOF) || h->bin_count > h->limit) {
         exit(74);
     }
+    for (unsigned i = 0; i < sizeof(h->identity.instance); i += 4) {
+        uint32_t random = g_random_int();
+        memcpy(h->identity.instance + i, &random, 4);
+    }
+    h->identity.generation = 1;
     h->ops = virtual_span_api(h->sdk);
     if (!h->ops || h->ops->version < 2 || h->ops->version > 3) {
         finish(h, 88, "unsupported", "mapping_api", 0, h->start_pc, "reserve", 0, NULL);
@@ -295,6 +307,8 @@ static void allocate(unsigned cpu, void *userdata)
     a->requested = n;
     a->rounded = rounded;
     a->alloc_pc = lr;
+    a->operation = h->identity.operation;
+    h->alloc_entry = virtual_pc(h->sdk);
     h->requested_total += n;
     h->live += n;
     h->live_span += span;
@@ -339,14 +353,41 @@ static void release(unsigned cpu, void *userdata)
 static void checkpoint(unsigned cpu, void *userdata)
 {
     Heap *h = &worker;
-    if (h->arena && --h->hits == 0) {
+    if (!h->arena) { return; }
+    VirtualBoundary event = {.source = "heap_sanitizer", .phase = "completed",
+                             .generation = 1, .sequence = ++h->identity.operation};
+    if (virtual_publish_boundary(&event)) {
+        finish(h, 89, "analysis_error", "boundary_subscriber", 0, virtual_pc(h->sdk), "finish", 0, NULL);
+    }
+    if (--h->hits == 0) {
         finish(h, 0, "completed", "workload_endpoint", 0, virtual_pc(h->sdk), "finish", 0, NULL);
     }
+}
+
+static bool ledger(HeapIdentity *identity, HeapVisitor visit, void *opaque, void *owner)
+{
+    Heap *h = owner;
+    if (!h->arena) { return false; }
+    *identity = h->identity;
+    identity->allocations = h->count;
+    identity->frees = h->frees;
+    identity->live_bytes = h->live;
+    identity->granule = h->granule;
+    for (unsigned i = 0; visit && i < h->slot_count; ++i) {
+        Allocation *a = &h->slots[i];
+        if (a->id && a->mapping) {
+            HeapObject object = {a->id, a->pointer, a->requested, a->alloc_pc,
+                                 h->alloc_entry, a->operation, a->begin, a->end - a->begin};
+            if (!visit(&object, opaque)) { return false; }
+        }
+    }
+    return true;
 }
 
 static int initialize(const VirtualContext *ctx)
 {
     worker.sdk = ctx;
+    if (!heap_ledger_register(ledger, &worker)) { return -1; }
     return virtual_register_callback(ctx, "heap_sanitizer_start", start) ||
            virtual_register_callback(ctx, "heap_sanitizer_alloc", allocate) ||
            virtual_register_callback(ctx, "heap_sanitizer_free", release) ||
