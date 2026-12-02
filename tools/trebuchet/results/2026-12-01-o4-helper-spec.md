@@ -43,6 +43,23 @@ In libbench, 240,000 of its 276,374 specialized training calls fixed the numerat
 
 Of 1,480 specialized sites across the three firmware snapshots, scopt’s existing inliner excluded 1,473 outside the observed loops and five below its 1,000-call threshold. It inlined the specialized shift helper at the same compute call site as the original helper. The remaining libbench divide site reached the same return-address-dependent fault path in either mode, and scopt kept both forms as calls.
 
+### Full O4 compared with stock QEMU
+
+On these three FreeRTOS workloads, stock ran the original O0 firmware on the standard Cortex-M3 `mps2-an385` board. The optimized arm ran FirmBOLT O4 firmware on FastDyn’s `cortexm` board with the same scopt O4 artifacts as the helper specialization study, including four-partition WHOPR, sealed immutable replay and `--helper-spec`. The reference was the Trebuchet suite’s stock Ubuntu QEMU 8.2.2 executable, `/usr/bin/qemu-system-arm`. The comparison includes the firmware, emulator and board changes together.
+
+| Workload | Stock window, ms | Full O4 window, ms | Throughput change | Paired 95% interval |
+|---|---:|---:|---:|---:|
+| compute | 1,190.8 | 1,112.0 | **+7.08%** | +4.86% to +9.35% |
+| kernbench | 1,165.1 | 1,327.3 | **−12.22%** | −13.27% to −11.16% |
+| libbench | 826.3 | 565.9 | **+46.02%** | +44.28% to +47.78% |
+| Three-workload geometric mean | 1,046.6 | 941.8 | **+11.13%** | +10.25% to +12.02% |
+
+Each of eight blocks ran stock and O4 on all three final inputs per firmware, giving 72 pairs. Each firmware/input combination ran stock first four times and O4 first four times. The timed window runs from host receipt of the guest START marker to receipt of DONE, with startup, cache loading and offline optimization excluded. Both runtimes used single-threaded TCG, a 32 MiB TB cache, instruction counting disabled and host CPU 14. The 144 timed executions each returned all 16 expected result words.
+
+Window times are geometric means. Throughput change is stock time divided by O4 time, minus one. Intervals use eight paired block log ratios with equal input weights. The three-workload estimate gives each firmware equal weight within each block. [All 72 paired measurements](2026-12-01-freertos-o4-stock-pairs.csv)
+
+Stock executable SHA-256 was `e5dc5f9ef15a3f39d65666ae0ff8facc3ae08c97cf642dfa1164531aa91bfdfb`. The optimized executable SHA-256 was `1b5db2721618b78a5c8c350c4ada7d689dbbd26742896fd59f64cae00b599b81`.
+
 ## Pass and build
 
 The catalog was compiled with LLVM 20.1.2 at O3. The four firmware training captures supplied 109 different constant argument combinations. The linker retained 99 variants across 23 helpers. The ten excluded combinations retained references to private QEMU functions. The original helper remains available for every call. TCG selects a variant while translating a call with proven integer constants. The emitted native call has no extra argument check. The cache identity includes the specialization setting. [Pass options and preparation](../../scopt/docs/O4.md)
