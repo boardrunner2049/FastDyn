@@ -58,6 +58,8 @@ in `pairs.csv` and the throughput changes, paired 95% intervals and runtime
 identities in `summary.json`. The eight blocks give each final input and each
 workload equal weight.
 
+[Corrected FreeRTOS timings and paired intervals](results/2026-12-02-freertos-stock-matched.md)
+
 ## ArduCopter AUTO mission
 
 The Courbet four-arm comparison uses plain FastDyn with the original O0 guest

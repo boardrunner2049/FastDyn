@@ -45,6 +45,10 @@ Of 1,480 specialized sites across the three firmware snapshots, scopt’s existi
 
 ### Full O4 compared with stock QEMU
 
+**Historical comparison with different board settings.** The corrected
+three-workload campaign uses the stock board’s processor clock and external
+interrupt count throughout training and timing. [Corrected FreeRTOS results](2026-12-02-freertos-stock-matched.md)
+
 On these three FreeRTOS workloads, stock ran the original O0 firmware on the standard Cortex-M3 `mps2-an385` board. The optimized arm ran FirmBOLT O4 firmware on FastDyn’s `cortexm` board with the same scopt O4 artifacts as the helper specialization study, including four-partition WHOPR, sealed immutable replay and `--helper-spec`. The reference was the Trebuchet suite’s stock Ubuntu QEMU 8.2.2 executable, `/usr/bin/qemu-system-arm`. The comparison includes the firmware, emulator and board changes together.
 
 | Workload | Stock window, ms | Full O4 window, ms | Throughput change | Paired 95% interval |
