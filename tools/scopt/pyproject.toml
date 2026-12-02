@@ -28,6 +28,7 @@ include = ["scopt", "scopt.*"]
 [tool.setuptools.package-data]
 "scopt" = ["data/*.json"]
 "scopt.formats" = ["schemas/*.json", "envlayouts/*.json", "helper_effects/*.json"]
+"scopt.helper_spec" = ["llvm_bridge.cpp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

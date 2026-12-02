@@ -1,0 +1,114 @@
+# TCG helper specialization
+
+`scopt helper-sites` lists helper calls in an original scopt import. `scopt helper-catalog` builds native O3 variants for the calls you choose. You can build all proven argument combinations, specialize a single helper, or restrict specialization to exact call sites. O4 enables native helper selection automatically on a QEMU executable with a linked catalog.
+
+## Find a call site
+
+Use the original imported snapshot and the exact unstripped x86-64 System V QEMU executable that produced it. Listing sites reads the capture and executable and needs no LLVM build. A matching helper-site profile adds measured call counts.
+
+```sh
+scopt helper-sites --snapshot "$SNAPSHOT" --qemu "$QEMU" --summary
+scopt helper-sites --snapshot "$SNAPSHOT" --qemu "$QEMU"
+scopt helper-sites --snapshot "$SNAPSHOT" --qemu "$QEMU" \
+    --profile "$HELPER_SITE_PROFILE" --helper helper_shl_cc --format jsonl
+```
+
+The table includes each annotated TCG helper call and each annotated backend load/store slow-path call. Each row shows its full site ID, helper name, execution count, and proven bindings or a reason. For example, `a1=0x1` means the zero-based helper argument 1 is the integer constant 1. A `?` in the calls column means no count was supplied. A measured zero is displayed as `0`.
+
+JSONL records provide the full `id` in the form `SNAPSHOT_ID/UNIT@0xOFFSET`. The offset identifies the native call instruction in the captured TB. Use the full ID with `--site`. The `constants` object contains the proven argument index/value pairs. `reason` explains an unavailable proof, and `selector_reason` explains an unavailable exact translation-site selector.
+
+| Inventory result | Meaning |
+| --- | --- |
+| `no_proven_scalar_constant` | The helper accepts a scalar integer, but the supported instructions in this basic block establish no constant value for it. |
+| `no_scalar_integer_arguments`, `unsupported_helper_signature` | The signature offers no supported integer binding. |
+| `missing_helper_binding`, `helper_target_mismatch`, `unverified_helper_signature`, `unverified_elf_symbol` | The capture and ELF could not establish the helper target or its signature. An unresolved helper name appears as `?` in the table. |
+| `call_encoding_unverified`, `unverified_unit_control_flow` | The native call or its enclosing control flow could not be verified for constant propagation. |
+| `unit_metadata_unavailable`, `unit_not_relocatable`, `unit_has_transformed_code` | The unit lacks the original code or relocation evidence required for a proof. |
+| `backend_ldst_slow_path` | QEMU emitted this host call for a memory slow path. It has a separate calling convention and cannot enter the TCG helper catalog. |
+| `already_specialized`, `non_qemu_helper_symbol` | The call already targets a specialized variant, or its native symbol is outside the QEMU helper registry. |
+
+A site can have proven bindings and still lack an exact selector. Examples include PC-relative TBs (`pc_relative_tb`), repeated TB coordinates (`ambiguous_tb_context`), and a mismatch between native calls and recorded TCG call operations (`call_opmark_count_mismatch` or `call_opmark_mismatch`). Its tuple can still be considered in a bulk or helper-only build.
+
+## Choose the catalog contents
+
+Set `QEMU_BUILD` to the configured, up-to-date Meson build that produced the training executable and `LLVM_BIN` to the bin directory of an LLVM 20 installation with Clang, development headers and shared libraries. Use a new `--output` directory for each build. A full build attempts every distinct proven tuple. A tuple consists of a helper symbol and its constant argument bindings.
+
+```sh
+scopt helper-catalog --snapshot "$SNAPSHOT" \
+    --qemu "$QEMU_BUILD/qemu-system-arm" --qemu-build "$QEMU_BUILD" \
+    --llvm-bin "$LLVM_BIN" --output "$NEW_CATALOG_DIR"
+```
+
+Replace `--snapshot "$SNAPSHOT"` with `--training "$SNAPSHOT" "$HELPER_SITE_PROFILE"` to rank tuples by measured calls. Repeat `--snapshot` or `--training` for multiple captures made by the same executable. Use `--limit N` to try up to N tuples after filtering and ranking. Without a profile, ties follow helper name and bindings in deterministic order.
+
+Add one of the following selectors to the catalog command. Each `--helper` or `--site` may be repeated.
+
+| Selection | What QEMU can specialize after linking |
+| --- | --- |
+| Default, or `--helper helper_shl_cc` | Any translated call to an admitted helper whose argument values match a generated variant. A helper filter limits which helpers enter the catalog. |
+| `--site "$SITE_ID"` | Only the selected translation site, with the expected helper and constant arguments. Copy `SITE_ID` from the listing. |
+| `--interactive` | Only the exact sites chosen in the interactive browser. An optional `--helper` filter narrows the initial inventory. |
+
+At the interactive prompt, `list` resets the display and `list shl` filters names containing `shl`. `next` shows the next page. Use `show N` to inspect a numbered row, `add N` and `remove N` to edit the selection, and `all` to add all eligible sites in the current filter across its pages. `build` generates the selection. `quit` exits before compilation.
+
+Exact selection applies to the firmware and translation configuration used to build the catalog. It requires a QEMU registry with exact-site support. During translation QEMU checks the guest TB's PC, CS base, flags, compile flags and TCG call ordinal, then checks the target helper and constant operands. Calls at other coordinates execute the ordinary helper even when their operands match. If two captured site IDs identify the same translation coordinates, select both occurrences to request that translation site. The builder reports ambiguous selections and rejects registry generators that cannot encode exact sites.
+
+## Reuse builds and inspect the results
+
+The command compiles helper definitions to LLVM bitcode with the QEMU build's generated headers, configuration and host ABI flags. To reuse a previously linked module across selections, supply `--bitcode "$QEMU_BITCODE" --bitcode-provenance "$BUILD_RECEIPT" --qemu-source "$QEMU_SOURCE"` in place of `--qemu-build`. The receipt must bind the training executable and bitcode to their SHA-256 digests.
+
+Variant generation happens on demand during catalog preparation. A new tuple triggers LLVM specialization and native O3 code generation. The tool builds its LLVM bridge using `llvm-config` and `CXX` (default `c++`) on the first miss that needs the built-in specializer. A cached tuple reuses a digest-verified native object or its recorded rejection. `--cache-dir "$HELPER_CACHE"` shares that cache across builds. The default is `$XDG_CACHE_HOME/scopt/helper-spec`, falling back to `~/.cache/scopt/helper-spec`. The bitcode, LLVM toolchain, specialization implementation and optimization level determine which objects can be reused. For the same training inputs, scopt discovers the same helper translation units whether you select one call or the whole catalog.
+
+| Output | What to inspect |
+| --- | --- |
+| `all-sites.jsonl` | Every captured helper-call annotation, including unknowns and their reasons. |
+| `site-facts.jsonl` | Proven bindings with definition offsets and the captured code hash. |
+| `selected-site-facts.jsonl` | Proofs admitted by the helper, site or interactive filters, before the tuple limit and LLVM checks. |
+| `variants/variants.json` | Objects and SHA-256 digests, per-tuple rejection reasons, and proposed call targets. Exact-site builds include `selected_sites` for the native registry. |
+| `preparation.json` | Input identities, build settings, final catalog digest, and `specializer_cache` key, hit count and miss count for this build. |
+| `helper-catalog.o` | Relocatable registry and generated native helper bodies for the QEMU link. |
+
+Existing checkout-based build scripts can invoke `tools/scopt/scripts/prepare_helper_catalog.py` with the same arguments.
+
+## Link, capture and replay
+
+```sh
+meson configure "$QEMU_BUILD" -Dtcg_helper_spec_object="$NEW_CATALOG_DIR/helper-catalog.o"
+ninja -C "$QEMU_BUILD" qemu-system-arm
+```
+
+The linked native catalog is fixed for that QEMU executable. TCG chooses a native call target during translation. QEMU executes the resulting call directly, including when replaying saved host code.
+
+To deploy a new selection, relink QEMU, recapture with the rebuilt executable, and regenerate any profiles used by the pipeline. Use the same `--helper-spec` or `--no-helper-spec` setting for `scopt prepare -O4` and `scopt optimize -O4`. The ArduCopter trainer applies that mode during capture, profiling and qualification. A manual QEMU producer must set `QEMU_TCG_HELPER_SPECIALIZE=on` or `off` consistently for capture and replay. Set `QEMU_TCG_HELPER_SPECIALIZE_STATS` to an output JSON path on a fresh translation to count selections. See the [O4 runtime settings](O4.md#native-tcg-helper-specialization).
+
+## Inspect individual stages
+
+The implementation lives in `scopt.helper_spec`. Its collector proves scalar integer arguments from the emitted host instructions at annotated helper calls, checks the call binding and signature against the capture, and limits propagation to supported instructions within a basic block. Each proof records the TB identifier, call offset, instruction offsets and code hash.
+
+```sh
+python3 -m scopt.helper_spec.collect --snapshot "$SNAPSHOT" --profile "$HELPER_SITE_PROFILE" \
+    --qemu "$QEMU" --out "$WORK/facts"
+
+python3 -m scopt.helper_spec.generate --bitcode "$QEMU_BITCODE" --site-facts "$WORK/facts/site-facts.jsonl" \
+    --llvm-bin "$LLVM_BIN" --opt-level 3 --output "$WORK/variants"
+```
+
+Use linked `QEMU_BITCODE` from the exact build that produced the snapshot. The generator groups the proofs, runs LLVM verification and O3 native code generation, and records the ELF object hash and exported symbol. In `--site-facts` mode the manifest also maps eligible TB call offsets to symbols for auditing. Use `--opt-level 2` for an O2 comparison. The manifest records the level.
+
+To inspect a single variant, give the specializer the helper symbol and one or more zero-based `INDEX=VALUE` arguments. It prints the exported symbol and writes bitcode ready for `opt` or `llvm-dis`. Exit status 1 identifies an unsupported candidate. Status 2 indicates a command, input, or toolchain failure.
+
+```sh
+python3 -m scopt.helper_spec.specialize --llvm-bin "$LLVM_BIN" "$QEMU_BITCODE" "$WORK/shl-one.bc" helper_shl_cc 1=1
+"$LLVM_BIN/llvm-dis" "$WORK/shl-one.bc" -o -
+```
+
+The specializer checks each binding against the original LLVM integer width, names a variant with the same calling convention and signature, and selects one layer of eligible direct calls with literal integer arguments for inlining. Its LLVM bridge clones and edits the IR, checks which call frames are safe to inline, and verifies that surviving references can be linked into QEMU. Address-insignificant private literal data can travel with the clone. Other surviving private dependencies cause the candidate to be skipped.
+
+To link a manifest from the standalone generator, run the registry linker with the same QEMU source tree.
+
+```sh
+python3 -m scopt.helper_spec.link_catalog --manifest "$WORK/variants/variants.json" \
+    --qemu-source "$QEMU_SOURCE" --output "$WORK/helper-catalog.o"
+```
+
+Trebuchet can also build the runtime directly from this manifest. From the FastDyn checkout root, run `tools/trebuchet/runner/build-runtime.sh --helper-catalog "$WORK/variants/variants.json"`.

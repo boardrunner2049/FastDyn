@@ -1,4 +1,4 @@
-"""Select the native TCG helper-specialization mode before translation."""
+"""Offline TCG helper specialization and capture-time catalog selection."""
 
 from __future__ import annotations
 
@@ -6,10 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from elftools.common.exceptions import ELFError
-from elftools.elf.elffile import ELFFile
-
-from .formats.enums import RunInfoFlag
+from ..formats.enums import RunInfoFlag
 
 HELPER_SPEC_ENV = "QEMU_TCG_HELPER_SPECIALIZE"
 CATALOG_SYMBOL = "tcg_helper_specialization_catalog"
@@ -44,6 +41,9 @@ def resolve_helper_spec(requested: bool | str | None, *, is_o4: bool,
 
     reason = "qemu_path_unavailable"
     if qemu is not None:
+        from elftools.common.exceptions import ELFError
+        from elftools.elf.elffile import ELFFile
+
         try:
             with Path(qemu).open("rb") as stream:
                 table = ELFFile(stream).get_section_by_name(".symtab")

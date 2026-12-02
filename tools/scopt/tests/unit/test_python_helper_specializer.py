@@ -1,6 +1,5 @@
 """Check the offline helper specializer against LLVM's actual IR."""
 
-import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -9,9 +8,9 @@ import sys
 
 import pytest
 
+from scopt.helper_spec import specialize
 
-SCRIPT = (Path(__file__).resolve().parents[2] / "experiments"
-          / "llvm-helper-specialization" / "specialize.py")
+SCOPT_ROOT = Path(__file__).resolve().parents[2]
 
 IR = """
 @state = internal global i32 0
@@ -76,25 +75,16 @@ def llvm():
 
 
 @pytest.fixture(scope="module")
-def specializer_module():
-    spec = importlib.util.spec_from_file_location("scopt_test_specializer", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def tool(llvm, tmp_path_factory):
+    return specialize.Specializer(llvm, tmp_path_factory.mktemp("llvm-bridge"))
 
 
-@pytest.fixture(scope="module")
-def tool(llvm, tmp_path_factory, specializer_module):
-    specializer = specializer_module.Specializer(llvm, tmp_path_factory.mktemp("llvm-bridge"))
-    return specializer, specializer_module.UnsupportedVariant
-
-
-def test_cli_binding_syntax(specializer_module):
+def test_cli_binding_syntax():
     for value in ("8", "0x8", "0b1000", "010"):
-        assert specializer_module.parse_binding(f"1={value}") == (1, 8)
+        assert specialize.parse_binding(f"1={value}") == (1, 8)
     for text in ("1", "x=8", "1=08", "1=+8", "1=1_0"):
-        with pytest.raises(specializer_module.UnsupportedVariant):
-            specializer_module.parse_binding(text)
+        with pytest.raises(specialize.UnsupportedVariant):
+            specialize.parse_binding(text)
 
 
 @pytest.fixture
@@ -109,10 +99,9 @@ def disassemble(llvm, output):
 
 
 def test_preserves_abi_and_folds_callee_for_each_binding(tool, llvm, source, tmp_path):
-    specializer, _ = tool
     output = tmp_path / "variant.bc"
     for factor in (10, 20):
-        symbol = specializer.specialize(source, output, "helper_math", [(1, factor), (0, 3)])
+        symbol = tool.specialize(source, output, "helper_math", [(1, factor), (0, 3)])
         assert symbol == f"scopt_spec_helper_math_a0_i32_3_a1_i8_{factor:x}"
         ir = disassemble(llvm, output)
         assert f"define fastcc i32 @{symbol}(i32 %base, i8 zeroext %factor)" in ir
@@ -125,16 +114,14 @@ def test_preserves_abi_and_folds_callee_for_each_binding(tool, llvm, source, tmp
     ("helper_walk", "call i32 @helper_walk(i32 1)"),
 ])
 def test_preserves_generic_call_boundaries(tool, llvm, source, tmp_path, helper, call):
-    specializer, _ = tool
     output = tmp_path / "variant.bc"
-    specializer.specialize(source, output, helper, [(0, 2)])
+    tool.specialize(source, output, helper, [(0, 2)])
     assert call in disassemble(llvm, output)
 
 
 def test_copies_address_insignificant_private_literal(tool, llvm, source, tmp_path):
-    specializer, _ = tool
     output = tmp_path / "variant.bc"
-    specializer.specialize(source, output, "helper_lookup", [(1, 4)])
+    tool.specialize(source, output, "helper_lookup", [(1, 4)])
     ir = disassemble(llvm, output)
     assert "@literal = private unnamed_addr constant [3 x i32] [i32 7, i32 112, i32 11]" in ir
 
@@ -148,10 +135,9 @@ def test_copies_address_insignificant_private_literal(tool, llvm, source, tmp_pa
     ("helper_math", [(2**32, 1)], "binding"),
 ])
 def test_rejects_unsupported_candidates(tool, source, tmp_path, helper, bindings, reason):
-    specializer, unsupported = tool
     output = tmp_path / "variant.bc"
-    with pytest.raises(unsupported, match=reason):
-        specializer.specialize(source, output, helper, bindings)
+    with pytest.raises(specialize.UnsupportedVariant, match=reason):
+        tool.specialize(source, output, helper, bindings)
     assert not output.exists()
 
 
@@ -159,8 +145,8 @@ def test_cli_distinguishes_unsupported_candidate_from_unreadable_module(llvm, so
     output = tmp_path / "variant.bc"
     for module, status in [(source, 1), (tmp_path / "missing.bc", 2)]:
         result = subprocess.run(
-            [sys.executable, SCRIPT, "--llvm-bin", llvm, module, output, "helper_unknown", "0=1"],
-            capture_output=True, text=True,
+            [sys.executable, "-m", specialize.__name__, "--llvm-bin", llvm, module, output, "helper_unknown", "0=1"],
+            cwd=SCOPT_ROOT, capture_output=True, text=True,
         )
         assert result.returncode == status, result.stderr
         assert result.stderr.strip()
@@ -170,7 +156,7 @@ def test_cli_distinguishes_unsupported_candidate_from_unreadable_module(llvm, so
 def test_cli_specializes_hex_binding(llvm, source, tmp_path):
     output = tmp_path / "result.bc"
     symbol = subprocess.check_output([
-        sys.executable, SCRIPT, "--llvm-bin", llvm, source, output, "helper_math", "1=0x0a", "0=3",
-    ], text=True).strip()
+        sys.executable, "-m", specialize.__name__, "--llvm-bin", llvm, source, output, "helper_math", "1=0x0a", "0=3",
+    ], cwd=SCOPT_ROOT, text=True).strip()
     assert symbol == "scopt_spec_helper_math_a0_i32_3_a1_i8_a"
     assert "ret i32 33" in disassemble(llvm, output)

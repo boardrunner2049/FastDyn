@@ -15,7 +15,7 @@ mkdir -p "$qemu/build"
 bundle=
 if [[ -n $catalog ]]; then
     bundle=$qemu/build/scopt-helper-catalog.o
-    python3 "$root/tools/scopt/experiments/llvm-helper-specialization/link_catalog.py" \
+    PYTHONPATH="$root/tools/scopt${PYTHONPATH:+:$PYTHONPATH}" python3 -m scopt.helper_spec.link_catalog \
         --manifest "$catalog" --qemu-source "$qemu" --output "$bundle"
 fi
 (cd "$qemu/build" && ../configure --target-list=arm-softmmu --enable-plugins --disable-docs \

@@ -40,6 +40,9 @@ the pipeline and `--params` changes parameter values. Both respect the defaults.
 - **Workflow** (prepare → optimize/publish → load → optional audit → run → report,
   timing campaigns):
   `docs/workflow.md`
+- **TCG helper specialization** lists captured calls with `scopt helper-sites`.
+  Use `scopt helper-catalog` to build native O3 variants for all proven tuples,
+  named helpers, or exact call sites. [Build and use a helper catalog](docs/helper-specialization.md).
 - **Native whole-program optimization** combines certified helper splices, guarded cross-TB
   specialization, state cleanup and LLVM layout. Select inlining options on one pass, for example
   `--pipeline host-inline=splice,faulting` or `--pipeline host-inline=extreme,4-level`. [Modes and benchmarking guide](docs/native-program.md#choosing-a-host-inline-mode).
@@ -139,6 +142,7 @@ scopt/
   analysis/api.py                    # WP0 (frozen §5.3 types); store.py etc.: WP9/WP7/WP11
   passes/base.py                     # WP0 (frozen §5.4 types); identity.py etc.: WP9/WP11
   decode/ importer/ run/ report/     # WP2, WP7, WP8/WP13, WP13
+  helper_spec/                       # TCG helper specialization and catalog preparation
   cli.py commands/                   # CLI; commands/<name>.py per WP
 tests/
   unit/ synth/ acceptance/ data/ qemu/

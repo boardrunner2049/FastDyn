@@ -1,17 +1,51 @@
-import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
-from types import SimpleNamespace
+import sys
 
+from click.testing import CliRunner
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts/prepare_helper_catalog.py"
-spec = importlib.util.spec_from_file_location("prepare_helper_catalog", SCRIPT)
-catalog = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(catalog)
+from scopt.cli import load_commands
+from scopt.helper_spec import prepare as catalog
+
+
+def test_helper_catalog_cli(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CC", "test-cc")
+    configurations = []
+    monkeypatch.setattr(catalog, "prepare", configurations.append)
+    args = ["helper-catalog", "--qemu", "qemu", "--llvm-bin", "llvm", "--output", "catalog",
+            "--training", "copter", "copter.json", "--training", "rtos", "rtos.json"]
+    runner = CliRunner()
+
+    result = runner.invoke(load_commands(), args + ["--qemu-build", "build", "--bitcode", "module.bc"])
+    assert result.exit_code == 2
+    assert "exactly one of --qemu-build and --bitcode" in result.output
+    result = runner.invoke(load_commands(), args + ["--bitcode", "module.bc"])
+    assert result.exit_code == 2
+    assert "--bitcode-provenance" in result.output
+    assert not configurations
+
+    result = runner.invoke(load_commands(), args + ["--qemu-build", "build", "--clang-arg=-m64", "--limit", "2"])
+    assert result.exit_code == 0, result.output
+    assert configurations == [catalog.CatalogOptions(
+        training=((tmp_path / "copter", tmp_path / "copter.json"), (tmp_path / "rtos", tmp_path / "rtos.json")),
+        qemu=tmp_path / "qemu", llvm_bin=tmp_path / "llvm", output=tmp_path / "catalog",
+        qemu_build=tmp_path / "build", clang_arg=("-m64",), limit=2, cc="test-cc",
+    )]
+
+
+def test_source_checkout_launcher_outside_repository(tmp_path):
+    script = Path(__file__).resolve().parents[2] / "scripts/prepare_helper_catalog.py"
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    result = subprocess.run([sys.executable, script, "-h"], cwd=tmp_path, env=env,
+                            text=True, capture_output=True, check=True)
+    assert "--training SNAPSHOT PROFILE" in result.stdout
+    assert "--bitcode-provenance" in result.stdout
 
 
 @pytest.mark.parametrize("native_kind", ["clang", "gcc"])
@@ -49,8 +83,8 @@ def test_discovers_only_linked_tus_and_resolves_direct_callee(tmp_path, native_k
     subprocess.run(["ninja", "qemu-system-test"], cwd=tmp_path, check=True)
     work = tmp_path / "catalog"
     work.mkdir()
-    opts = SimpleNamespace(qemu_build=tmp_path, qemu=tmp_path / "qemu-system-test",
-                           target=None, llvm_bin=llvm, callee_depth=1, clang_arg=[])
+    opts = catalog.CatalogOptions(qemu_build=tmp_path, qemu=tmp_path / "qemu-system-test",
+                                  llvm_bin=llvm, output=work, training=())
     receipt = {}
     bitcode = catalog.build_bitcode(opts, {"helper_example"}, work, receipt)
     names = catalog.output([llvm / "llvm-nm", "-g", "--defined-only", bitcode])

@@ -12,7 +12,8 @@ from pathlib import Path
 def link_catalog(manifest, qemu, output, cc):
     manifest = manifest.resolve(strict=True)
     qemu = qemu.resolve(strict=True)
-    rows = json.loads(manifest.read_bytes())["variants"]
+    catalog = json.loads(manifest.read_bytes())
+    rows = catalog["variants"]
     objects = [manifest.parent / row["object"] for row in rows if "object" in row]
     if not objects:
         raise ValueError("the manifest contains no generated helper objects")
@@ -40,6 +41,10 @@ def link_catalog(manifest, qemu, output, cc):
         subprocess.run(
             [cc, "-nostdlib", "-r", registry, *objects, "-o", bundle], check=True
         )
+        if "selected_sites" in catalog:
+            undefined = subprocess.check_output(["nm", "-u", registry], text=True)
+            if "tcg_register_helper_specialization_sites" not in undefined.split():
+                raise ValueError("the QEMU registry generator lacks exact helper-site selection support")
         bundle.replace(output)
     print(f"Linked {len(objects)} helper variants and their registry into {output}")
 

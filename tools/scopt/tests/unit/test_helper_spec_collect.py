@@ -3,7 +3,7 @@
 import unittest
 from types import SimpleNamespace
 
-from collect import MD, arg_types, boundaries, literal_args, update
+from scopt.helper_spec.collect import MD, arg_types, boundaries, literal_args, update
 
 
 def at_call(raw, types=(2, 2, 2)):
