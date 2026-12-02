@@ -1,0 +1,5 @@
+frequency_mhz,external_irq_lines,samples,nvic_recompute_state,nvic_rettobase,combined_pct,helper_lookup_tb_ptr,translated_code
+25,32,4132,194,52,5.954,187,1230
+25,240,5766,1042,282,22.962,263,1305
+168,32,4577,194,56,5.462,242,1282
+168,240,5776,995,265,21.814,231,1281

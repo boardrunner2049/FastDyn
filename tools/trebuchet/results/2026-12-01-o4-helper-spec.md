@@ -54,6 +54,8 @@ On these three FreeRTOS workloads, stock ran the original O0 firmware on the sta
 | libbench | 826.3 | 565.9 | **+46.02%** | +44.28% to +47.78% |
 | Three-workload geometric mean | 1,046.6 | 941.8 | **+11.13%** | +10.25% to +12.02% |
 
+The kernbench loss came from the board’s interrupt configuration. FastDyn modeled 240 external interrupt lines and a 168 MHz clock. Stock modeled 32 lines and the firmware’s expected 25 MHz clock. A follow-up held the O4 executable, guest and cache fixed and changed each setting separately. The default configuration reproduced the loss at −12.49%. Matching both settings gave +16.20% throughput versus stock (paired 95% interval +13.64% to +18.81%). [Root cause and controlled measurements](2026-12-01-kernbench-interrupt-cost.md)
+
 Each of eight blocks ran stock and O4 on all three final inputs per firmware, giving 72 pairs. Each firmware/input combination ran stock first four times and O4 first four times. The timed window runs from host receipt of the guest START marker to receipt of DONE, with startup, cache loading and offline optimization excluded. Both runtimes used single-threaded TCG, a 32 MiB TB cache, instruction counting disabled and host CPU 14. The 144 timed executions each returned all 16 expected result words.
 
 Window times are geometric means. Throughput change is stock time divided by O4 time, minus one. Intervals use eight paired block log ratios with equal input weights. The three-workload estimate gives each firmware equal weight within each block. [All 72 paired measurements](2026-12-01-freertos-o4-stock-pairs.csv)
