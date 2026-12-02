@@ -47,7 +47,7 @@
 
 #always ((pwm <= 65534.999) implies (DER_ground_speed <= 0.01 * (((TUNE_MAX - TUNE_MIN) / (2000.0 - 1000.0)) * pwm - 400.0)))
 #always ((pwm <= 65534.999) implies (DER_ground_speed <= 0.01 ))
-always ((pwm <= 65534.999) implies (DER_ground_speed <= DER_max_speed * 1.2))
-#always DER_ground_speed <= DER_max_speed * 1.2
+#always ((pwm <= 65534.999) implies (DER_ground_speed <= DER_max_speed * 1.2))
+always DER_ground_speed <= DER_max_speed * 1.2
 
 

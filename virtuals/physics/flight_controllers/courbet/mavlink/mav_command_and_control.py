@@ -562,7 +562,7 @@ def ensure_armed_and_started(
 
     mav.mav.rc_channels_override_send(
         mav.target_system, mav.target_component,
-        65535, 65535, 65535, 65535, 65535, 1000, 65535, 65535
+        65535, 65535, 65535, 65535, 65535, 1500, 65535, 65535
     )
 
 
