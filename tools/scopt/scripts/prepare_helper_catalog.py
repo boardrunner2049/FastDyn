@@ -230,17 +230,6 @@ def build_bitcode(args, roots, work, receipt):
     return module
 
 
-def build_specializer(llvm, work):
-    config = llvm / "llvm-config"
-    cflags = shlex.split(output([config, "--cxxflags"]))
-    libs = shlex.split(output([config, "--ldflags", "--link-shared", "--libs",
-                               "core", "irreader", "ipo", "passes", "transformutils", "bitwriter"]))
-    target = work / "specialize"
-    subprocess.run([os.environ.get("CXX", "c++"), *cflags, TOOLS / "specialize.cpp",
-                    *libs, "-o", target], check=True)
-    return target
-
-
 def prepare(args):
     backend_sha = sha(args.qemu)
     if args.callee_depth < 0 or (args.limit is not None and args.limit < 1):
@@ -294,11 +283,14 @@ def prepare(args):
                           "source": "supplied" if args.bitcode else "compile_database"}
     if args.bitcode_provenance:
         receipt["bitcode"]["provenance_sha256"] = sha(args.bitcode_provenance)
-    tool = args.specializer or build_specializer(args.llvm_bin, work)
     variants = work / "variants"
-    subprocess.run([sys.executable, TOOLS / "generate.py", "--site-facts", facts, "--bitcode", module,
-                    "--specializer", tool, "--llvm-bin", args.llvm_bin, "--opt-level", "3", "--output", variants,
-                    *(["--limit", str(args.limit)] if args.limit else [])], check=True)
+    generate = [sys.executable, TOOLS / "generate.py", "--site-facts", facts, "--bitcode", module,
+                "--llvm-bin", args.llvm_bin, "--opt-level", "3", "--output", variants]
+    if args.specializer:
+        generate.extend(["--specializer", args.specializer])
+    if args.limit:
+        generate.extend(["--limit", str(args.limit)])
+    subprocess.run(generate, check=True)
     manifest = variants / "variants.json"
     if sha(args.qemu) != backend_sha or sha(module) != receipt["bitcode"]["sha256"]:
         raise ValueError("QEMU executable or input bitcode changed during helper generation")
@@ -323,7 +315,8 @@ def main():
     ap.add_argument("--qemu-source", type=Path, help="QEMU registry generator source tree, default from Meson")
     ap.add_argument("--target", help="Ninja executable target, defaults to the training QEMU filename")
     ap.add_argument("--llvm-bin", required=True, type=Path, help="LLVM bin directory, including llvm-config and Clang")
-    ap.add_argument("--specializer", type=Path, help="prebuilt specialize.cpp executable, built automatically by default")
+    ap.add_argument("--specializer", type=Path,
+                    help="use a compatible external executable in place of the Python specializer")
     ap.add_argument("--clang-arg", action="append", default=[], help="explicit sidecar compiler flag (repeatable)")
     ap.add_argument("--callee-depth", type=int, default=1, help="direct LLVM call graph levels to resolve (default 1)")
     ap.add_argument("--limit", type=int, help="generate up to N tuples ranked by measured helper calls")

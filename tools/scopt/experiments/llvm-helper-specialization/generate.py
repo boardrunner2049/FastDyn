@@ -7,7 +7,10 @@ import json
 import re
 import subprocess
 import tempfile
+from functools import partial
 from pathlib import Path
+
+from specialize import Specializer, UnsupportedVariant
 
 
 def binding(row):
@@ -43,22 +46,29 @@ def run(args):
     return p.stdout
 
 
-def generate(args, helper, bindings, work):
-    raw = work / "variant.bc"
-    optimized = work / "optimized.bc"
-    obj = work / "variant.o"
-    row = {"helper": helper, "constants": dict(bindings)}
+def specialize_external(executable, bitcode, raw, helper, bindings):
     args_ir = [f"{index}={value}" for index, value in bindings]
     result = subprocess.run(
-        [args.specializer, args.bitcode, raw, helper, *args_ir],
+        [executable, bitcode, raw, helper, *args_ir],
         check=False,
         text=True,
         capture_output=True,
     )
     if result.returncode == 1 and result.stderr.startswith("specialize: "):
-        return {**row, "skipped": result.stderr.strip()}
+        raise UnsupportedVariant(result.stderr.removeprefix("specialize: ").strip())
     result.check_returncode()
-    symbol = result.stdout.strip()
+    return result.stdout.strip()
+
+
+def generate(args, specialize, helper, bindings, work):
+    raw = work / "variant.bc"
+    optimized = work / "optimized.bc"
+    obj = work / "variant.o"
+    row = {"helper": helper, "constants": dict(bindings)}
+    try:
+        symbol = specialize(args.bitcode, raw, helper, bindings)
+    except UnsupportedVariant as error:
+        return {**row, "skipped": f"specialize: {error}"}
     run(
         [
             args.llvm_bin / "opt",
@@ -105,7 +115,11 @@ def main():
     inputs.add_argument(
         "--site-facts", type=Path, help="collector JSONL with per-site proofs"
     )
-    parser.add_argument("--specializer", type=Path, required=True)
+    parser.add_argument(
+        "--specializer",
+        type=Path,
+        help="use a compatible external executable in place of the Python specializer",
+    )
     parser.add_argument("--llvm-bin", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
@@ -126,8 +140,13 @@ def main():
     rows = []
     with tempfile.TemporaryDirectory(dir=args.output) as temp:
         work = Path(temp)
-        for helper, bindings in candidates[: args.limit]:
-            rows.append(generate(args, helper, bindings, work))
+        if candidates:
+            if args.specializer:
+                specialize = partial(specialize_external, args.specializer)
+            else:
+                specialize = Specializer(args.llvm_bin, work).specialize
+            for helper, bindings in candidates[: args.limit]:
+                rows.append(generate(args, specialize, helper, bindings, work))
         manifest = {
             "bitcode_sha256": hashlib.sha256(args.bitcode.read_bytes()).hexdigest(),
             "input_facts_sha256": hashlib.sha256(data).hexdigest(),

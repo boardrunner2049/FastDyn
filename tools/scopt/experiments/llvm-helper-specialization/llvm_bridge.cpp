@@ -1,4 +1,4 @@
-// Emit one same-ABI helper variant from linked QEMU LLVM bitcode.
+// LLVM operations used by the Python helper specializer.
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/IR/DebugInfo.h"
@@ -6,20 +6,35 @@
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/ValueHandle.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/IRReader/IRReader.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Transforms/Utils/Cloning.h"
-#include <map>
+#include <cstdint>
+#include <memory>
+#include <string>
 
 using namespace llvm;
 
-static int reject(const Twine &reason) {
-  errs() << "specialize: " << reason << "\n";
-  return 1;
-}
+namespace {
+
+// A session holds one input module and one same-ABI helper clone.
+struct Session {
+  LLVMContext context;
+  std::unique_ptr<Module> module;
+  Function *original = nullptr;
+  Function *variant = nullptr;
+  SmallVector<WeakVH> calls;
+  std::string error;
+
+  int reject(const Twine &reason) {
+    error = reason.str();
+    return 0;
+  }
+};
 
 // QEMU uses a host return address at some helper boundaries to recover guest
 // state on faults. Moving such an observation across a call frame is unsafe.
@@ -84,74 +99,102 @@ static const Value *unsupportedReference(const Value *value,
   return nullptr;
 }
 
-int main(int argc, char **argv) {
-  if (argc < 5)
-    return reject("usage: specialize INPUT.bc OUTPUT.bc HELPER INDEX=VALUE ...");
-  LLVMContext context;
+} // namespace
+
+extern "C" {
+
+void *hs_open(const char *input) {
+  auto session = std::make_unique<Session>();
   SMDiagnostic diagnostic;
-  auto module = parseIRFile(argv[1], diagnostic, context);
-  if (!module) {
-    diagnostic.print(argv[0], errs());
-    return 1;
+  session->module = parseIRFile(input, diagnostic, session->context);
+  if (!session->module) {
+    raw_string_ostream message(session->error);
+    diagnostic.print(nullptr, message, false);
+  } else {
+    StripDebugInfo(*session->module);
   }
-  StripDebugInfo(*module);
-  Function *original = module->getFunction(argv[3]);
+  return session.release();
+}
+
+void hs_close(void *handle) {
+  delete static_cast<Session *>(handle);
+}
+
+const char *hs_error(void *handle) {
+  return static_cast<Session *>(handle)->error.c_str();
+}
+
+int hs_clone(void *handle, const char *helper) {
+  auto &session = *static_cast<Session *>(handle);
+  Function *original = session.module->getFunction(helper);
   if (!original || original->isDeclaration() || original->isWeakForLinker() ||
       original->hasLocalLinkage() || original->isVarArg() ||
       original->hasPersonalityFn() || original->hasFnAttribute(Attribute::Naked))
-    return reject("expected a defined, strong, fixed-signature QEMU function");
-
-  std::map<unsigned, uint64_t> bindings;
-  for (int n = 4; n < argc; ++n) {
-    auto [indexText, valueText] = StringRef(argv[n]).split('=');
-    unsigned index;
-    uint64_t value;
-    if (indexText.getAsInteger(10, index) || index >= original->arg_size() ||
-        valueText.getAsInteger(0, value) || !bindings.emplace(index, value).second)
-      return reject(Twine("invalid or duplicate binding: ") + argv[n]);
-    auto *type = dyn_cast<IntegerType>(original->getArg(index)->getType());
-    if (!type || type->getBitWidth() > 64 ||
-        (type->getBitWidth() < 64 && value >= (uint64_t(1) << type->getBitWidth())))
-      return reject("binding must fit its scalar integer argument");
-  }
+    return session.reject("expected a defined, strong, fixed-signature QEMU function");
 
   ValueToValueMapTy values;
-  Function *variant = CloneFunction(original, values);
-  // Taking the source function's address (or recursing with different
-  // arguments) must keep the original general-purpose target.
-  variant->replaceAllUsesWith(original);
-  std::string symbol = "scopt_spec_" + original->getName().str();
-  for (auto [index, value] : bindings) {
-    Argument *arg = variant->getArg(index);
-    arg->replaceAllUsesWith(ConstantInt::get(arg->getType(), value));
-    symbol += "_a" + std::to_string(index) + "_i" +
-              std::to_string(arg->getType()->getIntegerBitWidth()) + "_" +
-              utohexstr(value, true);
-  }
-  if (module->getNamedValue(symbol))
-    return reject("generated symbol already exists");
-  variant->setName(symbol);
-  variant->setLinkage(GlobalValue::ExternalLinkage);
-  variant->setComdat(nullptr);
+  session.original = original;
+  session.variant = CloneFunction(original, values);
+  // A recursive call or a use of the helper's address still targets the
+  // general-purpose function, even when the bound arguments change.
+  session.variant->replaceAllUsesWith(original);
+  return 1;
+}
 
-  // Expose one layer of direct callees when they receive an integer literal.
-  // This lets facts cross a helper wrapper without cloning an entire emulator.
-  SmallVector<CallBase *> calls;
-  for (Instruction &inst : instructions(variant)) {
+int hs_arg_width(void *handle, unsigned index) {
+  Function *variant = static_cast<Session *>(handle)->variant;
+  if (index >= variant->arg_size())
+    return -1;
+  auto *type = dyn_cast<IntegerType>(variant->getArg(index)->getType());
+  return type ? static_cast<int>(type->getBitWidth()) : 0;
+}
+
+void hs_bind(void *handle, unsigned index, uint64_t value) {
+  Function *variant = static_cast<Session *>(handle)->variant;
+  Argument *arg = variant->getArg(index);
+  arg->replaceAllUsesWith(ConstantInt::get(arg->getType(), value));
+}
+
+int hs_name(void *handle, const char *symbol) {
+  auto &session = *static_cast<Session *>(handle);
+  if (session.module->getNamedValue(symbol))
+    return session.reject("generated symbol already exists");
+  session.variant->setName(symbol);
+  session.variant->setLinkage(GlobalValue::ExternalLinkage);
+  session.variant->setComdat(nullptr);
+  return 1;
+}
+
+unsigned hs_find_calls(void *handle) {
+  auto &session = *static_cast<Session *>(handle);
+  session.calls.clear();
+  for (Instruction &inst : instructions(session.variant)) {
     auto *call = dyn_cast<CallBase>(&inst);
     if (!call || call->isMustTailCall() || call->isNoInline())
       continue;
     Function *callee = call->getCalledFunction();
-    if (!callee || callee == original || !canInlineCallee(*callee))
-      continue;
-    if (llvm::any_of(call->args(), [](const Use &arg) { return isa<ConstantInt>(arg); }))
-      calls.push_back(call);
+    if (callee && callee != session.original && canInlineCallee(*callee))
+      session.calls.push_back(call);
   }
-  for (CallBase *call : calls) {
+  return session.calls.size();
+}
+
+int hs_call_has_integer(void *handle, unsigned index) {
+  auto &calls = static_cast<Session *>(handle)->calls;
+  auto *call = dyn_cast_or_null<CallBase>(calls[index]);
+  return call && llvm::any_of(call->args(), [](const Use &arg) { return isa<ConstantInt>(arg); });
+}
+
+void hs_inline(void *handle, unsigned index) {
+  auto &calls = static_cast<Session *>(handle)->calls;
+  if (auto *call = dyn_cast_or_null<CallBase>(calls[index])) {
     InlineFunctionInfo info;
     InlineFunction(*call, info);
   }
+}
 
+int hs_simplify(void *handle, const char *passes) {
+  auto &session = *static_cast<Session *>(handle);
   LoopAnalysisManager loops;
   FunctionAnalysisManager functions;
   CGSCCAnalysisManager sccs;
@@ -163,38 +206,55 @@ int main(int argc, char **argv) {
   builder.registerModuleAnalyses(modules);
   builder.crossRegisterProxies(loops, functions, sccs, modules);
   FunctionPassManager simplify;
-  if (auto error = builder.parsePassPipeline(simplify,
-      "sroa,early-cse,instcombine,simplifycfg,instcombine,simplifycfg,adce"))
-    return reject(toString(std::move(error)));
-  simplify.run(*variant, functions);
+  if (auto error = builder.parsePassPipeline(simplify, passes))
+    return session.reject(toString(std::move(error)));
+  simplify.run(*session.variant, functions);
+  return 1;
+}
 
+int hs_export(void *handle, const char *path) {
+  auto &session = *static_cast<Session *>(handle);
+  Function *variant = session.variant;
   SmallPtrSet<const Value *, 32> seen;
   for (const Instruction &inst : instructions(variant))
     for (const Use &use : inst.operands())
       if (const Value *unsupported = unsupportedReference(use.get(), seen)) {
         if (const auto *global = dyn_cast<GlobalValue>(unsupported))
-          return reject(Twine("variant needs a non-exportable reference: ") + global->getName());
-        return reject("variant retains a block address or inline assembly");
+          return session.reject(Twine("variant needs a non-exportable reference: ") +
+                                global->getName());
+        return session.reject("variant retains a block address or inline assembly");
       }
   if (variant->hasPersonalityFn() || variant->hasPrefixData() || variant->hasPrologueData())
-    return reject("unsupported out-of-body function reference");
+    return session.reject("unsupported out-of-body function reference");
 
   ValueToValueMapTy exports;
-  auto output = CloneModule(*module, exports, [&](const GlobalValue *g) {
+  auto output = CloneModule(*session.module, exports, [&](const GlobalValue *g) {
     const auto *data = dyn_cast<GlobalVariable>(g);
     return g == variant || (data && seen.contains(g) && canCopyConstant(*data));
   });
   output->setModuleInlineAsm("");
-  if (verifyModule(*output, &errs()))
-    return reject("LLVM verifier rejected extracted variant");
+  std::string diagnostics;
+  raw_string_ostream message(diagnostics);
+  if (verifyModule(*output, &message)) {
+    session.error = "LLVM verifier rejected extracted variant: " + diagnostics;
+    return -1;
+  }
+
   std::error_code error;
-  raw_fd_ostream file(argv[2], error, sys::fs::OF_None);
-  if (error)
-    return reject(error.message());
+  raw_fd_ostream file(path, error, sys::fs::OF_None);
+  if (error) {
+    session.error = error.message();
+    file.clear_error();
+    return -1;
+  }
   WriteBitcodeToFile(*output, file);
   file.close();
-  if (file.has_error())
-    return reject("failed writing output bitcode");
-  outs() << symbol << '\n';
-  return 0;
+  if (file.has_error()) {
+    session.error = "failed writing output bitcode: " + file.error().message();
+    file.clear_error();
+    return -1;
+  }
+  return 1;
 }
+
+} // extern "C"
