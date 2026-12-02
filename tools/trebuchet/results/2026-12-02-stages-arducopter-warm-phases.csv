@@ -1,0 +1,9 @@
+block,mode,full_restore_hash_checks,auto_restore_hash_checks,full_lazy_restores,auto_lazy_restores,full_new_public_rows,auto_new_public_rows,auto_min_new_record_writes
+1,checked,37467,5033,37467,5033,,,
+1,immutable,0,0,37363,4902,,,
+2,checked,37469,5093,37469,5093,,,
+2,immutable,0,0,37447,5009,,,
+3,checked,37295,4901,37295,4901,,,
+3,immutable,0,0,37421,5064,6632,4155,12465
+4,checked,37436,5829,37436,5829,6699,4144,12432
+4,immutable,0,0,37348,4957,6651,4303,12909

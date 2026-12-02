@@ -1,0 +1,7 @@
+mode,scope,auto_vcpu_write_syscalls,auto_vcpu_bytes_requested,active_samples,helper_lookup_tb_ptr_samples,pwrite_samples,records_appended_in_auto,bounded_at_seed_entry,ordinary_at_end_of_preceding_bounded_seed_entry
+plain,all-callbacks,128874,1505908,9228,3233,0,,,
+plain,Copter::update_flight_mode*,,,2561,872,0,,,
+plain,Copter::motors_output*,,,850,321,0,,,
+warm,all-callbacks,141086,3953820,9526,3217,41,4069,1941,1856
+warm,Copter::update_flight_mode*,,,2727,898,21,,,
+warm,Copter::motors_output*,,,863,301,0,,,

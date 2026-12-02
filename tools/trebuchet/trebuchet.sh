@@ -7,6 +7,9 @@ T=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 F=$(cd "$T/../.." && pwd)
 # Real campaigns use pinned registries and explicit operational protocols.
 case ${1:-} in
+    freertos-stages)
+        shift
+        exec "${TREBUCHET_PYTHON:-"$F/scopt-env/bin/python"}" "$T/lib/freertos_stages.py" "$@" ;;
     freertos-stock)
         shift
         exec "${TREBUCHET_PYTHON:-"$F/scopt-env/bin/python"}" "$T/lib/freertos_stock.py" "$@" ;;
@@ -37,7 +40,7 @@ case ${1:-} in
             dataset) exec "$python" "$T/lib/real_dataset.py" "$@" ;;
         esac ;;
     fixture) shift ;;
-    *) echo "usage: trebuchet.sh {arducopter|freertos-stock|candidates|select|final|dataset|dataset_report} ... (archived correctness runner: fixture STAGE)" >&2; exit 2 ;;
+    *) echo "usage: trebuchet.sh {arducopter|freertos-stock|freertos-stages|candidates|select|final|dataset|dataset_report} ... (archived correctness runner: fixture STAGE)" >&2; exit 2 ;;
 esac
 : "${TREBUCHET_WORK:?set TREBUCHET_WORK to a work directory outside the checkout}"
 FIRMBOLT_REPO=${FIRMBOLT_REPO:-"$F/third_party/firmbolt"}

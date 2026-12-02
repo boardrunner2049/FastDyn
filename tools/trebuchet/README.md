@@ -60,6 +60,20 @@ workload equal weight.
 
 [Corrected FreeRTOS timings and paired intervals](results/2026-12-02-freertos-stock-matched.md)
 
+## FreeRTOS stage comparisons
+
+Run all six configurations on the same final inputs to measure each stage against plain FastDyn, and to compare both FastDyn and full O4 with stock QEMU.
+
+```sh
+tools/trebuchet/trebuchet.sh freertos-stages firmbolt-campaign.json original-campaign.json --cpu 14 --output results/stages
+```
+
+The first manifest uses the FirmBOLT image and its matching scopt artifact. The second uses the original O0 image for both ELF fields and its own scopt artifact. The runtimes, original firmware and final inputs must match across the manifests. Set `fastdyn_plugin` in both manifests to a frontend plugin contract containing its `path`, `sha256`, the exact `argument` following `--plugin` in the frontend QEMU command, and `content` entries for `dev`, `virtual` and `modifier` with each file’s path and SHA-256. All five FastDyn arms load that plugin. Its arguments must match the warm receipt’s `plugin_argument` and the `launch.json` recorded alongside each scopt capture TOML. The second manifest also supplies `warm_cache` and `warm_receipt` per workload. The receipt records `qemu_sha256`, `plugin_sha256`, `elf_sha256`, `cache_sha256`, `sysclk_hz`, `external_irqs`, `helper_spec`, `sealed` and a `train` array with the SHA-256 of each training input in `input_sha256`.
+
+Each final input runs on stock QEMU and on five FastDyn configurations. Plain FastDyn and FirmBOLT alone use fresh JIT translation. Ordinary warm restores the training cache with default guest-code verification. Both scopt configurations use four-partition WHOPR, maximal helper inlining, LLVM helper specialization and sealed immutable replay. Each cache launch receives a fresh copy. Before timing, the runner verifies guest output and checks cache admission with diagnostic counters. Twelve blocks balance execution position and adjacent configurations for every input. The runner records each active window plus whole-process wall time, CPU time, involuntary context switches and major faults in `samples.csv`, hardware and deployment checks in `qualification.json`, and paired throughput estimates in `summary.json`.
+
+[Six stage comparisons on FreeRTOS and ArduCopter, with regression controls](results/2026-12-02-stages.md)
+
 ## ArduCopter AUTO mission
 
 The Courbet four-arm comparison uses plain FastDyn with the original O0 guest
