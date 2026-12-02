@@ -117,6 +117,15 @@ static DeviceModel *dev_pcie_model(const char *handler)
     return find_device_model(name);
 }
 
+/* Only FastDyn's fallback regions may suppress an unhandled native read.
+ * Native devices such as gic_cpu/gic_dist also start with 'g'. */
+static bool dev_is_generic_region(const char *handler) {
+    return handler && (strcmp(handler, "generic_io") == 0 ||
+                       strcmp(handler, "generic_io_64") == 0 ||
+                       strcmp(handler, "generic_io_port_64") == 0 ||
+                       strncmp(handler, "generic_pcie_", 13) == 0);
+}
+
 #if DEV_LOGGER
 static struct timespec start_ts;
 
@@ -185,7 +194,7 @@ static uint64_t dev_saved_pc(const qemu_plugin_mmio_context *context)
 static int dev_write(const char *handler, uint64_t address, uint64_t value,
                      uint64_t size, const qemu_plugin_mmio_context *context)
 {
-    bool generic = handler && handler[0] == 'g';
+    bool generic = dev_is_generic_region(handler);
 #if !DEV_LOGGER
     if (!generic && !g_dynamic_ranges && !virtual_mmio_observer_count) {
         return 1;
@@ -219,7 +228,7 @@ static int dev_write(const char *handler, uint64_t address, uint64_t value,
 static int dev_read(const char *handler, uint64_t address, uint64_t *buf,
                     uint64_t size, const qemu_plugin_mmio_context *context)
 {
-    bool generic = handler && handler[0] == 'g';
+    bool generic = dev_is_generic_region(handler);
 #if !DEV_LOGGER
     if (!generic && !g_dynamic_ranges && !virtual_mmio_observer_count) {
         return 1;
