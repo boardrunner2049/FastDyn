@@ -145,14 +145,15 @@ def test_runtime_decisions_are_documented():                   # one table row p
     assert not missing, missing
 
 
-def test_runtime_matches_qemu_source():                         # every QEMU_SC_* variable is decided
+def test_runtime_matches_qemu_source():
     root = Path(os.environ.get("SCOPT_QEMU_SRC") or fastdyn_root() / "third_party/common/qemu")
     dirs = [root / "tcg", root / "accel" / "tcg"]
     if not dirs[0].is_dir():
         pytest.skip("QEMU source not checked out (set SCOPT_QEMU_SRC to a checkout)")
     text = "".join(p.read_text(errors="replace") for d in dirs if d.is_dir()
                    for p in sorted(d.rglob("*.[ch]")))
-    names = set(re.findall(r'getenv\("(QEMU_SC_[A-Z0-9_]+)"\)', text))
+    names = {name for name in re.findall(r'getenv\("(QEMU_[A-Z0-9_]+)"\)', text)
+             if name.startswith(("QEMU_SC_", "QEMU_TCG_HELPER_SPECIALIZE"))}
     assert names
     assert all(any(fnmatch(n, key) for key in o4.RUNTIME) for n in names), \
         sorted(n for n in names if not any(fnmatch(n, key) for key in o4.RUNTIME))

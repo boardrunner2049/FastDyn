@@ -296,6 +296,14 @@ NON_SPEED: Mapping[tuple[str, str], str] = MappingProxyType({
 })
 
 RUNTIME: Mapping[str, Decision] = MappingProxyType({
+    "QEMU_TCG_HELPER_SPECIALIZE": _inc(
+        "default", f"{_RUN}: O4 selects LLVM helper variants when the linked catalog is "
+        "available. --no-helper-spec selects the generic targets for capture and replay."),
+    "QEMU_TCG_HELPER_SPECIALIZE_STATS": _exc(
+        "diagnostic", f"{_OUT}: counts variant selections during translation, disabled during timing."),
+    "QEMU_SC_IMMUTABLE_FIRMWARE": _inc(
+        "default", f"{_RUN}: the workload may declare immutable guest code to omit redundant "
+        "guest byte checks. Both arms of the helper specialization study use that contract."),
     "QEMU_SC_SEALED": _inc("required", f"{_RUN}: =1, the sealed whole-firmware tier (S1; "
                            "compute sealed against ordinary warm 1.0455x [1.0209, 1.0667])",
                            marginal="PROVEN_GAIN"),
