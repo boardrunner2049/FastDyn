@@ -1,0 +1,123 @@
+{
+  "schema": "fastdyn.heap_profile_study/1",
+  "date": "2026-12-02",
+  "host": "Linux-6.17.0-1033-oem-x86_64-with-glibc2.39",
+  "cpu": "Intel(R) Xeon(R) w5-3435X",
+  "fastdyn_base": "443e9d5ef2b490260f1a0563a3d73eff70c1e596",
+  "qemu": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+  "sources": {
+    "freertos": "dbf70559b27d39c1fdb68dfb9a32140b6a6777a0",
+    "threadx": "b2868c3d2849aab95d04cedcf8885d3f81798c86",
+    "chibios": "fd2e59c34878b1ef93ef5358f11fb5cc830027ff",
+    "zephyr": "413b789deb391d3a37d06b463288a5fe765ee57e",
+    "rtthread": "4f7940167d172858e37373bc330c7093e8765d5b",
+    "nuttx": "7c95e3c613820adf9802ba2fea0806333c02a553",
+    "apps": "036fe7668d81a02a9dc32cc18c31a8d74ee6fa4a"
+  },
+  "rtthread_mac_header": "\n#ifndef __MAC_AUTO_GENERATE_H__\n#define __MAC_AUTO_GENERATE_H__\n\n/* Automatically generated file; DO NOT EDIT. */\n/* mac configure file for RT-Thread qemu */\n\n#define AUTOMAC0  0x52\n#define AUTOMAC1  0x54\n#define AUTOMAC2  0x00\n#define AUTOMAC3  0xd6\n#define AUTOMAC4  0xe9\n#define AUTOMAC5  0xfe\n\n#endif\n",
+  "compiler": "arm-none-eabi-gcc (15:13.2.rel1-2) 13.2.1 20231009",
+  "timing_metadata": {
+    "schema": "fastdyn.heap_scale/1",
+    "kernel": "dbf70559b27d39c1fdb68dfb9a32140b6a6777a0",
+    "repetitions": 5,
+    "host": "Linux-6.17.0-1033-oem-x86_64-with-glibc2.39",
+    "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+    "qemu_sha256": "d0266db9fbf2409fd6adc2fa3de458fac129c16a9abe3b840ffee60fa2efe909",
+    "memory_repetitions": 3,
+    "cpu_affinity": [
+      3
+    ],
+    "supercache": false,
+    "cache_state": "cold fresh process",
+    "workload": "introduced queue churn on FreeRTOS; not production corpus",
+    "calls": [
+      64,
+      640,
+      6400,
+      32000
+    ],
+    "batches": [
+      1,
+      8,
+      64
+    ],
+    "compiler": "arm-none-eabi-gcc (15:13.2.rel1-2) 13.2.1 20231009",
+    "fastdyn_revision": "443e9d5ef2b490260f1a0563a3d73eff70c1e596",
+    "source_sha256": "689b0aaacd1648d7f508358226c20c8576a29c885e11c8ecf4e8da9c0a24b657"
+  },
+  "memory_metadata": {
+    "schema": "fastdyn.heap_scale/1",
+    "kernel": "dbf70559b27d39c1fdb68dfb9a32140b6a6777a0",
+    "repetitions": 5,
+    "host": "Linux-6.17.0-1033-oem-x86_64-with-glibc2.39",
+    "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+    "qemu_sha256": "d0266db9fbf2409fd6adc2fa3de458fac129c16a9abe3b840ffee60fa2efe909",
+    "memory_repetitions": 3,
+    "memory_sampler_version": 2,
+    "cpu_affinity": [
+      3
+    ],
+    "supercache": false,
+    "cache_state": "cold fresh process",
+    "workload": "introduced queue churn on FreeRTOS; not production corpus",
+    "calls": [
+      64,
+      640,
+      6400,
+      32000
+    ],
+    "batches": [
+      1,
+      8,
+      64
+    ],
+    "compiler": "arm-none-eabi-gcc (15:13.2.rel1-2) 13.2.1 20231009",
+    "fastdyn_revision": "443e9d5ef2b490260f1a0563a3d73eff70c1e596",
+    "source_sha256": "689b0aaacd1648d7f508358226c20c8576a29c885e11c8ecf4e8da9c0a24b657"
+  },
+  "census_metadata": {
+    "schema": "fastdyn.heap_census/1",
+    "diagnostic": true,
+    "interval": "bounded wall window including boot; not completed application operations",
+    "seconds": 5,
+    "repetitions": 3,
+    "host": "Linux-6.17.0-1033-oem-x86_64-with-glibc2.39",
+    "affinity": [
+      4
+    ],
+    "revision": "443e9d5ef2b490260f1a0563a3d73eff70c1e596",
+    "qemu_revision": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+    "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b"
+  },
+  "source_sha256": {
+    "device_models/dev.c": "684f347c20dba6401bbb0c4c0bc011cf7f6e187bfe4c0796511eca0785984c31",
+    "virtuals/heap_profile/runtime/heap_profile.c": "3e4929b194c237ddbd33c5e9582c4dce1b47d8ce2f94c9e919e3171975f668cb",
+    "virtuals/heap_profile/host/preprocessor.py": "6f8edff54d90f9cbda2fe0273b55fc13b02cb22409f6ae205d237c5a6f957bb7",
+    "benchmarks/heap_profile/queue_scale.c": "689b0aaacd1648d7f508358226c20c8576a29c885e11c8ecf4e8da9c0a24b657",
+    "benchmarks/heap_profile/scale.py": "2833d8f167bf2b8e9dfb10db8124dc9b4d9a0fb95174f745c4338bd9545284cd",
+    "benchmarks/heap_profile/census.py": "3bd6d30740f90d5077e08297bb388a765d2dbc6fe40db7645484d63e1476271d"
+  },
+  "counts": {
+    "rtos_families": 6,
+    "workloads": 10,
+    "census_runs": 30,
+    "census_preflight_errors": 3,
+    "scale_configurations": 12,
+    "timing_runs": 180,
+    "memory_runs": 108,
+    "entry_validation_runs": 12
+  },
+  "validation": {
+    "unit_tests": 435,
+    "heap_guest_cases": 34,
+    "profile_guest_abi": "passed",
+    "minimal": "Reg 0:0x00000003 and BENCH minimal",
+    "native_boots": "NuttX nsh and RT-Thread msh prompts reached after GIC dispatch fix"
+  },
+  "sampling_notes": [
+    "All memory results use sampler v2; v1 pre-exec PSS double counting was discarded and rerun.",
+    "Timing comparisons exclude profiling and memory samplers.",
+    "Some census/integration work ran concurrently on other host cores; vCPU affinity was core 3.",
+    "These are cold ordinary-TCG measurements with supercache off in every comparison."
+  ]
+}

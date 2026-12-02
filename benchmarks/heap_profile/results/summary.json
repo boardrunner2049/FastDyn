@@ -1,0 +1,4091 @@
+{
+  "census_outcomes": {
+    "observed": 30
+  },
+  "workloads": {
+    "freertos-led": {
+      "repetitions": 3,
+      "entries": {
+        "pvPortMalloc": {
+          "kind": "allocate",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 6,
+            "minimum": 6,
+            "maximum": 6
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 6,
+            "minimum": 6,
+            "maximum": 6
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 512,
+            "minimum": 512,
+            "maximum": 512
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 1812,
+            "minimum": 1812,
+            "maximum": 1812
+          }
+        },
+        "vPortFree": {
+          "kind": "free",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "vTaskDelay": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 312,
+            "minimum": 312,
+            "maximum": 312
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    },
+    "freertos": {
+      "repetitions": 3,
+      "entries": {
+        "pvPortMalloc": {
+          "kind": "allocate",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 9830,
+            "minimum": 9766,
+            "maximum": 9862
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 9830,
+            "minimum": 9766,
+            "maximum": 9862
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 512,
+            "minimum": 512,
+            "maximum": 512
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 942460,
+            "minimum": 936332,
+            "maximum": 945524
+          }
+        },
+        "vPortFree": {
+          "kind": "free",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 9824,
+            "minimum": 9760,
+            "maximum": 9856
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "vTaskDelay": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 307,
+            "minimum": 305,
+            "maximum": 308
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    },
+    "threadx": {
+      "repetitions": 3,
+      "entries": {
+        "_tx_byte_allocate": {
+          "kind": "allocate",
+          "layer": "byte_pool",
+          "calls": {
+            "n": 3,
+            "median": 10,
+            "minimum": 10,
+            "maximum": 10
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 10,
+            "minimum": 10,
+            "maximum": 10
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 1024,
+            "minimum": 1024,
+            "maximum": 1024
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 8692,
+            "minimum": 8692,
+            "maximum": 8692
+          }
+        },
+        "_tx_block_allocate": {
+          "kind": "allocate",
+          "layer": "block_pool",
+          "calls": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "_tx_block_release": {
+          "kind": "free",
+          "layer": "block_pool",
+          "calls": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "_tx_thread_sleep": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 15190,
+            "minimum": 15181,
+            "maximum": 15191
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    },
+    "zephyr": {
+      "repetitions": 3,
+      "entries": {
+        "z_impl_k_sleep": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 9,
+            "minimum": 9,
+            "maximum": 9
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    },
+    "chibios": {
+      "repetitions": 3,
+      "entries": {
+        "chCoreAllocFromTop": {
+          "kind": "allocate",
+          "layer": "core",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "__port_switch": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 204,
+            "minimum": 137,
+            "maximum": 204
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    },
+    "nuttx": {
+      "repetitions": 3,
+      "entries": {
+        "malloc": {
+          "kind": "allocate",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 6,
+            "minimum": 6,
+            "maximum": 6
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 4,
+            "minimum": 4,
+            "maximum": 4
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 2,
+            "minimum": 2,
+            "maximum": 2
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 4096,
+            "minimum": 4096,
+            "maximum": 4096
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 8252,
+            "minimum": 8252,
+            "maximum": 8252
+          }
+        },
+        "free": {
+          "kind": "free",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "realloc": {
+          "kind": "realloc",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "memalign": {
+          "kind": "allocate",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "mm_malloc": {
+          "kind": "allocate",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 18,
+            "minimum": 18,
+            "maximum": 18
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 2,
+            "minimum": 2,
+            "maximum": 2
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 4096,
+            "minimum": 4096,
+            "maximum": 4096
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 10631,
+            "minimum": 10631,
+            "maximum": 10631
+          }
+        },
+        "mm_zalloc": {
+          "kind": "allocate",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 12,
+            "minimum": 12,
+            "maximum": 12
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 12,
+            "minimum": 12,
+            "maximum": 12
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 1028,
+            "minimum": 1028,
+            "maximum": 1028
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 2379,
+            "minimum": 2379,
+            "maximum": 2379
+          }
+        },
+        "mm_realloc": {
+          "kind": "realloc",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "mm_memalign": {
+          "kind": "allocate",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "mm_free": {
+          "kind": "free",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "nsh_main": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    },
+    "rtthread": {
+      "repetitions": 3,
+      "entries": {
+        "rt_malloc": {
+          "kind": "allocate",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 192,
+            "minimum": 192,
+            "maximum": 192
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 178,
+            "minimum": 178,
+            "maximum": 178
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 2,
+            "minimum": 2,
+            "maximum": 2
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 12,
+            "minimum": 12,
+            "maximum": 12
+          },
+          "max_request": {
+            "n": 3,
+            "median": 12291,
+            "minimum": 12291,
+            "maximum": 12291
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 162958,
+            "minimum": 162958,
+            "maximum": 162958
+          }
+        },
+        "rt_free": {
+          "kind": "free",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 153,
+            "minimum": 153,
+            "maximum": 153
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "rt_calloc": {
+          "kind": "calloc",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 74,
+            "minimum": 74,
+            "maximum": 74
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 74,
+            "minimum": 74,
+            "maximum": 74
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 2868,
+            "minimum": 2868,
+            "maximum": 2868
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 11016,
+            "minimum": 11016,
+            "maximum": 11016
+          }
+        },
+        "rt_realloc": {
+          "kind": "realloc",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          }
+        },
+        "rt_malloc_align": {
+          "kind": "allocate",
+          "layer": "aligned_wrapper",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "rt_memheap_alloc": {
+          "kind": "allocate",
+          "layer": "memheap",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "rt_memheap_realloc": {
+          "kind": "realloc",
+          "layer": "memheap",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "rt_memheap_free": {
+          "kind": "free",
+          "layer": "memheap",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "finsh_thread_entry": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    },
+    "zephyr-zbus": {
+      "repetitions": 3,
+      "entries": {
+        "k_malloc": {
+          "kind": "allocate",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 136,
+            "minimum": 136,
+            "maximum": 136
+          }
+        },
+        "k_free": {
+          "kind": "free",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "k_heap_free": {
+          "kind": "free",
+          "layer": "heap",
+          "calls": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "sys_heap_alloc": {
+          "kind": "allocate",
+          "layer": "sys_heap",
+          "calls": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 20,
+            "minimum": 20,
+            "maximum": 20
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 200,
+            "minimum": 200,
+            "maximum": 200
+          }
+        },
+        "sys_heap_free": {
+          "kind": "free",
+          "layer": "sys_heap",
+          "calls": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "zbus_chan_pub": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 48,
+            "minimum": 48,
+            "maximum": 48
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    },
+    "nuttx-20-hello": {
+      "repetitions": 3,
+      "entries": {
+        "malloc": {
+          "kind": "allocate",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 66,
+            "minimum": 66,
+            "maximum": 66
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 44,
+            "minimum": 44,
+            "maximum": 44
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 22,
+            "minimum": 22,
+            "maximum": 22
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 4096,
+            "minimum": 4096,
+            "maximum": 4096
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 90772,
+            "minimum": 90772,
+            "maximum": 90772
+          }
+        },
+        "free": {
+          "kind": "free",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 80,
+            "minimum": 80,
+            "maximum": 80
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "realloc": {
+          "kind": "realloc",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "memalign": {
+          "kind": "allocate",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "mm_malloc": {
+          "kind": "allocate",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 98,
+            "minimum": 98,
+            "maximum": 98
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 76,
+            "minimum": 76,
+            "maximum": 76
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 22,
+            "minimum": 22,
+            "maximum": 22
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 4096,
+            "minimum": 4096,
+            "maximum": 4096
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 113711,
+            "minimum": 113711,
+            "maximum": 113711
+          }
+        },
+        "mm_zalloc": {
+          "kind": "allocate",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 32,
+            "minimum": 32,
+            "maximum": 32
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 32,
+            "minimum": 32,
+            "maximum": 32
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 1028,
+            "minimum": 1028,
+            "maximum": 1028
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 22939,
+            "minimum": 22939,
+            "maximum": 22939
+          }
+        },
+        "mm_realloc": {
+          "kind": "realloc",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "mm_memalign": {
+          "kind": "allocate",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "mm_free": {
+          "kind": "free",
+          "layer": "mm",
+          "calls": {
+            "n": 3,
+            "median": 80,
+            "minimum": 80,
+            "maximum": 80
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "nsh_main": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    },
+    "rtthread-20-commands": {
+      "repetitions": 3,
+      "entries": {
+        "rt_malloc": {
+          "kind": "allocate",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 212,
+            "minimum": 212,
+            "maximum": 212
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 198,
+            "minimum": 198,
+            "maximum": 198
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 2,
+            "minimum": 2,
+            "maximum": 2
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 12,
+            "minimum": 12,
+            "maximum": 12
+          },
+          "max_request": {
+            "n": 3,
+            "median": 12291,
+            "minimum": 12291,
+            "maximum": 12291
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 163818,
+            "minimum": 163818,
+            "maximum": 163818
+          }
+        },
+        "rt_free": {
+          "kind": "free",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 173,
+            "minimum": 173,
+            "maximum": 173
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "rt_calloc": {
+          "kind": "calloc",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 74,
+            "minimum": 74,
+            "maximum": 74
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 74,
+            "minimum": 74,
+            "maximum": 74
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 2868,
+            "minimum": 2868,
+            "maximum": 2868
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 11016,
+            "minimum": 11016,
+            "maximum": 11016
+          }
+        },
+        "rt_realloc": {
+          "kind": "realloc",
+          "layer": "api",
+          "calls": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 16,
+            "minimum": 16,
+            "maximum": 16
+          }
+        },
+        "rt_malloc_align": {
+          "kind": "allocate",
+          "layer": "aligned_wrapper",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "rt_memheap_alloc": {
+          "kind": "allocate",
+          "layer": "memheap",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "rt_memheap_realloc": {
+          "kind": "realloc",
+          "layer": "memheap",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "rt_memheap_free": {
+          "kind": "free",
+          "layer": "memheap",
+          "calls": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "finsh_thread_entry": {
+          "kind": "activity",
+          "layer": "activity",
+          "calls": {
+            "n": 3,
+            "median": 1,
+            "minimum": 1,
+            "maximum": 1
+          },
+          "under_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "at_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "over_4k": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "max_request": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          },
+          "requested_bytes": {
+            "n": 3,
+            "median": 0,
+            "minimum": 0,
+            "maximum": 0
+          }
+        }
+      }
+    }
+  },
+  "scale": [
+    {
+      "queue_calls": 64,
+      "batch": 1,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 4891212,
+            "minimum": 4012614,
+            "maximum": 4914088
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 950886900,
+            "minimum": 928702051,
+            "maximum": 954790057
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32342016,
+            "minimum": 32329728,
+            "maximum": 32370688
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119053312,
+            "minimum": 119049216,
+            "maximum": 119090176
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88806400,
+            "minimum": 88806400,
+            "maximum": 89398272
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 4726854,
+            "minimum": 4695826,
+            "maximum": 4835166
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 953440639,
+            "minimum": 943671283,
+            "maximum": 968144629
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32784384,
+            "minimum": 32534528,
+            "maximum": 32940032
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119781376,
+            "minimum": 119531520,
+            "maximum": 119937024
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89088000,
+            "minimum": 89088000,
+            "maximum": 89670656
+          },
+          "ledger": {
+            "allocations": 70,
+            "frees": 64,
+            "requested_total": 7948,
+            "peak_live_bytes": 1920,
+            "peak_objects": 7,
+            "arena_used": 860160,
+            "ledger_bytes": 6144,
+            "peak_payload_mapping_bytes": 28672,
+            "revoked_payload_bytes": 262144,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 286720
+          },
+          "overhead_percent": {
+            "guest_interval_ns": -3.3602714419248225,
+            "wall_ns": 0.2685639059703204,
+            "qemu_rss_peak": 1.3677811550151908,
+            "tree_pss_peak": 0.6115445154520449
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 4786865,
+            "minimum": 4607310,
+            "maximum": 4849937
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 955325322,
+            "minimum": 951438085,
+            "maximum": 987220736
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32784384,
+            "minimum": 32751616,
+            "maximum": 32903168
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119781376,
+            "minimum": 119728128,
+            "maximum": 119900160
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89088000,
+            "minimum": 89088000,
+            "maximum": 89674752
+          },
+          "ledger": {
+            "allocations": 70,
+            "frees": 64,
+            "requested_total": 7948,
+            "peak_live_bytes": 1920,
+            "peak_objects": 7,
+            "arena_used": 860160,
+            "ledger_bytes": 6144,
+            "peak_payload_mapping_bytes": 28672,
+            "revoked_payload_bytes": 262144,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 286720
+          },
+          "overhead_percent": {
+            "guest_interval_ns": -2.1333567222193595,
+            "wall_ns": 0.4667665523628628,
+            "qemu_rss_peak": 1.3677811550151908,
+            "tree_pss_peak": 0.6115445154520449
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 64,
+      "batch": 8,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 4957829,
+            "minimum": 4072079,
+            "maximum": 5118043
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 946214233,
+            "minimum": 928277877,
+            "maximum": 957822341
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32350208,
+            "minimum": 32329728,
+            "maximum": 32354304
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 118543360,
+            "minimum": 118522880,
+            "maximum": 118547456
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88887296,
+            "minimum": 88340480,
+            "maximum": 88887296
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 4810705,
+            "minimum": 4653625,
+            "maximum": 7783862
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 970600903,
+            "minimum": 946451955,
+            "maximum": 1075050321
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32653312,
+            "minimum": 32649216,
+            "maximum": 32903168
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119123968,
+            "minimum": 119119872,
+            "maximum": 119373824
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88622080,
+            "minimum": 88622080,
+            "maximum": 89160704
+          },
+          "ledger": {
+            "allocations": 70,
+            "frees": 64,
+            "requested_total": 7948,
+            "peak_live_bytes": 2592,
+            "peak_objects": 14,
+            "arena_used": 860160,
+            "ledger_bytes": 6144,
+            "peak_payload_mapping_bytes": 57344,
+            "revoked_payload_bytes": 262144,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 286720
+          },
+          "overhead_percent": {
+            "guest_interval_ns": -2.9675085607026808,
+            "wall_ns": 2.5772884352712966,
+            "qemu_rss_peak": 0.9369460622942416,
+            "tree_pss_peak": 0.48978534099253235
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 4803940,
+            "minimum": 4796067,
+            "maximum": 4991962
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 959575762,
+            "minimum": 951911776,
+            "maximum": 1046822630
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32788480,
+            "minimum": 32739328,
+            "maximum": 32903168
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119263232,
+            "minimum": 119189504,
+            "maximum": 119377920
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89164800,
+            "minimum": 88626176,
+            "maximum": 89164800
+          },
+          "ledger": {
+            "allocations": 70,
+            "frees": 64,
+            "requested_total": 7948,
+            "peak_live_bytes": 2592,
+            "peak_objects": 14,
+            "arena_used": 860160,
+            "ledger_bytes": 6144,
+            "peak_payload_mapping_bytes": 57344,
+            "revoked_payload_bytes": 262144,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 286720
+          },
+          "overhead_percent": {
+            "guest_interval_ns": -3.1039594144937177,
+            "wall_ns": 1.4121039965375282,
+            "qemu_rss_peak": 1.3547733603443968,
+            "tree_pss_peak": 0.6072647173152479
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 64,
+      "batch": 64,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 4952110,
+            "minimum": 4943481,
+            "maximum": 4971123
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 959214858,
+            "minimum": 933577623,
+            "maximum": 966506527
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32342016,
+            "minimum": 32333824,
+            "maximum": 32366592
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 118514688,
+            "minimum": 118406144,
+            "maximum": 118520832
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88334336,
+            "minimum": 88320000,
+            "maximum": 88869888
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 4805994,
+            "minimum": 4614753,
+            "maximum": 4836613
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 960787228,
+            "minimum": 938018545,
+            "maximum": 1009060947
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32919552,
+            "minimum": 32907264,
+            "maximum": 32976896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119361536,
+            "minimum": 119345152,
+            "maximum": 119439360
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88613888,
+            "minimum": 88605696,
+            "maximum": 89151488
+          },
+          "ledger": {
+            "allocations": 70,
+            "frees": 64,
+            "requested_total": 7948,
+            "peak_live_bytes": 7948,
+            "peak_objects": 70,
+            "arena_used": 860160,
+            "ledger_bytes": 6144,
+            "peak_payload_mapping_bytes": 286720,
+            "revoked_payload_bytes": 262144,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 286720
+          },
+          "overhead_percent": {
+            "guest_interval_ns": -2.950580661576585,
+            "wall_ns": 0.1639226067951416,
+            "qemu_rss_peak": 1.7857142857142794,
+            "tree_pss_peak": 0.7145510942913713
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 4889480,
+            "minimum": 4792792,
+            "maximum": 5187266
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 969251187,
+            "minimum": 934550335,
+            "maximum": 993052282
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32927744,
+            "minimum": 32686080,
+            "maximum": 32972800
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119390208,
+            "minimum": 119140352,
+            "maximum": 119431168
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89147392,
+            "minimum": 88609792,
+            "maximum": 89151488
+          },
+          "ledger": {
+            "allocations": 70,
+            "frees": 64,
+            "requested_total": 7948,
+            "peak_live_bytes": 7948,
+            "peak_objects": 70,
+            "arena_used": 860160,
+            "ledger_bytes": 6144,
+            "peak_payload_mapping_bytes": 286720,
+            "revoked_payload_bytes": 262144,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 286720
+          },
+          "overhead_percent": {
+            "guest_interval_ns": -1.2647134251864367,
+            "wall_ns": 1.0463066659461617,
+            "qemu_rss_peak": 1.8110435663627245,
+            "tree_pss_peak": 0.7387438762020748
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 640,
+      "batch": 1,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 9468271,
+            "minimum": 9227212,
+            "maximum": 9697183
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 946817087,
+            "minimum": 937162940,
+            "maximum": 952193763
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32464896,
+            "minimum": 32464896,
+            "maximum": 32464896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 118637568,
+            "minimum": 118502400,
+            "maximum": 118637568
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88320000,
+            "minimum": 88320000,
+            "maximum": 88832000
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 12452843,
+            "minimum": 12247117,
+            "maximum": 12579487
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 960690461,
+            "minimum": 946136807,
+            "maximum": 982404364
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 35336192,
+            "minimum": 34607104,
+            "maximum": 35336192
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 121794560,
+            "minimum": 121593856,
+            "maximum": 121794560
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88609792,
+            "minimum": 88609792,
+            "maximum": 88609792
+          },
+          "ledger": {
+            "allocations": 646,
+            "frees": 640,
+            "requested_total": 63240,
+            "peak_live_bytes": 1920,
+            "peak_objects": 7,
+            "arena_used": 7938048,
+            "ledger_bytes": 33792,
+            "peak_payload_mapping_bytes": 28672,
+            "revoked_payload_bytes": 2621440,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 2646016
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 31.521826952354882,
+            "wall_ns": 1.4652644307421525,
+            "qemu_rss_peak": 8.844309866262922,
+            "tree_pss_peak": 2.6610390395056083
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 12633383,
+            "minimum": 12099484,
+            "maximum": 12704063
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 960785741,
+            "minimum": 955524079,
+            "maximum": 979149636
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 35422208,
+            "minimum": 35254272,
+            "maximum": 35450880
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 121880576,
+            "minimum": 121712640,
+            "maximum": 121880576
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88609792,
+            "minimum": 88609792,
+            "maximum": 89124864
+          },
+          "ledger": {
+            "allocations": 646,
+            "frees": 640,
+            "requested_total": 63240,
+            "peak_live_bytes": 1920,
+            "peak_objects": 7,
+            "arena_used": 7938048,
+            "ledger_bytes": 33792,
+            "peak_payload_mapping_bytes": 28672,
+            "revoked_payload_bytes": 2621440,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 2646016
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 33.42861648129842,
+            "wall_ns": 1.4753276204868548,
+            "qemu_rss_peak": 9.109260661115325,
+            "tree_pss_peak": 2.7335422115193797
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 640,
+      "batch": 8,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 9526960,
+            "minimum": 9341471,
+            "maximum": 9837104
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 943487686,
+            "minimum": 917057700,
+            "maximum": 953014878
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32464896,
+            "minimum": 32464896,
+            "maximum": 32464896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 118637568,
+            "minimum": 118637568,
+            "maximum": 118641664
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88843264,
+            "minimum": 88324096,
+            "maximum": 88843264
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 12576313,
+            "minimum": 12295133,
+            "maximum": 12719772
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 947494324,
+            "minimum": 943633742,
+            "maximum": 957476278
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 35250176,
+            "minimum": 35074048,
+            "maximum": 35373056
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 121761792,
+            "minimum": 121528320,
+            "maximum": 122151936
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88605696,
+            "minimum": 88605696,
+            "maximum": 89120768
+          },
+          "ledger": {
+            "allocations": 646,
+            "frees": 640,
+            "requested_total": 63240,
+            "peak_live_bytes": 2592,
+            "peak_objects": 14,
+            "arena_used": 7938048,
+            "ledger_bytes": 33792,
+            "peak_payload_mapping_bytes": 57344,
+            "revoked_payload_bytes": 2621440,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 2646016
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 32.00761837983994,
+            "wall_ns": 0.42466245818071346,
+            "qemu_rss_peak": 8.579359071410542,
+            "tree_pss_peak": 2.633418783500341
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 12520235,
+            "minimum": 12325049,
+            "maximum": 12932700
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 955683939,
+            "minimum": 938026231,
+            "maximum": 985111188
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 35127296,
+            "minimum": 34553856,
+            "maximum": 35364864
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 121823232,
+            "minimum": 121745408,
+            "maximum": 121929728
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89124864,
+            "minimum": 89124864,
+            "maximum": 89124864
+          },
+          "ledger": {
+            "allocations": 646,
+            "frees": 640,
+            "requested_total": 63240,
+            "peak_live_bytes": 2592,
+            "peak_objects": 14,
+            "arena_used": 7938048,
+            "ledger_bytes": 33792,
+            "peak_payload_mapping_bytes": 57344,
+            "revoked_payload_bytes": 2621440,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 2646016
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 31.418994096752794,
+            "wall_ns": 1.2926774965879018,
+            "qemu_rss_peak": 8.200857935907147,
+            "tree_pss_peak": 2.685206763510184
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 640,
+      "batch": 64,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 9556786,
+            "minimum": 9397271,
+            "maximum": 9829802
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 941354981,
+            "minimum": 928893187,
+            "maximum": 949686734
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32464896,
+            "minimum": 32464896,
+            "maximum": 32464896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 118637568,
+            "minimum": 118637568,
+            "maximum": 118637568
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88320000,
+            "minimum": 88320000,
+            "maximum": 88843264
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 12634612,
+            "minimum": 12501008,
+            "maximum": 12782361
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 947233627,
+            "minimum": 943390242,
+            "maximum": 984192235
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 35430400,
+            "minimum": 35385344,
+            "maximum": 35483648
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 121888768,
+            "minimum": 121843712,
+            "maximum": 121942016
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88609792,
+            "minimum": 88609792,
+            "maximum": 89124864
+          },
+          "ledger": {
+            "allocations": 646,
+            "frees": 640,
+            "requested_total": 63240,
+            "peak_live_bytes": 7968,
+            "peak_objects": 70,
+            "arena_used": 7938048,
+            "ledger_bytes": 33792,
+            "peak_payload_mapping_bytes": 286720,
+            "revoked_payload_bytes": 2621440,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 2646016
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 32.205659936300755,
+            "wall_ns": 0.6244876925976639,
+            "qemu_rss_peak": 9.134494070148879,
+            "tree_pss_peak": 2.7404472755206744
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 12569768,
+            "minimum": 12425958,
+            "maximum": 13049243
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 952061399,
+            "minimum": 932059087,
+            "maximum": 956302798
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 35475456,
+            "minimum": 34955264,
+            "maximum": 35491840
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 121417728,
+            "minimum": 121118720,
+            "maximum": 121954304
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88613888,
+            "minimum": 88613888,
+            "maximum": 89128960
+          },
+          "ledger": {
+            "allocations": 646,
+            "frees": 640,
+            "requested_total": 63240,
+            "peak_live_bytes": 7968,
+            "peak_objects": 70,
+            "arena_used": 7938048,
+            "ledger_bytes": 33792,
+            "peak_payload_mapping_bytes": 286720,
+            "revoked_payload_bytes": 2621440,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 2646016
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 31.52714730663635,
+            "wall_ns": 1.1373411960519553,
+            "qemu_rss_peak": 9.27327781983347,
+            "tree_pss_peak": 2.343406095445255
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 6400,
+      "batch": 1,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 53075095,
+            "minimum": 52695385,
+            "maximum": 54247333
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 984305142,
+            "minimum": 969900092,
+            "maximum": 995929026
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32464896,
+            "minimum": 32460800,
+            "maximum": 32464896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 118637568,
+            "minimum": 118633472,
+            "maximum": 118637568
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88843264,
+            "minimum": 88843264,
+            "maximum": 88843264
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 85388932,
+            "minimum": 83459523,
+            "maximum": 88575465
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1018036827,
+            "minimum": 994711400,
+            "maximum": 1036104298
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 58855424,
+            "minimum": 58388480,
+            "maximum": 58945536
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 145289216,
+            "minimum": 144846848,
+            "maximum": 145403904
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88609792,
+            "minimum": 88609792,
+            "maximum": 88609792
+          },
+          "ledger": {
+            "allocations": 6406,
+            "frees": 6400,
+            "requested_total": 616200,
+            "peak_live_bytes": 1920,
+            "peak_objects": 7,
+            "arena_used": 78716928,
+            "ledger_bytes": 310272,
+            "peak_payload_mapping_bytes": 28672,
+            "revoked_payload_bytes": 26214400,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 26238976
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 60.88323911619942,
+            "wall_ns": 3.4269540573018675,
+            "qemu_rss_peak": 81.28942720161494,
+            "tree_pss_peak": 22.464762595268304
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 86026191,
+            "minimum": 84853075,
+            "maximum": 92513324
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1028471676,
+            "minimum": 986776316,
+            "maximum": 1039261500
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 58851328,
+            "minimum": 58744832,
+            "maximum": 58875904
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 145313792,
+            "minimum": 145207296,
+            "maximum": 145338368
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88613888,
+            "minimum": 88613888,
+            "maximum": 88613888
+          },
+          "ledger": {
+            "allocations": 6406,
+            "frees": 6400,
+            "requested_total": 616200,
+            "peak_live_bytes": 1920,
+            "peak_objects": 7,
+            "arena_used": 78716928,
+            "ledger_bytes": 310272,
+            "peak_payload_mapping_bytes": 28672,
+            "revoked_payload_bytes": 26214400,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 26238976
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 62.08391336840753,
+            "wall_ns": 4.487077443307719,
+            "qemu_rss_peak": 81.27681049709817,
+            "tree_pss_peak": 22.485477787272234
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 6400,
+      "batch": 8,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 55265200,
+            "minimum": 52694968,
+            "maximum": 56823467
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 970545154,
+            "minimum": 963618936,
+            "maximum": 989253876
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32464896,
+            "minimum": 32464896,
+            "maximum": 32464896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119180288,
+            "minimum": 118637568,
+            "maximum": 119180288
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88802304,
+            "minimum": 88320000,
+            "maximum": 88802304
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 88739620,
+            "minimum": 86904805,
+            "maximum": 90210584
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1008564895,
+            "minimum": 1002259590,
+            "maximum": 1039417073
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 58675200,
+            "minimum": 58421248,
+            "maximum": 58826752
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 145676288,
+            "minimum": 144879616,
+            "maximum": 145827840
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89092096,
+            "minimum": 88609792,
+            "maximum": 89092096
+          },
+          "ledger": {
+            "allocations": 6406,
+            "frees": 6400,
+            "requested_total": 616200,
+            "peak_live_bytes": 2592,
+            "peak_objects": 14,
+            "arena_used": 78716928,
+            "ledger_bytes": 310272,
+            "peak_payload_mapping_bytes": 57344,
+            "revoked_payload_bytes": 26214400,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 26238976
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 60.570521775004885,
+            "wall_ns": 3.9173593153606134,
+            "qemu_rss_peak": 80.7342922028766,
+            "tree_pss_peak": 22.231864383479262
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 88861182,
+            "minimum": 86949320,
+            "maximum": 90882415
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1022487235,
+            "minimum": 1009062801,
+            "maximum": 1033582331
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 58675200,
+            "minimum": 58109952,
+            "maximum": 58798080
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 145750016,
+            "minimum": 145164288,
+            "maximum": 146287616
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89096192,
+            "minimum": 89096192,
+            "maximum": 89678848
+          },
+          "ledger": {
+            "allocations": 6406,
+            "frees": 6400,
+            "requested_total": 616200,
+            "peak_live_bytes": 2592,
+            "peak_objects": 14,
+            "arena_used": 78716928,
+            "ledger_bytes": 310272,
+            "peak_payload_mapping_bytes": 57344,
+            "revoked_payload_bytes": 26214400,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 26238976
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 60.79048298024796,
+            "wall_ns": 5.351845896703122,
+            "qemu_rss_peak": 80.7342922028766,
+            "tree_pss_peak": 22.293726962633276
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 6400,
+      "batch": 64,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 54862302,
+            "minimum": 52327940,
+            "maximum": 57919747
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 987720930,
+            "minimum": 972991912,
+            "maximum": 1000293275
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32464896,
+            "minimum": 32464896,
+            "maximum": 32464896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119180288,
+            "minimum": 119180288,
+            "maximum": 119180288
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89394176,
+            "minimum": 89394176,
+            "maximum": 89394176
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 92613554,
+            "minimum": 90374872,
+            "maximum": 104346576
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1045348962,
+            "minimum": 1015749499,
+            "maximum": 1070259322
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 58781696,
+            "minimum": 58597376,
+            "maximum": 58781696
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 145602560,
+            "minimum": 145582080,
+            "maximum": 145786880
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89096192,
+            "minimum": 89096192,
+            "maximum": 89678848
+          },
+          "ledger": {
+            "allocations": 6406,
+            "frees": 6400,
+            "requested_total": 616200,
+            "peak_live_bytes": 7968,
+            "peak_objects": 70,
+            "arena_used": 78716928,
+            "ledger_bytes": 310272,
+            "peak_payload_mapping_bytes": 286720,
+            "revoked_payload_bytes": 26214400,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 26238976
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 68.81091500681104,
+            "wall_ns": 5.834444755564716,
+            "qemu_rss_peak": 81.0623265203129,
+            "tree_pss_peak": 22.170001804325224
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 90189677,
+            "minimum": 88158410,
+            "maximum": 92385487
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1028818715,
+            "minimum": 1006536733,
+            "maximum": 1049439875
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 59015168,
+            "minimum": 58814464,
+            "maximum": 59043840
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 145930240,
+            "minimum": 145819648,
+            "maximum": 146049024
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89096192,
+            "minimum": 89096192,
+            "maximum": 89678848
+          },
+          "ledger": {
+            "allocations": 6406,
+            "frees": 6400,
+            "requested_total": 616200,
+            "peak_live_bytes": 7968,
+            "peak_objects": 70,
+            "arena_used": 78716928,
+            "ledger_bytes": 310272,
+            "peak_payload_mapping_bytes": 286720,
+            "revoked_payload_bytes": 26214400,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 26238976
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 64.3928047350255,
+            "wall_ns": 4.160870115408,
+            "qemu_rss_peak": 81.78147867776937,
+            "tree_pss_peak": 22.444946600565352
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 32000,
+      "batch": 1,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 248829573,
+            "minimum": 247198836,
+            "maximum": 253840712
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1174623904,
+            "minimum": 1158916718,
+            "maximum": 1186814559
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32464896,
+            "minimum": 32464896,
+            "maximum": 32464896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119180288,
+            "minimum": 119180288,
+            "maximum": 119180288
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88802304,
+            "minimum": 88802304,
+            "maximum": 89394176
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 419555515,
+            "minimum": 410172977,
+            "maximum": 425440386
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1352225131,
+            "minimum": 1339599897,
+            "maximum": 1385233415
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 165322752,
+            "minimum": 165105664,
+            "maximum": 165322752
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 252327936,
+            "minimum": 252110848,
+            "maximum": 252327936
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89096192,
+            "minimum": 89096192,
+            "maximum": 89096192
+          },
+          "ledger": {
+            "allocations": 32006,
+            "frees": 32000,
+            "requested_total": 3073800,
+            "peak_live_bytes": 1920,
+            "peak_objects": 7,
+            "arena_used": 393289728,
+            "ledger_bytes": 1539072,
+            "peak_payload_mapping_bytes": 28672,
+            "revoked_payload_bytes": 131072000,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 131096576
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 68.61159625909899,
+            "wall_ns": 15.1198376259164,
+            "qemu_rss_peak": 409.2354277062832,
+            "tree_pss_peak": 111.71952193973556
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 420115451,
+            "minimum": 412048962,
+            "maximum": 424157787
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1351479438,
+            "minimum": 1330806572,
+            "maximum": 1433297502
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 164876288,
+            "minimum": 164737024,
+            "maximum": 165339136
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 251881472,
+            "minimum": 251742208,
+            "maximum": 252344320
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89096192,
+            "minimum": 89096192,
+            "maximum": 89678848
+          },
+          "ledger": {
+            "allocations": 32006,
+            "frees": 32000,
+            "requested_total": 3073800,
+            "peak_live_bytes": 1920,
+            "peak_objects": 7,
+            "arena_used": 393289728,
+            "ledger_bytes": 1539072,
+            "peak_payload_mapping_bytes": 28672,
+            "revoked_payload_bytes": 131072000,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 131096576
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 68.83662417408883,
+            "wall_ns": 15.05635407194983,
+            "qemu_rss_peak": 407.860206913954,
+            "tree_pss_peak": 111.34490965485836
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 32000,
+      "batch": 8,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 255174013,
+            "minimum": 246679006,
+            "maximum": 266757145
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1195169680,
+            "minimum": 1177880448,
+            "maximum": 1207066255
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32464896,
+            "minimum": 32464896,
+            "maximum": 32464896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119176192,
+            "minimum": 119176192,
+            "maximum": 119176192
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89390080,
+            "minimum": 88798208,
+            "maximum": 89390080
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 431790744,
+            "minimum": 428015189,
+            "maximum": 432683131
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1377475615,
+            "minimum": 1371370838,
+            "maximum": 1394575773
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 165027840,
+            "minimum": 164364288,
+            "maximum": 165097472
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 252033024,
+            "minimum": 251369472,
+            "maximum": 252102656
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89096192,
+            "minimum": 89096192,
+            "maximum": 89678848
+          },
+          "ledger": {
+            "allocations": 32006,
+            "frees": 32000,
+            "requested_total": 3073800,
+            "peak_live_bytes": 2592,
+            "peak_objects": 14,
+            "arena_used": 393289728,
+            "ledger_bytes": 1539072,
+            "peak_payload_mapping_bytes": 57344,
+            "revoked_payload_bytes": 131072000,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 131096576
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 69.21423107454127,
+            "wall_ns": 15.253560900239705,
+            "qemu_rss_peak": 408.32702498107494,
+            "tree_pss_peak": 111.47933976611704
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 433288227,
+            "minimum": 426582904,
+            "maximum": 448888987
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1385933561,
+            "minimum": 1364993669,
+            "maximum": 1399801929
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 164610048,
+            "minimum": 164372480,
+            "maximum": 164999168
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 251615232,
+            "minimum": 251377664,
+            "maximum": 251955200
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89678848,
+            "minimum": 89096192,
+            "maximum": 89678848
+          },
+          "ledger": {
+            "allocations": 32006,
+            "frees": 32000,
+            "requested_total": 3073800,
+            "peak_live_bytes": 2592,
+            "peak_objects": 14,
+            "arena_used": 393289728,
+            "ledger_bytes": 1539072,
+            "peak_payload_mapping_bytes": 57344,
+            "revoked_payload_bytes": 131072000,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 131096576
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 69.8010788426171,
+            "wall_ns": 15.961238323917314,
+            "qemu_rss_peak": 407.0401211203634,
+            "tree_pss_peak": 111.1287731026009
+          }
+        }
+      }
+    },
+    {
+      "queue_calls": 32000,
+      "batch": 64,
+      "modes": {
+        "baseline": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 254763195,
+            "minimum": 246127486,
+            "maximum": 270049678
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1198670991,
+            "minimum": 1153247608,
+            "maximum": 1237071711
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 32464896,
+            "minimum": 32464896,
+            "maximum": 32464896
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 119176192,
+            "minimum": 119176192,
+            "maximum": 119176192
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 88798208,
+            "minimum": 88798208,
+            "maximum": 89390080
+          }
+        },
+        "left": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 431469081,
+            "minimum": 425974385,
+            "maximum": 438733148
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1393434886,
+            "minimum": 1342554271,
+            "maximum": 1408351308
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 165179392,
+            "minimum": 165175296,
+            "maximum": 165306368
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 252311552,
+            "minimum": 252180480,
+            "maximum": 252450816
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89096192,
+            "minimum": 89096192,
+            "maximum": 89096192
+          },
+          "ledger": {
+            "allocations": 32006,
+            "frees": 32000,
+            "requested_total": 3073800,
+            "peak_live_bytes": 7968,
+            "peak_objects": 70,
+            "arena_used": 393289728,
+            "ledger_bytes": 1539072,
+            "peak_payload_mapping_bytes": 286720,
+            "revoked_payload_bytes": 131072000,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 131096576
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 69.36083762020648,
+            "wall_ns": 16.248319719284844,
+            "qemu_rss_peak": 408.7938430481958,
+            "tree_pss_peak": 111.71305087512779
+          }
+        },
+        "right": {
+          "guest_interval_ns": {
+            "n": 5,
+            "median": 427081028,
+            "minimum": 421334338,
+            "maximum": 455312264
+          },
+          "wall_ns": {
+            "n": 5,
+            "median": 1396522304,
+            "minimum": 1335902606,
+            "maximum": 1435962773
+          },
+          "qemu_rss_peak": {
+            "n": 3,
+            "median": 165027840,
+            "minimum": 164904960,
+            "maximum": 165511168
+          },
+          "tree_pss_peak": {
+            "n": 3,
+            "median": 252028928,
+            "minimum": 251906048,
+            "maximum": 252479488
+          },
+          "frontend_pss_peak": {
+            "n": 3,
+            "median": 89092096,
+            "minimum": 89092096,
+            "maximum": 89674752
+          },
+          "ledger": {
+            "allocations": 32006,
+            "frees": 32000,
+            "requested_total": 3073800,
+            "peak_live_bytes": 7968,
+            "peak_objects": 70,
+            "arena_used": 393289728,
+            "ledger_bytes": 1539072,
+            "peak_payload_mapping_bytes": 286720,
+            "revoked_payload_bytes": 131072000,
+            "reclaimed_payload_bytes": 0,
+            "backing_reserved_bytes": 536870912,
+            "page_state_bytes": 524288,
+            "granule": 4096,
+            "consumed_payload_bytes": 131096576
+          },
+          "overhead_percent": {
+            "guest_interval_ns": 67.63843301619765,
+            "wall_ns": 16.50588981342922,
+            "qemu_rss_peak": 408.32702498107494,
+            "tree_pss_peak": 111.47590283804334
+          }
+        }
+      }
+    }
+  ]
+}

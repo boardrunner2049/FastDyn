@@ -1,0 +1,31 @@
+# Diagnostic entry census. Stop with Ctrl-C to write counts.json.
+[Machine]
+platform = "generic-cortexm"
+display = "none"
+serial = "none"
+monitor_port = 0
+log_options = "none"
+
+[Device.Models]
+
+[Memory.main]
+id = "ram0"
+base_address = "0x20000000"
+memory_size = "8M"
+memory_type = "SRAM"
+backend = "ram"
+share = false
+
+[CPU]
+[[CPU.cpu0]]
+arch = "arm"
+machine = "cortexm"
+cpu = "cortex-m4"
+binary = "tests/binaries/rtos/threadx.elf"
+plugin_library = "build/libfastdyn.so"
+init_nsvtor = "0x0"
+
+[CPU.cpu0.plugins.heap_profile]
+enabled = true
+allocator_model = "threadx"
+activity_symbols = ["_tx_thread_sleep"]
