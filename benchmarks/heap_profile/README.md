@@ -1,5 +1,10 @@
 # Multi-RTOS allocator investigation — 2026-12-02
 
+This is the original eight-build pilot. The [expanded census](ExpandedAnalysis.md)
+contains 138 distinct firmware binaries attempted, 66 verified workloads, two
+complete product missions, and explicit accounting for unverified/build-filtered
+cases. The guarded memory sweep below remains the measured sanitizer comparison.
+
 The measurements support **small absolute cost for bounded, low-allocation
 epochs**, not a general low-overhead claim. Most observed requests fit in 4 KiB,
 but the tail matters: RT-Thread requests up to 12,291 bytes. More importantly,

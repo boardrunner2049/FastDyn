@@ -2,7 +2,7 @@
 
 `heap_profile` is an opt-in diagnostic profiler for allocator **entry calls** on
 single-vCPU, little-endian ARM32 firmware. Profiles cover FreeRTOS, ThreadX,
-Zephyr, NuttX, RT-Thread, ChibiOS and libc. The original allocators run normally;
+Zephyr, NuttX, RT-Thread, ChibiOS, RIOT and libc. The original allocators run normally;
 indirect callers reach the same entry hooks. This broadens allocation-analysis
 support. Guarded UAF/OOB replacement and complete leak-root support remain
 validated for the existing FreeRTOS configuration only.
@@ -56,6 +56,18 @@ allocator headers in their size arguments. The projected payload field means
 "if every positive request at this entry succeeded with a fresh 4 KiB slot";
 it is not measured resident memory. Configured custom APIs and omitted allocator
 layers require an additional reviewed profile before broader claims.
+
+The expanded Zephyr profile also observes libc and aligned `sys_heap` calls.
+RIOT separates libc wrappers, TLSF, fixed-size memarrays and MicroPython GC.
+Inlining can remove an entry symbol. TLSF `realloc` may call TLSF `malloc` even
+within the same reported layer, so per-API counts also must not be blindly added.
+GC reclamation need not call `gc_free`; these counts are not a GC lifetime ledger.
+
+The [expanded campaign recipes](../benchmarks/heap_profile/Campaign.md) describe
+application inventory, input/console evidence, and product-mission runs. The
+[expanded report](../benchmarks/heap_profile/ExpandedAnalysis.md) records 138
+executed binaries, 66 verified workloads and two product families. The earlier
+eight-build results below remain a pilot.
 
 The collector is a measurement mode with allocator-hook overhead. Its measured
 wall window is not a production throughput benchmark. `observed` means its
@@ -156,6 +168,8 @@ space and exact consumed payload/guard spans are reported separately.
 
 ```sh
 python tests/integration/heap_profile/check.py /tmp/heap-profile-probe-new
+python tests/integration/heap_profile/check.py /tmp/heap-profile-probe-zephyr --model zephyr
+python tests/integration/heap_profile/check.py /tmp/heap-profile-probe-riot --model riot
 python -m pytest -q tests/unit
 python tests/integration/heap_sanitizer/check.py /tmp/heap-regression-new
 fastdyn -q run -c configs/minimal.toml

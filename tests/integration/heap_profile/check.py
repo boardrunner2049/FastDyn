@@ -14,6 +14,7 @@ from fastdyn import paths
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=lambda p: Path(p).resolve())
+    parser.add_argument("--model", choices=["libc", "zephyr", "riot"], default="libc")
     args = parser.parse_args()
     root = paths.repo_root()
     args.output.mkdir(parents=True, exist_ok=False)
@@ -26,7 +27,7 @@ def main() -> None:
         symbols = {s.name: s.entry.st_value & ~1 for s in ELFFile(stream).get_section_by_name(".symtab").iter_symbols()}
     config = (root / "configs/heap_sanitizer/left.toml").read_text().split("[CPU.cpu0.plugins.heap_sanitizer]")[0]
     config = config.replace("tests/binaries/heap_sanitizer/queue_workload.elf", str(binary))
-    config += '\n[CPU.cpu0.plugins.heap_profile]\nenabled = true\nallocator_model = "libc"\n'
+    config += f'\n[CPU.cpu0.plugins.heap_profile]\nenabled = true\nallocator_model = "{args.model}"\n'
     for symbol, instruction, arg in [("Reset_Handler", "benchmark_start", "start"),
                                       ("profile_done", "benchmark_end", "pass"),
                                       ("profile_failed", "benchmark_end", "failed")]:
@@ -52,6 +53,12 @@ def main() -> None:
     assert counts["calloc"]["requested_bytes"] == 21
     assert counts["realloc"]["calls"] == 1 and counts["realloc"]["requested_bytes"] == 512
     assert counts["free"]["calls"] == 1
+    if args.model == "riot":
+        for name, size in [("tlsf_malloc", 37), ("tlsf_realloc", 51),
+                           ("gc_alloc", 59), ("gc_realloc", 77)]:
+            assert counts[name]["calls"] == 1 and counts[name]["requested_bytes"] == size
+    if args.model == "zephyr":
+        assert counts["sys_heap_aligned_realloc"]["requested_bytes"] == 93
     print("heap profile guest ABI and arithmetic passed")
 
 

@@ -33,9 +33,19 @@ EXTRA = {
                ("k_heap_realloc", "realloc", 2, -1, "heap"),
                ("k_heap_free", "free", -1, -1, "heap"),
                ("sys_heap_alloc", "allocate", 1, -1, "sys_heap"),
+               ("sys_heap_aligned_alloc", "allocate", 2, -1, "sys_heap"),
+               ("sys_heap_realloc", "realloc", 2, -1, "sys_heap"),
+               ("sys_heap_aligned_realloc", "realloc", 3, -1, "sys_heap"),
                ("sys_heap_free", "free", -1, -1, "sys_heap"),
                ("k_mem_slab_alloc", "allocate", -1, -1, "slab"),
-               ("k_mem_slab_free", "free", -1, -1, "slab")],
+               ("k_mem_slab_free", "free", -1, -1, "slab"),
+               # Zephyr applications can use libc independently of k_malloc.
+               # Keep that API layer separate from its sys_heap backing calls.
+               ("malloc", "allocate", 0, -1, "libc"),
+               ("calloc", "calloc", 0, 1, "libc"),
+               ("realloc", "realloc", 1, -1, "libc"),
+               ("aligned_alloc", "allocate", 1, -1, "libc"),
+               ("free", "free", -1, -1, "libc")],
     "nuttx": [("calloc", "calloc", 0, 1, "api"),
               ("realloc", "realloc", 1, -1, "api"),
               ("memalign", "allocate", 1, -1, "api"),
@@ -52,6 +62,19 @@ EXTRA = {
                  ("rt_memheap_realloc", "realloc", 2, -1, "memheap"),
                  ("rt_memheap_free", "free", -1, -1, "memheap")],
     "libc": [("calloc", "calloc", 0, 1, "api"), ("realloc", "realloc", 1, -1, "api")],
+    "riot": [("calloc", "calloc", 0, 1, "api"),
+             ("realloc", "realloc", 1, -1, "api"),
+             ("__wrap_malloc", "allocate", 0, -1, "libc_wrapper"),
+             ("__wrap_free", "free", -1, -1, "libc_wrapper"),
+             ("tlsf_malloc", "allocate", 1, -1, "tlsf"),
+             ("tlsf_realloc", "realloc", 2, -1, "tlsf"),
+             ("tlsf_free", "free", -1, -1, "tlsf"),
+             ("memarray_alloc", "allocate", -1, -1, "memarray"),
+             ("memarray_free", "free", -1, -1, "memarray"),
+             # Language-managed objects are a separate layer from backing storage.
+             ("gc_alloc", "allocate", 0, -1, "micropython_gc"),
+             ("gc_realloc", "realloc", 1, -1, "micropython_gc"),
+             ("gc_free", "free", -1, -1, "micropython_gc")],
 }
 
 
@@ -68,7 +91,7 @@ class HeapProfilePreparation:
             if elf.elfclass != 32 or not elf.little_endian:
                 raise VirtualPreparationError("heap_profile supports little-endian ARM32 ELF only")
             entry = elf.header.e_entry & ~1
-        api, = MODELS[model].apis
+        api, = MODELS["libc" if model == "riot" else model].apis
         layer = {"threadx": "byte_pool", "chibios": "heap"}.get(model, "api")
         descriptions = [(api.allocate, "allocate", api.size_argument, -1, layer),
                         (api.free, "free", -1, -1, layer), *EXTRA[model]]

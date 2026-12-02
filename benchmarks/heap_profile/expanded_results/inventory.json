@@ -1,0 +1,5043 @@
+[
+  {
+    "application": "samples/application_development/external_lib",
+    "configuration": "sample.app_dev.external_lib",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "86509cb38bbdf351dca6e264ac9984b22259dc97bbb97f6d271d28f0c62b0c39",
+    "config_sha256": "e348238458bdc12137c5e1716898e09a69e2d55120aaf627b4287d1e2ae634c2",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "Hello World!",
+        "mylib says: Hello World!"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "a092a84a324a4f104f9f8050e48502c3ef4ca15ce9fa943e524da29afc156f58",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/arch/mpu/mpu_test",
+    "configuration": "sample.mpu.mpu_test",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "994b6a0e22d278e9b8c61accff3d6ca6809cfc5d8ae35363d63eed59c045aaca",
+    "config_sha256": "d6746d43d05ccb985f15d417b61bfc1451fcc94c7162ca8fa96e29dc1ffceb77",
+    "harness": "shell",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "834bfdf6d8ffb31fdb23263a7b1d24d8a9372351dc48a1c40e82660dc6d78446",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/arch/smp/pi",
+    "configuration": "sample.smp.pi",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Calculate first [0-9]+ digits of Pi independently by [0-9]+ threads.(.*)",
+        "Pi value calculated by thread #[0-9]+: [0-9]+(.*)",
+        "All [0-9]+ threads executed by [0-9]+ cores in [0-9]+ msec(.*)"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "fb7f89b02df3a60107aa459cbeaa33929eb33b0c15065188137c509120e17744",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/basic/blinky",
+    "configuration": "sample.basic.blinky",
+    "family": "Zephyr",
+    "cohort": "static_control",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "3e37b3ed405899fbdd8ce45e7a214c120ec580a70488f223d4561f6430351fc4",
+    "config_sha256": "e348238458bdc12137c5e1716898e09a69e2d55120aaf627b4287d1e2ae634c2",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "LED state: OFF",
+        "LED state: ON",
+        "LED state: OFF"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "6dfae2d4f53f443bb5d138f1fc99c8c2aef44b048951501386ef737dabddc8fa",
+    "evidence_source": "samples/basic/blinky/src/main.c (shell dynamic commands also dynamic_cmd.c)",
+    "campaign": "zephyr-exercises"
+  },
+  {
+    "application": "samples/basic/button",
+    "configuration": "sample.basic.button",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "7a4e49b51573abf9bcabe457315bf0fdadd4100db61af87f51e1a70ac1df30b4",
+    "config_sha256": "e348238458bdc12137c5e1716898e09a69e2d55120aaf627b4287d1e2ae634c2",
+    "harness": "button",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "1b77d72af252a9f66275ad3f167b7fd2a3816828ade8d605041f2585a7b47d72",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/basic/hash_map",
+    "configuration": "sample.libraries.hash_map.minimal.open_addressing.djb2",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "ef041df747b82d01f532c48961a882c003f8eb280fc6438ca6e31352fb676cdd",
+    "config_sha256": "7a350acb9c4e9101a1d3a32ff25956a006bced6f1ab49004b01669d64a044b89",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        ".*success"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "a013ca6cf1b5c164fe6a73e0f2fe147857aad610dd3fde62f4e42ffb301e88b9",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/basic/minimal",
+    "configuration": "sample.minimal.mt-no-preempt-no-timers.arm",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "01ca262d34f52518bcd76c9fabe3b7072a0b47104cd1676f87fe894bc739226e",
+    "config_sha256": "0c60c81f9188827278b7137884b9b880399c2301f7451b113408153a9c2eeb2b",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Hello World from minimal!"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "3ccf22d9f7d6c3303b9f7aa7016b421698cb15bdebb24b660e4d25fef8ce10eb",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/basic/sys_heap",
+    "configuration": "sample.basic.sys_heap",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "f03219ec0e965e63a9c01b68c2f7a9ce1fdf7e46cf22bb05720dea98ae73823b",
+    "config_sha256": "69bf699680b533347786bba90407be81fd2c837ee4073635ef3b53f266ca5c49",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        ".*allocated 16.,.*",
+        ".*allocated 1..,.*",
+        ".*allocated 0, free ..., max allocated ..., heap size 256.*"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "9c025a3ddcb82faac42fdc5d8a0d2a92047077ea74bad2eb375f62552cdf2b66",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/basic/threads",
+    "configuration": "sample.basic.threads",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "9f750c9656418a34ae2e15809379c204446f8c81a41f94c8ee63b9d62dc73578",
+    "config_sha256": "68bb454d192aed6d8db844c505e2807b3236af7889a96545c01087ed9659cae9",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "Toggled led0; counter=(.*)",
+        "Toggled led1; counter=(.*)"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "ab108c8a9144537b91395a024936f9ff3c848d4f6efa201b18cf378b5e5c1635",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/boards/nordic/nrf_led_matrix",
+    "configuration": "sample.boards.nrf.nrf_led_matrix",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "nRF LED matrix sample on .*",
+        "Started"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "9ac545aeb655e076f045f99472bba6ac0733b794eabf54e04b23a2e95299ad7c",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/boards/nxp/mimxrt1170_evk_cm7/magic_addr",
+    "configuration": "sample.boards.magic_addr",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "pytest",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "162c865772661a0114e809849472fcaff1a11656fda3c630f1c596337182d442",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/boards/renesas/elc",
+    "configuration": "sample.boards.renesas.elc",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "PWM generator configured: period=[0-9]+ ns, pulse=[0-9]+ ns",
+        "PWM captured: period=[0-9]+ ns",
+        "Generate ELC software event to stop PWM generator.",
+        "PWM generator stopped by the ELC link as expected.",
+        "Generate ELC software event to start PWM generator.",
+        "PWM captured: period=[0-9]+ ns",
+        "PWM generator started by the ELC link as expected."
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "5fe03060392d1a074f552749bd8235c15c41b9f4fa8a870944e59ccb0242d9e2",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/boards/st/power_mgmt/blinky",
+    "configuration": "sample.boards.stm32.power_mgmt.blinky",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Device ready"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "0231fc9b46f8bba1ff5d7be8adc48e46b6f882677177187eac7085786e75eb1a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/boards/st/uart/circular_dma",
+    "configuration": "sample.boards.stm32.uart.circular_dma",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "keyboard",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "6c41dfc87109538a3d8842ed02709c66eab8049bcd1400cc2aae307fe7fc10fc",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/cpp/cpp_synchronization",
+    "configuration": "sample.cpp.synchronization",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "ad427273e50bb690ec9267eaf885e3260b5402b057117aaeba627a76e65181a7",
+    "config_sha256": "251ef11defffb9d94f4e49c91817ec10d3e8e462d839630c66a40a9ffe9f7764",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "Create semaphore (.*)",
+        "main: Hello World!",
+        "coop_thread_entry: Hello World!"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "5c07c84586b912548f8add88cfbae37f21d6a5ca7539e3091cc653b2d9702bba",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/cpp/hello_world",
+    "configuration": "sample.cpp.helloworld",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "2dae3c8347efba3e42941862c9add13d7d7b50667cf9579da7ccb87d103ce30a",
+    "config_sha256": "36371d7dbce82457da4e2e4ad0e8ac54471895c27f7d04062a595fb2379514e8",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Hello, C\\+\\+ world! (.*)"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "2e181ff7d1c814bae887a22727f72d381b92f11c449eaeebef0252b8a4ccb07c",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/data_structures/min-heap",
+    "configuration": "sample.data_structures.min-heap",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "505a2e319ec1d551bd8e0e2798e4bd22d2034a4f14f6a053401f435c0d142c23",
+    "config_sha256": "e2ab468f58a3c0228ecd29185985ecf448648f3fe1c66a3e4e583c6f39fbc888",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "Top of heap: key=2 value=400",
+        "Found element with key 5 at index 1,removing it..."
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "b427e5d475f23e2ea3ce61f6883f57e3b4e315b463cb147adc262e7e6c0d8994",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/audio/dmic",
+    "configuration": "sample.drivers.audio.dmic",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "DMIC sample",
+        "Exiting"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "bb2789e58da69015a343d99914e890e5662e6057ddb49cc3de1bf9056d69c7c8",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/counter/alarm",
+    "configuration": "sample.drivers.counter.alarm.stm32_rtc",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Counter alarm sample",
+        "Set alarm in 2 sec",
+        "!!! Alarm !!!",
+        "Now: [2|3]"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "886225dc55bc88ef36cc6ddc06d31841dc5a71c09de8460f3839a4c0c5e8eb30",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/crypto",
+    "configuration": "sample.drivers.crypto.cc23x0_dma",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        ".*: Cipher Sample",
+        ".*: ECB mode ENCRYPT - Match",
+        ".*: CTR mode ENCRYPT - Match",
+        ".*: CTR mode DECRYPT - Match"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "658f07b48c73c94bf1a6e420925bceee928389394b93e9deb675c88260914dd1",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/display",
+    "configuration": "sample.display.builtin",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "fixture": "fixture_display"
+    },
+    "timeout": 60,
+    "source_test_sha256": "edb3345cc744cd7e71f816e3677c9c37bb41e19f856e4be48d62708cf4c5bbb6",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/flash_shell",
+    "configuration": "sample.drivers.flash.shell",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "1177460937de45a835b293f7c11e41b511648f26b9d4d612b33aa17cb0206188",
+    "config_sha256": "b9a6d7a2bf9efee33936d761dc5fcae1f65eed47f2f30d9f155367a075251d87",
+    "harness": "shell",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "eba5884df3912a9172b8762641e5892f201be8a86cfec5546a5021f2acba6526",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/gnss",
+    "configuration": "sample.drivers.gnss",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "85c1f0a7195ab326a3d73a08c4b86a24953c0299994352a1b28da54b27cc1f2a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/i2s/echo",
+    "configuration": "sample.drivers.i2s.echo",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "I2S echo sample"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "7d5a81dd426e83eb70c9edfe31d19471ab1c56b77325178978afeb118d0cbb1a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/i2s/output",
+    "configuration": "sample.drivers.i2s.output",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "All I2S blocks written"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "67c9cf2500a598b7aaecd941a9707bcdf8346c3f1f1802ad89a8854c7e57233e",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/led/apa102c_bitbang",
+    "configuration": "sample.drivers.led.apa102c_bitbang",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "ccd7bfc5309e329c2a0411ac2226d6d669f4d3d7302f6e00a0b4fb604495e72b",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/led/led_strip",
+    "configuration": "sample.drivers.led_strip",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {
+      "fixture": "fixture_led_strip"
+    },
+    "timeout": 60,
+    "source_test_sha256": "5a7239fd51824396f3218386b77baba011bfe34b8db91f40b62259642c36c735",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/mbox",
+    "configuration": "sample.drivers.mbox",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "Pong \\(on channel.*\\)",
+        "Ping \\(on channel.*\\)"
+      ]
+    },
+    "timeout": 30,
+    "source_test_sha256": "c325a820b78fcd5fe8648be731314dd1b03f86088b65e3fa421b4918814b9bdc",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/mbox_data",
+    "configuration": "sample.drivers.mbox_data.real_hw",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "Client received .+ value: 1",
+        "Client send .+ value: 2",
+        "Client received .+ value: 3",
+        "Client send .+ value: 4",
+        "Client received .+ value: 41",
+        "Client send .+ value: 42",
+        "Client received .+ value: 97",
+        "Client send .+ value: 98",
+        "Client received .+ value: 99"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "919a9e689fcef04d941faa3f80d2482ec3f8aba8b7b08f76fc964bd5bf83dd74",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/memc",
+    "configuration": "sample.drivers.memc",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Read data matches written data"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "42089df9b812e8593d2035c4fa34241dcc566af6d8fbfcad7667a7f25400aaf4",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/misc/timeaware_gpio",
+    "configuration": "sample.drivers.misc.timeaware_gpio",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "a91a8f6bf46c440d93ec5bdfee49bbc960372c15de656474ed4dceb1aaa8188a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/peci",
+    "configuration": "sample.drivers.peci",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "mb data(.*)"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "c4431622509c15f9935997ce1864b153a5740ce45261d930a56566c707ea1f58",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/ps2",
+    "configuration": "sample.drivers.espi.ps2",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "mb data(.*)"
+      ],
+      "fixture": "fixture_connect_mouse"
+    },
+    "timeout": 60,
+    "source_test_sha256": "f5bb014572053a7ae86cf2ec35330ae6856814a462fb559ec2df13e027da6061",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/uart/async_api",
+    "configuration": "sample.drivers.uart.async_api",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "keyboard",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "c20d4a514a7b9ede906b7f6341d165ac95d79ae17bd9591b99047a696d3578d4",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/drivers/uart/echo_bot",
+    "configuration": "sample.drivers.uart",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "b01a3b404ce64fc136de2f52ce03ef20536925b3f2b862b88f0c6bdfec02c6db",
+    "config_sha256": "e348238458bdc12137c5e1716898e09a69e2d55120aaf627b4287d1e2ae634c2",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Echo: census0",
+        "Echo: census1",
+        "Echo: census2",
+        "Echo: census3",
+        "Echo: census4",
+        "Echo: census5",
+        "Echo: census6",
+        "Echo: census7",
+        "Echo: census8",
+        "Echo: census9"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "d017e898336e97c878270769a8f21c60b98d36b2c5638c6cdc47f431a4522daa",
+    "evidence_source": "samples/drivers/uart/echo_bot/src/main.c (shell dynamic commands also dynamic_cmd.c)",
+    "commands": [
+      "census0",
+      "census1",
+      "census2",
+      "census3",
+      "census4",
+      "census5",
+      "census6",
+      "census7",
+      "census8",
+      "census9"
+    ],
+    "prompt": "Tell me something and press enter:",
+    "prompts": [
+      "Tell me something and press enter:",
+      "Echo: census0\r\n",
+      "Echo: census1\r\n",
+      "Echo: census2\r\n",
+      "Echo: census3\r\n",
+      "Echo: census4\r\n",
+      "Echo: census5\r\n",
+      "Echo: census6\r\n",
+      "Echo: census7\r\n",
+      "Echo: census8\r\n",
+      "Echo: census9\r\n"
+    ],
+    "line_ending": "\r",
+    "campaign": "zephyr-serial"
+  },
+  {
+    "application": "samples/drivers/watchdog",
+    "configuration": "sample.drivers.watchdog",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "4469fb5b740e49653e58514e4bc2f94282ffdad47a081c0423cd7c6433436df7",
+    "config_sha256": "ce8455e19979654bb48d152845688a3f601180dfafd0d15c4b5059fa28c435ac",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Watchdog sample application",
+        "Feeding watchdog...",
+        "Waiting for reset...",
+        "Watchdog sample application"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "ff844e0e33b534c6a012731c9d21243d658ad83e890bd9ebd54e9892399c3eff",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/hello_world",
+    "configuration": "sample.basic.helloworld",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "7087cbfca7ab71c27cea5b4c56645045bb37093c31d0237f4259fa3b35c1598b",
+    "config_sha256": "e348238458bdc12137c5e1716898e09a69e2d55120aaf627b4287d1e2ae634c2",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Hello World! (.*)"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "6b11158c06b5a486dcdcb1e629507bb473534d5fc0edb226e77dcd97a16d5ab3",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/kernel/bootargs",
+    "configuration": "sample.kernel.bootargs.tokenization",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "7c1b8ab8c8abcb741034aa7f46242c044e74527e1af778a566da599e14ff3a71",
+    "config_sha256": "9c5ba63294bfa37f3c187363aaf160c1964f3960cf8355041e3a703c8ab4fab9",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "argv\\[0\\] = appname",
+        "argv\\[1\\] = arg1",
+        "argv\\[2\\] = arg2.1 arg2.2",
+        "argv\\[3\\] = arg3"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "3ce5a24bed9d624aadbcdb55fca32d5d4d73ac1f9f49eaf79705639a0ca426c7",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/kernel/condition_variables/condvar",
+    "configuration": "sample.kernel.cond_var",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "3e165683ef9ce9427e39c34e287c28a2dec16fa9be9d0808d8d5343377a2df35",
+    "config_sha256": "36d283543dacfe73546c432623c67818ed55a786d101a7627d1265e11f7da4f1",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        ".*Waited and joined with 3 threads"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "04d1cfc6291d203606f3b79c2ca0079ab70c13dde1d2b355917512ef44904a8a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/kernel/condition_variables/simple",
+    "configuration": "sample.kernel.cond_var.simple",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "f3310236ee00902ebd766a51d66736d4aed93c7ef0a536879ef7444ddc41e0d9",
+    "config_sha256": "36d283543dacfe73546c432623c67818ed55a786d101a7627d1265e11f7da4f1",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        ".*done == 20 so everyone is done"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "64c0e686cb11e85f17862e5181953da8ea7fb9e7221110afccbfebbc83891c5a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/kernel/metairq_dispatch",
+    "configuration": "sample.kernel.metairq_dispatch",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "28ace8bb488569d2442e96387e4144d1af38eb3b2aba8eeff34468df720bac9a",
+    "config_sha256": "4df59d433fca46893b5c47e25b58c5718b93c7d5eacba4460b3fdc6b43495248",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "MetaIRQ Test Complete"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "c7e5ff919cc057222478de48461ba8441c518994adb89ed98ce253549b5688b0",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/modules/lvgl/accelerometer_chart",
+    "configuration": "sample.modules.lvgl.accelerometer_chart",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "none",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "f5d48bff41fb2b06a5749e46ab2d4edf26fc0db5be9be414d3bb4b349e943b8c",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/modules/lvgl/demos",
+    "configuration": "sample.modules.lvgl.demo_benchmark",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "fixture": "fixture_display",
+      "type": "one_line",
+      "regex": [
+        "\\[\\w+ free bytes, \\w+ allocated bytes, overhead = \\w+ bytes | lvgl in malloc mode\\]"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "bc948327b0bd7021f36fcf6b11c36219f021096be33ad7f82b3db72183ac6f7a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/modules/lvgl/multi_display",
+    "configuration": "sample.modules.lvgl.multi_display",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {
+      "fixture": "fixture_display"
+    },
+    "timeout": 60,
+    "source_test_sha256": "d4811f57645d84458c80ecf2e8aec57e6901e65293c023d855ac3590a15cd997",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/modules/lvgl/screen_transparency",
+    "configuration": "sample.modules.lvgl.screen_transparency",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "none",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "89fe3631bca4dad16dcc09c1bb30859b7370cc23478560abc144b4982be8f8a1",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/capture",
+    "configuration": "sample.net.capture",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "52b8a4d1f261fe533082223ae2aff7b0773df94eb99e9ea2865ec82f4b33c74e",
+    "config_sha256": "d01396ec9d09e6d1458a8c3b8f68225de30c80083e7886f8bd6eb8ed5bf084db",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "9cceb5febb629750eba86731ae8944d249fb81f186f350487ca7bae610e095d3",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/dhcpv4_client",
+    "configuration": "sample.net.dhcpv4_client",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "75a38d689800178b41d969a5b878bc44593c85823ed0fbdbad53e05eddfdbceb",
+    "config_sha256": "756f916b17be2021480d5f1832f581d4dd7c82957f0d26f4fe619f02dac383df",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "85a5b24177904fece6f5add13d0a89ee7c3301e2af308c75d0692ad0a09381b6",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/dns_resolve",
+    "configuration": "sample.net.dns_resolve.llmnr",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "655df780ad902387db4f7040a630c94404b99cf80a9ed1725ca3ebee22794738",
+    "config_sha256": "64b728f73ff811366379da23cee18eb2dba0bdcee42ca10e2c861abc02c03a4c",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "257290426c5d78eb2b25011b737151034033ba9c471ea5ed5676f355c41a6c1f",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/pkt_filter",
+    "configuration": "sample.net.pkt_filter",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "7291c042921848f185b81b59824407d0d159e368556f9b64c724de7499460e14",
+    "config_sha256": "b84e70159ae5c81fe3e807908afe918eec1b334a7992139d91b7c0e88d1b4369",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "d644ecaedd7e191d0ac963fd462c436997e143972d69be21c3a9e829a399b2bb",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/prometheus",
+    "configuration": "sample.net.prometheus",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "2b8e54222ffe91df427adb3ac6421426eba7381dfb46f55a9242ac83d0620a89",
+    "config_sha256": "fbdab9f8a3b47c5b2a12015e3646e1abe43dcd2ab440479181f7bff23a0081c1",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "d1f4210ddcdb4d4b760b088938e4124caf224f517cd28ad364f413cc9d52b4cf",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/promiscuous_mode",
+    "configuration": "sample.net.promiscuous_mode",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "64d8047af75cc33e5fcf7067bf343b3c886bc875dcf2888122cb378d7760b292",
+    "config_sha256": "1a45473b0384443926d1893e6989fc2ff423f7268a4c745c696eaf123517c058",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "3d060ca2cfaddcfc057c8b76dcf6deec6e463f51ab6f1e361ab83413bf8e5c34",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/secure_mqtt_sensor_actuator",
+    "configuration": "sample.net.secure_mqtt_sensor_actuator",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "81bed1086cf8dbbb0dfb5efff988eefabf7a72c9719f24661297af8e9ff90b04",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/big_http_download",
+    "configuration": "sample.net.sockets.big_http_download",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "a43540ecee405aaf587277714bff78e40eee8d3ee38acd63782f0f968baeeec2",
+    "config_sha256": "2255c027dbf21d5e8ca184de223a390d56f677a49103920541ed72f496bbbdfd",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "e2a7033d6e58075a5c38a408552b3103dc8c690a5c7456718cdbcebe6ac0b6d2",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/coap_download",
+    "configuration": "sample.net.sockets.coap_download",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "8a811d37c7ab29c292a4ab589adbde24805bdd352617ad2a717eeeb73e99d863",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/dumb_http_server",
+    "configuration": "sample.net.sockets.dumb_http_server",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "e4e91e59736fc365378efd747d2cfef7f83ba1f0d30565400b5f6e1cbd306bf6",
+    "config_sha256": "3c8490a6a6efe26978551702addb644067d16f0805a282a4520add372d2b1cce",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "f7f116c4db1898c89d7898c2ac47bee76d4e0b7f7f7bc52b514f26d5e28524f2",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/dumb_http_server_mt",
+    "configuration": "sample.net.sockets.dumb_http_server_mt",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "127ca5afa04d1ecf6330582c86bca552e58260896db45b77fb83c124a9f5f5a9",
+    "config_sha256": "9196a6f62048fce51316590c3c19049e30b1ce03ccb99028d64296f8d39ff025",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "cf17511de2ef8377890b9db6393cbd24ede3de0af5b19282c7edde079d496c37",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/echo",
+    "configuration": "sample.net.sockets.echo",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "2f56a192f56b9cbe277084d47fbdf8ceb25e63bcff9bdd40c98c7f004a5d2980",
+    "config_sha256": "8751e674a643dab320de40b7a858b509ec48a26f378984b6532015fdeb6d7c1f",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "6a4bc48cf7f079ca85dceae397e6db39dc39cab4ec8bfb0af5705633d0dda174",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/echo_server",
+    "configuration": "sample.net.sockets.echo_server.smsc911x",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "4af13fde2a5013463096547ab374a1e57106a65a8e196dee0741a019687b94b8",
+    "config_sha256": "1bf01d428b9c291c1cb47cfab98c4ad13f8c34e1f4604338c2376d786a84618c",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "b166a29bb4459c618d4186aeabd29d42cc8fb25b108e214046f997d205823e34",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/echo_service",
+    "configuration": "sample.net.sockets.service.echo",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "fd6a16399f9f3e030a9b0692f94efbc90830d262d302ab44b65b8e5cecf66dd9",
+    "config_sha256": "442b74e6e0bcef82c74c6411918eb44be5a5d1499f8e0709df1da85f412248fe",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "c437d8380f968b4407939a6633458ea03635b4a56843024c80d426e53db74a90",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/http_client",
+    "configuration": "sample.net.sockets.http_client",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "84cbdb82ffc18ed4d87dcccc84439494eae04206144fd0d2eb4f75d496b5d4ac",
+    "config_sha256": "47c51f6fa7112dcd96477e4a7ac26c8db0fae22adc12f399a9844c29432d8865",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "5c4872515e2cc6cf4dbb5bb9f32fa4349c3c5cd3390ed840ed285e6c34645050",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/http_get",
+    "configuration": "sample.net.sockets.http_get",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "8ccab2062adce4b1e4c9096f5a9926d9f6fcef31595ea517c8023a5279936f19",
+    "config_sha256": "a6b6fdedfa0a62740b6d03b0c04dc3c50cf5a98566f27864764e0be7d15aadc1",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "6be6ec5a8ca45034e78c145e9df3dece66a1483265482593d67f08c75a6ed9d8",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/http_server",
+    "configuration": "sample.net.sockets.http.server",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "f1e5b2b2366715014bfb3a5ba98823527eb1a7610d29a1cf2a6e9e492f01b844",
+    "config_sha256": "2bd132b5a18e685280ac793cb4842b56476820f0824aee5cdf80eee6ebad4b50",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "6f867c6d8ff2191254ad26b9510c5a553e47f33a81f2a3e42ef64a851459d9a0",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/net_mgmt",
+    "configuration": "sample.net.sockets.net_mgmt.kernelmode",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "ffa7df2d0c49e9cf8091c1c7630ef456810e1c11cb017838eca2d70546a21b9f",
+    "config_sha256": "df4d1cce3021a3c8f9c941cb6a41fd93fe3e00f8fc687d0f25d921bbf039ffbc",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "35b9e5a334f6a60512515d04f0b4b3cf9a7a08a12eb64a1057cecb1ff31809b6",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/sockets/socketpair",
+    "configuration": "sample.net.sockets.socketpair",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "c4c153402867e17cc3f9ae76e113901c1f9427792714bdcfd423b0170f2f6d10",
+    "config_sha256": "33ff6ca5d30bb36320414c675af35ea01bba6f60e06036b3a3f460175ad970ee",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "setting-up",
+        "main: read 'Alpha'",
+        "main: read 'Bravo'",
+        "main: read 'Charlie'",
+        "tearing-down",
+        "^SUCCESS$"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "91b0641646ee0a3e1e2a605177cdafb67da47a093091aaa4aa76eab4d0422fcf",
+    "evidence_source": "samples/net/sockets/socketpair/src/main.c (shell dynamic commands also dynamic_cmd.c)",
+    "campaign": "zephyr-exercises"
+  },
+  {
+    "application": "samples/net/sockets/websocket_client",
+    "configuration": "sample.net.sockets.websocket_client",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "84275b7f0c7845c24c4f52f119eff7d60cc52bf0c63a66b0504e5963bd10b3c2",
+    "config_sha256": "b5ead811230ac4f8de9b72165d3840e2a15033c3934c957bffe739641ecd601d",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "498e14cbf89bc039b2330bbe1ae047b41913a61b3c6d0b77c1e827b6565b27d9",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/stats",
+    "configuration": "sample.net.stats",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "fda593e897448313d9c40ac916baeafe9263cc57982edccfa0b2d5ff344bb17b",
+    "config_sha256": "f659f977695e1ad92cd210e167a55da2ff7bec6b7a35b58439f447ea64052fcc",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "28e64941bffdd9c658d7ac5e12d314569f1cf17f040248a09a37feed4b8ed98c",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/syslog_net",
+    "configuration": "sample.net.syslog.ipv4_only",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "b06694c256512b01457cd378449cd56d744c07f5387e45591c5ec0546cf8eb16",
+    "config_sha256": "a490e8eae046e109bb7382cbbecbfbb815d2e9502e78df3a288e7fca0d87a1d5",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "25cda7fcd95c787a310a11e3b7ffedcae5c499f8b6d50b35849da253b694ba62",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/telnet",
+    "configuration": "sample.net.telnet",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "5ca26bac409bcc8b722cbab47a1b81cfd3eb7bf131a5758f58377af905be88cf",
+    "config_sha256": "e3d286c5700ebc792437d95f3a471054c48425da7ec5115bd3c603e93a0a91ec",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "5cc2170da1bfcef9e4c745295f6424a4421cd593715215b456eb8c365e05267f",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/net/virtual",
+    "configuration": "sample.net.virtual",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "fa7f1b1284f710ec55c09d0da7dd13fc64d06240dbf042eee56eed357274d6ed",
+    "config_sha256": "21cfecb92e46ed7a50c0a5445f88b56136892cb7910fc2e035ea5712e86d9232",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "cf335e480f890da2bebb8794b03cfc897349df36eeaebe300209ff866bd8d196",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/philosophers",
+    "configuration": "sample.kernel.philosopher",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "d402586d70f695e3b9d190dad943ec96152e4116ea9d2bbdd6c0df5035a052fa",
+    "config_sha256": "06e77ef6ed6d2c8f02412e4664e4335dc3ba93aa7e226bf9caeabe1874380d30",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        ".*STARVING.*",
+        ".*DROPPED ONE FORK.*",
+        ".*THINKING.*",
+        ".*EATING.*"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "a40d6c1aeb1608c36c0ab9065c238141bab9e87f67c51acf3e9123693e72c7ae",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/posix/env",
+    "configuration": "sample.posix.env",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "91753aa325143d646f6b493f1010d6faf3755c8a2de7c2148532f5a2f968aeb1",
+    "config_sha256": "c5e6ed8a98acf5a8304d57c8b0863a8de48c73d982e772ad2263f3c3478948cf",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "BOARD=.*",
+        "BUILD_VERSION=.*",
+        "ALERT="
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "a7ff76ed32b46fb4d19d1966b7ee1d14497e4ba22d305e4abd4384dd4fd7c456",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/posix/eventfd",
+    "configuration": "sample.posix.eventfd",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "7e792b7a1633463e458f2b2d7aef20a4e578914201f45e88a9e99a87fd6ed04b",
+    "config_sha256": "59295881a0e5a276aba608f0fe4dbc0d9255b8091caf8f81677c53237d7db7e2",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Writing 1 to efd",
+        "Writing 2 to efd",
+        "Writing 3 to efd",
+        "Writing 4 to efd",
+        "Completed write loop",
+        "About to read",
+        "Read 10 \\(0xa\\) from efd",
+        "Finished"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "770bddcc1240071de11cbbe94f6131b3378badce2e94ca4a10acf89e3c783b81",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/posix/gettimeofday",
+    "configuration": "sample.posix.gettimeofday",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "cc754f6857dee430ac59fbb105f2a036e159e757289bf679f26a2ac8693faa22",
+    "config_sha256": "0f1f26fc6a7fd4f3bd07a671158a7332db30dcfb5eb28860ada678b492a7ca22",
+    "harness": "net",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "a4ce9826e8fe566eb2452c35df2def95c4692b3f596c933b7690c0f683fa0117",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/posix/philosophers",
+    "configuration": "sample.posix.philosopher",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "a274501820c7037ccc8453ff59ddc0e823bb85eb781554f0b7d59529cd1b9b64",
+    "config_sha256": "0635b4a2523599f4fbd3544ff0444f092803f4fbfe49ba0cca3119c80664ba22",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        ".*STARVING.*",
+        ".*DROPPED ONE FORK.*",
+        ".*THINKING.*",
+        ".*EATING.*"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "c16314bff9dd66cff57388ebf652c4c53b0188ad2f874e907885e66d291f6b1e",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/posix/uname",
+    "configuration": "sample.posix.uname",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "f57c1db328aa30cd7e9722a769401bb7420bbdfa282ef141bac19964342c753a",
+    "config_sha256": "ee92f3d45aead56485b672d14c9e489efe17b2e22c31049c7b3cb3d11c344500",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "sysname\\[7\\]: Zephyr",
+        "nodename\\[\\d+\\]: .*",
+        "release\\[\\d+\\]: \\d+\\.\\d+\\.\\d+",
+        "version\\[\\d+\\]: .*",
+        "machine\\[\\d+\\]: .*"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "0cbae7104b6904c6e3aa6dd6f357160c33a3bed7907a31c43b2709d4fc06c68c",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/psa/its",
+    "configuration": "sample.psa.its.secure_storage.entropy_driver",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Sample finished successfully."
+      ]
+    },
+    "timeout": 10,
+    "source_test_sha256": "a216fe7cb5df27d0d5df0d021fcb53cd345930fbe2b4c29e2d3430a55791f368",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/psa/persistent_key",
+    "configuration": "sample.psa.persistent_key.secure_storage.entropy_driver",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Sample finished successfully."
+      ]
+    },
+    "timeout": 10,
+    "source_test_sha256": "b2276ff1a48bfc920da701e51bd8e49b3b8857886943190f58faebae54c67ec5",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/6dof_motion_drdy",
+    "configuration": "sample.sensor.6dof_motion_drdy",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "84c347057b47c74443223e1caff4eefd4a0e1b4a9029f20a88a868d09d7df5e2",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/accel_polling",
+    "configuration": "sample.sensor.accel_polling",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "^\\s*[0-9A-Za-z_,+-.]*@[0-9A-Fa-f]* \\[m/s\\^2\\]:    \\(\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*\\)$"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "4763f60fe057a37ffd1f62230f779115172d06bb02f07db4219527bf59e15928",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/accel_trig",
+    "configuration": "sample.sensor.accel_trig.generic-tap",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "^\\s*[0-9A-Za-z_,+-.]*@[0-9A-Fa-f]* \\[m/s\\^2\\]:    \\(\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*\\)$"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "22e6fab747b83aeac9b44e110d9a129d16399cae69db0197fd5df480113fce62",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/clock",
+    "configuration": "sample.sensor.clock.system",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "Cycles:.*",
+        "Nanoseconds:.*"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "5fb0a69f550ca8d372a2ca05865b82f2898c17b1c214368dafc05e17400b5925",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/co2_polling",
+    "configuration": "sample.sensor.co2",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "sensor",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "bd7720f07302b4c2bbe51d6802546c50c46047172f7debd04c34ec0c6c1487bc",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/dht_polling",
+    "configuration": "sample.sensor.dht_polling",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "fixture": "fixture_i2c_hs300x",
+      "type": "one_line",
+      "regex": [
+        "[0-9A-Za-z_,+-.]*@[0-9A-Fa-f]*: temp is (.*) \u00b0C humidity is (.*) %RH"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "00e25086dbb461b9c8e20fb99ad2997f48c6b29d0d7666d21b4bbccf7212e343",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/die_temp_polling",
+    "configuration": "sample.sensor.die_temperature_polling",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "CPU Die temperature\\[[A-Za-z0-9_@]+\\]: [1-9][0-9].[0-9] \u00b0C"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "a51db8417de3b647af845ef7cba9d8e517ef939dcf34c00f2b96e0946045f519",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/distance_polling",
+    "configuration": "sample.sensor.distance_polling",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "^[a-zA-Z0-9_,+-.]*: [0-9\\.]+m$"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "0292871fbafd780942c16ba8b9dcb0f36be18bf6cb20ad5e28d06f7d5f85ba4e",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/lsm6dso",
+    "configuration": "sample.sensor.lsm6dso",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "accel x:[-.0-9]* ms/2 y:[-.0-9]* ms/2 z:[-.0-9]* ms/2",
+        "gyro x:[-.0-9]* rad/s y:[-.0-9]* rad/s z:[-.0-9]* rad/s",
+        "trig_cnt:[0-9]*"
+      ]
+    },
+    "timeout": 15,
+    "source_test_sha256": "79fa2471be36950cc1d3db9c61ab7a28472b32af80af21bcca576812a3afa380",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/magn_polling",
+    "configuration": "sample.sensor.magn_polling",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "sensor",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "6a3fd6de6cd052c9134832a4e979e55242cad3ebd6a06d05806dcb409924c1cd",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/magn_trig",
+    "configuration": "sample.sensor.magn_trigger",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "fixture": "fixture_sensor_magn_int",
+      "type": "one_line",
+      "regex": [
+        "^\\s*[0-9A-Za-z_,+-.]*@[0-9A-Fa-f]* \\(x, y, z\\):    \\(\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*\\)$"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "88e7bc60f0815fba5bfc8e69bc55e6df43d2da055121315ae214c407f53e8661",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/pressure_interrupt",
+    "configuration": "sample.sensor.pressure_interrupt",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "a0d3f4d13b44356cf44fd7a12ebee4fbca8cb44d236b2a644046b2898a0a9dbb",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/pressure_polling",
+    "configuration": "sample.sensor.pressure_sensor",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "544130ed187554ce6be62d6d3d4fadc92bb9b2b816c5e952e50c339f6198a2c5",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/proximity_polling",
+    "configuration": "sample.sensor.proximity_polling",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "sensor",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "a52e5f3fa950a508f0634f301cc7161768716d4705acd21faeac7c7974eae0b6",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/qdec",
+    "configuration": "sample.sensor.qdec_sensor",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Quadrature decoder sensor test",
+        "Position = (.*) degrees"
+      ]
+    },
+    "timeout": 5,
+    "source_test_sha256": "0865e9ede93cb87ea0876c30c7bdc9ab2a63cd18590a91ef82cfb8a6c2644b58",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/sensor_shell",
+    "configuration": "sample.sensor.shell.pytest",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "5995bc1924512d174de8893eebe204e7e540b6a866f07a3df1c4cefa8791a7b1",
+    "config_sha256": "f676dec6c409ca22e1297690afaacdeba875dd95865cfbd635092d2804c0c948",
+    "harness": "pytest",
+    "harness_config": {},
+    "timeout": 180,
+    "source_test_sha256": "67b8469b449b172c54d691b4f29236214dadd8b55a90766fdfa2338d2cc36e96",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/stream_drdy",
+    "configuration": "sample.sensor.stream_drdy",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "^\\s*[0-9A-Za-z_,+-.]*@[0-9A-Fa-f]* \\[m/s\\^2\\]:    \\(\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*\\)$"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "891c421c75466a546b63329822a4fc53a25ab25a1ab22a2715a73a4c1d73df4a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/stream_fifo",
+    "configuration": "sample.sensor.stream_fifo",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "^\\s*[0-9A-Za-z_,+-.]*@[0-9A-Fa-f]* \\[m/s\\^2\\]:    \\(\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*,\\s*-?[0-9\\.]*\\)$"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "2a3e33be3198bd061a0c5957d24469eeb961f04e2e721a22ed8ab620b388d15e",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/tdk_apex",
+    "configuration": "sample.sensor.icm42670.apex",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "adcb9adc6c0c910ba4aef512d94aad9816ada40c5017032855ee71139002678f",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/sensor/thermometer",
+    "configuration": "sample.sensor.thermometer",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "fixture": "sensor_ambient_temp",
+      "type": "multi_line",
+      "regex": [
+        "Thermometer Example (.*)",
+        "Temperature device is 0x[0-9|a-z]+, name is [a-z|0-9]+@[a-z|0-9]+",
+        "Temperature is [0-9|.]+\u00b0C"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "74f83644a41ad02c8274a3c1cb4eb973fc465e849d54e9d364907f3f9577a640",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/bindesc/hello_bindesc",
+    "configuration": "sample.bindesc",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "360d61dabd8251b63d1dfa47ae04df12115224c4a9684cb837ce199a362ccf0e",
+    "config_sha256": "e7ab17cb110c51041fe6b7a233c0e1d7e5fd75f8214667f9e1d6f8c4dd26b575",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Zephyr version: ",
+        "App version: 1.0.0",
+        "Build time: ",
+        "Compiler: ",
+        "my_string: Hello world!",
+        "my_int: 5",
+        "my_bytes: 01 02 03 04"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "dfad88a21b9d681ec8c54b19feb7eb615449a818d7964334c4264558fcc323e0",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/bindesc/read_bindesc",
+    "configuration": "sample.bindesc.read_bindesc",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "a998a95dfde0e137e0bfdc6cd1dff1ec10062d51f60522d8028de78d0fd81bd4",
+    "config_sha256": "90cf1bbb51a14c0d39ca3b0addde1f8e5f74c0fb416e0a13ef044d8bc5a5e9a6",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Reading using memory mapped flash",
+        "Zephyr version:",
+        "Reading using RAM",
+        "Zephyr version number:",
+        "my_bytes:"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "4347064ce558f3ad47abc2256adb66b7fd8c9a5724ac01c9819e53f6e7837d2e",
+    "evidence_source": "samples/subsys/bindesc/read_bindesc/src/main.c (shell dynamic commands also dynamic_cmd.c)",
+    "campaign": "zephyr-exercises"
+  },
+  {
+    "application": "samples/subsys/console/echo",
+    "configuration": "sample.console.echo",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "03c8467584ae9b3b7a19eaaae8dfc9388d2972d1cc1face733d7f3e33503d153",
+    "config_sha256": "c1c2f3e9e113f6ec23def1d50ac2e3de71493c987895747e49816fbc95cc8d7f",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "census-echo"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "8bf0d3f5cf069f180ce60ce385e1c755ecf82296bb3ee2ade32913472df22ab4",
+    "evidence_source": "samples/subsys/console/echo/src/main.c (shell dynamic commands also dynamic_cmd.c)",
+    "commands": [
+      "census-echo"
+    ],
+    "prompt": "Start typing characters",
+    "prompts": [
+      "Start typing characters",
+      "census-echo"
+    ],
+    "line_ending": "\r",
+    "campaign": "zephyr-serial"
+  },
+  {
+    "application": "samples/subsys/console/getchar",
+    "configuration": "sample.console.getchar",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "541d26704b272479465382ecbf2e8492ec5fbad6d0cbc65d34c0a1cff6ae5db6",
+    "config_sha256": "7b0c229f5fe738f454ccf55d3281ed1eb821d8e07f5727707c2f93f1cc4eb6ef",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "char: \\[0x61\\] a",
+        "char: \\[0x62\\] b",
+        "char: \\[0x63\\] c"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "dd3278eed69f70732466736a51f06e9d7a8be602563a647c408f4774f3123026",
+    "evidence_source": "samples/subsys/console/getchar/src/main.c (shell dynamic commands also dynamic_cmd.c)",
+    "commands": [
+      "abc"
+    ],
+    "prompt": "Start typing characters",
+    "prompts": [
+      "Start typing characters",
+      "char: [0x63] c"
+    ],
+    "line_ending": "\r",
+    "campaign": "zephyr-serial"
+  },
+  {
+    "application": "samples/subsys/console/getline",
+    "configuration": "sample.console.getline",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "ec344126d796b49b823705529952f8fcff86d0f531986e638a75306db0f2b253",
+    "config_sha256": "6f01c34fc2c3e44a280086b999993fe5a2235d536d3b43831a5dcf20afd91378",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "line: census0",
+        "line: census1",
+        "line: census2",
+        "line: census3",
+        "line: census4",
+        "line: census5",
+        "line: census6",
+        "line: census7",
+        "line: census8",
+        "line: census9"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "721e96196fbe3158b7443e52c128f80858998b85e95fd828692875c99ada10df",
+    "evidence_source": "samples/subsys/console/getline/src/main.c (shell dynamic commands also dynamic_cmd.c)",
+    "commands": [
+      "census0",
+      "census1",
+      "census2",
+      "census3",
+      "census4",
+      "census5",
+      "census6",
+      "census7",
+      "census8",
+      "census9"
+    ],
+    "prompt": "Enter a line",
+    "prompts": [
+      "Enter a line",
+      "last char was: 0x30",
+      "last char was: 0x31",
+      "last char was: 0x32",
+      "last char was: 0x33",
+      "last char was: 0x34",
+      "last char was: 0x35",
+      "last char was: 0x36",
+      "last char was: 0x37",
+      "last char was: 0x38",
+      "last char was: 0x39"
+    ],
+    "line_ending": "\r",
+    "campaign": "zephyr-serial"
+  },
+  {
+    "application": "samples/subsys/display/lvgl",
+    "configuration": "sample.display.lvgl.gui",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "none",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "8ccf33e51cb13f688350e6c9cfc928ab664501ab345ce43aeadd9cec759096bb",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/fs/fs_sample",
+    "configuration": "sample.filesystem.fat_fs.has_sdmmc_disk",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "686489336b5a4382015802e1c417eb5581a88ff0c7d37026fd902bf9b20e2b1c",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/input/input_dump",
+    "configuration": "sample.input.input_dump",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "94a395713396783564b11906e7dd75d70d71b5678f1ee48ad415b153d8d4c1ee",
+    "config_sha256": "e0b97153a6f4e615372cd1674ccba8f826adf46a2a6f952db7e3b93a016a2e8f",
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "dfbfca2eeb66b4a376b0306463e271e5ec53ed5c4f5e969161b9086876de35f3",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/ipc/ipc_service/static_vrings",
+    "configuration": "sample.ipc.static_vrings",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "IPC-service HOST \\[INST 0 - ENDP A\\] demo started",
+        "IPC-service HOST \\[INST 0 - ENDP B\\] demo started",
+        "IPC-service HOST \\[INST 1\\] demo started",
+        "IPC-service HOST \\[INST 0 - ENDP A\\] demo ended\\.",
+        "IPC-service HOST \\[INST 0 - ENDP B\\] demo ended\\.",
+        "IPC-service HOST \\[INST 1\\] demo ended\\."
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "3d09ae6e8a265104b223a79d7e9cc1acf579a6e8ef581e9ba415f1e64e810a42",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/ipc/openamp",
+    "configuration": "sample.ipc.openamp",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "Master core received a message: 1",
+        "Master core received a message: 99",
+        "OpenAMP demo ended."
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "382739790dc07132b2e9f3937302aa42806faab6710b96ce67d15f458f0999f2",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/ipc/openamp/remote",
+    "configuration": "sample.ipc.openamp.remote",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "remote",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "3380e9323b6d35f1886ac6d62c3e0c407faf647a181f1659947a2b6b584c048b",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/llext/edk/app",
+    "configuration": "sample.edk.app",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": null,
+    "binary_sha256": "c30506914c7d6d39159755376e7905912fac0397a3b35a95ddb3514558358540",
+    "config_sha256": "57536a5046ee376578a2cd87ecdd38a899eb732378526882dfbfee1f833626f6",
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "a357b7cbaa71f7653d20e29d0ec3d5f3905a42af4acadb4fe68b0cef229bb488",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/llext/modules",
+    "configuration": "sample.llext.modules.builtin_build",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "f9e2ab51af1d8d3ca4f28ff262c7b96865246d37db1adc943aafba2b3f825b8f",
+    "config_sha256": "40344f8a5534b22b3d07881c5daa18da802cc3a410d551ea06c46d478c10488c",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Hello, world, from the main binary!"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "76e3d6585a6257d1ae678b689f634068feb142671e3e2a5abce818daa0f9b39f",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/llext/shell_loader",
+    "configuration": "sample.llext.shell",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "3f6aa1762ac3692f86b4e92cef76c5d303f7b45bb26273626ceac5330c10204d",
+    "config_sha256": "22b16278114ad6535ce2d76927175dbe05fc6ff4f3aadb6d7b47eb5134cedaf5",
+    "harness": "keyboard",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "99815f45b44cadfd69a61bf5181172ac447635284118cac185cc233977cfadf6",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/logging/dictionary",
+    "configuration": "sample.logger.basic.dictionary",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "44271c816a620ba7b6cf341b077df7822d99d4d393663d773d488a2a95810e41",
+    "config_sha256": "6b9c317bf13f1b71649d6ee24ab8136ac092665c65e00df76612b67ed3980e0a",
+    "harness": "unknown",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "a9cd208d652cb170c893eb6e1dd8ef17bdcb37e78ca1b20f0208e244c4d18694",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/logging/logger",
+    "configuration": "sample.logger.basic",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "ad0f242d3c8cc9cf9fc43eeea6952198153d8873ee5d824a79dbb0206bf63145",
+    "config_sha256": "eadda21d46f9095bb8c9fb7c7000353c0432c5e8ff5f58685bfcb57606986836",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Instance level logging showcase",
+        "Changing filter to warning",
+        "Disabling logging",
+        "Severity levels showcase",
+        "Logging performance showcase",
+        "Logs from external logging system showcase"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "5cd60c3a7b266d71411542622c1f36469a0043fb699fdb464c7f0b3e48df5ecb",
+    "campaign": "zephyr-exercises"
+  },
+  {
+    "application": "samples/subsys/mgmt/osdp/control_panel",
+    "configuration": "sample.mgmt.osdp.control_panel",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "osdp",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "b3f960d876d17099a24b72ace940dc6dab0f35aa329115e2005726ae0fe7b814",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/mgmt/osdp/peripheral_device",
+    "configuration": "sample.mgmt.osdp.peripheral_device",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "osdp",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "822558bdccbdb3e2a0bfe14249bd59c7106d5aa4bb990a493ad98749453499a6",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/pm/device_pm",
+    "configuration": "sample.power.ospm.dev_idle_pm",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "34d75575fd8dade95ed0ea7d291187f048f8f83a836b74cff3e4892068cec9da",
+    "config_sha256": "8b77171cf85f518472c4ef6f2cd77d892d1e99d6a7a43ab20dcc714f34f10f94",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "parent suspending\\.\\.",
+        "child suspending\\.\\.",
+        "Device PM sample app start",
+        "parent resuming\\.\\.",
+        "child resuming\\.\\.",
+        "Dummy device resumed",
+        "child suspending\\.\\.",
+        "parent suspending\\.\\.",
+        "Device PM sample app complete"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "532a6379291c477df9df9e85829ccc4ed7e5082e5ed198a3e91bb327ab535036",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/portability/cmsis_rtos_v1/philosophers",
+    "configuration": "sample.portability.cmsis_rtos_v1.philosopher",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "5b5e4e40f5c18925c91a2d43ad9750245f17f36f0dfd031c959c8b24c8dee48c",
+    "config_sha256": "9510a79cf0e6811a0a84f45f81f28a589f5ee212bce53b9f0ea2009eb4167db2",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        ".*STARVING.*",
+        ".*HOLDING.*",
+        ".*EATING.*",
+        ".*DROPPED ONE FORK.*",
+        ".*THINKING.*"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "39808c6d133fd67b90651029f3fb82c0ccc591b3f4032f98d6877cb70f36502c",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/portability/cmsis_rtos_v1/timer_synchronization",
+    "configuration": "sample.portability.cmsis_rtos_v1.timer_synchronization",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "9a8c2ce3466020cbe88c57ac556e2910890d4e3fb6a090081d14e8c3982c2871",
+    "config_sha256": "87c5b2ab93a67a8e12ae85dd4920bca761df93cabb1a200980bd7341fa98015a",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Wrote to message queue: (.*)",
+        "Read from message queue: (.*)",
+        "Sample execution successful"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "64c9257984eb482b47d92f18cfaf760bb09a47479cfc4970d7efa7cd829c052a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/portability/cmsis_rtos_v2/philosophers",
+    "configuration": "sample.portability.cmsis_rtos_v2.philosopher",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "8504e4b819174ee7e61550c38891ea01521c5337dfdfee6d8f54eb1bdcd88bce",
+    "config_sha256": "c0eb9b7fb52b5703d8b583698a67032c1fc582b891545ca43030b414ae4c1932",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        ".*STARVING.*",
+        ".*DROPPED ONE FORK.*",
+        ".*THINKING.*",
+        ".*EATING.*"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "a16e423666d278050ce9120a4acd59aa324f8a3b39edf4736c2abe40702e1b67",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/portability/cmsis_rtos_v2/timer_synchronization",
+    "configuration": "sample.portability.cmsis_rtos_v2.timer_synchronization",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "562b338d81039f3a3154a8281501bba1fdfad9575472d2a8b5dd77e623b49e71",
+    "config_sha256": "422ada471e2054c959e0aa0ec68323c0e2d5370c56910737cd23a574c8ac32ee",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Wrote to message queue: (.*)",
+        "Read from message queue: (.*)",
+        "Sample execution successful"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "aaf560ad191080422d8a8998fb986aaf93c798a46dad0d3c2d77dc039fe1e26a",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/profiling/perf",
+    "configuration": "sample.perf",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "pytest",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "204f9e6b4c56b9b058a0c07f7795267235cd379fa4b777d17ab0bc37498aa949",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/rtio/sensor_batch_processing",
+    "configuration": "sample.rtio.sensor_batch_processing",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "c35a95e93f981b284395e888fb5b7492802dbfb3719d2d4d1a061736296a9c8c",
+    "config_sha256": "924340f7bf2e70d936671822348ace81d470a302b557133dcaff5cee382adf98",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "(.*)Submitting (.*) read requests",
+        "(.*)Start processing (.*) samples",
+        "(.*)Finished processing (.*) samples"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "eef2ea84556d0a133476ed0650c6943b8be75e5422d59ff93eee298826a21e38",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/settings",
+    "configuration": "sample.subsys.settings",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "01a9a65e0432a6b232d240fcb5548c296775135c090728755d5aada2d5009178",
+    "config_sha256": "d0adf91aac161d8c97d813fcf91ebec0143d8b0691d9e5cf8e5a43058efbe6ae",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "subtree <alpha> handler registered: OK",
+        "# iteration 0",
+        "[.]*<alpha/length> value exist in the storage",
+        "[.]*Can\\'t to load the <alpha/length> value as expected",
+        "<gamma> = 0 \\(default\\)",
+        "# iteration 1",
+        "<alpha/length/2> = 59",
+        "# iteration 2",
+        "<alpha/length/1> = 42",
+        "# iteration 3",
+        "<alpha/beta/voltage> = -3100",
+        "# iteration 4",
+        "<alpha/beta/source> = abcd",
+        "# iteration 5",
+        "<alpha/angle/1> = 5",
+        "<alpha/beta/source> is not compatible with the application",
+        "direct.length = 100",
+        "direct.length_1 = 46",
+        "direct.length_2 = 54",
+        "<gamma> = 5",
+        "The settings destination off the key <alpha/beta/source> has got value: \"RT\"",
+        "String value \"rtos\" was retrieved from the settings destination off the key <alpha/beta/source>"
+      ]
+    },
+    "timeout": 20,
+    "source_test_sha256": "1ec321ec52bf550f2c8098deee822bfe51548848e77d194c6428b14a444e1cc8",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/shell/devmem_load",
+    "configuration": "sample.devmem_load.polled",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "a5706b7b9314b7450703e077d7a6af92cdcfcb0ad2b9ed3a165f0991c7f604e1",
+    "config_sha256": "33ef2d29f49d42bc990b1ea2136ecdc01349fe57d594b9339360d9efbc8487cc",
+    "harness": "keyboard",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "895ecbf73f673fe87dae8e0b20a986d9ed742b5f9f060272e9b686e0c7ce9202",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/shell/shell_module",
+    "configuration": "sample.shell.shell_module",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "be2b60a657f7629420754fe5bbf6731997681c09e575165f7dd2c069adbabcdf",
+    "config_sha256": "a42329e2d35b37b4f0fd39a1fe0fd6eb0d64814e71f831b96ebfbceb81679b9f",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "pong",
+        "command added successfully",
+        "dynamic command: census",
+        "command removed successfully",
+        "argc = 4"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "c37c65b3bb0ec3c7986c087f82578be0bd76d052815fad9b83e01f594663b40e",
+    "evidence_source": "samples/subsys/shell/shell_module/src/main.c (shell dynamic commands also dynamic_cmd.c)",
+    "commands": [
+      "demo ping",
+      "dynamic add census",
+      "dynamic execute census",
+      "dynamic remove census",
+      "demo params a b c"
+    ],
+    "prompt": "uart:~$ ",
+    "prompts": [
+      "uart:~$ ",
+      "uart:~$ ",
+      "uart:~$ ",
+      "uart:~$ ",
+      "uart:~$ ",
+      "uart:~$ "
+    ],
+    "line_ending": "\r",
+    "campaign": "zephyr-serial"
+  },
+  {
+    "application": "samples/subsys/smf/hsm_psicc2",
+    "configuration": "sample.smf.hsm_psicc2",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "b0e41e3a760ae024915f25eb04b4b516e21a9f1797b3e941dec9532f18e74f30",
+    "config_sha256": "4f877638b9a1f16d76f3098069b61a406ab862f3a50436fdea13621a9ef459ca",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        ".*<inf> hsm_psicc2_thread: initial_entry.*",
+        ".*<inf> hsm_psicc2_thread: s_entry.*",
+        ".*<inf> hsm_psicc2_thread: s2_entry.*",
+        ".*<inf> hsm_psicc2_thread: s21_entry.*",
+        ".*<inf> hsm_psicc2_thread: s211_entry.*"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "23d9a3db194ee56ea5ceadca1c12c145231148d9ccaa3678e5fc1b66423bbd69",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/smf/smf_calculator",
+    "configuration": "sample.smf.smf_calculator",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "None",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": null,
+    "config_sha256": null,
+    "harness": "none",
+    "harness_config": {},
+    "timeout": 60,
+    "source_test_sha256": "ba1edd75bcc0f89165f4846158fc627b04a16358dd73614c9b67d6b82d23bb0d",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/task_wdt",
+    "configuration": "sample.task_wdt",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "2f95d301107f2d1c021ef9fc96b7ac2fea917eb993d19f2e8e1e0761d74117ff",
+    "config_sha256": "4143217f2a932f31ebb61156b7623f3b6c93fe830943cbcef775745a258916cd",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Task watchdog sample application.",
+        "Control thread started.",
+        "Main thread still alive...",
+        "Control thread getting stuck...",
+        "Task watchdog channel 1 callback, thread: control",
+        "Resetting device...(.*)",
+        "Task watchdog sample application."
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "df924483d0ed5e73a78ac89751cd76f439e50e7ec1eedb41731211f6acdd6138",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/testsuite/pytest/shell",
+    "configuration": "sample.harness.shell",
+    "family": "Zephyr",
+    "cohort": "test_fixture",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "c90a13890d3c910f464f1befddab6b5891b370630a34165e0ddedbbc707b0e7b",
+    "config_sha256": "d6746d43d05ccb985f15d417b61bfc1451fcc94c7162ca8fa96e29dc1ffceb77",
+    "harness": "shell",
+    "harness_config": {
+      "shell_commands": [
+        {
+          "command": "kernel cycles",
+          "expected": "cycles: .* hw cycles"
+        },
+        {
+          "command": "kernel version",
+          "expected": "Zephyr version .*"
+        },
+        {
+          "command": "kernel sleep 100"
+        }
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "85275c8d39dd3a73ebb25a65f36fd8af32abb4d68a21a4ad17a1e9b1101edace",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/tracing",
+    "configuration": "sample.tracing.gpio",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "00c1b98bc6841c4b6f53afde473a9a7289c665ab34caf275269fc386027cbe56",
+    "config_sha256": "0b318cd421212f87a10bf9583061e34da28356eae26ce9d9899080aaad5cf333",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "port: gpio_emul, pin: [01] flags: (.*)",
+        "port: gpio_emul, pin: [01] ret: 0",
+        "port: gpio_emul, pins: [01]",
+        "port: gpio_emul, ret: 0",
+        "Interrupt detected!",
+        "thread_a: Hello World from (.*)!",
+        "thread_b: Hello World from (.*)!",
+        "sys_trace_.*_user.*"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "c03fc5d50a2a0629047679d60ebd7a88fd41bfe0367a0cd5bfa50730f468e76b",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/zbus/benchmark",
+    "configuration": "sample.zbus.benchmark_async",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "a751c1cf499919a9cf3a8db1a857bcb9044d86351e6a78fed42356f89343a22b",
+    "config_sha256": "747cffb62daa7b9e93501df6858c2b3bd60befe0d8ac7bc7e978a33eb0203ac3",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "I: Benchmark 1 to 8 using LISTENERS to transmit with message size: 256 bytes",
+        "I: Bytes sent = 262144, received = 262144",
+        "I: Average data rate: (\\d+).(\\d+)MB/s",
+        "I: Duration: (\\d+).(\\d+)s",
+        "@(.*)"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "dd27c1ad575faad0a7f57c41f8d6579268edaea3140ba0ff88a8b87ba98923c2",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/zbus/confirmed_channel",
+    "configuration": "sample.zbus.confirmed_message",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "8dfb5f88fe1f45e6a1051efe110c046f955830e7ab692eca1e72be54b5748cb3",
+    "config_sha256": "dcee9abebd8673b54463acb301d0f1d70b002d29c1cf2030624521667c6f25ec",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "I: From listener -> Confirmed message payload = 0",
+        "I: From bar_sub1 subscriber -> Confirmed message payload = 0",
+        "I: From bar_sub2 subscriber -> Confirmed message payload = 0",
+        "I: From bar_sub3 subscriber -> Confirmed message payload = 0",
+        "I: From listener -> Confirmed message payload = 1",
+        "I: From bar_sub1 subscriber -> Confirmed message payload = 1",
+        "I: From bar_sub2 subscriber -> Confirmed message payload = 1",
+        "I: From bar_sub3 subscriber -> Confirmed message payload = 1",
+        "I: From listener -> Confirmed message payload = 2",
+        "I: From bar_sub1 subscriber -> Confirmed message payload = 2",
+        "I: From bar_sub2 subscriber -> Confirmed message payload = 2",
+        "I: From bar_sub3 subscriber -> Confirmed message payload = 2"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "78f885ef61864e5b40f47d0b50dc892cf9b9900e5cceb44b565185f2e3e8e1b0",
+    "campaign": "zephyr-exercises"
+  },
+  {
+    "application": "samples/subsys/zbus/dyn_channel",
+    "configuration": "sample.zbus.dyn_channel",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "4d9ee5fbf36ae0c00067ec3874c0c6274b6aac81488cecc926ebfddb7ea4a7b1",
+    "config_sha256": "e475bb12f74bb21c621aac722008244f00447e7a406cb4add0c7bfb76455bd39",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "W: size=01",
+        "W: Content",
+        "W: 00                      |.",
+        "W: size=02",
+        "W: Content",
+        "W: 01 01                   |..",
+        "W: size=03",
+        "W: Content",
+        "W: 00 00 00                |...",
+        "W: size=04",
+        "W: Content",
+        "W: 03 03 03 03             |....",
+        "W: size=05",
+        "W: Content",
+        "W: 00 00 00 00 00          |.....",
+        "W: size=06",
+        "W: Content",
+        "W: 05 05 05 05 05 05       |......",
+        "W: size=07",
+        "W: Content",
+        "W: 00 00 00 00 00 00 00    |.......",
+        "W: size=08",
+        "W: Content",
+        "W: 07 07 07 07 07 07 07 07 |........",
+        "W: size=09",
+        "W: Content",
+        "W: 00 00 00 00 00 00 00 00 |........",
+        "W: 00                      |.",
+        "W: size=10",
+        "W: Content",
+        "W: 09 09 09 09 09 09 09 09 |........",
+        "W: 09 09                   |..",
+        "W: size=11",
+        "W: Content",
+        "W: 00 00 00 00 00 00 00 00 |........",
+        "W: 00 00 00                |...",
+        "W: size=12",
+        "W: Content",
+        "W: 0b 0b 0b 0b 0b 0b 0b 0b |........",
+        "W: 0b 0b 0b 0b             |....",
+        "W: size=13",
+        "W: Content",
+        "W: 00 00 00 00 00 00 00 00 |........",
+        "W: 00 00 00 00 00          |.....",
+        "W: size=14",
+        "W: Content",
+        "W: 0d 0d 0d 0d 0d 0d 0d 0d |........",
+        "W: 0d 0d 0d 0d 0d 0d       |......",
+        "W: size=15",
+        "W: Content",
+        "W: 00 00 00 00 00 00 00 00 |........",
+        "W: 00 00 00 00 00 00 00    |.......",
+        "W: size=16",
+        "W: Content",
+        "W: 0f 0f 0f 0f 0f 0f 0f 0f |........",
+        "W: 0f 0f 0f 0f 0f 0f 0f 0f |........"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "283e0824048140c9650407a3eaa59320908bd0cd805b8770d04c95e7d2aaab14",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/zbus/hello_world",
+    "configuration": "sample.zbus.hello_world",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "3064faced7de0a63e7ddc8cfabfa623d3e680da8297d68ae08086e0011c79c04",
+    "config_sha256": "92a74fc1718d0fdb20dfdec873d6d3ae2199d86b6063b0785bea38a753a1b937",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "I: Sensor sample started raw reading, version 0.1-2!",
+        "I: Channel list:",
+        "I: 0 - Channel acc_data_chan:",
+        "I:       Message size: 12",
+        "I:       Observers:",
+        "I:       - foo_lis",
+        "I:       - bar_sub",
+        "I: 1 - Channel simple_chan:",
+        "I: 2 - Channel version_chan:",
+        "I:       Message size: 4",
+        "I: Observers list:",
+        "I: 0 - Subscriber bar_sub",
+        "I: 1 - Listener foo_lis",
+        "I: From subscriber -> Acc x=1, y=1, z=1",
+        "I: From listener -> Acc x=1, y=1, z=1",
+        "I: From subscriber -> Acc x=2, y=2, z=2",
+        "I: From listener -> Acc x=2, y=2, z=2",
+        "I: Pub a valid value to a channel with validator successfully.",
+        "I: Pub an invalid value to a channel with validator successfully."
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "a8b8376949fbc549545b443caa2a694402d964ba2c28abdac89ed7b9f8cb9d6c",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/zbus/msg_subscriber",
+    "configuration": "sample.zbus.msg_subscriber_dynamic",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "1df6967b36b44798c82b330d7c559fc42419ff2b0971b2ad62bc3b1fd90e1bee",
+    "config_sha256": "e831e381ee6f5acc288dabad55f7c1ae1a5794eb1ebea850e84c39d801b34724",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "^.*?I: ----> Publishing to acc_data_chan channel",
+        "^.*?I:  AL Memory allocated \\d{1,3} bytes. Total allocated \\d{1,3} bytes$",
+        "^.*?I:  FR Memory freed \\d{1,3} bytes. Total allocated 0 bytes$",
+        "^.*?D:  0 -> bar_sub1",
+        "^.*?D:  1 -> bar_msg_sub1",
+        "^.*?D:  2 -> bar_msg_sub2",
+        "^.*?D:  3 -> bar_msg_sub3",
+        "^.*?D:  4 -> bar_msg_sub4",
+        "^.*?D:  5 -> bar_msg_sub5",
+        "^.*?D:  6 -> bar_msg_sub6",
+        "^.*?D:  7 -> bar_msg_sub7",
+        "^.*?D:  8 -> bar_msg_sub8",
+        "^.*?D:  9 -> bar_msg_sub9",
+        "^.*?D:  10 -> foo_lis",
+        "^.*?D:  11 -> bar_msg_sub10",
+        "^.*?D:  12 -> bar_msg_sub11",
+        "^.*?D:  13 -> bar_msg_sub12",
+        "^.*?D:  14 -> bar_msg_sub13",
+        "^.*?D:  15 -> bar_msg_sub14",
+        "^.*?D:  16 -> bar_msg_sub15",
+        "^.*?D:  17 -> bar_msg_sub16",
+        "^.*?D:  18 -> bar_sub2",
+        "^.*?I: From listener foo_lis -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub1 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub2 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub3 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub4 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub5 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub6 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub7 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub8 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub9 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub10 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub11 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub12 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub13 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub14 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub15 -> Acc x=1, y=10, z=100",
+        "^.*?I: From msg subscriber bar_msg_sub16 -> Acc x=1, y=10, z=100",
+        "^.*?I: From subscriber bar_sub1 -> Acc x=1, y=10, z=100",
+        "^.*?I: From subscriber bar_sub2 -> Acc x=1, y=10, z=100",
+        "^.*?I: From listener foo_lis -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub1 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub2 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub3 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub4 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub5 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub6 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub7 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub8 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub9 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub10 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub11 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub12 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub13 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub14 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub15 -> Acc x=2, y=20, z=200",
+        "^.*?I: From msg subscriber bar_msg_sub16 -> Acc x=2, y=20, z=200",
+        "^.*?I: From subscriber bar_sub1 -> Acc x=2, y=20, z=200",
+        "^.*?I: From subscriber bar_sub2 -> Acc x=2, y=20, z=200",
+        "^.*?I: From listener foo_lis -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub1 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub2 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub3 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub4 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub5 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub6 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub7 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub8 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub9 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub10 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub11 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub12 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub13 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub14 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub15 -> Acc x=3, y=30, z=300",
+        "^.*?I: From msg subscriber bar_msg_sub16 -> Acc x=3, y=30, z=300",
+        "^.*?I: From subscriber bar_sub1 -> Acc x=3, y=30, z=300",
+        "^.*?I: From subscriber bar_sub2 -> Acc x=3, y=30, z=300"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "78dfd7bdf635a9d87f14fa9aba678deb2b13b968e15122b5c035ef766befd2ef",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/zbus/priority_boost",
+    "configuration": "sample.zbus.non_priority_boost",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "967737056ca3b0ff2bf68dedc94288db9fa0657e6e5f956c924c3c24bfb0c7e5",
+    "config_sha256": "4c7ed03a2223e677f7c7c64b6b4f80d3b33b07e26b1886e745a38e273fdf1c2d",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "I: 0 -> T1: prio before 5",
+        "I: 0 ---> L1: T1 prio 5",
+        "I: 0 ---> L2: T1 prio 5",
+        "I: 0 -> T1: prio after 5",
+        "I: 1 -> T1: prio before 5",
+        "I: 1 ---> L1: T1 prio 5",
+        "I: 1 ---> L2: T1 prio 5",
+        "I: 1 -> T1: prio after 5",
+        "I: 2 -> T1: prio before 5",
+        "I: 2 ---> L1: T1 prio 5",
+        "I: 2 ---> L2: T1 prio 5",
+        "I: 2 -> T1: prio after 5",
+        "I: 3 -> T1: prio before 5",
+        "I: 3 ---> L1: T1 prio 5",
+        "I: 3 ---> L2: T1 prio 5",
+        "I: 3 -> T1: prio after 5",
+        "I: 4 -> T1: prio before 5",
+        "I: 4 ---> L1: T1 prio 5",
+        "I: 4 ---> L2: T1 prio 5",
+        "I: 4 -> T1: prio after 5",
+        "I: 5 -> T1: prio before 5",
+        "I: 5 ---> L1: T1 prio 5",
+        "I: 5 ---> L2: T1 prio 5",
+        "I: 5 -> T1: prio after 5",
+        "I: 6 -> T1: prio before 5",
+        "I: 6 ---> L1: T1 prio 5",
+        "I: 6 ---> L2: T1 prio 5",
+        "I: 6 -> T1: prio after 5"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "443d34687909b15712cb6e3b143013a775c810e601bef55e3a5c78dbf520f64b",
+    "campaign": "zephyr-exercises"
+  },
+  {
+    "application": "samples/subsys/zbus/runtime_obs_registration",
+    "configuration": "sample.zbus.runtime_os_registration",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "15186e84bf73905159a09f6bba81b669f774a3826c487540c3dfa9c74fb79133",
+    "config_sha256": "3ad7fc6eeec8fc24e065a53e43770421716d817445ee06227a183e5eb2c335e4",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        ".*I: System started, runtime observers statically allocated",
+        ".*I: Activating filter",
+        ".*I: Deactivating filter",
+        ".*I: Bypass filter",
+        ".*I: Disable bypass filter",
+        ".*I:  >-- Raw data fetched",
+        ".*I:  -|- Filtering data",
+        ".*I:  --> Consuming data: Acc x=0, y=0, z=0",
+        ".*I:  --> Consuming data: Acc x=2, y=2, z=2",
+        ".*I:  --> Consuming data: Acc x=4, y=4, z=4",
+        ".*I:  --> Consuming data: Acc x=6, y=6, z=6",
+        ".*I:  --> Consuming data: Acc x=7, y=7, z=7",
+        ".*I:  --> Consuming data: Acc x=8, y=8, z=8",
+        ".*I:  --> Consuming data: Acc x=9, y=9, z=9",
+        ".*I:  --> Consuming data: Acc x=10, y=10, z=10"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "bcddc97306dbba3e80e768ed627e31ad3324aab9cfd1158d057c647411d0481e",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/zbus/uart_bridge",
+    "configuration": "sample.zbus.uart_bridge_build",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "7a32716e58e52644c9bed75e8369288b5e2c4f8b69715cd7a18cd7343763a590",
+    "config_sha256": "f56b964e02b04883dcffb308a06b06800947324830f93b0af31b431b15a1b61a",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "D: Core sending start measurement with status 0",
+        "D: Peripheral sending sensor data",
+        "D: Bridge Started",
+        "D: Bridge send start_measurement",
+        "D: Bridge send sensor_data",
+        "D: Core sending start measurement with status 1"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "e294287388b3703f8c73738b0624c368a420bf8ea5fcad68c87ebd39c4a413db",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/subsys/zbus/work_queue",
+    "configuration": "sample.zbus.work_queue",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "760c35239427dd815beb095391c662c27e9fe6cba851d13f62506044ba8e91b8",
+    "config_sha256": "2585bf41e3bddc409ef4591ce09139eed99d959bf3c89cadeefa984fd29737c7",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": false,
+      "regex": [
+        "I: Sensor msg processed by CALLBACK fh1: temp = 10, press = 1, humidity = 100",
+        "I: Sensor msg processed by CALLBACK fh2: temp = 10, press = 1, humidity = 100",
+        "I: Sensor msg processed by CALLBACK fh3: temp = 10, press = 1, humidity = 100",
+        "I: Sensor msg processed by WORK QUEUE handler dh1: temp = 10, press = 1, humidity = 100",
+        "I: Sensor msg processed by WORK QUEUE handler dh2: temp = 10, press = 1, humidity = 100",
+        "I: Sensor msg processed by WORK QUEUE handler dh3: temp = 10, press = 1, humidity = 100",
+        "I: Sensor msg processed by THREAD handler 1: temp = 10, press = 1, humidity = 100",
+        "I: Sensor msg processed by THREAD handler 2: temp = 10, press = 1, humidity = 100",
+        "I: Sensor msg processed by THREAD handler 3: temp = 10, press = 1, humidity = 100",
+        "I: Sensor msg processed by CALLBACK fh1: temp = 20, press = 2, humidity = 200",
+        "I: Sensor msg processed by CALLBACK fh2: temp = 20, press = 2, humidity = 200",
+        "I: Sensor msg processed by CALLBACK fh3: temp = 20, press = 2, humidity = 200",
+        "I: Sensor msg processed by WORK QUEUE handler dh1: temp = 20, press = 2, humidity = 200",
+        "I: Sensor msg processed by WORK QUEUE handler dh2: temp = 20, press = 2, humidity = 200",
+        "I: Sensor msg processed by WORK QUEUE handler dh3: temp = 20, press = 2, humidity = 200",
+        "I: Sensor msg processed by THREAD handler 1: temp = 20, press = 2, humidity = 200",
+        "I: Sensor msg processed by THREAD handler 2: temp = 20, press = 2, humidity = 200",
+        "I: Sensor msg processed by THREAD handler 3: temp = 20, press = 2, humidity = 200"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "29e87e9d53a6949d2002fdeafa0022cfa81040dad7bb12d7b10e2b519342cb27",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/synchronization",
+    "configuration": "sample.kernel.synchronization",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": "Unknown Instance status",
+    "binary_sha256": "7bec73e6e5e8a7a5d44b47ae0d07967be5cb853d41e9fc7673d44cd5ed4126b7",
+    "config_sha256": "5e28fd1b0b40ea55a3f3a833ae2da4ad7060935551dfe5804cc95333cea1a4ca",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "regex": [
+        "thread_a: Hello World from (.*)!",
+        "thread_b: Hello World from (.*)!"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "a5dcf85dd377d6ed6af1cb8bc175bfa78b3cc98d0520de3da8f6f858adfe9f50",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/userspace/hello_world_user",
+    "configuration": "sample.helloworld",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": null,
+    "binary_sha256": "f083f50456d95a91d55860a02756527a08c15c919f3629213eeb30dbf07b50c2",
+    "config_sha256": "c085abe2468b22d34e26427065af55a248af45dfa34498b981e890d83e7a2e9c",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "Hello World from UserSpace! (.*)"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "8f55886f1c44817dcd268ebbc29f8648aa19bc839be40dd168fca238f3294e48",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/userspace/prod_consumer",
+    "configuration": "sample.userspace.prod_consumer",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": null,
+    "binary_sha256": "ca30d9504bc4017bb0b9af515f3914a6ff4599d0bf64254bd168419052d1aa07",
+    "config_sha256": "7568cddb137047fdae70d9bee6100331db6943364caccb415a3d62dde4202372",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "SUCCESS"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "def532bee4064d8d37518016765dc0b03ef34a48b2913d0ac3c0867dad109d04",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "samples/userspace/shared_mem",
+    "configuration": "sample.kernel.memory_protection.shared_mem",
+    "family": "Zephyr",
+    "cohort": "upstream_sample",
+    "board": "mps2/an385",
+    "build_status": "not run",
+    "build_reason": null,
+    "binary_sha256": "72629544a0a60923638e43f614a8e5ffebac7a33a513e51406abc1066633842c",
+    "config_sha256": "a28015949dd18cc19b5dcb9db4c7be4e1f6fdb2a8137a09050a74545b6a656d2",
+    "harness": "console",
+    "harness_config": {
+      "type": "one_line",
+      "regex": [
+        "MSG"
+      ]
+    },
+    "timeout": 60,
+    "source_test_sha256": "a70d56513d467b9def060f1c2d1f7470ac9ac8915efc547b254a088d96eaf8d9",
+    "campaign": "zephyr-base"
+  },
+  {
+    "application": "examples/advanced/bindist",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 5.023904261994176,
+    "binary_sha256": "4fd6159577d3653957af9c6b6e7921b48ced1ed6b883a5c59ebeac03f952c8b4",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/bindist/abc",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.0039796020137146115,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/opendsme",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.7653473289683461,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/pio_blink",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.2143154809018597,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/pio_blink/rpx0xx_pio_blink",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.032119066920131445,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/posix_select",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 7.679577762959525,
+    "binary_sha256": "effed3108dab687aa70fbd25136a25fab92d1acfc47291bfe2abe02dfc38ba15",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/psa_crypto",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 11.785594976041466,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/senml_saul",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 4.172180394059978,
+    "binary_sha256": "25e9f9979b2716f74a2788b5481245e1214b003d814d4c9e39fa3872ab33a396",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/suit_update",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.5150653580203652,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/thread_duel",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.9173573480220512,
+    "binary_sha256": "c62b6fee3b2d4b1e3c4d520f919a0bafc08ad062d1aeb0331a68f0e47c4f4257",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/twr_aloha",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.26443885604385287,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/usbus_minimal",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.16424366901628673,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/advanced/xipfs",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 5.623732718056999,
+    "binary_sha256": "f1340edf166e462503f18116805e7ae987f63685a67e1a04f5ee7339f7ff192a",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/basic/blinky",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 2.21803430095315,
+    "binary_sha256": "37a3045c0aaccd8999748db4bdf01df334d16fbd02c63d8a39c9aef755f6cf8c",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/basic/default",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 5.226676961989142,
+    "binary_sha256": "fa709f34321d1854fbbd19c8c7c1675b8f4791b5285a90e442a279176cd086c8",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/basic/filesystem",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 2.771003574016504,
+    "binary_sha256": "406ebd56e0e52e4a7de92afab588116f8436ef8628ad389b8c2484a9f6f59505",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/basic/hello-world",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.0160578390350565,
+    "binary_sha256": "41a4da79acc1a990e1cc9684e86f01836e314299aaa13ea857d41ae7c7019875",
+    "configuration": "microbit",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Hello World!",
+        "This board features"
+      ]
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/basic/ipc_pingpong",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.316379980999045,
+    "binary_sha256": "7835a5b403063e72ed7db422f5f3cb76b143ccdf88f8f624ca5878ac6e880365",
+    "configuration": "microbit",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "2nd: Got msg from",
+        "1st: Got msg with content 10"
+      ]
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/basic/leds_shell",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.8172999679809436,
+    "binary_sha256": "7b11a6d675d30f510d7d6dc5b7a08452e24fc2bdc312a76a0809fa33b6600a6a",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/basic/saul",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.666991904960014,
+    "binary_sha256": "4bf23d422e72a0e26661f052c60046e6decebb6caf57592f7bc6bf817e1ac358",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/basic/subfolders",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.3163502650568262,
+    "binary_sha256": "4ca4ae6f1aac19bb0b03514c7d08e6fe6d58cceee8ec9dc13e9317d19972ad10",
+    "configuration": "microbit",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "\\./main.c",
+        "\\./module/a.c",
+        "\\./folder/subfolder/c.c"
+      ]
+    },
+    "commands": [
+      "s"
+    ],
+    "prompt": "Help: Press s to start test",
+    "prompts": [
+      "Help: Press s to start test",
+      "./folder/subfolder/c.c"
+    ],
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-subfolders"
+  },
+  {
+    "application": "examples/basic/subfolders/external_modules/module",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.001691009965725243,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/basic/timer_periodic_wakeup",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.867316891090013,
+    "binary_sha256": "0df9d03acce214c7bd441f5dc19e8e963006ca7e9b240d9e3f94006d0fe97e4f",
+    "configuration": "microbit",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "periodic wakeup"
+      ]
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/guides/coap/client",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 6.375758968060836,
+    "binary_sha256": "83304bc3eaf6ac443d8c8660502e14bf1e850007a3194bc60ac13b9736f3c997",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/guides/coap/server",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 3.570657529984601,
+    "binary_sha256": "247db7200c42a0fbba9d732cb349d74bedcded7833a3b1882475f1b034235ef1",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/guides/creating_project",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.21627704706043,
+    "binary_sha256": "bb99202945110a23a98db24ca4005535282e12e3745d364e2d957498e9f72612",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/guides/gpio",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.4166842849226668,
+    "binary_sha256": "9da3164ccdfa82b879bd8efccbc482348ab98479e0994cf2f2873a6bea0cc32b",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/guides/saul",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.8174592519644648,
+    "binary_sha256": "36424caa7a806082f5b0aaf27620e562adc89c9081793edb545292f5ce9d14db",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/guides/shell",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.366597734973766,
+    "binary_sha256": "6d0755ed7fc8ff1407c8091a6f63b3838ea551549596dee818e6739606e7f551",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/guides/threads",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.2161990030435845,
+    "binary_sha256": "76bb29509c3489ad88f1e439380876a9205d8b8acb7f32b0856e5b7fe054c4d0",
+    "configuration": "microbit",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Hello, from the thread!",
+        "Hello, from the main thread!"
+      ]
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/guides/timers",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.4165695919655263,
+    "binary_sha256": "722281698013d2abe754e94963e1f196b973caa3d3d7f2b40e561256c23e4dc0",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/community/arduino_hello-world",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.16453951806761324,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/community/javascript",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 8.680298023042269,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/community/lua_REPL",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 3.3201460919808596,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/community/lua_basic",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.716839162982069,
+    "binary_sha256": "776407ff8add0c11ef9c770306b2cc26d2cef481e51a5fd2aa14e460347b04d0",
+    "configuration": "microbit",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Hello world, this is lua!"
+      ]
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/community/micropython",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 13.88932906393893,
+    "binary_sha256": "64137ce9b59c667288a90bd975557ecf09ffdcd9c3f7ca0ec9979a42f86da17a",
+    "configuration": "microbit",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "echo this! echo this! echo this! echo this!",
+        "^328350$"
+      ]
+    },
+    "commands": [
+      "print(\"echo this! \" * 4)",
+      "import riot",
+      "print(riot.thread_getpid())",
+      "print(sum(i*i for i in range(100)))"
+    ],
+    "prompt": ">>> ",
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-micropython"
+  },
+  {
+    "application": "examples/lang_support/community/wasm",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 9.636759773013182,
+    "binary_sha256": "06a011164a76700d8787092606e9f822a37578b2cbef7135ae9eff2450ed6fc1",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/community/wasm/wasm_sample",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 0.0078655049437657,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/official/riot_and_cpp",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.6676608639536425,
+    "binary_sha256": "2f86fe23c693abf5151eba718f7c129ab5dcfd377f67d42e7b4a7742afb3eaf4",
+    "configuration": "microbit",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "The vector vInts has been filled with",
+        "The content of vInts"
+      ]
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/official/rust-async",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.164528350927867,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/official/rust-gcoap",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.21435189805924892,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/lang_support/official/rust-hello-world",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.2644352229544893,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/ble/misc/skald_eddystone",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.9172515569953248,
+    "binary_sha256": "8b5e3ed11071130c0eb77379d6010cba7a66755557411c454ddc9fad1fe7abcb",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/ble/misc/skald_ibeacon",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 1.5668591840658337,
+    "binary_sha256": "3a4717059c37391fbe00774aa6d038bfd7af45095e6c9e7ca972b45d415d1380",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/ble/nimble/nimble_gatt",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 18.647139793960378,
+    "binary_sha256": "2d3b56cc929bbe1f02ccb492c47caff705751ff4d5cfa9f0677e5d8d64e04664",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/ble/nimble/nimble_heart_rate_sensor",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 7.377688348991796,
+    "binary_sha256": "5fb5dcc72d6c9ba3bbc98b09a41a2df49fe9579c80e1de2ace7ccce5a82f56a7",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/ble/nimble/nimble_scanner",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 9.433228933950886,
+    "binary_sha256": "72725479973a89fed4e251f6d1c3aada2692c886c7a98d4129771f3b3f148c58",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/coap/gcoap",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 5.273745630984195,
+    "binary_sha256": "305e2d188abda2abed4716c23e384bc8cf399476043f8d45cfe39caa7f21bbca",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/coap/gcoap_block_server",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 6.475787408067845,
+    "binary_sha256": "91b06a46071e87f83e2671c303a5d9ef5b8b94f6413aaaee000c385b98cb6a25",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/coap/gcoap_dtls",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 10.182874801917933,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/coap/gcoap_fileserver",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 6.125186744960956,
+    "binary_sha256": "849538c02f4a4d7e948a01c8cac8167d023c0990cc9076aeeddfdb8d99cc6ef0",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/coap/nanocoap_server",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 4.622240270022303,
+    "binary_sha256": "af0c0e4aa77cad9924ccb1a1c6016d496c037aae21200ccde7b1dc247e4796f0",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/coap/unicoap_message",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 2.4184053220087662,
+    "binary_sha256": "bd2d0c57f4b95b024fce835adf293d9718272e390d5bc45141f246f4421e0f30",
+    "configuration": "microbit",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Parsing a sample message",
+        "Creating a sample message",
+        "The final PDU has a size of"
+      ]
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/cord/cord_ep",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 6.176118348026648,
+    "binary_sha256": "98d58fd34d474031cfb7100d07bfabebb5ad83ff074e1b151beb0f7ccf73558f",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/cord/cord_epsim",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 4.472719892975874,
+    "binary_sha256": "57b956295da3a216c0a6bbb0728e2a9cdf2c0d43cb70b63e2e4f65f3077416da",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/cord/cord_lc",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 4.471992797916755,
+    "binary_sha256": "01c4aa406d21c5ecd94beec84afcf7b41f9f7a7cc110fc61ff3d363cfdeecb0d",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/dtls/dtls-echo",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 4.422121702926233,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/dtls/dtls-sock",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 4.573493382893503,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/dtls/dtls-wolfssl",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 14.240765489987098,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/gnrc/border_router",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 4.67259604902938,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/gnrc/lorawan",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 7.1276253330288455,
+    "binary_sha256": "7d3388040d33773bd26ec903ae8c763c2d6987ab03d51e28cf0f3b65b6dd6f35",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/gnrc/minimal",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 1.9175262899370864,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/gnrc/networking",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 7.880112921004184,
+    "binary_sha256": "e69f8f9e812bc63dc477b16579c006e079d8e96a5c124840ad7a2be809193a12",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/gnrc/networking_subnets",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 4.3227861820487306,
+    "binary_sha256": "f9c8ccf46593967013e34d3dd8d1b20c9fffdc51c435a4f32148cfb724ca322c",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/benchmark_udp",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 4.422819262021221,
+    "binary_sha256": "87ed83e4c5640d2b85d27017d2654b312bf7cbc88a5c9d056fab450ff6c1fde9",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/ccn-lite-relay",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 1.1660506170010194,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/lorawan",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.21489190799184144,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/lwm2m",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 14.991816898924299,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/openthread",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 0.21449563198257238,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/posix_sockets",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 4.021462884033099,
+    "binary_sha256": "29a306b8f3e966896c0a1fc07884f2725d93f0c1f03f69bd65a0aa11083a830c",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/sniffer",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 2.2686452970374376,
+    "binary_sha256": "4b57646894826a83c3eeceb07684b90f77cf0565db08f860494765defb0345e7",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/sock_tcp_echo",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 4.021688087959774,
+    "binary_sha256": "efdf3c383ec89b55443e277260cf59af5168de2cbd792b048ff87c241f2ab41e",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/spectrum-scanner",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 3.0702688089804724,
+    "binary_sha256": "50f73d08667475c8325befbaf143a3316678c1ea3ddd52c1580354423dc0e1ec",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/misc/telnet_server",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 4.272047512000427,
+    "binary_sha256": "5bfe3c8e3c678c5153010a000a3fdcb7a64d4ab73de7ccd44bf6f95af0efaffd",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/mqtt/asymcute_mqttsn",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 3.8211734810611233,
+    "binary_sha256": "5417c29a84989907fdadc5c42961e2d9822640bc16a21be7449e7e480c96ff26",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/mqtt/emcute_mqttsn",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "built",
+    "returncode": 0,
+    "wall_seconds": 3.7216294780373573,
+    "binary_sha256": "aa885a5d3604e91755909d44a5e8b7af58441f4febfdc945cbd97d835c251686",
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "examples/networking/mqtt/paho-mqtt",
+    "cohort": "upstream_sample",
+    "family": "RIOT",
+    "board": "microbit",
+    "build_status": "build_error",
+    "returncode": 2,
+    "wall_seconds": 5.674792964011431,
+    "binary_sha256": null,
+    "configuration": "microbit",
+    "harness": "unknown",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": []
+    },
+    "allocator_coverage": "declared libc, TLSF, memarray and MicroPython GC entry layers; never sum layers",
+    "campaign": "riot-base"
+  },
+  {
+    "application": "apps/json",
+    "configuration": "qemu-armv7a:nsh+applications",
+    "family": "NuttX",
+    "cohort": "upstream_application",
+    "board": "qemu-armv7a",
+    "build_status": "built",
+    "binary_sha256": "58a96e0d5828f80e85a4def3973fde83e3aff911e85eebbf40c5477d1b82e249",
+    "config_sha256": "f1d703be48959fa2c7b53d056fb60914d2e27187335c20c5f250b4b395411860",
+    "commands": [
+      "json",
+      "json",
+      "json",
+      "json",
+      "json",
+      "json",
+      "json",
+      "json",
+      "json",
+      "json"
+    ],
+    "prompt": "nsh> ",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\"",
+        "\"City\":\\s+\"SUNNYVALE\""
+      ]
+    },
+    "campaign": "nuttx-applications"
+  },
+  {
+    "application": "apps/lua",
+    "configuration": "qemu-armv7a:nsh+applications",
+    "family": "NuttX",
+    "cohort": "upstream_application",
+    "board": "qemu-armv7a",
+    "build_status": "built",
+    "binary_sha256": "58a96e0d5828f80e85a4def3973fde83e3aff911e85eebbf40c5477d1b82e249",
+    "config_sha256": "f1d703be48959fa2c7b53d056fb60914d2e27187335c20c5f250b4b395411860",
+    "commands": [
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'",
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'",
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'",
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'",
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'",
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'",
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'",
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'",
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'",
+      "lua -e 'local t={};for i=1,100 do t[i]={i} end;print(#t)'"
+    ],
+    "prompt": "nsh> ",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "^100$",
+        "^100$",
+        "^100$",
+        "^100$",
+        "^100$",
+        "^100$",
+        "^100$",
+        "^100$",
+        "^100$",
+        "^100$"
+      ]
+    },
+    "campaign": "nuttx-applications"
+  },
+  {
+    "application": "apps/pipe",
+    "configuration": "qemu-armv7a:nsh+applications",
+    "family": "NuttX",
+    "cohort": "upstream_application",
+    "board": "qemu-armv7a",
+    "build_status": "built",
+    "binary_sha256": "58a96e0d5828f80e85a4def3973fde83e3aff911e85eebbf40c5477d1b82e249",
+    "config_sha256": "f1d703be48959fa2c7b53d056fb60914d2e27187335c20c5f250b4b395411860",
+    "commands": [
+      "pipe"
+    ],
+    "prompt": "nsh> ",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "pipe_main: PIPE redirection test PASSED",
+        "pipe_main: PIPE test PASSED"
+      ]
+    },
+    "campaign": "nuttx-applications"
+  },
+  {
+    "application": "apps/popen",
+    "configuration": "qemu-armv7a:nsh+applications",
+    "family": "NuttX",
+    "cohort": "upstream_application",
+    "board": "qemu-armv7a",
+    "build_status": "built",
+    "binary_sha256": "58a96e0d5828f80e85a4def3973fde83e3aff911e85eebbf40c5477d1b82e249",
+    "config_sha256": "f1d703be48959fa2c7b53d056fb60914d2e27187335c20c5f250b4b395411860",
+    "commands": [
+      "popen"
+    ],
+    "prompt": "nsh> ",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Calling popen",
+        "End of data",
+        "Calling pclose"
+      ]
+    },
+    "campaign": "nuttx-applications"
+  },
+  {
+    "application": "apps/system",
+    "configuration": "qemu-armv7a:nsh+applications",
+    "family": "NuttX",
+    "cohort": "upstream_application",
+    "board": "qemu-armv7a",
+    "build_status": "built",
+    "binary_sha256": "58a96e0d5828f80e85a4def3973fde83e3aff911e85eebbf40c5477d1b82e249",
+    "config_sha256": "f1d703be48959fa2c7b53d056fb60914d2e27187335c20c5f250b4b395411860",
+    "commands": [
+      "system"
+    ],
+    "prompt": "nsh> ",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Calling system",
+        "system returned: 0"
+      ]
+    },
+    "campaign": "nuttx-applications"
+  },
+  {
+    "application": "apps/helloxx",
+    "configuration": "qemu-armv7a:nsh+applications",
+    "family": "NuttX",
+    "cohort": "upstream_application",
+    "board": "qemu-armv7a",
+    "build_status": "built",
+    "binary_sha256": "58a96e0d5828f80e85a4def3973fde83e3aff911e85eebbf40c5477d1b82e249",
+    "config_sha256": "f1d703be48959fa2c7b53d056fb60914d2e27187335c20c5f250b4b395411860",
+    "commands": [
+      "helloxx"
+    ],
+    "prompt": "nsh> ",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "dynamically constructed instance",
+        "Hello, World!!",
+        "Destructor"
+      ]
+    },
+    "campaign": "nuttx-applications"
+  },
+  {
+    "application": "apps/shm",
+    "configuration": "qemu-armv7a:nsh+applications",
+    "family": "NuttX",
+    "cohort": "upstream_application",
+    "board": "qemu-armv7a",
+    "build_status": "built",
+    "binary_sha256": "58a96e0d5828f80e85a4def3973fde83e3aff911e85eebbf40c5477d1b82e249",
+    "config_sha256": "f1d703be48959fa2c7b53d056fb60914d2e27187335c20c5f250b4b395411860",
+    "commands": [
+      "shm_test"
+    ],
+    "prompt": "nsh> ",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "Producer Wrote to SHM: HelloWorld!",
+        "Consumer Read from SHM: HelloWorld!"
+      ]
+    },
+    "campaign": "nuttx-applications"
+  },
+  {
+    "application": "apps/tiff",
+    "configuration": "qemu-armv7a:nsh+applications",
+    "family": "NuttX",
+    "cohort": "upstream_application",
+    "board": "qemu-armv7a",
+    "build_status": "built",
+    "binary_sha256": "58a96e0d5828f80e85a4def3973fde83e3aff911e85eebbf40c5477d1b82e249",
+    "config_sha256": "f1d703be48959fa2c7b53d056fb60914d2e27187335c20c5f250b4b395411860",
+    "commands": [
+      "tiff",
+      "ls -l /tmp"
+    ],
+    "prompt": "nsh> ",
+    "harness": "console",
+    "harness_config": {
+      "type": "multi_line",
+      "ordered": true,
+      "regex": [
+        "198904 result\\.tif"
+      ]
+    },
+    "campaign": "nuttx-applications"
+  },
+  {
+    "application": "copter",
+    "family": "ChibiOS",
+    "cohort": "product_mission",
+    "project": "ArduPilot",
+    "campaign": "products-first",
+    "binary_sha256": "3fc6ee14e94f5f8b4133b06747145a8e40c7755940b9f87fdab1ad4323c0aa8c",
+    "build_status": "existing_repository_firmware"
+  },
+  {
+    "application": "px4",
+    "family": "NuttX",
+    "cohort": "product_mission",
+    "project": "PX4",
+    "campaign": "px4-final",
+    "binary_sha256": "e6ed5d1860c61febecf520a3809741bbcfb4dcc14294338dc570f16ca07fc010",
+    "build_status": "existing_repository_firmware"
+  }
+]

@@ -11,6 +11,13 @@ NOINLINE void *calloc(size_t n, size_t s) {
     return malloc(n * s);
 }
 NOINLINE void *realloc(void *p, size_t n) { bodies++; return p; }
+NOINLINE void *tlsf_malloc(void *heap, size_t n) { bodies++; return heap; }
+NOINLINE void *tlsf_realloc(void *heap, void *p, size_t n) { bodies++; return p; }
+NOINLINE void *gc_alloc(size_t n, unsigned flags) { bodies++; return (void *)0x20000100; }
+NOINLINE void *gc_realloc(void *p, size_t n, int move) { bodies++; return p; }
+NOINLINE void *sys_heap_aligned_realloc(void *heap, void *p, size_t align, size_t n) {
+    bodies++; return p;
+}
 NOINLINE void profile_done(void) { for (;;) { __asm volatile("wfi"); } }
 NOINLINE void profile_failed(void) { for (;;) { __asm volatile("wfi"); } }
 void Reset_Handler(void) {
@@ -23,7 +30,12 @@ void Reset_Handler(void) {
     calloc(UINT32_MAX, 2);
     realloc((void *)0x20000100, 512);
     free(NULL);
-    if (bodies != 13) { profile_failed(); }
+    tlsf_malloc((void *)0x20000100, 37);
+    tlsf_realloc((void *)0x20000100, (void *)0x20000200, 51);
+    gc_alloc(59, 1);
+    gc_realloc((void *)0x20000100, 77, 1);
+    sys_heap_aligned_realloc((void *)0x20000100, (void *)0x20000200, 8, 93);
+    if (bodies != 18) { profile_failed(); }
     profile_done();
 }
 __attribute__((section(".isr_vector"), used))

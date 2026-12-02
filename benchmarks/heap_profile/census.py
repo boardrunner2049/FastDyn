@@ -39,6 +39,9 @@ def run_one(config: str, work: str, seconds: float, log: str, stimulus=None) -> 
         pending = False
         buffer = b""
         error = None
+        prompts = stimulus.get("prompts", [stimulus["prompt"]] * (len(stimulus["commands"]) + 1))
+        if len(prompts) != len(stimulus["commands"]) + 1 or not all(prompts):
+            raise ValueError("serial dialogue requires one ready/completion marker per step")
         try:
             with socket.socket(socket.AF_UNIX) as connection:
                 connection.settimeout(.1)
@@ -59,14 +62,16 @@ def run_one(config: str, work: str, seconds: float, log: str, stimulus=None) -> 
                         output.write(data)
                         output.flush()
                         buffer = (buffer + data)[-65536:]
-                        if stimulus["prompt"].encode() not in buffer:
+                        marker = prompts[issued].encode()
+                        if marker not in buffer:
                             continue
                         buffer = b""
                         if pending:
                             completed += 1
                         if issued == len(stimulus["commands"]):
                             break
-                        connection.sendall((stimulus["commands"][issued] + "\n").encode())
+                        connection.sendall((stimulus["commands"][issued] +
+                                            stimulus.get("line_ending", "\n")).encode())
                         issued += 1
                         pending = True
         except OSError as exc:
@@ -181,7 +186,7 @@ def main() -> None:
                                     serial=str(case / "guest.log"), result=str(case / "stimulus.json"))
                     config.write_text(config.read_text().replace(
                         json.dumps("file:" + str(case / "guest.log")),
-                        json.dumps("unix:" + stimulus["socket"] + ",server=on,wait=off")))
+                        json.dumps("unix:" + stimulus["socket"] + ",server=on,wait=on")))
                 child = multiprocessing.get_context("spawn").Process(
                     target=run_one, args=(str(config), str(case / "work"), args.seconds, str(case / "run.log"), stimulus))
                 start = time.monotonic()

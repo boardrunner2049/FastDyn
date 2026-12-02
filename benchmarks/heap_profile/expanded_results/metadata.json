@@ -1,0 +1,286 @@
+[
+  {
+    "name": "zephyr-base",
+    "run": {
+      "schema": "fastdyn.heap_application_campaign/1",
+      "inventory_sha256": "13529bbc20a45f6a2712bb54426e0838d7e72adbf3a63010758a6aac36f9c008",
+      "fastdyn_revision": "4c30c448a986374bf94d7bff10fd3dc7de782504",
+      "qemu_revision": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+      "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+      "profile_source_sha256": "85341ddb3228bfb5c3fafa80d33259cab3eea0499f0d504985f285fda4fd8eb2",
+      "seconds": 15.0,
+      "repetitions": 3,
+      "jobs": 4,
+      "observation": "bounded host-wall window; upstream console assertions checked after execution",
+      "diagnostic": true,
+      "success_or_live_allocation_counts": false
+    },
+    "sources": {
+      "source_revision": "413b789deb391d3a37d06b463288a5fe765ee57e",
+      "selection": "one configuration per source directory; runnable first, then name"
+    },
+    "inventory_sha256": "13529bbc20a45f6a2712bb54426e0838d7e72adbf3a63010758a6aac36f9c008"
+  },
+  {
+    "name": "zephyr-exercises",
+    "run": {
+      "schema": "fastdyn.heap_application_campaign/1",
+      "inventory_sha256": "4f4d55edc1db9bfbde3dcec8a4c0cbd04541f255950d7eb369ee58583fa3d54b",
+      "fastdyn_revision": "4c30c448a986374bf94d7bff10fd3dc7de782504",
+      "qemu_revision": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+      "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+      "profile_source_sha256": "e9f687c02e7941533b4c4a51f714fb1e2eed82d5595daa3a7901419bb1d70a09",
+      "seconds": 40.0,
+      "repetitions": 3,
+      "jobs": 4,
+      "observation": "bounded host-wall window; upstream console assertions checked after execution",
+      "diagnostic": true,
+      "success_or_live_allocation_counts": false
+    },
+    "sources": {
+      "source_revision": "413b789deb391d3a37d06b463288a5fe765ee57e",
+      "selection": "one configuration per source directory; runnable first, then name"
+    },
+    "inventory_sha256": "4f4d55edc1db9bfbde3dcec8a4c0cbd04541f255950d7eb369ee58583fa3d54b"
+  },
+  {
+    "name": "zephyr-serial",
+    "run": {
+      "schema": "fastdyn.heap_application_campaign/1",
+      "inventory_sha256": "b01a3b61b994345a0815e401c653a7b86c0134b8afa5814f5a7befe81acd604c",
+      "fastdyn_revision": "4c30c448a986374bf94d7bff10fd3dc7de782504",
+      "qemu_revision": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+      "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+      "profile_source_sha256": "e9f687c02e7941533b4c4a51f714fb1e2eed82d5595daa3a7901419bb1d70a09",
+      "seconds": 20.0,
+      "repetitions": 3,
+      "jobs": 3,
+      "observation": "bounded host-wall window; upstream console assertions checked after execution",
+      "diagnostic": true,
+      "success_or_live_allocation_counts": false
+    },
+    "sources": {
+      "source_revision": "413b789deb391d3a37d06b463288a5fe765ee57e",
+      "selection": "one configuration per source directory; runnable first, then name"
+    },
+    "inventory_sha256": "b01a3b61b994345a0815e401c653a7b86c0134b8afa5814f5a7befe81acd604c"
+  },
+  {
+    "name": "riot-base",
+    "run": {
+      "schema": "fastdyn.heap_application_campaign/1",
+      "inventory_sha256": "b0bd4054b5d45a615c3c6404b6eacd7ace79ccdc7a4fb9a4a97ff3521986f8bf",
+      "fastdyn_revision": "4c30c448a986374bf94d7bff10fd3dc7de782504",
+      "qemu_revision": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+      "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+      "profile_source_sha256": "e9f687c02e7941533b4c4a51f714fb1e2eed82d5595daa3a7901419bb1d70a09",
+      "seconds": 10.0,
+      "repetitions": 3,
+      "jobs": 4,
+      "observation": "bounded host-wall window; upstream console assertions checked after execution",
+      "diagnostic": true,
+      "success_or_live_allocation_counts": false
+    },
+    "sources": {
+      "revision": "0b9def6ea710480d2a9069e1317781f811417b84",
+      "selection": "all tracked example Makefiles; no allocation filter"
+    },
+    "inventory_sha256": "b0bd4054b5d45a615c3c6404b6eacd7ace79ccdc7a4fb9a4a97ff3521986f8bf"
+  },
+  {
+    "name": "riot-subfolders",
+    "run": {
+      "schema": "fastdyn.heap_application_campaign/1",
+      "inventory_sha256": "406c58baee66b4f96786a8279bd16aac2634befcf5c6b1171d27df53061a4f95",
+      "fastdyn_revision": "4c30c448a986374bf94d7bff10fd3dc7de782504",
+      "qemu_revision": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+      "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+      "profile_source_sha256": "e9f687c02e7941533b4c4a51f714fb1e2eed82d5595daa3a7901419bb1d70a09",
+      "seconds": 10.0,
+      "repetitions": 3,
+      "jobs": 3,
+      "observation": "bounded host-wall window; upstream console assertions checked after execution",
+      "diagnostic": true,
+      "success_or_live_allocation_counts": false
+    },
+    "sources": {
+      "revision": "0b9def6ea710480d2a9069e1317781f811417b84",
+      "selection": "all tracked example Makefiles; no allocation filter"
+    },
+    "inventory_sha256": "406c58baee66b4f96786a8279bd16aac2634befcf5c6b1171d27df53061a4f95"
+  },
+  {
+    "name": "riot-micropython",
+    "run": {
+      "schema": "fastdyn.heap_application_campaign/1",
+      "inventory_sha256": "1786efe8f8b371e613d3173a57b3d1339b191ef614f40d2937fef79d9a32a61a",
+      "fastdyn_revision": "4c30c448a986374bf94d7bff10fd3dc7de782504",
+      "qemu_revision": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+      "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+      "profile_source_sha256": "e9f687c02e7941533b4c4a51f714fb1e2eed82d5595daa3a7901419bb1d70a09",
+      "seconds": 20.0,
+      "repetitions": 3,
+      "jobs": 1,
+      "observation": "bounded host-wall window; upstream console assertions checked after execution",
+      "diagnostic": true,
+      "success_or_live_allocation_counts": false
+    },
+    "sources": {
+      "revision": "0b9def6ea710480d2a9069e1317781f811417b84",
+      "selection": "all tracked example Makefiles; no allocation filter"
+    },
+    "inventory_sha256": "1786efe8f8b371e613d3173a57b3d1339b191ef614f40d2937fef79d9a32a61a"
+  },
+  {
+    "name": "nuttx-applications",
+    "run": {
+      "schema": "fastdyn.heap_application_campaign/1",
+      "inventory_sha256": "c410bfa138a97be483e740e11bd5b1400665f66efff99f72eca41433c22a7c6d",
+      "fastdyn_revision": "4c30c448a986374bf94d7bff10fd3dc7de782504",
+      "qemu_revision": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+      "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+      "profile_source_sha256": "e9f687c02e7941533b4c4a51f714fb1e2eed82d5595daa3a7901419bb1d70a09",
+      "seconds": 60.0,
+      "repetitions": 3,
+      "jobs": 3,
+      "observation": "bounded host-wall window; upstream console assertions checked after execution",
+      "diagnostic": true,
+      "success_or_live_allocation_counts": false
+    },
+    "sources": {
+      "source_revisions": {
+        "nuttx": "7c95e3c613820adf9802ba2fea0806333c02a553",
+        "apps": "036fe7668d81a02a9dc32cc18c31a8d74ee6fa4a"
+      },
+      "selection": "eight named upstream workloads in one firmware; includes boot in every run"
+    },
+    "inventory_sha256": "c410bfa138a97be483e740e11bd5b1400665f66efff99f72eca41433c22a7c6d"
+  },
+  {
+    "name": "products-first",
+    "run": {
+      "schema": "fastdyn.heap_product_campaign/1",
+      "targets": [
+        "copter",
+        "px4"
+      ],
+      "repetitions": 3,
+      "timeout": 300,
+      "diagnostic": true,
+      "revisions": {
+        "fastdyn": "4c30c448a986374bf94d7bff10fd3dc7de782504",
+        "qemu": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+        "rumoca": "f7ff9ddd283d67c5eda27daf409af7108d7fb108",
+        "modelica_models": "c6cf47f5cbd0bb4dc77d16d19a685e534487d0da",
+        "fire_modelica_models": "73a110b1767182205e82bb99a1e4ec4dc9e78d45"
+      },
+      "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+      "profile_source_sha256": "e9f687c02e7941533b4c4a51f714fb1e2eed82d5595daa3a7901419bb1d70a09",
+      "allocator": "original",
+      "placement": "original",
+      "reset": "fresh process",
+      "host": "Linux-6.17.0-1033-oem-x86_64-with-glibc2.39",
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ],
+      "memory_sampling": true,
+      "qemu_sha256": "d0266db9fbf2409fd6adc2fa3de458fac129c16a9abe3b840ffee60fa2efe909",
+      "runner_sha256": "3349569d45d9406041658dd2c8d638e0e2952ca02338c39d98c20b99c2fd530e",
+      "coverage": "declared entry attempts; not successes or lifetime tracking"
+    }
+  },
+  {
+    "name": "px4-final",
+    "run": {
+      "schema": "fastdyn.heap_product_campaign/1",
+      "targets": [
+        "px4"
+      ],
+      "repetitions": 3,
+      "timeout": 300,
+      "diagnostic": true,
+      "revisions": {
+        "fastdyn": "4c30c448a986374bf94d7bff10fd3dc7de782504",
+        "qemu": "2e22c0b9d9c813eb10747fb5a22dde364e83374d",
+        "rumoca": "f7ff9ddd283d67c5eda27daf409af7108d7fb108",
+        "modelica_models": "c6cf47f5cbd0bb4dc77d16d19a685e534487d0da",
+        "fire_modelica_models": "73a110b1767182205e82bb99a1e4ec4dc9e78d45"
+      },
+      "plugin_sha256": "faf843f039389c77b2a27c1d19f649a6ecff0ead0e2ba075d9d35899d877532b",
+      "profile_source_sha256": "e9f687c02e7941533b4c4a51f714fb1e2eed82d5595daa3a7901419bb1d70a09",
+      "allocator": "original",
+      "placement": "original",
+      "reset": "fresh process",
+      "host": "Linux-6.17.0-1033-oem-x86_64-with-glibc2.39",
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ],
+      "memory_sampling": true,
+      "qemu_sha256": "d0266db9fbf2409fd6adc2fa3de458fac129c16a9abe3b840ffee60fa2efe909",
+      "runner_sha256": "ccaea33a636283c58adabda2f0230226ef40b99571b77d0c7848dd1a0a377f29",
+      "coverage": "declared entry attempts; not successes or lifetime tracking"
+    }
+  }
+]

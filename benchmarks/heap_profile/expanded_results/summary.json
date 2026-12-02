@@ -1,0 +1,60 @@
+{
+  "schema": "fastdyn.heap_expanded_summary/1",
+  "families": {
+    "ChibiOS": {
+      "selected_application_or_component_directories": 1,
+      "distinct_firmware_hashes": 1,
+      "statuses": {
+        "exercised": 1
+      },
+      "exercised_with_observed_allocation": 1
+    },
+    "NuttX": {
+      "selected_application_or_component_directories": 9,
+      "distinct_firmware_hashes": 2,
+      "statuses": {
+        "exercised": 9
+      },
+      "exercised_with_observed_allocation": 9
+    },
+    "RIOT": {
+      "selected_application_or_component_directories": 77,
+      "distinct_firmware_hashes": 50,
+      "statuses": {
+        "unverified": 44,
+        "not_run": 27,
+        "exercised": 6
+      },
+      "exercised_with_observed_allocation": 3
+    },
+    "Zephyr": {
+      "selected_application_or_component_directories": 143,
+      "distinct_firmware_hashes": 85,
+      "statuses": {
+        "exercised": 50,
+        "unverified": 35,
+        "not_run": 58
+      },
+      "exercised_with_observed_allocation": 14
+    }
+  },
+  "application_statuses": {
+    "exercised": 66,
+    "unverified": 79,
+    "not_run": 85
+  },
+  "raw_runs": 492,
+  "primary_runs": 435,
+  "primary_statuses": {
+    "workload_observed": 192,
+    "workload_unverified": 225,
+    "guest_failure": 12,
+    "mission_completed": 6
+  },
+  "distinct_firmware_hashes": 138,
+  "independent_product_families": [
+    "ArduPilot",
+    "PX4"
+  ],
+  "interpretation": "entry attempts only; nested APIs are separate; no success/lifetime or sanitizer RSS claim"
+}
