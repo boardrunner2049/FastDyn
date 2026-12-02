@@ -79,3 +79,13 @@ def test_independent_semantic_parser_accepts_public_cache(tmp_path):
     agree, reason, result = sc6parse_compare(path, read_semantic_cache(path))
     assert agree, reason
     assert result["verdict"] == "v7_no_semantic_table"
+
+def test_public_second_parser_accepts_relative_paths(tmp_path, scparse_path, monkeypatch):
+    from scopt.validate import scparse_compare
+
+    header, parts = _fixture()
+    write_public_cache(tmp_path / "cache.sc", header, parts, fsync=False)
+    (tmp_path / "parser.py").symlink_to(scparse_path)
+    monkeypatch.chdir(tmp_path)
+    accepted, detail = scparse_compare("cache.sc", read_sc("cache.sc"), script="parser.py")
+    assert accepted, detail

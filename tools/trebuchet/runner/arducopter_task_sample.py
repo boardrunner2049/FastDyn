@@ -9,7 +9,8 @@ import tempfile
 from arducopter_bench import config_inputs, read, sha
 from arducopter_mission import flight
 from arducopter_tasks import ANCHORS, Observer, build_meter, layout, qemu_layout, symbols
-from arducopter_training import copy_cache, frozen_cache, instrument, verify_restore, write_json
+from arducopter_training import copy_cache, frozen_cache, instrument, trained_helper_spec_env, verify_restore, write_json
+from scopt.helper_spec import HELPER_SPEC_ENV
 from scopt.formats.artifact import verify_manifest
 from scopt.formats.sealed_firmware import range_argument, sha256_file
 from scopt.run.restore_stats import restore_environment
@@ -34,7 +35,7 @@ def cache_input(args, config, image, contract):
           "the published artifact does not match this QEMU or firmware")
     check(read(training / "optimized-flight/result.json")["valid"], "O4 failed mission qualification")
     source = artifact / "cache.sc"
-    mode_env = {}
+    mode_env = trained_helper_spec_env(receipt, getattr(args, "helper_spec", None))
     qualification = training / "sealed/qualification.json"
     if args.mode == "sealed" or args.coverage:
         checked = read(qualification)
@@ -67,7 +68,7 @@ def run(args):
         raise ValueError("pin the flight process away from the observer CPU")
     check(symbols(image, ANCHORS) == symbols(args.debug, ANCHORS), "guest and DWARF scheduler anchors differ")
 
-    env = {"QEMU_TB_DIRECT_BL": args.direct_bl}
+    env = {"QEMU_TB_DIRECT_BL": args.direct_bl, HELPER_SPEC_ENV: "off"}
     # The original training TOML binds the private RAM, plugin and native executable.
     # The caller supplies the same plugin model work directory and input ports.
     aid = None
@@ -120,6 +121,7 @@ def run(args):
                   "unverified fast task invocation count")
             write_json(output / "observation.json", {"names": obs.names, "step_ns": args.step_ns,
                        "seed": args.seed, "mode": args.mode, "direct_bl": args.direct_bl, "artifact": aid,
+                       "helper_spec": env[HELPER_SPEC_ENV] == "on",
                        "guest_sha256": sha(image), "contract": contract})
 
 
@@ -127,6 +129,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode", choices=("plain", "open", "sealed"), required=True)
     p.add_argument("--direct-bl", choices=("off", "on"), default="off")
+    p.add_argument("--helper-spec", action=argparse.BooleanOptionalAction, default=None,
+                   help="Require this helper-specialization setting in the trained cache.")
     for name in ("config", "training", "coverage", "trace"):
         p.add_argument("--" + name, type=Path)
     for name in ("repo", "work", "envlayout", "debug", "output"):
@@ -142,6 +146,8 @@ def main():
         p.error("supply --coverage and --trace together for open exact-PC replay")
     if args.mode == "plain" and (args.direct_bl != "off" or args.diagnostic):
         p.error("plain uses ordinary FastDyn with direct-call optimization disabled")
+    if args.mode == "plain" and args.helper_spec:
+        p.error("--helper-spec requires a trained cache")
     run(args)
 
 

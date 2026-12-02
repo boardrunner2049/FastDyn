@@ -451,6 +451,8 @@ def _publish(src, dest):
 
 def _collect(snapshot_path, launch_path, output_path, timeout, edge_profile_path, trusted,
              phases=None):
+    from ..helper_spec import HELPER_SPEC_ENV, captured_helper_spec
+
     snapshot_path, launch_path = Path(snapshot_path), Path(launch_path)
     launch_bytes, launch, snap = _inputs(snapshot_path, launch_path)
     with tempfile.TemporaryDirectory(prefix="scopt-pgo-") as tmp:
@@ -472,6 +474,7 @@ def _collect(snapshot_path, launch_path, output_path, timeout, edge_profile_path
             qprof = root / "control.qprof" if name == "edges" else None
             argv, env, inputs = _launch(launch, rd, cache, qprof=qprof, trusted=trusted,
                                         phases=phases)
+            env[HELPER_SPEC_ENV] = "on" if captured_helper_spec(snap.run_info) else "off"
             if name != "counted" or not rows:
                 log = _run(["setarch", "x86_64", "-R", *argv], env, launch["cwd"], timeout)
             else:

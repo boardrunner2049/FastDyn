@@ -10,6 +10,9 @@
     "version": {
       "const": 1
     },
+    "x_helper_spec": {
+      "type": "boolean"
+    },
     "input_snapshot_id": {
       "$ref": "#/$defs/sha256id"
     },

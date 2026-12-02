@@ -215,10 +215,15 @@ def direct_launch(run_dir, timeout_s, v6_stats, as_json):
     """Run a direct deploy once and prove it (exit 0 only for verdict PASS)."""
     from ..run.deploy import launch_direct
     from ..run.diag import read_v6_stats, stats_env
+    from ..run.launcher import RunDirError
 
     sp = Path(run_dir).resolve() / "v6-stats.json"
-    doc = launch_direct(run_dir, timeout_s=timeout_s,
-                        extra_env=stats_env(sp) if v6_stats else None)
+    try:
+        doc = launch_direct(run_dir, timeout_s=timeout_s,
+                            extra_env=stats_env(sp) if v6_stats else None)
+    except RunDirError as e:
+        click.echo(f"refused: {e}", err=True)
+        sys.exit(2)
     if v6_stats:
         doc["v6_stats"] = read_v6_stats(sp)
     if as_json:

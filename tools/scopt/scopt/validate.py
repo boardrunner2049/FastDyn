@@ -87,6 +87,7 @@ from .analysis.locality import locality_sidecar
 from .canon import canonical_json, content_id, hexaddr, sha256_id
 from .decode.search import decode_search, is_pcrel, unwind
 from .decode.x86 import Arena, extract_refs, sweep, tiles
+from .helper_spec import captured_helper_spec
 from .formats import artifact as A
 from .formats.region_v1 import build_region, validate_region
 from .formats.sc_records import (ScFile, ScFormatError, ScRecord, read_sc, sha256_sparse,
@@ -181,12 +182,12 @@ def scparse_compare(path: str | os.PathLike, sc: ScFile, *,
     The script prints the header on its first line and pickles ``(code_addr,
     prologue_end, records)`` (plain dicts/ints; loaded with no globals allowed).
     """
-    script = Path(script or SCPARSE)
+    script = Path(script or SCPARSE).resolve()
     if not script.is_file():
         return False, f"second parser {script} not found"
     with tempfile.TemporaryDirectory(prefix="scopt-scparse-") as td:
         out = Path(td) / "recs.pickle"
-        p = subprocess.run([sys.executable, "-I", str(script), os.fspath(path), str(out)],
+        p = subprocess.run([sys.executable, "-I", str(script), os.path.abspath(path), str(out)],
                            cwd=td, capture_output=True, text=True, timeout=timeout_s)
         if p.returncode != 0 or not out.is_file():
             return False, f"scparse exit {p.returncode}: {p.stderr.strip()[-300:]}"
@@ -893,6 +894,8 @@ def validate_static(snapshot: Any, link: LinkResult, art_dir: str | os.PathLike,
         errs = A.sidecar_errors(sidecar)
         v.add("V8", "sidecar_schema", not errs, _few(errs) or "artifact_sidecar.v1")
         comp = []
+        if sidecar.get("x_helper_spec", False) != captured_helper_spec(snapshot.run_info):
+            comp.append("x_helper_spec")
         if sidecar.get("input_snapshot_id") != snapshot.snapshot_id:
             comp.append("input_snapshot_id")
         if sidecar.get("output_snapshot_id") != out_sid:
@@ -1222,6 +1225,8 @@ class ValidateAndPackage:
                        "capture_sources": list(link.capture_sources),
                        "derived_captures": [n for n, _ in link.derived_scms]},
         }
+        if captured_helper_spec(snap.run_info):
+            sidecar["x_helper_spec"] = True
         if self.profiles:  # static locality MODEL, input vs candidate layout (WP11)
             try:
                 sidecar["x_locality"] = locality_sidecar(snap, link, self.profiles,
@@ -2572,6 +2577,9 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
     if sidecar is not None:
         errs = A.sidecar_errors(sidecar)
         v.add("V8", "sidecar_schema", not errs, _few(errs) or "artifact_sidecar.v1")
+        if "x_helper_spec" in sidecar or captured_helper_spec(snapshot.run_info):
+            mode_matches = sidecar.get("x_helper_spec", False) == captured_helper_spec(snapshot.run_info)
+            v.add("V8", "helper_spec_matches_capture", mode_matches, "captured helper specialization")
 
     # ---- V9 / V9' ---------------------------------------------------------------------------
     no_edit = plan is not None and plan.empty
@@ -3571,6 +3579,8 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                           "chainable_residual_slots": r.chainable_residual_slots}
                          for r in link.firmware_regions]},
         }
+        if captured_helper_spec(snapshot.run_info):
+            sidecar["x_helper_spec"] = True
         if link.ext is not None:
             sidecar["x_ext_artifact_id8"] = bytes(link.ext.artifact_id8).hex()
         if link.firmware_regions:
@@ -3581,6 +3591,8 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         for k, x in (sidecar_extra or {}).items():
             if not k.startswith("x_"):
                 raise ValueError(f"sidecar_extra key {k!r} must start with 'x_'")
+            if k == "x_helper_spec":
+                raise ValueError("x_helper_spec belongs to the captured translation mode")
             sidecar[k] = x
         if compile_only:
             public = read_sc(stage / "cache.sc")

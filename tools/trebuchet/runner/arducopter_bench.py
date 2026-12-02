@@ -11,8 +11,9 @@ import tomllib
 
 from arducopter_mission import flight
 from arducopter_training import (
-    copy_cache, frozen_cache, instrument, qualified_immutable_firmware, verify_restore, write_json,
+    copy_cache, frozen_cache, instrument, qualified_immutable_firmware, trained_helper_spec_env, verify_restore, write_json,
 )
+from scopt.helper_spec import HELPER_SPEC_ENV
 from scopt.formats.artifact import verify_manifest
 from scopt.run.restore_stats import restore_environment
 
@@ -66,6 +67,7 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks, veri
         raise ValueError(f"optimized cache manifest failed verification: {problems}")
     if not read(training / "optimized-flight/result.json")["valid"]:
         raise ValueError("the deployed O4 cache must complete a qualification flight")
+    helper_env = trained_helper_spec_env(receipt)
     immutable = qualified_immutable_firmware(training) and not verify_guest_code
     labels = ("fastdyn-o0", "firmbolt", "warm", "scopt")
     configs = (o0_config, firmware_config, training / "warm.toml", training / "warm.toml")
@@ -94,16 +96,16 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks, veri
             block = {}
             for name in sequence:
                 path = output / f"block-{i+1:02d}-{name}"
-                env = {}
+                env = {HELPER_SPEC_ENV: "off"}
                 if name in sources:
                     copy_cache(sources[name], active)
                     shutil.copyfile(sidecar, active.with_suffix(".sc.fastdyn.json"))
-                    env = restore_environment(path / "restore.json", immutable_firmware=immutable)
+                    env = restore_environment(path / "restore.json", immutable_firmware=immutable) | helper_env
                 with instrument(**env):
                     result = flight(configs[labels.index(name)], repo, work, path)
                 if not result["valid"]:
                     raise ValueError(f"{path.name} failed mission validation")
-                if env:
+                if name in sources:
                     verify_restore(path / "restore.json", immutable_firmware=immutable)
                 block[name] = result
             rows.append(block)
@@ -111,6 +113,7 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks, veri
     metrics = ("fixed_wall", "launch_landing", "start_landing")
     summary = {"blocks": len(rows), "reference": labels[0], "artifact_id": receipt["artifact_id"],
                "immutable_firmware": immutable,
+               "helper_spec": helper_env[HELPER_SPEC_ENV] == "on",
                "qemu_sha256": inputs[0][2]["qemu_sha256"], "plugin_sha256": inputs[0][2]["plugin_sha256"],
                "firmware_sha256": dict(zip(labels, hashes, strict=True)), "arms": {}}
     for name in labels:

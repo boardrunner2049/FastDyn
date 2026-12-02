@@ -1334,3 +1334,42 @@ def test_firmware_hot_loop_counts_real_exit_null_transfers(monkeypatch):
     snapshot._by_uid = {**snapshot._by_uid, callee: handler}
     kept, residual, _ = _hot_loop_calls(snapshot, [call], profile, "steady", 1000)
     assert residual[0]["reason"] == "outside_observed_loop"
+
+
+def test_safe_whopr_keeps_cortex_m4_return_public(monkeypatch):
+    import scopt.passes.firmware_inline as fi
+    from scopt.analysis.firmware_whopr import summarize_firmware
+    from scopt.guard import GuardOffsets
+
+    snapshot, image = _snapshot()
+    calls = discover_firmware_calls(snapshot, image)
+    summary = summarize_firmware("sid", tuple(snapshot.units()), calls, ())
+    ctx = SimpleNamespace(
+        b3=SimpleNamespace(snapshot=snapshot, layout_bound=True, offsets=GuardOffsets()),
+        params={"mode": "exhaustive", "planner": "whopr"},
+        snapshot_id="sid", bundle={"target": {"cpu": "cortex-m4"}},
+        analysis=lambda name, scope: SimpleNamespace(
+            value=summary if name == "firmware-whopr" else calls),
+        budget=lambda: None)
+    emitted = []
+    monkeypatch.setattr(fi, "guest_image_for", lambda snap, bundle: image)
+    result = fi.FirmwareInline().run(None, ctx, SimpleNamespace(emit_firmware_region=emitted.append))
+    region, = emitted
+    assert [member.role for member in region.members] == ["caller", "callee"]
+    assert [(edge.kind, edge.target_member) for edge in region.edges] == [
+        ("call", 1), ("side_exit", None)]
+    assert not region.trusted and region.trusted_entry_offset == 0
+    assert json.loads(result.detail)["pending"][0]["reason"] == "unpatchable_native_exit"
+
+
+def test_hot_call_coverage_is_independent_of_replay_length_and_keeps_ties():
+    from types import SimpleNamespace
+    from scopt.passes.firmware_policy import _cover_transfers
+
+    calls = [SimpleNamespace(callsite_id=str(i), source_uid=str(i)) for i in range(5)]
+    for scale in (1, 100):
+        counts = {c.callsite_id: n * scale for c, n in zip(calls, (40, 16, 16, 16, 12))}
+        residual = []
+        assert _cover_transfers(calls, counts, residual, 50) == calls[:4]
+        assert residual == [{"callsite_id": "4", "source_uid": "4",
+                             "reason": "outside_call_coverage", "observed_call_edges": 12 * scale}]

@@ -55,6 +55,7 @@ _DEFAULTS = {
     # require callers to opt into that weaker evidence.
     "trusted_allow_tb_entry_proxy": False,
     "trusted_selected_root": False,
+    "inline_scalar_fp_paths": False,
     "hot_loop_only": False,
     # Which observed transfers close a hot_loop_only cycle.  transfer: chained
     # and looked-up transfers (sealed-pgo-7).  firmware: also unflagged
@@ -279,6 +280,9 @@ class HostInline:
             return PassResult(Outcome.FAILED, "invalid_params",
                               "trusted_selected_root requires trusted_all_helpers and "
                               "is exclusive with trusted_root_wrapper_only")
+        if params.get("inline_scalar_fp_paths") and not selected_root:
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "inline_scalar_fp_paths requires trusted_selected_root")
         # A hot-loop policy may lower selected roots or (bounded with
         # trusted_max_source_graph_bytes) complete helper graphs.
         if params.get("hot_loop_only") and not (

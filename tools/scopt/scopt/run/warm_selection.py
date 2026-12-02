@@ -14,7 +14,9 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
+from ..formats.enums import RunInfoFlag
 from ..formats.sc_records import sha256_sparse
+from ..helper_spec import HELPER_SPEC_ENV
 from .deploy import DeployError, deploy, resolve_artifact
 from .launcher import RunDirError, create_run_dir, file_sha256, launch, write_json
 
@@ -134,7 +136,7 @@ def _paired_evidence(samples: list[dict[str, int | str]], *,
 
 def _trial(
     artifact: str, case: _Case, root: Path, *, qemu: Path | None, timeout_s: float,
-    restore_probe: bool = False,
+    restore_probe: bool = False, helper_spec: bool = False,
 ) -> dict[str, Any]:
     rd = create_run_dir(case.config, root, qemu=qemu, label="trial")
     deployment = deploy(artifact, rd, timeout_s=timeout_s)
@@ -143,8 +145,10 @@ def _trial(
             or not identity.get("runtime_identity_id") or identity.get("reasons")):
         raise RunDirError("identity_unchecked", str(root))
     stats_path = root / "restore-stats.json"
-    extra = {"extra_env": {"QEMU_SC_RESTORE_STATS": str(stats_path)}} if restore_probe else {}
-    doc = launch(rd, timeout_s=timeout_s, prove=True, inputs=case.bank_inputs, **extra)
+    env = {HELPER_SPEC_ENV: "on" if helper_spec else "off"}
+    if restore_probe:
+        env["QEMU_SC_RESTORE_STATS"] = str(stats_path)
+    doc = launch(rd, timeout_s=timeout_s, prove=True, inputs=case.bank_inputs, extra_env=env)
     if doc["exit_code"] != 0 or doc["timed_out"]:
         raise RunDirError("launch_failed", str(root))
     if doc["verdict"] != "PASS" or doc["appended"] != 0:
@@ -212,6 +216,9 @@ def select_warm_cache(
         return report
 
     try:
+        snapshot = Path(warm) / "snapshot.json"
+        run_info = (json.loads(snapshot.read_text()).get("run_info") or {}) if snapshot.is_file() else {}
+        helper_spec = bool(run_info.get("flags", 0) & RunInfoFlag.HELPER_SPECIALIZATION)
         if type(alpha) not in (float, int) or not 0 < alpha <= DEFAULT_ALPHA:
             raise ValueError(f"alpha must be greater than zero and at most {DEFAULT_ALPHA}")
         report["alpha"] = alpha
@@ -296,7 +303,7 @@ def select_warm_cache(
                     probes = {}
                     for arm in ARMS:
                         probe = _trial(artifacts[arm]["path"], case, output / f"probe-{case_index}-{arm}",
-                                       qemu=qemu, timeout_s=timeout_s, restore_probe=True)
+                                       qemu=qemu, timeout_s=timeout_s, restore_probe=True, helper_spec=helper_spec)
                         observed_runtime = {key: probe[key] for key in ("qemu_sha256", "ram_storage")}
                         if runtime is None:
                             runtime = observed_runtime
@@ -321,7 +328,7 @@ def select_warm_cache(
                         run_path = output / f"trial-{trial_id:0{width}d}"
                         trial_id += 1
                         trial = _trial(artifacts[arm]["path"], case, run_path,
-                                       qemu=qemu, timeout_s=timeout_s)
+                                       qemu=qemu, timeout_s=timeout_s, helper_spec=helper_spec)
                         observed_runtime = {key: trial[key] for key in ("qemu_sha256", "ram_storage")}
                         if runtime is None:
                             runtime = observed_runtime

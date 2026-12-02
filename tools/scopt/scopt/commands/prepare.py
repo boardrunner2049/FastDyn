@@ -23,11 +23,17 @@ def register(group: click.Group) -> None:
 @click.option("--input-bank", default="input", show_default=True)
 @click.option("--qemu", type=click.Path(exists=True, dir_okay=False),
               help="Export FASTDYN_QEMU (a qemu_path in the TOML still wins).")
+@click.option("-O", "opt_level", type=click.Choice(["4"]), default=None,
+              help="Prepare the native cache using O4 defaults.")
+@click.option("--helper-spec/--no-helper-spec", default=None,
+              help="Select native LLVM helper variants during translation. "
+                   "Defaults on for -O4 with a linked QEMU helper catalog.")
 @click.option("--quiet/--no-quiet", "quiet", default=False, show_default=True)
 @click.option("--no-oracle", is_flag=True, help="Skip the oracle-only run directory OUT/oracle.")
 @click.option("--timeout", "timeout_s", type=float, default=300.0, show_default=True)
 @click.option("--json", "as_json", is_flag=True)
-def prepare_cmd(base_toml, out, inputs, input_bank, qemu, quiet, no_oracle, timeout_s, as_json):
+def prepare_cmd(base_toml, out, inputs, input_bank, qemu, quiet, no_oracle, timeout_s, as_json,
+                opt_level=None, helper_spec=None):
     """Capture-on cold run of BASE.toml into OUT (QEMU_SC_CAPTURE set; §4.3).
 
     OUT holds cache/<name>.sc, its manifest and capture.scm, ready for
@@ -39,7 +45,8 @@ def prepare_cmd(base_toml, out, inputs, input_bank, qemu, quiet, no_oracle, time
 
     try:
         doc = prepare(base_toml, out, inputs=inputs, input_bank=input_bank, qemu=qemu,
-                      quiet=quiet, timeout_s=timeout_s, oracle=not no_oracle)
+                      quiet=quiet, timeout_s=timeout_s, oracle=not no_oracle,
+                      is_o4=opt_level == "4", helper_spec=helper_spec)
     except (PrepareError, RunDirError) as e:
         click.echo(f"refused: {e.code}: {e.detail}", err=True)
         sys.exit(2)

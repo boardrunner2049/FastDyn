@@ -85,3 +85,15 @@ def test_o4_layout_retains_the_reference_stages_and_their_parameters():
         assert (selected.enabled, selected.version) == (entry.enabled, entry.version)
         changes = {"max_units": -1} if entry.name == "chain-static" else {}
         assert selected.params == {**entry.params, **changes}
+
+
+def test_irq_pipeline_retains_o4_r3_passes_and_uses_the_measured_irq_loop_policy():
+    reference, irq = _load("O4-r3"), _load("O4-irq")
+    assert reference.allowed_capabilities == irq.allowed_capabilities
+    expected = {"trust": "safe", "interrupts": "preserved", "icount": "preserved",
+                "member_slot_skip": "off", "isb_boundary": True, "mode": "hot-loop",
+                "nested": "public", "min_call_count": 100000, "cost_model": "off"}
+    for before, after in zip(reference.passes, irq.passes, strict=True):
+        assert (after.name, after.enabled, after.version) == (before.name, before.enabled, before.version)
+        changes = expected if before.name == "firmware-inline" else {}
+        assert after.params == {**before.params, **changes}

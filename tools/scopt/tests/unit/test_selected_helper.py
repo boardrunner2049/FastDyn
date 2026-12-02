@@ -105,3 +105,58 @@ def test_exhaustive_graph_records_retained_nested_calls():
     assert splice.call_lowering.root_transfer == "synthetic-return"
     assert splice.call_lowering.nested_calls_retained == 1
     assert splice.call_lowering.nested_calls_eliminated == 0
+
+
+@pytest.mark.skipif(platform.machine() != "x86_64" or platform.system() != "Linux",
+                    reason="executes a native scalar arithmetic fixture")
+def test_scalar_tail_uses_native_fast_path_and_preserves_cold_status_updates():
+    from scopt.validate_sym.selected_helper import selected_frame_chain
+
+    from scopt.validate_sym.native_helper_graph import _asm
+
+    # Match QEMU's SysV signature: two float32 bit patterns and a status
+    # pointer. A negative input or negative sum takes the status-writing path.
+    root = NativeFrameBody(0x1000, bytes.fromhex("e9fb000000"))
+    child = NativeFrameBody(0x1100, _asm(
+        "test edi,edi; js slow; movd xmm0,edi; movd xmm1,esi; addss xmm0,xmm1; "
+        "movd eax,xmm0; test eax,eax; js slow; ret; "
+        "slow: jmp 0x200"))
+    slow = _asm("or dword ptr [rdx],1; mov eax,edi; ret")
+    with mmap.mmap(-1, mmap.PAGESIZE, prot=mmap.PROT_READ | mmap.PROT_WRITE) as page:
+        base = ctypes.addressof(ctypes.c_char.from_buffer(page))
+        request = replace(_request(root.code), target_abs=base, symbol="helper_vfp_adds")
+        splice = _build(request, (root, child), selected_root=True, scalar_tail=True)
+        assert splice.call_lowering.root_transfer == "scalar-fp-fallthrough"
+        assert splice.call_lowering.wrapper_calls_introduced == 1
+        assert splice.frame_chain == (child,)
+        legacy = _build(request, (root, child), selected_root=True)
+        assert selected_frame_chain(replace(request, splice=legacy), (child,)) == ()
+        assert selected_frame_chain(replace(request, splice=splice), (child,)) == (child,)
+        page[:len(root.code)] = root.code
+        page[256:256 + len(child.code)] = child.code
+        page[768:768 + len(slow)] = slow
+        # Match the stack alignment at the original call inside its TCG caller.
+        candidate = bytes.fromhex("4883ec08") + splice.code + bytes.fromhex("4883c408 c3")
+        page[1024:1024 + len(candidate)] = candidate
+        assert ctypes.CDLL(None).mprotect(ctypes.c_void_p(base), ctypes.c_size_t(len(page)),
+                                          mmap.PROT_READ | mmap.PROT_EXEC) == 0
+        func = ctypes.CFUNCTYPE(ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+                                ctypes.POINTER(ctypes.c_int))
+        for a, b, expected in ((0x40600000, 0x3fa00000, (0x40980000, 8)),  # 3.5 + 1.25
+                               (0xbf800000, 0x3f800000, (0xbf800000, 9)),  # early fallback
+                               (0x3f800000, 0xc0000000, (0x3f800000, 9))):  # late fallback
+            for addr in (base, base + 1024):
+                status = ctypes.c_int(8)
+                assert (func(addr)(a, b, ctypes.byref(status)), status.value) == expected
+
+
+@pytest.mark.parametrize("before_guard", ["89f7", "4189fb", "8912"])
+def test_scalar_fallback_requires_original_arguments_free_scratch_and_unmodified_status(before_guard):
+    # Mutating EDI, using the reserved R11, or writing [RDX] before a fallback
+    # makes replay from the original scalar C entry unavailable.
+    root = NativeFrameBody(0x1000, bytes.fromhex("e9fb000000"))
+    child = NativeFrameBody(0x1100, bytes.fromhex(before_guard + " 85ff 7805 f30f58c1 c3 e9f2010000"))
+    request = replace(_request(root.code), symbol="helper_vfp_adds")
+    splice = _build(request, (root, child), selected_root=True, scalar_tail=True)
+    assert splice.call_lowering.root_transfer == "shared-wrapper"
+    assert not splice.frame_chain

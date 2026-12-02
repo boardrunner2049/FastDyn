@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Combine specialized helper objects and their registry for the QEMU link."""
+
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def link_catalog(manifest, qemu, output, cc):
+    manifest = manifest.resolve(strict=True)
+    qemu = qemu.resolve(strict=True)
+    rows = json.loads(manifest.read_bytes())["variants"]
+    objects = [manifest.parent / row["object"] for row in rows if "object" in row]
+    if not objects:
+        raise ValueError("the manifest contains no generated helper objects")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        work = Path(temp)
+        source = work / "catalog.c"
+        registry = work / "registry.o"
+        bundle = work / "bundle.o"
+        # QEMU's generator validates the constants, symbols and object digests.
+        subprocess.run(
+            [
+                sys.executable,
+                qemu / "scripts/tcg-helper-specialization-registry.py",
+                manifest,
+                "--output",
+                source,
+            ],
+            check=True,
+        )
+        subprocess.run(
+            [cc, "-O2", "-fPIC", "-I", qemu / "include", "-c", source, "-o", registry],
+            check=True,
+        )
+        subprocess.run(
+            [cc, "-nostdlib", "-r", registry, *objects, "-o", bundle], check=True
+        )
+        bundle.replace(output)
+    print(f"Linked {len(objects)} helper variants and their registry into {output}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--qemu-source", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--cc", default="cc", help="C compiler driver for the QEMU host"
+    )
+    args = parser.parse_args()
+    link_catalog(args.manifest, args.qemu_source, args.output, args.cc)
+
+
+if __name__ == "__main__":
+    main()

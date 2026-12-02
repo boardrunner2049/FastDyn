@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from ..formats.sc_records import read_sc, sha256_sparse
+from ..helper_spec import resolve_helper_spec
 from .launcher import RunDir, RunDirError, _cleanup_tmpfs_ram, create_run_dir, file_sha256, launch, write_json
 
 __all__ = ["PrepareError", "prepare", "CAPTURE_BANNER"]
@@ -46,7 +47,7 @@ class PrepareError(RuntimeError):
         super().__init__(f"{code}: {detail}" if detail else code)
 
 
-def _check_base(base_toml: Path) -> None:
+def _check_base(base_toml: Path) -> Mapping[str, Any]:
     cfg = tomllib.loads(base_toml.read_text(encoding="utf-8"))
     m = cfg.get("Machine", {})
     if not m.get("supercache"):
@@ -54,18 +55,20 @@ def _check_base(base_toml: Path) -> None:
     if m.get("supercache_flat", None) is not False:
         raise PrepareError("unsupported_flat",
                            f"{base_toml} must set supercache_flat = false explicitly")
+    return m
 
 
 def prepare(base_toml: str | os.PathLike, out: str | os.PathLike, *,
             inputs: Sequence[str | os.PathLike] = (), input_bank: str = "input",
             qemu: str | os.PathLike | None = None, quiet: bool = False,
             timeout_s: float = 300.0, oracle: bool = True, peer=None,
-            stable_sweep_size: int = 0, stable_sweeps: int = 2) -> dict[str, Any]:
+            stable_sweep_size: int = 0, stable_sweeps: int = 2,
+            is_o4: bool = False, helper_spec: bool | None = None) -> dict[str, Any]:
     """Run the prep capture(s) into the fresh directory ``out``; returns prep.json."""
     from .deploy import DeployError, oracle as run_oracle
 
     base = Path(base_toml).resolve()
-    _check_base(base)
+    machine = _check_base(base)
     out = Path(out).resolve()
     runs: list[dict[str, Any]] = []
     fails: list[str] = []
@@ -79,6 +82,12 @@ def prepare(base_toml: str | os.PathLike, out: str | os.PathLike, *,
                 or len(set(sequence)) != len(sequence) or plan != sequence * (len(plan) // stable_sweep_size)):
             raise PrepareError("bad_inventory", "expected repeated complete sweeps over distinct inputs")
     rd = create_run_dir(base, out, quiet=quiet, qemu=qemu, label="prepare")
+    executable = machine.get("qemu_path") or rd.qemu or os.environ.get("FASTDYN_QEMU")
+    try:
+        decision = resolve_helper_spec(helper_spec, is_o4=is_o4, qemu=executable)
+    except ValueError as exc:
+        _cleanup_tmpfs_ram(rd)
+        raise PrepareError("helper_specialization", str(exc)) from exc
     inventory = {"sweep_size": stable_sweep_size, "stable_sweeps_required": stable_sweeps,
                  "max_runs": len(plan), "consecutive_stable": 0, "sweeps": [], "stopping_reason": "running"}
     for k, inp in enumerate(plan):
@@ -88,7 +97,7 @@ def prepare(base_toml: str | os.PathLike, out: str | os.PathLike, *,
         before = None
         if k > 0 and rd.cache is not None and rd.cache.is_file():
             before = read_sc(rd.cache).header.record_count
-        doc = launch(rd, timeout_s=timeout_s, extra_env={"QEMU_SC_CAPTURE": str(scm)},
+        doc = launch(rd, timeout_s=timeout_s, extra_env={"QEMU_SC_CAPTURE": str(scm), **decision.env},
                      prove=False, capture_files_ok=True, allow_rerun=k > 0,
                      run_json="run.json" if k == 0 else f"run-{k}.json",
                      inputs={input_bank: inp} if inp else None, **({"peer": peer} if peer is not None else {}))
@@ -138,7 +147,7 @@ def prepare(base_toml: str | os.PathLike, out: str | os.PathLike, *,
                 break
     prep: dict[str, Any] = {
         "schema": PREP_SCHEMA, "base_toml": str(base), "base_toml_sha256": file_sha256(base),
-        "out": str(out), "input_bank": input_bank, "runs": runs,
+        "out": str(out), "input_bank": input_bank, "runs": runs, "helper_spec": decision.to_json(),
         "sc": None if rd.cache is None else str(rd.cache),
         "manifest": None if rd.manifest is None else str(rd.manifest),
         "captures": [r["capture"] for r in runs if r["capture_exists"]],

@@ -116,6 +116,25 @@ def _hot_loop_calls(snapshot, calls, profile, phase, minimum):
     return kept, residual, selected_counts
 
 
+def _cover_transfers(kept, counts, residual, percent):
+    """Keep the highest-frequency sites covering the requested share, including ties."""
+    total = sum(counts.values())
+    covered = 0
+    cutoff = None
+    selection = []
+    for call in kept:
+        count = counts[call.callsite_id]
+        if cutoff is None or count == cutoff:
+            selection.append(call)
+            covered += count
+            if covered * 100 >= percent * total:
+                cutoff = count
+        else:
+            residual.append({"callsite_id": call.callsite_id, "source_uid": call.source_uid,
+                             "reason": "outside_call_coverage", "observed_call_edges": count})
+    return selection
+
+
 def _hot_loop(inputs):
     phase = inputs.params.get("phase", "steady")
     minimum = inputs.params.get("min_call_count", 2)
@@ -123,6 +142,11 @@ def _hot_loop(inputs):
         raise PolicyError("min_call_count must be >= 2")
     kept, residual, counts = _hot_loop_calls(inputs.snapshot, inputs.calls, inputs.profile,
                                              phase, minimum)
+    coverage = inputs.params.get("call_coverage_percent", 100)
+    if type(coverage) is not int or not 1 <= coverage <= 100:
+        raise PolicyError("call_coverage_percent must be an integer in [1, 100]")
+    if coverage < 100:
+        kept = _cover_transfers(kept, counts, residual, coverage)
     nested = inputs.params.get("nested", "profit")
     if nested not in ("profit", "public"):
         raise PolicyError("hot-loop nested must be 'profit' or 'public'")
@@ -144,6 +168,7 @@ def _hot_loop(inputs):
         {row["callsite_id"]: row["reason"] for row in residual}, site_evidence,
         {"profile_id": inputs.profile.profile.profile_id, "phase": phase, "min_call_count": minimum,
          "nested": nested if expansion is not None else "public",
+         "call_coverage_percent": coverage,
          "loop_kinds": sorted(FIRMWARE_LOOP_KINDS)},
         expansion=expansion, expand_nested=True if expansion is not None else None)
 

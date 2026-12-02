@@ -114,7 +114,7 @@ def file_sha256(path: str | os.PathLike) -> str:
 
 
 def scrub_env(base: Mapping[str, str] | None = None, *, qemu: str | os.PathLike | None = None,
-              extra: Mapping[str, str] | None = None) -> tuple[dict[str, str], dict[str, Any]]:
+              extra: Mapping[str, str | None] | None = None) -> tuple[dict[str, str], dict[str, Any]]:
     """The environment for FastDyn: ``base`` minus ``QEMU_SC_*``/``FASTDYN_*``.
 
     ``FASTDYN_QEMU`` survives from ``base`` unless ``qemu`` overrides it.
@@ -137,6 +137,31 @@ def scrub_env(base: Mapping[str, str] | None = None, *, qemu: str | os.PathLike 
         "set": {k: env[k] for k in sorted(env) if base.get(k) != env[k]},
     }
     return env, diff
+
+
+def helper_replay_env(enabled: bool | None, extra: Mapping[str, str | None] | None
+                      ) -> Mapping[str, str | None] | None:
+    """Bind a published cache to its translation mode before starting QEMU."""
+    from ..helper_spec import HELPER_SPEC_ENV
+
+    if enabled is None:
+        return extra
+    mode = "on" if enabled else "off"
+    requested = (extra or {}).get(HELPER_SPEC_ENV, os.environ.get(HELPER_SPEC_ENV))
+    if requested is not None and requested != mode:
+        raise RunDirError("helper_spec_mode_conflict",
+                          f"deployed cache requires {HELPER_SPEC_ENV}={mode}, "
+                          f"but the launch requested {requested!r}")
+    return {**(extra or {}), HELPER_SPEC_ENV: mode}
+
+
+def deployed_replay_env(root: Path, extra: Mapping[str, str | None] | None
+                        ) -> Mapping[str, str | None] | None:
+    deployment = root / "deploy.json"
+    if not deployment.is_file():
+        return extra
+    checks = json.loads(deployment.read_text()).get("artifact_checks", {})
+    return helper_replay_env(checks.get("helper_spec"), extra)
 
 
 def stray_capture_files(root: str | os.PathLike) -> list[str]:
@@ -621,6 +646,7 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
     rjson = rd.root / run_json
     if rjson.exists() and not allow_rerun:
         raise RunDirError("run_dir_used", f"{rjson} exists; use a fresh run directory")
+    extra_env = deployed_replay_env(rd.root, extra_env)
     if rd.work.exists():
         shutil.rmtree(rd.work)
     reset_start = time.monotonic_ns()

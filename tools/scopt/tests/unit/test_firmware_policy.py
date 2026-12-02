@@ -147,6 +147,31 @@ def test_private_trusted_return_patches_guard_success_and_keeps_lookup_on_miss()
     assert guard.f_bytes[:5] == tail[:5] and guard.f_bytes[-2:] == tail[-2:]
     assert guard.pool_slot_off == 32
 
+    from scopt.guard import M4FPContext
+
+    snapshot.bundle = {"target": {"cpu": "cortex-m4"}}
+    m4 = replace(offsets, m4_fp=M4FPContext(32, 36, 40, 44, 48))
+    check = dict(cpu_model="cortex-m4", private_m4=True)
+    assert trusted_return_guard_problem(unit, exit_.id, unit.key, offsets,
+                                        snapshot.header.code_address, **check) == "return_guard_cpu_unsupported"
+    assert trusted_return_guard_problem(unit, exit_.id, unit.key, m4,
+                                        snapshot.header.code_address, **check) is None
+    live = replace(unit.key, cs_base=unit.key.cs_base | 8)
+    assert trusted_return_guard_problem(unit, exit_.id, live, m4,
+                                        snapshot.header.code_address, **check) == "continuation_key_mismatch"
+    region.trusted = False
+    linked_m4 = NativeLinkerV2(snapshot, B3Plan(firmware_regions=(region,)), offsets=m4,
+                               tb_ret_abs=snapshot.header.code_address + 24)
+    (private,), _ = linked_m4._link_firmware_regions(0x4000, {unit.uid: unit})
+    member, = private.members
+    _, success, _ = member.patched_edges[0]
+    body = bytearray(member.code)
+    assert success + 4 + struct.unpack_from("<i", body, success)[0] == 0
+    body[success:success + 4] = bytes(4)
+    decoded = decode_guard(body, len(code), tc_abs=0, struct_off=member.tb_offset-member.tc_offset,
+                           offsets=m4, private_m4=True)
+    assert decoded.pool_slot_off == 32 and decoded.vaddrs == (unit.vaddrs[0],)
+
 
 def test_sealed_cold_entry_and_translation_context_agree_with_lookup():
     from scopt.analysis.firmware_calls import compatible_units, selected_firmware_units

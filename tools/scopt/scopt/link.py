@@ -457,12 +457,13 @@ def trusted_firmware_edge_problem(u: TBUnit, exit_id: str) -> str | None:
 
 
 def trusted_return_guard_problem(unit, exit_id, key, offsets, code_address, *,
-                                 cpu_model: str | None) -> str | None:
+                                 cpu_model: str | None, private_m4: bool = False) -> str | None:
     """Whether a private return can retain the original lookup on a guard miss."""
     from .formats.region_v1 import unit_exits
     from .guard import GuardError, guard_key
 
-    if cpu_model != "cortex-m3":
+    if cpu_model != "cortex-m3" and not (
+            cpu_model == "cortex-m4" and private_m4 and offsets is not None and offsets.m4_fp is not None):
         return "return_guard_cpu_unsupported"
     if ((unit.native_fragments and not unit.splice_applied) or unit.inline_start is not None
             or unit.stub_start is not None):
@@ -1168,6 +1169,7 @@ class GuardedExitSpec:
     targets: tuple[GuardTarget, ...]
     key_flags: int
     key_cs_base: int
+    private_m4: bool = False
 
 
 @dataclass(frozen=True)
@@ -1295,7 +1297,14 @@ def grow_unit(u: TBUnit, exits: Sequence[GuardedExitSpec], *, code_address: int,
             st = emit_guard(stub_off=cursor, tail=t.raw, pool_slot_off=t.pool_slot_off,
                             lookup_helper_id=t.helper_id, lookup_func=t.func, kf=kf, kf2=kf2,
                             targets=targets, tc_abs=tc_abs, struct_abs=struct_abs,
-                            tb_ret_abs=tb_ret_abs, goto_ptr_reg=t.reg, offsets=offsets)
+                            tb_ret_abs=tb_ret_abs, goto_ptr_reg=t.reg, offsets=offsets, private_m4=spec.private_m4)
+            if spec.private_m4:
+                from .guard import decode_guard
+                decoded = decode_guard(bytes(code) + st.code, cursor, tc_abs=tc_abs,
+                                       struct_off=u.tb_offset - u.tc_offset, offsets=offsets,
+                                       private_m4=True)
+                if decoded.pool_slot_off != t.pool_slot_off or decoded.f_off != st.f_off:
+                    raise GuardError("guard_contract_violation", "M4 fallback lookup differs")
         except GuardError as e:
             raise LinkError(e.reason, e.detail, u.uid) from None
         stubs.append((replace(spec, targets=targets), st))
@@ -1670,6 +1679,7 @@ class NativeLinkerV2:
                                     source.uid)
         out: list[TBUnit] = []
         guarded_fields: dict[tuple[int, str], int] = {}
+        cpu = (self.snap.bundle or {}).get("target", {}).get("cpu")
         by_source: dict[int, list[Any]] = {}
         for edge in region.edges:
             if edge.target_member is not None and (not region.trusted or edge.kind == "return"):
@@ -1702,10 +1712,10 @@ class NativeLinkerV2:
                                     f"{source.uid}: private guard slots exhausted", source.uid)
                 target = region.members[edge.target_member]
                 key = by_uid[target.source_uid].key
-                if region.trusted and edge.kind == "return":
-                    cpu = (self.snap.bundle or {}).get("target", {}).get("cpu")
+                if not region.trusted or edge.kind == "return":
                     problem = trusted_return_guard_problem(source, edge.exit_id, key, self.offsets,
-                                                           self.header.code_address, cpu_model=cpu)
+                                                           self.header.code_address, cpu_model=cpu,
+                                                           private_m4=not region.trusted)
                     if problem:
                         raise LinkError(problem, f"{source.uid}/{edge.exit_id}", source.uid)
                 specs.append(GuardedExitSpec(
@@ -1715,7 +1725,7 @@ class NativeLinkerV2:
                     # field we patch to the copied destination; SPEC is a v6
                     # public variant contract and requires loader registration.
                     (GuardTarget(int(edge.guest_target), slot, "GENERAL"),),
-                    key.flags, key.cs_base))
+                    key.flags, key.cs_base, private_m4=not region.trusted and cpu == "cortex-m4"))
                 tail_exits[tail.off] = edge.exit_id
             if specs:
                 if self.tb_ret_abs is None:

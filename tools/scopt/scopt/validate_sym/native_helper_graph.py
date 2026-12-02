@@ -450,7 +450,7 @@ def _compile_graph(elf_address: int, target_abs: int,
 
 
 def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
-           selected_root: bool = False) -> NativeSplice:
+           selected_root: bool = False, scalar_tail: bool = False) -> NativeSplice:
     _require(bool(graph) and graph[0] == NativeFrameBody(request.elf_address,
                                                         request.callee_code),
              "helper_graph_origin", "graph root differs from the captured helper")
@@ -460,10 +460,11 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
              and len(request.call_bytes) in (5, 6),
              "helper_graph_origin", "expected one captured x86-64 helper CALL")
     if selected_root:
-        from .selected_helper import lower_selected_root
+        from .selected_helper import SCALAR_HELPERS, lower_selected_root
 
         code, children, lowering = lower_selected_root(graph[0], graph[1:], request.target_abs,
-                                                       len(request.call_bytes))
+                                                       len(request.call_bytes),
+                                                       scalar_tail=scalar_tail and request.symbol in SCALAR_HELPERS)
     else:
         code, lowering = _compile_graph(request.elf_address, request.target_abs,
                                         len(request.call_bytes), graph)
@@ -476,16 +477,20 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
 
 def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address: int,
                                 graph: tuple[NativeFrameBody, ...], *,
-                                selected_root: bool = False) -> NativeSplice:
+                                selected_root: bool = False, scalar_tail: bool = False) -> NativeSplice:
     _verify_bound_site(unit, request, code_address, required_flags=None, allow_ldst=True)
     base = code_address + unit.tc_offset
     from ..decode.x86 import sweep
 
     code_end = unit.pool_start if unit.pool_start is not None else unit.ldst_end
     callers = sweep(unit.code[:code_end], base)
-    splice = _build(request, graph, selected_root=selected_root)
+    splice = _build(request, graph, selected_root=selected_root, scalar_tail=scalar_tail)
     _verify_span(unit, request, splice, base, callers, allow_ldst=True)
     return splice
+
+
+def _uses_scalar_tail(splice: NativeSplice) -> bool:
+    return bool(splice.call_lowering and splice.call_lowering.root_transfer == "scalar-fp-fallthrough")
 
 
 def verify_helper_graph_splice_body(request: InlineCall) -> None:
@@ -493,7 +498,8 @@ def verify_helper_graph_splice_body(request: InlineCall) -> None:
     _require(splice is not None and splice.kind == HELPER_GRAPH_KIND,
              "helper_graph_correspondence", "trusted helper graph record required")
     expected = _build(request, (NativeFrameBody(request.elf_address, request.callee_code),
-                                *splice.frame_chain), selected_root=splice.selected_root)
+                                *splice.frame_chain), selected_root=splice.selected_root,
+                      scalar_tail=_uses_scalar_tail(splice))
     _require(expected == replace(splice, branches=()), "helper_graph_correspondence",
              "helper graph bytes, source bodies, or relocations differ")
 
@@ -505,6 +511,6 @@ def verify_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address: 
     expected = prepare_helper_graph_splice(
         unit, request, code_address,
         (NativeFrameBody(request.elf_address, request.callee_code), *splice.frame_chain),
-        selected_root=splice.selected_root)
+        selected_root=splice.selected_root, scalar_tail=_uses_scalar_tail(splice))
     _require(expected == replace(splice, branches=()), "helper_graph_correspondence",
              "helper graph differs from the frozen source and original call site")

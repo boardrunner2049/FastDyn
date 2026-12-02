@@ -87,7 +87,7 @@ _NO_JMP = 0xFFFF
 EXIT_REASON_ORDER = (
     "exit_not_goto_ptr", "tail_is_branch_target", "indirect_multiway", "handler_mode_return",
     "pc_modifier_exit", "special_cflags_unit", "no_meta", "ram_resident", "unit_not_relocatable",
-    "no_free_slot", "target_not_profiled",
+    "no_free_slot", "target_not_profiled", "unsupported_guest",
 )
 
 
@@ -397,7 +397,8 @@ def build_return_edges(units: Sequence[Any], *, snapshot_id: str,
                        facts_of: Callable[[Any], UnitExitFacts] | None = None,
                        guest: GuestImage | None = None, plan: PatchPlan | None = None,
                        profile_view: Any = None, phase: str = "steady",
-                       page_bits: int = 10) -> ReturnEdges:
+                       page_bits: int = 10, guard_cpu: str | None = None) -> ReturnEdges:
+    from ..formats.bundle_v1 import ADMITTED_CPU_MODELS
     from ..model.view import unit_exits
 
     plan = plan if plan is not None else PatchPlan.unknown()
@@ -483,6 +484,11 @@ def build_return_edges(units: Sequence[Any], *, snapshot_id: str,
                 reasons.append(("pc_modifier_exit", r_pc_mods[0]))
             elif not plan.modifiers_known:
                 reasons.append(("pc_modifier_exit", "patch_plan_unavailable"))
+            if (guard_cpu is not None and guard_cpu not in ADMITTED_CPU_MODELS
+                    and x.kind == ExitKind.GOTO_PTR and cls in ("return", "static", "fallthrough")):
+                # The x86 continuation guard has no check for live M-profile FP
+                # context. A target key with these bits clear is insufficient.
+                reasons.append(("unsupported_guest", f"continuation guard for {guard_cpu}"))
             reasons += ureasons
             if not fs:
                 reasons.append(("no_free_slot", ""))
@@ -667,6 +673,7 @@ def _compute(ctx: Any, scope: ScopeRef) -> ReturnEdges:
     return build_return_edges(units, snapshot_id=ctx.snapshot_id, hostops_of=hops,
                               facts_of=facts, guest=guest_image_for(ctx, bundle),
                               plan=patch_plan_for(ctx, bundle), profile_view=pv,
+                              guard_cpu=(bundle or {}).get("target", {}).get("cpu"),
                               page_bits=ctx.header.target_page_bits)
 
 

@@ -20,6 +20,7 @@ from scopt.formats.envlayout_v1 import find_envlayout
 from scopt.formats.sc_records import read_sc
 from scopt.formats.scm_v1 import read_scm
 from scopt.importer.import_cache import import_snapshot, open_compiler_snapshot
+from scopt.helper_spec import HELPER_SPEC_ENV, resolve_helper_spec
 from scopt.run.helper_pgo import _COUNTER_MAGIC, _diagnostic_cache
 from scopt.run.restore_stats import check_immutable_firmware, restore_environment
 
@@ -64,6 +65,15 @@ def qualified_immutable_firmware(training):
         check_immutable_firmware(stats)
         return True
     return False
+
+
+def trained_helper_spec_env(receipt, requested=None):
+    """Restore the translation mode used to build the native cache."""
+    setting = receipt.get("o4", {}).get("helper_spec")
+    enabled = setting["enabled"] if setting is not None else False
+    if type(enabled) is not bool or (requested is not None and requested != enabled):
+        raise ValueError("helper specialization does not match the trained cache")
+    return {HELPER_SPEC_ENV: "on" if enabled else "off"}
 
 
 @contextmanager
@@ -111,7 +121,8 @@ def model_evidence(work, output, manifest):
         (output / (name + ".txt")).write_bytes(content)
 
 
-def train(config, repo, work, output, runtime_source, immutable_firmware=True, sealed_producer=None):
+def train(config, repo, work, output, runtime_source, immutable_firmware=True, sealed_producer=None,
+          helper_spec=None):
     config, repo, work, output, runtime_source = (
         p.resolve() for p in (config, repo, work, output, runtime_source))
     source = config.read_text()
@@ -123,6 +134,7 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
     if ("supercache" in machine and not sealed_producer) or source.count("[Machine]") != 1:
         raise ValueError("supply the uncached mission TOML with a single [Machine] table")
     qemu = Path(machine["qemu_path"]).resolve(strict=True)
+    specialization = resolve_helper_spec(helper_spec, is_o4=True, qemu=qemu)
     plugin = Path(cpu["plugin_library"]).resolve(strict=True)
     elf = Path(cpu["binary"])
     elf = (repo / elf).resolve(strict=True)
@@ -143,7 +155,7 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
 
     def run(label, callback=None, *, strict=False, **env):
         phase_env = env if strict else capture_env | env
-        with instrument(clean_sealed_producer=bool(sealed_producer), **phase_env):
+        with instrument(clean_sealed_producer=bool(sealed_producer), **(phase_env | specialization.env)):
             result = flight(config, repo, work, output / label, at_landing=callback)
         if not result["valid"]:
             raise ValueError(f"{label} did not complete the AUTO mission")
@@ -218,15 +230,17 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
         shutil.copyfile(ordinary_manifest, sidecar)
     exe = runtime["qemu_sha256"]
     receipt = output / "optimization.json"
+    spec_args = [] if helper_spec is None else ["--helper-spec" if helper_spec else "--no-helper-spec"]
     with receipt.open("w") as stream:
         subprocess.run([sys.executable, "-m", "scopt", "optimize", snapshot_dir, "-O4",
                         "--o4-runtime", "irq", "--semantic-exe", exe, "--v7-exe", exe,
                         "--runtime-identity", runtime_file, "--profile", profile, "--helper-site-profile", helpers,
-                        "--prep", prep, "--elf", elf, "--store", output / "optimized", "--json"],
-                       check=True, stdout=stream)
+                        "--prep", prep, "--elf", elf, "--store", output / "optimized", *spec_args, "--json"],
+                       check=True, stdout=stream, env=os.environ | specialization.env)
     result = json.loads(receipt.read_bytes())
     if result.get("status") != "published" or result.get("downgraded"):
         raise RuntimeError(f"O4 publication failed: {result.get('reason')}")
+    trained_helper_spec_env(result, specialization.enabled)
     artifact = Path(result["artifact_dir"])
     if sealed_producer:
         hot_artifact = artifact
@@ -266,11 +280,13 @@ def main(argv=None):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--verify-guest-code", dest="immutable_firmware", action="store_false",
                         help="Hash live guest instructions when restoring the optimized cache.")
+    parser.add_argument("--helper-spec", action=argparse.BooleanOptionalAction, default=None,
+                        help="Select LLVM-specialized helpers at translation time (O4 default on supported builds).")
     sealed.add_arguments(parser)
     args = parser.parse_args(argv)
     producer = sealed.arguments(parser, args)
     print(train(args.config, args.repo, args.work, args.output, args.runtime_source,
-                immutable_firmware=args.immutable_firmware, sealed_producer=producer))
+                immutable_firmware=args.immutable_firmware, sealed_producer=producer, helper_spec=args.helper_spec))
 
 
 if __name__ == "__main__":

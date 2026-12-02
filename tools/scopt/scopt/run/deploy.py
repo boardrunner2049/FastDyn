@@ -84,7 +84,7 @@ from typing import Any
 from ..formats.layouts import SC_VERSION
 from ..formats.sc_records import HEADER_SIZE, ScHeader, sparse_copy
 from .launcher import (FASTDYN_PY, FASTDYN_SRC, FDSHIM, RunDir, RunDirError, fastdyn_args, file_sha256,
-                       launch, scrub_env, write_json)
+                       deployed_replay_env, helper_replay_env, launch, scrub_env, write_json)
 from .policy import deploy_refusals
 from .proof import EXT_BEGIN, deployed_state
 
@@ -291,14 +291,23 @@ def artifact_refusals(art: dict[str, Any], header: ScHeader, *,
     info["ext_artifact_id8"] = id8
     info["firmware_artifact_id8"] = firmware_id8
     side = None
-    if art["kind"] == "artifact_dir":
-        sp = Path(art["path"]) / "cache.sc.scopt.json"
-        if sp.is_file():
-            try:
-                side = json.loads(sp.read_text())
-            except (OSError, ValueError):
-                side = None
+    sp = Path(art["sc"] + ".scopt.json")
+    if sp.is_file():
+        try:
+            side = json.loads(sp.read_text())
+        except (OSError, ValueError):
+            side = None
+        if not isinstance(side, dict):
+            reasons.append("invalid_artifact_sidecar")
     if isinstance(side, dict):
+        if "x_helper_spec" in side:
+            if type(side["x_helper_spec"]) is bool:
+                info["helper_spec"] = side["x_helper_spec"]
+            else:
+                reasons.append("invalid_helper_spec_metadata")
+        elif side.get("schema") == "fastdyn.artifact_sidecar":
+            info["helper_spec"] = False  # original publication format is generic
+    if isinstance(side, dict) and art["kind"] == "artifact_dir":
         from ..formats.artifact import LOADER_V7
         from ..formats.supercache import loader_requirement
 
@@ -413,12 +422,17 @@ def deploy(artifact: str | os.PathLike, rd: RunDir, *, check: bool = False,
     if reasons:
         write_json(rd.root / "deploy.json", {**doc, "refused": reasons})
         raise DeployError(reasons[0], "; ".join(reasons), artifact_checks=ainfo)
+    try:
+        replay_env = helper_replay_env(ainfo.get("helper_spec"), None)
+    except RunDirError as exc:
+        raise DeployError(exc.code, exc.detail) from exc
+    oracle_env = {"extra_env": replay_env} if replay_env else {}
     if method == "oracle":
-        rec = oracle(rd, timeout_s=timeout_s)
+        rec = oracle(rd, timeout_s=timeout_s, **oracle_env)
     elif method == "seed":
         if rd.cache.exists():
             raise DeployError("run_dir_not_fresh", f"{rd.cache} exists")
-        seed = launch(rd, timeout_s=timeout_s, prove=False, run_json="seed-run.json")
+        seed = launch(rd, timeout_s=timeout_s, prove=False, run_json="seed-run.json", **oracle_env)
         if seed["exit_code"] != 0 or not rd.manifest.is_file():
             raise DeployError("oracle_failed", f"seed run exit {seed['exit_code']}")
         man = json.loads(rd.manifest.read_text())
@@ -435,7 +449,7 @@ def deploy(artifact: str | os.PathLike, rd: RunDir, *, check: bool = False,
                      "record": str(rd.root / "oracle.json")}
 
     if check:
-        doc["check"] = check_fingerprints(rd, timeout_s=timeout_s)
+        doc["check"] = check_fingerprints(rd, timeout_s=timeout_s, **oracle_env)
         if not doc["check"]["ok"]:
             write_json(rd.root / "deploy.json", {**doc, "refused": "check_fingerprint_mismatch"})
             raise DeployError("check_fingerprint_mismatch",
@@ -581,6 +595,10 @@ def deploy_direct(artifact: str | os.PathLike, run_dir: str | os.PathLike, *,
     if reasons:
         write_json(root / "deploy.json", {**doc, "refused": reasons})
         raise DeployError(reasons[0], "; ".join(reasons))
+    try:
+        helper_replay_env(ainfo.get("helper_spec"), None)
+    except RunDirError as exc:
+        raise DeployError(exc.code, exc.detail) from exc
     cache.parent.mkdir(parents=True, exist_ok=True)
     sparse_copy(art["sc"], cache)
     os.chmod(cache, 0o600)
@@ -619,7 +637,7 @@ def launch_direct(run_dir: str | os.PathLike, *, timeout_s: float = 60.0,
         # identity checks were made against another QEMU
         raise RunDirError("runtime_mismatch",
                           f"{d['qemu']}: sha256 {qsha} != {d['qemu_sha256']} at deploy")
-    env, env_diff = scrub_env(qemu=None, extra=extra_env)
+    env, env_diff = scrub_env(qemu=None, extra=deployed_replay_env(root, extra_env))
     env.pop("FASTDYN_QEMU", None)
     cmd = ["setarch", "x86_64", "-R", "timeout", "--signal=TERM", "--kill-after=5",
            f"{timeout_s:g}", *d["argv"]]

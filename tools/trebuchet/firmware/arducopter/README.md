@@ -139,6 +139,7 @@ binaries used by the flight benchmark.
 
 | Pass or mode | Enable | Control used in the measurements |
 |---|---|---|
+| TCG helper specialization | Build QEMU with an LLVM helper catalog. O4 selects `--helper-spec` by default on that binary. For a manual producer, set `QEMU_TCG_HELPER_SPECIALIZE=on` before creating the sealed cache. | Capture, train and replay the control with `--no-helper-spec` and `QEMU_TCG_HELPER_SPECIALIZE=off`. Both arms use the same QEMU binary. |
 | Direct-call TB chaining for eligible off-page Thumb `BL` | Set `QEMU_TB_DIRECT_BL=on` for capture, profiling, O4 qualification and replay. | Set `QEMU_TB_DIRECT_BL=off` throughout and build a separate cache. Off is the default. |
 | Instruction-counted sealed pre-JIT | Prepare the full coverage cache, use `arducopter train --sealed-icount` to compose it with hot O4 code, and set `QEMU_SC_SEALED=icount` for replay. | Leave `QEMU_SC_SEALED` unset and replay the matched hot O4 cache. The exact-PC producer settings for this control are described below. |
 | WHOPR firmware regions (`firmware-inline`) | The scopt `-O4 --o4-runtime irq` pipeline builds four partitions. Leave `QEMU_SC_V7_EXPERIMENT` unset for ordinary region entry. | Set `QEMU_SC_V7_EXPERIMENT=no-regions` when replaying the same optimized cache to isolate region entry. |

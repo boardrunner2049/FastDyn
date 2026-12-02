@@ -80,7 +80,8 @@ class HostInlineGraph(HostInlineSplice):
         request = replace(request, fragment=NativeFragment(b"", (), ()),
                           tcg_typemask=callee.tcg_typemask)
         body = prepare_helper_graph_splice(unit, request, code_address, graph,
-                                           selected_root=selected_root)
+                                           selected_root=selected_root,
+                                           scalar_tail=params.get("inline_scalar_fp_paths", False))
         if (params.get("hot_loop_only") and not params.get("include_hot_shared_wrappers")
                 and body.call_lowering.root_transfer == "shared-wrapper"):
             raise NativeInlineError("shared_wrapper_retains_call",

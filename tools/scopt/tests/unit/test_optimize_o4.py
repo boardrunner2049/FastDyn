@@ -139,6 +139,40 @@ def test_o4_resolves_to_the_packaged_pipeline_and_admits_the_table_exe(o4, monke
     assert call.enable == () and call.disable == ()
 
 
+def test_reuse_counted_helper_sites_in_a_full_mission(o4, monkeypatch):
+    from scopt.canon import sha256_id
+
+    counted = o4.tmp / "sites.json"
+    counted.write_text(json.dumps({"schema": "scopt.helper-call-profile/1",
+                                   "complete": True, "snapshot_id": o4.snap.snapshot_id, "counts": []}))
+    o4.unit.sites = ()
+    monkeypatch.setattr(command, "_automatic_loop_pgo",
+                        lambda *a, **kw: pytest.fail("collected the supplied counts again"))
+    result = o4.invoke("-O4", "--helper-site-profile", str(counted), launch=False)
+    assert result.exit_code == 0, result.output
+    call, = o4.calls
+    assert call.o4["pgo_launch"] == "--helper-site-profile"
+    assert sha256_id(counted.read_bytes()).startswith("sha256:")
+
+
+@pytest.mark.parametrize("document", [[], {}, {"schema": "scopt.helper-call-profile/1",
+                                               "complete": True, "snapshot_id": "other", "counts": []}])
+def test_refuse_invalid_helper_counts_before_optimizing(o4, document):
+    path = o4.tmp / "sites.json"
+    path.write_text(json.dumps(document))
+    result = o4.invoke("-O4", "--helper-site-profile", str(path), launch=False)
+    assert result.exit_code == 2 and "invalid --helper-site-profile" in result.output
+    assert not o4.calls
+
+
+def test_reusing_helpers_requires_a_matching_edge_profile_and_one_count_source(o4):
+    path = o4.tmp / "profile.json"
+    for kwargs in ({"launch": False, "profile": False}, {}):
+        result = o4.invoke("-O4", "--helper-site-profile", str(path), **kwargs)
+        assert result.exit_code == 2 and "--helper-site-profile requires --profile" in result.output
+    assert not o4.calls
+
+
 def test_o4_is_exclusive_with_pipeline(o4):
     result = o4.invoke("-O4", "--pipeline", "O4")
     assert result.exit_code == 2 and "exactly one of --pipeline and -O4" in result.output
@@ -147,6 +181,22 @@ def test_o4_is_exclusive_with_pipeline(o4):
     result = o4.invoke("-O3")
     assert result.exit_code == 2 and "Invalid value for '-O'" in result.output
     assert not o4.calls
+
+
+
+def test_irq_o4_preserves_the_runtime_contract_and_steady_profile_gate(o4):
+    from scopt.formats.enums import RunInfoFlag
+
+    _refused(o4.invoke("-O4", "--o4-runtime", "irq"), "instruction counting enabled")
+    o4.flags = int(RunInfoFlag.ICOUNT_ENABLED)
+    o4.exact = False
+    _refused(o4.invoke("-O4", "--o4-runtime", "irq"), "'steady' reached")
+    o4.exact = True
+    result = o4.invoke("-O4", "--o4-runtime", "irq")
+    assert result.exit_code == 0, result.output
+    call, = o4.calls
+    assert call.pl.name == "O4-irq"
+    assert not call.trusted and not call.skip
 
 
 @pytest.mark.parametrize("name", ["O4", "O4-r1", "O4-layout", str(PIPELINES_DIR / "O4-r1.toml")])
@@ -513,3 +563,15 @@ def test_o4_cli_gates_the_native_prefix_and_publishes_an_all_good_build(monkeypa
     doc = json.loads(result.output)
     assert [r["pass"] for r in doc["effective_configuration"]] == O4_STAGES
     assert {r["status"] for r in doc["effective_configuration"]} <= {EDITED, NO_CHANGE}
+
+
+def test_helper_spec_control_receipt_and_wrong_capture_refusal(o4):
+    result = o4.invoke("-O4", "--no-helper-spec")
+    assert result.exit_code == 0, result.output
+    assert o4.calls[-1].o4["helper_spec"] == {
+        "enabled": False, "reason": "explicit_off", "captured_enabled": False}
+    o4.flags = 4
+    result = o4.invoke("-O4", "--no-helper-spec")
+    assert result.exit_code == 2
+    assert "snapshot was translated with it on" in result.output
+    assert len(o4.calls) == 1

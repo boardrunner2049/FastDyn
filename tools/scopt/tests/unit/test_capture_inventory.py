@@ -17,7 +17,7 @@ def test_complete_consecutive_inventory_sweeps(tmp_path, monkeypatch, deltas, ex
     out = tmp_path / "prep"
     out.mkdir()
     cache = out / "fw.sc"
-    fake = SimpleNamespace(cache=cache, manifest=None)
+    fake = SimpleNamespace(cache=cache, manifest=None, qemu=None)
     monkeypatch.setattr(capture, "create_run_dir", lambda *args, **kwargs: fake)
     monkeypatch.setattr(capture, "read_sc", lambda p, **_kw: SimpleNamespace(
         header=SimpleNamespace(record_count=int(p.read_text())), valid_slots=range(int(p.read_text()))))
@@ -26,6 +26,7 @@ def test_complete_consecutive_inventory_sweeps(tmp_path, monkeypatch, deltas, ex
     def launch(rd, **options):
         index = len(calls)
         calls.append(options["inputs"])
+        assert options["extra_env"]["QEMU_TCG_HELPER_SPECIALIZE"] == "off"
         cache.write_text(str(sum(deltas[:index + 1])))
         Path(options["extra_env"]["QEMU_SC_CAPTURE"]).write_bytes(b"fixture")
         log = out / "stdout.log"

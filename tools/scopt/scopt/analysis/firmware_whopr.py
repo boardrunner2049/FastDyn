@@ -8,6 +8,7 @@ materialization parallelism; it is never a profitability or code-growth cap.
 
 from __future__ import annotations
 
+import heapq
 from dataclasses import dataclass
 from typing import Any
 
@@ -118,17 +119,17 @@ def _sccs(nodes: tuple[str, ...], edges: tuple[WhoprEdge, ...]
         if source != target and target not in dag[source]:
             dag[source].add(target)
             indegree[target] += 1
-    ready = sorted((i for i, degree in indegree.items() if degree == 0),
-                   key=lambda i: min(position[uid] for uid in components[i]))
+    # Component IDs already follow their earliest position in the input.
+    ready = [i for i, degree in indegree.items() if degree == 0]
+    heapq.heapify(ready)
     order: list[int] = []
     while ready:
-        current = ready.pop(0)
+        current = heapq.heappop(ready)
         order.append(current)
-        for target in sorted(dag[current]):
+        for target in dag[current]:
             indegree[target] -= 1
             if indegree[target] == 0:
-                ready.append(target)
-                ready.sort(key=lambda i: min(position[uid] for uid in components[i]))
+                heapq.heappush(ready, target)
     return tuple(components), tuple(order)
 
 
@@ -151,6 +152,13 @@ def balanced_partitions(summary: FirmwareWhoprSummary, count: int
     owner = {uid: i for i, scc in enumerate(summary.sccs) for uid in scc}
     edge_pairs = [(owner[e.source_uid], owner[e.target_uid]) for e in summary.edges
                   if owner[e.source_uid] != owner[e.target_uid]]
+    index = {component: i for i, component in enumerate(order)}
+    neighbors: list[list[int]] = [[] for _ in order]
+    for source, target in edge_pairs:
+        left, right = index[source], index[target]
+        neighbors[left].append(right)
+        neighbors[right].append(left)
+
     partitions: list[tuple[int, ...]] = []
     at = 0
     while at < len(order):
@@ -161,15 +169,17 @@ def balanced_partitions(summary: FirmwareWhoprSummary, count: int
         remaining_size = sum(scc_size[i] for i in order[at:])
         target = max(1, remaining_size // remaining_parts)
         candidates: list[tuple[int, int, int]] = []
-        size = 0
+        size = boundary = 0
         max_end = len(order) - (remaining_parts - 1)
         for end in range(at + 1, max_end + 1):
-            size += scc_size[order[end - 1]]
+            current = end - 1
+            size += scc_size[order[current]]
+            # Moving this SCC inside the cut closes its edges to other
+            # included SCCs and opens its edges to the rest of the graph.
+            boundary += sum(-1 if at <= other < current else 1
+                            for other in neighbors[current])
             if size * 4 < target * 3:
                 continue
-            left = set(order[at:end])
-            boundary = sum((source in left) != (target_scc in left)
-                           for source, target_scc in edge_pairs)
             candidates.append((boundary, abs(size - target), end))
             if size >= target * 2:
                 break

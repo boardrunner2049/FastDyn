@@ -9,6 +9,16 @@ RUNNER = Path(__file__).resolve().parents[1] / "runner"
 sys.path.insert(0, str(RUNNER))
 import arducopter_task_sample as sample
 from arducopter_pass_report import factorial, gain, observations
+from arducopter_training import trained_helper_spec_env
+from scopt.helper_spec import HELPER_SPEC_ENV
+
+
+def test_replay_uses_translated_helper_mode():
+    receipt = {"o4": {"helper_spec": {"enabled": True}}}
+    assert trained_helper_spec_env(receipt) == {HELPER_SPEC_ENV: "on"}
+    assert trained_helper_spec_env({"o4": {}}) == {HELPER_SPEC_ENV: "off"}
+    with pytest.raises(ValueError, match="does not match the trained cache"):
+        trained_helper_spec_env(receipt, False)
 
 
 def test_standalone_sample_files_recreate_known_factorial_effects(tmp_path):

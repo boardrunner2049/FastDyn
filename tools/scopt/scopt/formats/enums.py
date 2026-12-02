@@ -98,6 +98,7 @@ class CaptureLevel(IntEnum):
 class RunInfoFlag(IntFlag):
     ICOUNT_ENABLED = 1 << 0
     FLAT = 1 << 1  # always 0
+    HELPER_SPECIALIZATION = 1 << 2  # native helper catalog enabled during translation
 
 
 class MapsTag(IntEnum):
