@@ -17,6 +17,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stock
 from campaign import record_campaign, write_json
+from freertos_board import (CPU, FASTDYN_MACHINE, MACHINE, PROPERTIES,
+                            artifact_with_board_identity, check_prepared_board)
 from result_schema import expected_values, schema, stats_mismatches
 from scopt.run.deploy import deploy
 from scopt.run.launcher import create_run_dir, launch
@@ -32,7 +34,7 @@ def fastdyn(kind, v, artifact, inp, ref):
     cfg = E / "cfg" / v / ("fw.toml" if kind == "cache" else "nocache.toml")
     rd = create_run_dir(cfg, root, qemu=Q, label="bench")
     if kind == "cache":
-        deploy(artifact, rd)
+        deploy(artifact_with_board_identity(artifact), rd)
     doc = launch(rd, prove=(kind == "cache"), inputs={"input": inp})
     failures = []
     if doc["exit_code"] != 0 or doc["timed_out"]:
@@ -81,6 +83,12 @@ with record_campaign(out, WL, REPS, os.environ.get("TREBUCHET_DATASET_ID")) as c
         return glob.glob(str(WORK / v / "store/snapshots/*"))[0]
 
     FB = "O0-fb"
+    campaign["board"] = {"stock": MACHINE, "fastdyn": FASTDYN_MACHINE, "cpu": CPU,
+                         "fastdyn_properties": PROPERTIES}
+    for variant in ("O0", FB):
+        manifest = WORK / variant / "prep" / "cache" / "fw.sc.fastdyn.json"
+        for config in ("fw.toml", "nocache.toml"):
+            check_prepared_board(E / "cfg" / variant / config, manifest)
     sel = json.loads((WORK / FB / "tune.json").read_text())
     selected = sel["selected_artifact"]
     parts = Path(selected).parts            # .../out/<candidate>/artifacts/<id>, or the snapshot when warm was kept

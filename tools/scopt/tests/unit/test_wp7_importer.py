@@ -32,6 +32,27 @@ def _pair(tmp: Path, units, *, name="rich", sc_header=None, **kw) -> tuple[str, 
     return write_rich_pair(list(units), str(tmp), name=name, sc_header=sc_header, **kw)
 
 
+def test_board_properties_bind_capture_contract(tmp_path):
+    from scopt.formats.bundle_v1 import BundleStale, identity_bundle
+
+    config = tmp_path / "board.toml"
+    config.write_text('[Machine]\nplatform = "generic-cortexm"\n'
+                      'properties = {num-irq = 32, sysclk-hz = 25000000}\n')
+    settings = {"platform": "generic-cortexm", "supercache_flat": False,
+                "cpus": [{"machine": "cortexm", "cpu": "cortex-m3"}]}
+    manifest = {"version": 1, "inputs": {"settings": settings}}
+    legacy_id = manifest_contract_id(manifest)
+    settings["machine_properties"] = {}
+    assert manifest_contract_id(manifest) == legacy_id
+    with pytest.raises(BundleStale, match="different machines"):
+        identity_bundle(config, manifest)
+    settings["machine_properties"] = {"num-irq": 32, "sysclk-hz": 25000000}
+    corrected_id = manifest_contract_id(manifest)
+    assert corrected_id != legacy_id
+    settings["machine_properties"]["num-irq"] = 240
+    assert manifest_contract_id(manifest) != corrected_id
+
+
 def _imp(tmp: Path, **kw):
     return import_snapshot(str(tmp), **kw)
 

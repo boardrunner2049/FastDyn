@@ -7,6 +7,9 @@ T=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 F=$(cd "$T/../.." && pwd)
 # Real campaigns use pinned registries and explicit operational protocols.
 case ${1:-} in
+    freertos-stock)
+        shift
+        exec "${TREBUCHET_PYTHON:-"$F/scopt-env/bin/python"}" "$T/lib/freertos_stock.py" "$@" ;;
     arducopter)
         shift
         python=${TREBUCHET_PYTHON:-"$F/scopt-env/bin/python"}
@@ -34,7 +37,7 @@ case ${1:-} in
             dataset) exec "$python" "$T/lib/real_dataset.py" "$@" ;;
         esac ;;
     fixture) shift ;;
-    *) echo "usage: trebuchet.sh {arducopter|candidates|select|final|dataset|dataset_report} ... (archived correctness runner: fixture STAGE)" >&2; exit 2 ;;
+    *) echo "usage: trebuchet.sh {arducopter|freertos-stock|candidates|select|final|dataset|dataset_report} ... (archived correctness runner: fixture STAGE)" >&2; exit 2 ;;
 esac
 : "${TREBUCHET_WORK:?set TREBUCHET_WORK to a work directory outside the checkout}"
 FIRMBOLT_REPO=${FIRMBOLT_REPO:-"$F/third_party/firmbolt"}
@@ -190,6 +193,7 @@ stage_prepare() {       # the two images are independent: prepare them side by s
 
 stage_select() {        # rank the candidates on one held-out input, confirm the winner on two others
     local D=$FASTDYN_ROOT/O0-fb C="" n
+    "$PY" "$T/lib/freertos_board.py" "$W/cfg/O0-fb/fw.toml" "$D/prep/cache/fw.sc.fastdyn.json"
     for n in b3 exit-pc-fold b2-arena-slide sfb-b3; do C="$C $(ls -d "$D"/out/$n/artifacts/*)"; done
     for n in b4 sfb; do C="$C $("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['path'])" "$D/out/$n.json")"; done
     $PIN scopt tune-warm "$(ls -d "$D"/store/snapshots/*)" $C --training-cases "$D/rank-cases.json" \

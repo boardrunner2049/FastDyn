@@ -293,6 +293,7 @@ def parser(out_dir, machine_name, toml_config, svd_path, fmu_name=None, load_fmu
 
     q.config_path        = str(Path(toml_config).expanduser().resolve())
     q.qemu_path          = toml_parser.machine_info.get("qemu_path", "")  # optional; see qemu_target.resolve_qemu_binary
+    q.machine_properties = toml_parser.machine_info.get("properties", {})
     q.supercache         = _config_output_path(
         toml_config,
         toml_parser.machine_info.get("supercache"),

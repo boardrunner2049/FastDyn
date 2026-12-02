@@ -40,7 +40,8 @@ Field constructions (exact; any change alters every bundle_id):
     backend, share}] sorted by id, dev_config_sha256}``).
 ``contract_id``
     sha256(canonical ``{plugin_options (manifest order), log_options, icount,
-    coverage, edge_coverage, fuzzing, twintrace, supercache_flat:false}``).
+    coverage, edge_coverage, fuzzing, twintrace, supercache_flat:false}``
+    plus ``machine_properties`` when configured).
 ``instrumentation_hash``
     sha256(canonical ``{plugin: sha256(.so bytes), virtual_libraries:
     [sha256(bytes)], virtuals, modifiers, finline}``).
@@ -277,6 +278,7 @@ def identity_bundle(config: str | os.PathLike, manifest: str | os.PathLike | Map
     toml_cpus = [t for v in (cfg.get("CPU") or {}).values()
                  for t in (v if isinstance(v, list) else [v]) if isinstance(t, Mapping)]
     if mach.get("platform") != st.get("platform") or \
+            mach.get("properties", {}) != st.get("machine_properties", {}) or \
             (toml_cpus and toml_cpus[0].get("cpu") != cpu0.get("cpu")):
         raise BundleStale("the TOML and the manifest describe different machines",
                           code="config_manifest_mismatch")
@@ -351,7 +353,8 @@ def manifest_contract_id(man: Mapping[str, Any]) -> str:
         "plugin_options": popts, "log_options": st.get("log_options"),
         "icount": st.get("icount"), "coverage": pmap.get("coverage"),
         "edge_coverage": pmap.get("edge_coverage"), "fuzzing": pmap.get("fuzzing"),
-        "twintrace": pmap.get("twintrace"), "supercache_flat": False})
+        "twintrace": pmap.get("twintrace"), "supercache_flat": False,
+        **({"machine_properties": st["machine_properties"]} if st.get("machine_properties") else {})})
 
 
 def manifest_bundle_fields(man: Mapping[str, Any], *, files: bool = True

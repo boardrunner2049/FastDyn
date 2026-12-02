@@ -7,6 +7,7 @@ polling the PC until it is inside vComputeDone.  Prints one JSON object with a
 calibration run and a timed run.  Environment: STOCK_QEMU, ARM_PREFIX.
 """
 import json, os, socket, subprocess, sys, tempfile, time
+from freertos_board import CPU, INPUT_ADDRESS, MACHINE
 
 NM = os.environ.get("ARM_PREFIX", "arm-none-eabi-") + "nm"
 
@@ -68,8 +69,8 @@ def run(elf, inp, icount=False, qemu=None, timeout=120, expect_ns=None, window=T
     """
     s = symbols(elf); qemu = qemu or os.environ.get("STOCK_QEMU", "/usr/bin/qemu-system-arm")
     tmp = tempfile.mkdtemp(prefix="stock-", dir="/dev/shm"); sock = os.path.join(tmp, "gdb.sock")
-    args = [qemu, "-M", "mps2-an385", "-cpu", "cortex-m3", "-kernel", elf, "-display", "none", "-monitor", "none",
-            "-serial", "none", "-device", f"loader,file={inp},addr=0x21000000,force-raw=on",
+    args = [qemu, "-M", MACHINE, "-cpu", CPU, "-kernel", elf, "-display", "none", "-monitor", "none",
+            "-serial", "none", "-device", f"loader,file={inp},addr={INPUT_ADDRESS:#x},force-raw=on",
             "-S", "-gdb", f"unix:{sock},server=on,wait=off"]
     if icount:
         args += ["-icount", "shift=0,sleep=off,align=off"]

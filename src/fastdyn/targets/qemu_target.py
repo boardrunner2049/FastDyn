@@ -29,6 +29,25 @@ UNIX_SOCKET_PATH_MAX = 107  # sun_path holds 108 bytes, including the final NUL
 SUPERCACHE_MANIFEST_VERSION = 1
 
 
+def _machine_argument(machine, memory_backend, properties):
+    """Serialize TOML [Machine.properties] using QEMU's -machine keyval syntax."""
+    if not isinstance(properties, dict):
+        raise TypeError("[Machine.properties] must be a table")
+    fields = [machine]
+    if memory_backend:
+        fields.append(f"memory-backend={memory_backend}")
+    for key in sorted(properties):
+        if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", key) or key in ("type", "memory-backend"):
+            raise ValueError(f"invalid or managed QEMU machine property {key!r}")
+        value = properties[key]
+        if isinstance(value, bool):
+            value = "on" if value else "off"
+        elif not isinstance(value, (str, int)):
+            raise TypeError(f"[Machine.properties].{key} must be a string, integer or boolean")
+        fields.append(f"{key}={str(value).replace(',', ',,')}")
+    return ",".join(fields)
+
+
 def run_qmp_socket(work_dir):
     """The QMP socket of a run that keeps the default ``qmp_socket``.
 
@@ -556,10 +575,8 @@ def build_qemu_cmd(machine, dev_config_path, out_path):
     cmd = [qemu_bin]
 
     # Machine and RAM Size
-    if main_mem_id:
-        cpu_configs = ["-M", f"{cpu0.machine},memory-backend={main_mem_id}"]
-    else:
-        cpu_configs = ["-M", cpu0.machine]
+    properties = opts.machine_properties
+    cpu_configs = ["-M", _machine_argument(cpu0.machine, main_mem_id, properties)]
 
     if getattr(main_memory, "memory_size", None):
         cpu_configs.extend(["-m", main_memory.memory_size])
@@ -934,6 +951,7 @@ def build_qemu_cmd(machine, dev_config_path, out_path):
                 "icount": icount,
                 "log_options": log_options,
                 "globals": machine_globals,
+                **({"machine_properties": properties} if properties else {}),
                 "plugin_options": scalar_plugin_options,
                 "supercache_flat": bool(getattr(opts, "supercache_flat", False)),
             },

@@ -1,0 +1,53 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import sys
+
+import pytest
+
+tools = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(tools / 'scopt'))
+sys.path.insert(0, str(tools / 'trebuchet' / 'lib'))
+import freertos_stock as bench
+
+
+@pytest.mark.parametrize(('frequency', 'vectors'), [('168 MHz', 48), ('25 MHz', 256), ('25 MHz', 48)])
+def test_live_hardware_check_reads_systick_and_nvic(monkeypatch, frequency, vectors):
+    tree = (f'dev: armv7m_systick, id ""\n  clock-in "cpuclk" freq_hz={frequency}\n'
+            f'dev: armv7m_nvic, id ""\n  num-irq = {vectors} (0x{vectors:x})\n')
+    monkeypatch.setattr(bench.subprocess, 'run', lambda *a, **kw: SimpleNamespace(stdout=json.dumps({'return': tree})))
+    if (frequency, vectors) == ('25 MHz', 48):
+        assert bench.verify_hardware([], {}) == {'systick_hz': 25_000_000, 'external_irqs': 32}
+    else:
+        with pytest.raises(ValueError, match='unexpected realized hardware'):
+            bench.verify_hardware([], {})
+
+
+def test_capture_geometry_part_of_timed_artifact(tmp_path):
+    artifact = tmp_path / ('a' * 64)
+    artifact.mkdir()
+    image = tmp_path / 'firmware.elf'
+    image.write_bytes(b'guest')
+    def write(target, value):
+        target.write_text(json.dumps(value))
+    capture = tmp_path / 'capture.toml'
+    generic = '[Machine]\n[[CPU.cpu0]]\ncpu="cortex-m3"\nmachine="cortexm"\n'
+    capture.write_text(generic)
+    write(artifact / 'cache.sc.scopt.json', {'bundle_id': 'b', 'runtime_identity_id': 'r',
+                                              'x_firmware_artifact_id8': '123', 'x_helper_spec': True})
+    write(artifact / 'bundle.json', {'bundle_id': 'b', 'image_hash': bench.digest(image)})
+    write(artifact / 'runtime_identity.json', {'normalized_config_sha256': bench.normalized_config_sha256(generic),
+                                               'qemu_sha256': 'q', 'runtime_identity_id': 'r'})
+    receipt = tmp_path / 'optimization.json'
+    write(receipt, {'artifact_dir': str(artifact), 'artifact_id': 'sha256:' + artifact.name, 'status': 'published',
+                    'o4': {'pipeline': 'O4', 'helper_spec': {'enabled': True}}, 'passes': [{'pass': 'firmware-inline',
+                                                                         'stats': {'whopr_partitions': 4}}]})
+    spec = {'capture_config': capture, 'optimization': receipt, 'optimized_elf': image}
+    with pytest.raises(ValueError, match='recapture'):
+        bench.qualification(spec, 'q')
+    capture.write_text(generic + '[Machine.properties]\nnum-irq=32\nsysclk-hz=25000000\n')
+    with pytest.raises(ValueError, match='identity'):
+        bench.qualification(spec, 'q')
+    write(artifact / 'runtime_identity.json', {'normalized_config_sha256': bench.normalized_config_sha256(capture.read_text()),
+                                               'qemu_sha256': 'q', 'runtime_identity_id': 'r'})
+    assert bench.qualification(spec, 'q') == (artifact / 'cache.sc', '123')

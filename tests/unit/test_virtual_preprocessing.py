@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -561,4 +562,16 @@ def test_qemu_command_enables_fastdyn_managed_supercache(tmp_path):
 
     accel = qemu_cmd[qemu_cmd.index("-accel") + 1]
     assert accel == f"tcg,supercache={cache},supercache-flat=on"
-    assert (tmp_path / "cache" / "firmware.sc.fastdyn.json").is_file()
+    manifest = tmp_path / "cache" / "firmware.sc.fastdyn.json"
+    original = json.loads(manifest.read_text())
+    assert "machine_properties" not in original["inputs"]["settings"]
+    assert qemu_cmd[qemu_cmd.index("-M") + 1] == "cortexm,memory-backend=ram0"
+
+    machine.qemu_target_opts.machine_properties = {"num-irq": 32, "sysclk-hz": 25000000}
+    cache.write_bytes(b"previous cache")
+    qemu_cmd, *_ = build_qemu_cmd(machine, str(tmp_path / "dev_config.json"), str(tmp_path))
+    updated = json.loads(manifest.read_text())
+    assert updated["inputs"]["settings"]["machine_properties"] == machine.qemu_target_opts.machine_properties
+    assert updated["fingerprint"] != original["fingerprint"]
+    assert not cache.exists()
+    assert qemu_cmd[qemu_cmd.index("-M") + 1] == "cortexm,memory-backend=ram0,num-irq=32,sysclk-hz=25000000"

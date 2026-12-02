@@ -5,8 +5,11 @@ Virtual addresses are read from the ELF so the configuration always matches the 
 Environment: TREBUCHET_FASTDYN (the FastDyn checkout), ARM_PREFIX (default arm-none-eabi-).
 """
 import os, re, subprocess, sys
+from freertos_board import CPU, EXTERNAL_IRQS, FASTDYN_MACHINE, INPUT_ADDRESS, SYSCLK_HZ
+
 TC = os.environ.get("ARM_PREFIX", "arm-none-eabi-")
 F = os.environ["TREBUCHET_FASTDYN"]
+Q = os.environ.get("TREBUCHET_QEMU", f"{F}/third_party/common/qemu/build/qemu-system-arm")
 elf, out, name = sys.argv[1:4]
 cache = "--no-cache" not in sys.argv
 
@@ -44,16 +47,17 @@ for sym, tag in (("vAssertCalled", "ASSERT"), ("vApplicationStackOverflowHook", 
         v.append((a[1], "benchmark_end", [f"{name}-FAILURE-{tag}"]))
 L = ["[Memory]", "", "[Memory.main]", 'id = "ram0"', 'base_address = "0x20000000"', 'memory_size  = "8M"',
      'memory_type  = "SRAM"', 'backend      = "file"', 'memory_file  = "ram0.ram"', "share        = false",
-     "prealloc     = false", "", "[[Memory.input]]", 'id = "input"', "index = 1", 'base_address = "0x21000000"',
+     "prealloc     = false", "", "[[Memory.input]]", 'id = "input"', "index = 1", f'base_address = "{INPUT_ADDRESS:#x}"',
      'memory_size  = "1M"', 'memory_type  = "SRAM"', 'backend      = "file"', 'memory_file  = "input.bin"',
      "share        = false", "prealloc     = false", "", "[Machine]", 'platform = "generic-cortexm"',
-     f'qemu_path = "{F}/third_party/common/qemu/build/qemu-system-arm"']
+     f'qemu_path = "{Q}"',
+     f'properties = {{ sysclk-hz = {SYSCLK_HZ}, num-irq = {EXTERNAL_IRQS} }}']
 if cache:
     L += [f'supercache = "cache/{name}.sc"', "supercache_flat = false"]
 L += ["icount = { shift = 0, sleep = false, align = false }", 'display = "none"', 'serial = "none"',
       "monitor_port = 0", 'qmp_socket = "qmp.sock"', 'log_file = "qemu.log"', 'log_options = "none"',
       "coverage = false", "finline = 'None'", "", "[Device]", "[Device.Models]", "", "[CPU]", "[[CPU.cpu0]]",
-      'arch = "arm"', 'machine = "cortexm"', 'cpu = "cortex-m3"', f'binary = "{elf}"',
+      'arch = "arm"', f'machine = "{FASTDYN_MACHINE}"', f'cpu = "{CPU}"', f'binary = "{elf}"',
       f'plugin_library = "{F}/build/libfastdyn.so"', 'init_nsvtor = "0x0"', "",
       "[CPU.cpu0.plugins.introspection]", "enabled = false"]
 for addr, instr, args in v:

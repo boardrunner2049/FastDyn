@@ -67,12 +67,15 @@ def summarize(samples, names, aa=None, min_blocks=paired_stats.DEFAULT_MIN_BLOCK
 
 
 def main():
+    from freertos_board import artifact_with_board_identity, check_prepared_board
     from result_schema import expected_values
     from scopt.run.deploy import deploy
     from scopt.run.launcher import create_run_dir, launch
 
     E = Path(os.environ["TREBUCHET_WORK"]); WORK = E / "scopt"; Q = os.environ["TREBUCHET_QEMU"]
     out = Path(sys.argv[1]); REPS = int(sys.argv[2]); V = sys.argv[3]
+    config = E / "cfg" / V / "fw.toml"
+    check_prepared_board(config, WORK / V / "prep" / "cache" / "fw.sc.fastdyn.json")
     ARMS, aa = arms_with_aa(dict(a.split("=", 1) for a in sys.argv[4:]),
                             os.environ.get("TREBUCHET_COMPARE_AA", "1") != "0")
     try:
@@ -89,8 +92,8 @@ def main():
 
     def one(arm, n):
         nonlocal serial; serial += 1
-        rd = create_run_dir(E / "cfg" / V / "fw.toml", SCRATCH / f"r{serial}", qemu=Q, label="compare")
-        deploy(ARMS[arm], rd)
+        rd = create_run_dir(config, SCRATCH / f"r{serial}", qemu=Q, label="compare")
+        deploy(artifact_with_board_identity(ARMS[arm]), rd)
         doc = launch(rd, prove=True, inputs={"input": INP / f"final-{n}.bin"})
         failures = []
         if doc["exit_code"] != 0 or doc["timed_out"] or len(doc["bench"]) != 1:

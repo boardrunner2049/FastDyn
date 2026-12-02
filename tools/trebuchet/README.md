@@ -24,6 +24,40 @@ each stage, and where does that leave it against stock QEMU? One driver,
 Two more arms give context and cost little: `stock-fb` (the FirmBOLT image on stock
 QEMU) and `fd-O0-warm` (the `-O0` image with an ordinary warm cache).
 
+## FreeRTOS stock comparison
+
+The FreeRTOS fixtures target the Cortex-M3 MPS2-AN385. Stock QEMU supplies a
+25 MHz processor clock and 32 external interrupt lines. The FastDyn fixture
+configuration sets both explicitly on its ROM-backed `cortexm` board. This
+allows sealed pretranslation while matching the guest's SysTick period and
+interrupt-controller size. The guest selects the processor clock for SysTick.
+Regenerate captures and O4 artifacts trained with the old board defaults.
+
+For firmware that emits semihosting `START`, `DONE`, and 16 result words,
+use this command to compare full O4 with stock.
+
+```sh
+tools/trebuchet/trebuchet.sh freertos-stock campaign.json --cpu 14 --output results/stock-run
+```
+
+Use a Python environment containing scopt (`TREBUCHET_PYTHON`) and choose an
+available host CPU. The manifest has top-level `stock_qemu`, `fastdyn_qemu`
+and `workloads` fields. The first two name executables. Each key in
+`workloads` names a firmware and has these fields.
+
+| Field | Value |
+|---|---|
+| `original_elf`, `optimized_elf` | The original O0 and FirmBOLT O4 images |
+| `optimization`, `capture_config` | Published scopt O4 JSON receipt and the TOML used for its capture |
+| `inputs` | Three final cases, each containing `id`, `path`, and `expected` (the 16 expected words as 128 hexadecimal digits) |
+
+Paths resolve relative to the manifest. The runner checks the live clock and
+interrupt count in both QEMUs, binds the O4 cache to its capture and executable,
+and verifies the output of every launch. It writes paired START-to-DONE times
+in `pairs.csv` and the throughput changes, paired 95% intervals and runtime
+identities in `summary.json`. The eight blocks give each final input and each
+workload equal weight.
+
 ## ArduCopter AUTO mission
 
 The Courbet four-arm comparison uses plain FastDyn with the original O0 guest

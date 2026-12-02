@@ -40,6 +40,27 @@ def _machine(tmp_path, text):
     return handle.machines["machine0"]
 
 
+def test_machine_properties(tmp_path):
+    opts = _machine(tmp_path, SHORT_CONFIG).qemu_target_opts
+    assert opts.machine_properties == {}
+    opts = _machine(tmp_path, SHORT_CONFIG + """
+[Machine.properties]
+sysclk-hz = 25000000
+num-irq = 32
+""").qemu_target_opts
+    assert qemu_target._machine_argument("cortexm", "ram0", opts.machine_properties) == (
+        "cortexm,memory-backend=ram0,num-irq=32,sysclk-hz=25000000")
+    assert qemu_target._machine_argument("virt", None, {"key": "a,b", "flag": True}) == (
+        "virt,flag=on,key=a,,b")
+
+
+@pytest.mark.parametrize("invalid", [{"type": "other"}, {"memory-backend": "other"},
+                                     {"num-irq,bad": 32}, {"num-irq": []}, "num-irq=32"])
+def test_invalid_machine_properties(invalid):
+    with pytest.raises((ValueError, TypeError)):
+        qemu_target._machine_argument("cortexm", "ram0", invalid)
+
+
 def test_memory_settings_default(tmp_path):
     memory = _machine(tmp_path, SHORT_CONFIG).memories["main"]
 
