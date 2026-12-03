@@ -23,3 +23,7 @@ Four matched fresh-process pairs alternated which builder ran first. The sample 
 | CPU time to dispose of the analysis store | 21.8 ms | 10.3 ms |
 
 The peak RSS range was 120.5–121.8 MiB originally and 83.2–84.4 MiB with sharing. The compiler shared a physical core with an independent process during part of this diagnostic. CPU times are observational. A complete 17,174-record FreeRTOS compute O4 publication is queued for comparison with the existing byte-verified native and WHOPR artifacts.
+
+## Full O4 output check
+
+A separate complete FreeRTOS Compute publication covered 17,165 public TBs, 70 WHOPR regions and 8,571 private member copies. The reference used the original analysis builder and public helper-call relaxation. The run with shared sets also executed a private-call proof that admitted zero changes. All preceding pass edit digests and affected units agreed, including the 10,086 public helper calls. Both compiler runs produced the same native snapshot and the same 35,405,128 cache bytes (SHA-256 `247bad4c8c9ae65eb67bdc66f6f8644a18b8d8337e5bfbe55b0ccf54da2392c9`). This capture had no native helper splice. The queued 17,174-record control covers a capture with an actual splice.
