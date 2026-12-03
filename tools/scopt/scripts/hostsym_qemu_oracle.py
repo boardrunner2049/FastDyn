@@ -23,7 +23,7 @@ class _WriteOnceNative:
         self.io = (ctypes.c_uint64 * 3)()
 
     def run(self, code, rax, rcx, flags):
-        from scopt.validate_sym.selftest import _HEAD, _TAIL
+        from hostsym.native_check import _HEAD, _TAIL
 
         if code not in self.compiled:
             page = mmap.mmap(-1, mmap.PAGESIZE,
@@ -53,9 +53,10 @@ def main():
         engine = {"kind": "qemu-user-tcg-x86-64", "command": prefix, "version": version,
                   "sha256": hashlib.sha256(binary.read_bytes()).hexdigest()}
         os.execv(binary, [*prefix, "--out", str(args.out.resolve()), "--engine", json.dumps(engine)])
+    from hostsym import native_check as native_oracle
     from scopt.validate_sym import selftest
 
-    selftest._Native = _WriteOnceNative
+    native_oracle._Native = _WriteOnceNative
     result = selftest.run_selftest()
     result["x_oracle"] = json.loads(args.engine)
     args.out.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")

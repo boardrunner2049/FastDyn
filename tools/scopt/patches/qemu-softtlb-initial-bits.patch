@@ -1,0 +1,17 @@
+--- a/accel/tcg/tlb-bounds.h
++++ b/accel/tcg/tlb-bounds.h
+@@ -8,6 +8,13 @@
+ 
+ #define CPU_TLB_DYN_MIN_BITS 6
+ #define CPU_TLB_DYN_MAX_BITS (32 - TARGET_PAGE_BITS)
+-#define CPU_TLB_DYN_DEFAULT_BITS 8
++#ifdef CONFIG_FASTDYN_TLB_INITIAL_BITS
++# if CONFIG_FASTDYN_TLB_INITIAL_BITS < 8 || CONFIG_FASTDYN_TLB_INITIAL_BITS > 12
++#  error "CONFIG_FASTDYN_TLB_INITIAL_BITS must be between 8 and 12"
++# endif
++# define CPU_TLB_DYN_DEFAULT_BITS CONFIG_FASTDYN_TLB_INITIAL_BITS
++#else
++# define CPU_TLB_DYN_DEFAULT_BITS 8
++#endif
+ 
+ #endif /* ACCEL_TCG_TLB_BOUNDS_H */

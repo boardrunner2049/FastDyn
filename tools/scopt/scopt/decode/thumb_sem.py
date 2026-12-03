@@ -34,7 +34,7 @@ from functools import lru_cache
 import capstone
 from capstone import arm as A
 
-__all__ = ["GInsn", "decode_unit", "decode_at", "decode_one", "direct_call_target", "imm_defs", "classify_last", "ItState",
+__all__ = ["GInsn", "decode_unit", "decode_at", "decode_one", "direct_call_target", "direct_branch_target", "conditional_branch_target", "fallthrough_target", "imm_defs", "classify_last", "ItState",
            "FACT_FIELDS", "ENV_OF_FIELD", "FIELD_OF_ENV", "thumb_expand_imm", "RETURN_CLASSES",
            "is_return_insn"]
 
@@ -161,15 +161,55 @@ def direct_call_target(g: GInsn) -> int | None:
     excluded for now because it changes instruction-set state and therefore
     needs a separate entry contract.
     """
-    if g.mnemonic.split(".", 1)[0] != "bl":
+    return _immediate_target(g, "bl", A.ARM_INS_BL)
+
+
+def direct_branch_target(g: GInsn) -> int | None:
+    """Decode the target of an unconditional Thumb B or B.W."""
+    if g.in_it or g.conditional:
+        return None
+    return _immediate_target(g, "b", A.ARM_INS_B)
+
+
+def conditional_branch_target(g: GInsn) -> int | None:
+    """Return the taken target of a Thumb Bcc, CBZ or CBNZ outside IT."""
+    if g.condexec != 0 or g.is_it:
+        return None
+    ci = next(_md().disasm(g.raw, g.vaddr, count=1), None)
+    if ci is None or ci.size != g.size:
+        return None
+    if ci.id in (A.ARM_INS_CBZ, A.ARM_INS_CBNZ):
+        if len(ci.operands) != 2 or ci.operands[0].type != A.ARM_OP_REG:
+            return None
+    elif ci.id != A.ARM_INS_B or not 0 < ci.cc < 15 or len(ci.operands) != 1:
+        return None
+    operand = ci.operands[-1]
+    return operand.imm & 0xffffffff if operand.type == A.ARM_OP_IMM else None
+
+
+def fallthrough_target(g: GInsn) -> int | None:
+    """Decode an ordinary unpredicated Thumb instruction's sequential successor."""
+    if g.in_it or g.conditional or g.is_it or g.cc not in (0, 15) or "pc" in g.writes:
+        return None
+    ci = next(_md().disasm(g.raw, g.vaddr, count=1), None)
+    transfer = (capstone.CS_GRP_CALL, capstone.CS_GRP_JUMP, capstone.CS_GRP_INT,
+                capstone.CS_GRP_IRET, capstone.CS_GRP_RET, capstone.CS_GRP_BRANCH_RELATIVE)
+    if ci is None or ci.size != g.size or any(ci.group(group) for group in transfer):
+        return None
+    return (g.vaddr + g.size) & 0xffffffff
+
+
+def _immediate_target(g: GInsn, mnemonic: str, opcode: int) -> int | None:
+    if g.mnemonic.split(".", 1)[0] != mnemonic:
         return None
     insns = list(_md().disasm(g.raw, g.vaddr, count=1))
-    if len(insns) != 1 or insns[0].size != g.size or len(insns[0].operands) != 1:
+    if len(insns) != 1 or insns[0].id != opcode or insns[0].size != g.size or len(insns[0].operands) != 1:
         return None
     operand = insns[0].operands[0]
     if operand.type != A.ARM_OP_IMM:
         return None
-    return int(operand.imm) & ~1
+    # Capstone exposes high ARM addresses through a signed 32-bit operand.
+    return int(operand.imm) & 0xfffffffe
 
 
 def decode_at(code: bytes, vaddr: int, *, words1: Sequence[int | None] | None = None,

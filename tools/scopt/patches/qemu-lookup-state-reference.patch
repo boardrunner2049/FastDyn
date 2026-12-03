@@ -1,0 +1,196 @@
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -447,77 +447,86 @@
+ }
+ #endif
+ 
++static inline QEMU_ALWAYS_INLINE TranslationBlock *
++tb_lookup_key(CPUState *cpu, const TCGTBCPUState *s)
++{
++    TranslationBlock *tb;
++    CPUJumpCache *jc;
++    uint32_t hash;
++
++    /* we should never be trying to look up an INVALID tb */
++    tcg_debug_assert(!(s->cflags & CF_INVALID));
++
++    jc = cpu->tb_jmp_cache;
++#ifndef CONFIG_USER_ONLY
++    if (tb_fw_contains(jc, s->pc)) {
++        size_t index = (s->pc - jc->fw_base) >> 1;
++
++        tb = qatomic_read(&jc->fw_slots[index]);
++        if (likely(tb && tb->cs_base == s->cs_base && tb->flags == s->flags &&
++                   tb_cflags(tb) == s->cflags)) {
++#ifdef CONFIG_FW_INDEX_PC_CHECK_ON_FILL
++            return tb;
++#else
++            goto hit;
++#endif
++        }
++        tb = tb_htable_lookup(cpu, *s);
++        if (tb && tb_cflags(tb) == s->cflags) {
++            tb_fw_store(jc, s->pc, tb);
++        }
++        return tb;
++    }
++#endif
++    hash = tb_jmp_cache_hash_func(s->pc);
++    tb = qatomic_read(&jc->array[hash].tb);
++    if (likely(tb &&
++               jc->array[hash].pc == s->pc &&
++               tb->cs_base == s->cs_base &&
++               tb->flags == s->flags &&
++               tb_cflags(tb) == s->cflags)) {
++        goto hit;
++    }
++
++    tb = tb_htable_lookup(cpu, *s);
++    if (!tb || tb_cflags(tb) != s->cflags) {
++        return tb;
++    }
++
++    jc->array[hash].pc = s->pc;
++    qatomic_set(&jc->array[hash].tb, tb);
++
++hit:
++    /*
++     * As long as tb is not NULL, the contents are consistent.  Therefore,
++     * the virtual PC has to match for non-CF_PCREL translations.
++     */
++    assert((tb_cflags(tb) & CF_PCREL) || tb->pc == s->pc);
++    return tb;
++}
++
+ /**
+  * tb_lookup:
+  * @cpu: CPU that will execute the returned translation block
+- * @pc: guest PC
+- * @cs_base: arch-specific value associated with translation block
+- * @flags: arch-specific translation block flags
+- * @cflags: CF_* flags
++ * @state: guest PC, architecture flags, CS base and compilation flags
+  *
+- * Look up a translation block inside the QHT using @pc, @cs_base, @flags and
+- * @cflags. Uses @cpu's tb_jmp_cache. Might cause an exception, so have a
++ * Try the vCPU jump cache, then look up a translation block using @state.
++ * The slow lookup can raise an exception, so the caller must have a
+  * longjmp destination ready.
+  *
+  * Returns: an existing translation block or NULL.
+  */
+ static inline QEMU_ALWAYS_INLINE TranslationBlock *
+-tb_lookup(CPUState *cpu, TCGTBCPUState s)
+-{
+-    TranslationBlock *tb;
+-    CPUJumpCache *jc;
+-    uint32_t hash;
+-
+-    /* we should never be trying to look up an INVALID tb */
+-    tcg_debug_assert(!(s.cflags & CF_INVALID));
+-
+-    jc = cpu->tb_jmp_cache;
+-#ifndef CONFIG_USER_ONLY
+-    if (tb_fw_contains(jc, s.pc)) {
+-        size_t index = (s.pc - jc->fw_base) >> 1;
+-
+-        tb = qatomic_read(&jc->fw_slots[index]);
+-        if (likely(tb && tb->cs_base == s.cs_base && tb->flags == s.flags &&
+-                   tb_cflags(tb) == s.cflags)) {
+-#ifdef CONFIG_FW_INDEX_PC_CHECK_ON_FILL
+-            return tb;
++tb_lookup(CPUState *cpu, const TCGTBCPUState *state)
++{
++#ifdef CONFIG_TCG_LOOKUP_STATE_REF
++    return tb_lookup_key(cpu, state);
+ #else
+-            goto hit;
+-#endif
+-        }
+-        tb = tb_htable_lookup(cpu, s);
+-        if (tb && tb_cflags(tb) == s.cflags) {
+-            tb_fw_store(jc, s.pc, tb);
+-        }
+-        return tb;
+-    }
+-#endif
+-    hash = tb_jmp_cache_hash_func(s.pc);
+-    tb = qatomic_read(&jc->array[hash].tb);
+-    if (likely(tb &&
+-               jc->array[hash].pc == s.pc &&
+-               tb->cs_base == s.cs_base &&
+-               tb->flags == s.flags &&
+-               tb_cflags(tb) == s.cflags)) {
+-        goto hit;
+-    }
+-
+-    tb = tb_htable_lookup(cpu, s);
+-    if (!tb || tb_cflags(tb) != s.cflags) {
+-        return tb;
+-    }
+-
+-    jc->array[hash].pc = s.pc;
+-    qatomic_set(&jc->array[hash].tb, tb);
+-
+-hit:
+-    /*
+-     * As long as tb is not NULL, the contents are consistent.  Therefore,
+-     * the virtual PC has to match for non-CF_PCREL translations.
+-     */
+-    assert((tb_cflags(tb) & CF_PCREL) || tb->pc == s.pc);
+-    return tb;
+-}
++    TCGTBCPUState copy = *state;
++    return tb_lookup_key(cpu, &copy);
++#endif
++}
++
+ 
+ static void log_cpu_exec(vaddr pc, CPUState *cpu,
+                          const TranslationBlock *tb)
+@@ -640,7 +649,7 @@
+         cpu_loop_exit(cpu);
+     }
+ 
+-    tb = tb_lookup(cpu, s);
++    tb = tb_lookup(cpu, &s);
+     if (tb == NULL) {
+         if (unlikely(scp_active)) {
+             scp_lookup_miss();          /* P3 miss */
+@@ -852,7 +861,7 @@
+          * Any breakpoint for this insn will have been recognized earlier.
+          */
+ 
+-        tb = tb_lookup(cpu, s);
++        tb = tb_lookup(cpu, &s);
+         if (tb == NULL) {
+             mmap_lock();
+             tb = tb_gen_code(cpu, s);
+@@ -1224,7 +1233,7 @@
+ static void scopt_sealed_singleton(CPUState *cpu, TCGTBCPUState query,
+                                    FILE *trace, bool fresh)
+ {
+-    TranslationBlock *tb = tb_lookup(cpu, query);
++    TranslationBlock *tb = tb_lookup(cpu, &query);
+     if (tb && fresh) {
+         mmap_lock();
+         tb_phys_invalidate(tb, -1);
+@@ -1522,7 +1531,7 @@
+                     if (check_for_breakpoints(cpu, s.pc, &s.cflags)) {
+                         break;
+                     }
+-                    tb = tb_lookup(cpu, s);
++                    tb = tb_lookup(cpu, &s);
+                     if (!tb || !tb->icount || tb->icount > (s.cflags & CF_COUNT_MASK)) {
+                         error_report("sealed icount deadline has no translation within its budget");
+                         exit(EXIT_FAILURE);
+@@ -1549,7 +1558,7 @@
+                 break;
+             }
+ 
+-            tb = tb_lookup(cpu, s);
++            tb = tb_lookup(cpu, &s);
+             if (tb == NULL) {
+                 CPUJumpCache *jc;
+ 

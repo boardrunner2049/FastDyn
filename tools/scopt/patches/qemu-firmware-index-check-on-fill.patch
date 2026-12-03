@@ -1,0 +1,38 @@
+From f0d0f67d7d3581d889fc12a8ff551d03bf93255b Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Thu, 3 Dec 2026 01:49:47 +0000
+Subject: [PATCH] Validate dense firmware PC invariant on cold publication when
+ opted in
+
+---
+ accel/tcg/cpu-exec.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+index 048590e..7d95fa8 100644
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -437,6 +437,11 @@ static void tb_fw_store(CPUJumpCache *jc, vaddr pc, TranslationBlock *tb)
+ {
+     size_t index = (pc - jc->fw_base) >> 1;
+ 
++#ifdef CONFIG_FW_INDEX_PC_CHECK_ON_FILL
++    /* The dense index identifies pc exactly. Validate the invariant before
++     * publishing to either reader, including TBs filled by cpu_exec_loop. */
++    assert((tb_cflags(tb) & CF_PCREL) || tb->pc == pc);
++#endif
+     qatomic_set(&jc->fw_slots[index], tb);
+     qatomic_store_release(&jc->fw_populated[index / TB_FW_PAGE_SLOTS], true);
+ }
+@@ -474,7 +479,11 @@ tb_lookup(CPUState *cpu, TCGTBCPUState s)
+         tb = qatomic_read(&jc->fw_slots[index]);
+         if (likely(tb && tb->cs_base == s.cs_base && tb->flags == s.flags &&
+                    tb_cflags(tb) == s.cflags)) {
++#ifdef CONFIG_FW_INDEX_PC_CHECK_ON_FILL
++            return tb;
++#else
+             goto hit;
++#endif
+         }
+         tb = tb_htable_lookup(cpu, s);
+         if (tb && tb_cflags(tb) == s.cflags) {

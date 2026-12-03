@@ -254,6 +254,33 @@ def test_relocated_clone_is_equivalent():
     assert not check_equiv(m, m3, None, None, SynthContract(True), layout=MINI_LAYOUT).ok
 
 
+@pytest.mark.parametrize("mnemonic,code", [
+    # BSF/BSR on zero leave the destination undefined. Reset EAX to the
+    # same value before each instruction and subtract the two results.
+    ("bsf", "31c9 b800000000 0fbcc1 89c2 b800000000 0fbcc1 29d0"),
+    ("bsr", "31c9 b800000000 0fbdc1 89c2 b800000000 0fbdc1 29d0"),
+    # IMUL leaves ZF undefined. Repeating it cannot establish equal ZF.
+    ("imul", "31c9 b801000000 0fafc1 0f94c3 b801000000 0fafc1 0f94c2 30d3 0fb6c3"),
+])
+def test_undefined_results_cannot_certify_zero(mnemonic, code):
+    from scopt.validate_sym.mutants import unit_nrwg
+
+    def body(a):
+        a.raw(code)
+        a.mov_env_r(OFF_R[0], "rax")
+
+    p = unit_nrwg("undef_" + mnemonic, body, tail="lookup")
+    cert = certify_fact(p, None, (OFF_R[0], 4), layout=MINI_LAYOUT)
+    assert cert.status == "inconclusive"
+    strict = explore(p, layout=MINI_LAYOUT, allow_uninterpreted=False)
+    if mnemonic == "imul":
+        from scopt.validate_sym.equiv import fact_at_exit
+        assert strict.complete
+        assert fact_at_exit(strict, p, None, (OFF_R[0], 4)).status == "inconclusive"
+    else:
+        assert any(reason == f"mnemonic:{mnemonic}" for reason, _ in strict.unsupported)
+
+
 def test_unsupported_instruction_is_inconclusive():
     c, cu = unit_cont()
     off = cu.at["ld_r0"][0]
@@ -349,6 +376,57 @@ def test_v18_rows(tmp_path):
     v = Validation()
     assert not v18_rows(v, None)
     assert v.fails()[0]["reason"] == "hostsym_selftest_missing"
+
+
+def _conditional_store(fallback, *, immediate=False):
+    u = SynthUnit("conditional_store")
+    u.a.alu_r_imm("cmp", "rax", 42)
+    u.a.jcc("e", "store")
+    u.a.mov_r_imm("rax", fallback)
+    u.a.label("store")
+    if immediate:
+        u.a.mov_env_imm(0, 42)
+    else:
+        u.a.mov_env_r(0, "rax")
+    u.lookup_tail()
+    return u.build()
+
+
+def test_solver_certifies_guarded_value_on_all_lookup_paths():
+    program = _conditional_store(42)
+    cert = certify_fact(program, None, (0, 4))
+    assert cert.certified and cert.value == 42 and cert.paths == 2 and cert.cert_hash
+    from scopt.validate_sym.mutants import mini_effects
+
+    # The bound lookup helper preserves r0, including on the post-call exit.
+    assert check_equiv(program, _conditional_store(42, immediate=True), layout=MINI_LAYOUT,
+                       effects=mini_effects()).ok
+
+    broken = _conditional_store(43)
+    assert certify_fact(broken, None, (0, 4)).status == "not_constant"
+    assert check_equiv(broken, _conditional_store(43, immediate=True), layout=MINI_LAYOUT,
+                       effects=mini_effects()).status == "mismatch"
+
+
+def test_contradictory_branches_cannot_reach_unsupported_code():
+    u = SynthUnit("contradictory_unsigned_comparisons")
+    u.a.alu_r_imm("cmp", "rax", 4)
+    u.a.jcc("be", "lookup")
+    u.a.alu_r_imm("cmp", "rax", 3)
+    u.a.jcc("a", "lookup")   # eax > 4 implies eax > 3
+    u.a.raw("c3")            # unsupported ret on an impossible edge
+    u.a.label("lookup")
+    u.a.mov_env_imm(0, 9)
+    u.lookup_tail()
+    cert = certify_fact(u.build(), None, (0, 4))
+    assert cert.certified and cert.paths == 2 and cert.value == 9
+
+    u = SynthUnit("reaching_opaque_value")
+    u.a.raw("0f c8")         # bswap eax currently has uninterpreted semantics
+    u.a.mov_env_r(0, "rax")
+    u.lookup_tail()
+    cert = certify_fact(u.build(), None, (0, 4))
+    assert cert.status == "inconclusive" and cert.cert_hash is None
 
 
 def test_v12_v13_v14_rows():

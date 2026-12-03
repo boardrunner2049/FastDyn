@@ -1,0 +1,63 @@
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -83,6 +83,8 @@
+        description: 'Xen PCI passthrough support')
+ option('tcg', type: 'feature', value: 'enabled',
+        description: 'TCG support')
++option('tcg_arm_ltpsize_first', type: 'boolean', value: false,
++       description: 'Test the M-profile loop predicate size before the MVE feature registers in TB lookup')
+ option('tcg_arm_fw_slot_prefetch', type: 'boolean', value: false,
+        description: 'Prefetch the firmware PC slot before computing the live ARM lookup key')
+ option('tcg_arm_direct_lookup', type: 'boolean', value: false,
+--- a/meson.build
++++ b/meson.build
+@@ -2538,6 +2538,7 @@
+ config_host_data.set('CONFIG_SOLARIS', host_os == 'sunos')
+ if have_tcg
+   config_host_data.set('CONFIG_TCG', 1)
++  config_host_data.set('CONFIG_TCG_ARM_LTPSIZE_FIRST', get_option('tcg_arm_ltpsize_first'))
+   config_host_data.set('CONFIG_TCG_ARM_TB_STATE', get_option('tcg_arm_tb_state'))
+   config_host_data.set('CONFIG_TCG_INTERPRETER', tcg_arch == 'tci')
+ endif
+--- a/scripts/meson-buildoptions.sh
++++ b/scripts/meson-buildoptions.sh
+@@ -56,6 +56,9 @@
+   printf "%s\n" '  --enable-tcg-arm-fw-slot-prefetch'
+   printf "%s\n" '                           Prefetch the firmware PC slot before computing'
+   printf "%s\n" '                           the live ARM lookup key'
++  printf "%s\n" '  --enable-tcg-arm-ltpsize-first'
++  printf "%s\n" '                           Test LTPSIZE first when computing the M-profile'
++  printf "%s\n" '                           MVE translation flag'
+   printf "%s\n" '  --enable-tcg-arm-tb-state'
+   printf "%s\n" '                           per-vCPU ARM TB state getter selection for linked'
+   printf "%s\n" '                           scopt catalogs'
+@@ -519,6 +522,8 @@
+     --disable-tcg-arm-direct-lookup) printf "%s" -Dtcg_arm_direct_lookup=false ;;
+     --enable-tcg-arm-fw-slot-prefetch) printf "%s" -Dtcg_arm_fw_slot_prefetch=true ;;
+     --disable-tcg-arm-fw-slot-prefetch) printf "%s" -Dtcg_arm_fw_slot_prefetch=false ;;
++    --enable-tcg-arm-ltpsize-first) printf "%s" -Dtcg_arm_ltpsize_first=true ;;
++    --disable-tcg-arm-ltpsize-first) printf "%s" -Dtcg_arm_ltpsize_first=false ;;
+     --enable-tcg-arm-tb-state) printf "%s" -Dtcg_arm_tb_state=true ;;
+     --disable-tcg-arm-tb-state) printf "%s" -Dtcg_arm_tb_state=false ;;
+     --enable-tcg-interpreter) printf "%s" -Dtcg_interpreter=true ;;
+--- a/target/arm/tcg/hflags.c
++++ b/target/arm/tcg/hflags.c
+@@ -537,6 +537,10 @@
+      * "when did we emit code that changes the MVE_NO_PRED TB flag
+      * and thus need to end the TB?".
+      */
++#ifdef CONFIG_TCG_ARM_LTPSIZE_FIRST
++    return env->v7m.ltpsize >= 4 && !env->v7m.vpr &&
++        !cpu_isar_feature(aa32_mve, env_archcpu(env));
++#else
+     if (cpu_isar_feature(aa32_mve, env_archcpu(env))) {
+         return false;
+     }
+@@ -547,6 +551,7 @@
+         return false;
+     }
+     return true;
++#endif
+ }
+ 
+ #ifdef TCG_ARM_FW_SLOT_PREFETCH

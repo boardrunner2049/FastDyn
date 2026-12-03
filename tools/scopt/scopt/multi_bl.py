@@ -1,0 +1,441 @@
+"""Publish proved multi-instruction Thumb calls as ordinary QEMU direct-BL slots."""
+from __future__ import annotations
+
+from bisect import bisect_left, bisect_right
+from collections import Counter
+from dataclasses import dataclass, replace
+from struct import pack
+
+from capstone import x86 as X
+
+from .analysis.b3_inputs import resolve_for_snapshot
+from .analysis.firmware_calls import firmware_compatibility_index
+from .analysis.lookup_state import _integer_effect, lookup_environments
+from .analysis.return_edges import CONDEXEC_SHIFT, THUMB_BIT
+from .canon import canonical_json, sha256_id
+from .decode.guest_symbols import GuestImage, unit_guest_bytes
+from .decode.search import CF_PCREL
+from .decode.thumb_sem import classify_last, conditional_branch_target, decode_unit, direct_branch_target, direct_call_target, fallthrough_target
+from .decode.x86 import decoder
+from .formats.enums import STATIC_EXIT_OFFPAGE_SLOT, OpMarkKind, SiteKind
+from .formats.sc_records import ScRecord
+from .link import CF_USE_ICOUNT, TB_ALIGN, LinkError, _artifact_id8, arena_limit, lookup_tails, relocate_unit, round_up
+from .lookup_state_reuse import LookupStateBindings, _external_arena_targets, _private_sources, _unit_edits
+
+# fw-direct-bl.h. The loader includes "public-direct-bl-1" in the cache
+# signature only when direct-BL support is active.
+RESET_NOP = bytes.fromhex("0f 1f 84 00 42 4c 46 44")
+NO_JUMP = 0xffff
+_TRANSFER_TARGETS = {"call": direct_call_target, "fp_call": direct_call_target, "branch": direct_branch_target,
+                     "conditional": conditional_branch_target, "fallthrough": fallthrough_target}
+
+
+@dataclass(frozen=True)
+class MultiBL:
+    lookup: LookupStateBindings
+    image: GuestImage
+    pc_modifiers: frozenset[int]
+    witness: str
+    tb_ret: int
+    append_packed: bool = False
+
+    @property
+    def source(self):
+        return self.lookup.source
+
+
+def _guest_call(unit, image, page_bits, *, single, branch=False):
+    return _guest_transfer(unit, image, page_bits, single=single, kind="branch" if branch else "call")
+
+
+def _guest_transfer(unit, image, page_bits, *, single, kind):
+    is_return = kind == "ram_return"
+    is_call = kind in ("call", "fp_call")
+    conditional = kind == "conditional"
+    if (unit.origin != "elf_verified" or unit.meta_status != "ok" or not unit.key.cs_base & THUMB_BIT
+            or len(unit.vaddrs) != 1 or unit.key.page_addr1 is not None
+            or unit.key.cs_base >> CONDEXEC_SHIFT & 0xff or len(unit.insns) != unit.icount
+            or (unit.key.cflags & ~(0xff000000 | CF_PCREL)) != CF_USE_ICOUNT
+            or not unit.icount or unit.insns[-1].words[1] != 0
+            or (is_call and (unit.icount == 1) != single)):
+        return None
+    if is_return:
+        if len(unit.ldst) != 1 or not unit.ldst[0].is_ld or unit.static_exits:
+            return None
+    else:
+        if len(unit.static_exits) != (2 if conditional else 1):
+            return None
+        exit_ = unit.static_exits[0]
+        if ((exit_.slot, exit_.direct) != ((0, True) if single else (STATIC_EXIT_OFFPAGE_SLOT, False))
+                or exit_.insn_idx != unit.icount - 1):
+            return None
+    guest = decode_unit(unit, unit_guest_bytes(unit, image), page_bits)
+    if not guest or len(guest) != unit.icount:
+        return None
+    last = guest[-1]
+    if is_return:
+        if (last.in_it or last.conditional or last.cc not in (0, 15)
+                or classify_last(last)[1] not in ("ldr_pc_sp", "ldm_sp_pc", "pop_pc")):
+            return None
+        return last
+    target = _TRANSFER_TARGETS[kind](last)
+    if (last.in_it or last.conditional or (is_call and last.size != 4) or (not conditional and last.cc not in (0, 15))
+            or target != exit_.dest_vaddr
+            or (last.vaddr >> page_bits) == (exit_.dest_vaddr >> page_bits)):
+        return None
+    if conditional:
+        other = unit.static_exits[1]
+        if (other.slot != 1 or not other.direct or other.insn_idx != last.index
+                or other.dest_vaddr != last.vaddr + last.size or other.dest_vaddr >> page_bits != last.vaddr >> page_bits):
+            return None
+    return last
+
+
+def _cold_exit(tc, tb_address, tb_ret, reset):
+    start = tc + reset + len(RESET_NOP)
+    lea, jmp = tb_address - (start + 7), tb_ret - (start + 12)
+    if not all(-(1 << 31) <= disp < 1 << 31 for disp in (lea, jmp)):
+        return None
+    return RESET_NOP + b"\x48\x8d\x05" + pack("<i", lea) + b"\xe9" + pack("<i", jmp)
+
+
+def _has_runtime_marker(unit, image, page_bits, code_address, tb_ret):
+    if RESET_NOP not in unit.code or _guest_call(unit, image, page_bits, single=True) is None:
+        return False
+    rec = ScRecord.from_bytes(unit.record)
+    field = rec.jmp_insn_offset[0]
+    reset = rec.jmp_reset_offset[0]
+    tc = code_address + unit.tc_offset
+    if not (0 < field < NO_JUMP and (tc + field) % 4 == 0 and reset == field + 4
+            and unit.code[field - 1:reset] == b"\xe9\0\0\0\0"):
+        return False
+    cold = _cold_exit(tc, code_address + unit.tb_offset, tb_ret, reset)
+    return cold is not None and unit.code[reset:reset + len(cold)] == cold and any(
+        s.kind == SiteKind.GOTO_TB and s.field_off == field and s.insn_idx == 0 and s.aux == 0
+        for s in unit.sites)
+
+
+def prepare_multi_bl(lookup, *, elf=None, prep=None):
+    src = lookup.source
+    image, plan = resolve_for_snapshot(src, elf=elf, prep=prep)
+    if image is None or not plan.modifiers_known or plan.virtuals_status not in {"absent", "empty", "verified"}:
+        raise ValueError("--chain-multi-bl requires the hash-matched firmware ELF and patch plan")
+    ri = src.run_info
+    if (not ri or not 0 < ri.tb_ret_off < src.header.prologue_end or ri.code_address != src.header.code_address
+            or ri.runtime_signature != src.header.runtime_signature):
+        raise ValueError("--chain-multi-bl needs a capture-matched TCG dispatcher")
+    tb_ret = ri.code_address + ri.tb_ret_off
+    witness = next((u.uid for u in src.units() if _has_runtime_marker(
+        u, image, src.header.target_page_bits, ri.code_address, tb_ret)), None)
+    if witness is None:
+        raise ValueError("--chain-multi-bl requires an enabled public-direct-bl-1 capture with a native BL slot")
+    return MultiBL(lookup, image, frozenset(e.vaddr for e in plan.entries if _may_redirect(e)), witness, tb_ret)
+
+
+def _may_redirect(entry):
+    if entry.kind == "modifier":
+        return entry.form in ("pc", "other")
+    # core_register_virtual_rule uses the first character of the argument
+    # field. A returning callback still has to pass the native effect proof.
+    fields = entry.text.split(maxsplit=2)
+    return len(fields) == 3 and fields[2].startswith("*")
+
+
+def _literal_exit_values(ops, tail, layout, expected):
+    """Prove the required final stores in the straight-line suffix ending at the lookup.
+
+    The caller has already proved all native memory and control effects with
+    prove_lookup_state. A direct edge into the suffix shortens it to that
+    entry. Any overlap after a witnessed store must itself establish the value.
+    """
+    expected = dict(expected)
+    starts = {0}
+    for op in ops:
+        if op.mnemonic.startswith("j"):
+            operand = op.operands[0]
+            if operand.type == X.X86_OP_IMM:
+                starts.add(operand.imm)
+            starts.add(op.address + op.size)
+    block = max(address for address in starts if address <= tail.off)
+    for op in reversed(ops):
+        if op.address >= tail.off:
+            continue
+        if op.address < block:
+            return False
+        operands = op.operands
+        for idx, operand in enumerate(operands):
+            if operand.type != X.X86_OP_MEM or op.mnemonic in ("lea", "nop"):
+                continue
+            # Treat every memory operand as a possible write. The state proof
+            # allows only env-relative addressed memory in this basic block.
+            ref = layout.classify(operand.mem.disp, operand.size)
+            if ref is None or ref.name not in expected:
+                continue
+            if (not ref.exact or idx != 0 or op.mnemonic != "mov" or len(operands) != 2
+                    or operands[1].type != X.X86_OP_IMM or operands[1].imm != expected[ref.name]):
+                return False
+            del expected[ref.name]
+        if not expected:
+            return True
+    return False
+
+
+def _prove_exit_values(unit, tail, binding, target, return_pc):
+    from hostsym.solver import equivalent
+
+    layout = binding.lookup.layout
+    expected = {"regs[15]": target, "neg.can_do_io": 1}
+    if return_pc is not None:
+        expected["regs[14]"] = return_pc
+    if not all(layout.has_field(name) for name in expected):
+        return False
+    ops = list(decoder().disasm(unit.code[:unit.body_end], 0))
+    # No fallthrough or materialized pointer may enter the retired padding,
+    # pool or lookup sequence. The unique call is its sole permitted reader.
+    if not ops or ops[-1].mnemonic != "jmp":
+        return False
+    for op in ops:
+        if op.address == tail.off + 3:
+            continue
+        for arg in op.operands:
+            if arg.type == X.X86_OP_MEM and arg.mem.base == X.X86_REG_RIP:
+                address = op.address + op.size + arg.mem.disp
+                if (tail.off < address < tail.end or unit.ldst_end <= address < len(unit.code) + len(unit.search)):
+                    return False
+    if _literal_exit_values(ops, tail, layout, expected):
+        return True
+    # Do not model asynchronously mutable CPU fields as a stable entry value.
+    # The single initial icount load is an unconstrained input.
+    for op in ops:
+        if op.mnemonic.startswith("j") or op.address == tail.off + 3:
+            continue
+        effect = _integer_effect(op, layout, unit.key.cs_base, at_entry=op.address == 0)
+        if effect is None or not effect[1]:
+            return False
+    base = binding.source.header.code_address + unit.tc_offset
+    helper = next(h for h in unit.bindings.helpers if h.id == tail.helper_id)
+    paths = lookup_environments(unit, base, helper, tail.off + 3, layout)
+    for cond, env in paths:
+        for name, value in expected.items():
+            ref = layout.field(name)
+            expression = env.read(ref.off, ref.size)
+            if expression != value and equivalent(expression, value, ref.size, cond) is not True:
+                return False
+    return bool(paths)
+
+
+def emit_exit(unit, tail, *, code_address, tb_ret, limit):
+    """Replace the 11-byte lookup with one aligned public slot, at the same TB address.
+
+    The marked reset path returns slot zero and the original TB descriptor to
+    QEMU. All other instructions (including the expired-icount exit) and every
+    guest unwind row retain their offsets. The caller proves exclusive ownership
+    of the retired lookup pool and bounds the output against all occupied spans.
+    """
+    rec = ScRecord.from_bytes(unit.record)
+    if (rec.jmp_insn_offset != (NO_JUMP, NO_JUMP) or rec.jmp_reset_offset != (NO_JUMP, NO_JUMP)
+            or len(unit.pool) != 1 or unit.pool_start != tail.pool_slot_off
+            or unit.pool_start + 8 != len(unit.code) or unit.code[tail.off:tail.end] != tail.raw
+            or not 0 <= tail.off < tail.end <= unit.body_end == unit.ldst_end <= unit.pool_start):
+        return None
+    tc = code_address + unit.tc_offset
+    reset = unit.ldst_end
+    pad = (-(tc + tail.off + 1)) % 4
+    field = tail.off + pad + 1
+    if max(field, reset) >= NO_JUMP:
+        return None
+    # This public record belongs to no v6 guard or v7 private member. The
+    # ordinary loader resets the branch field to the independently stored
+    # jmp_reset_offset, including after invalidation.
+    code = bytearray(unit.code[:reset])
+    code[tail.off:tail.end] = (b"\x90" * pad + b"\xe9" + pack("<i", reset - field - 4)
+                               + b"\xcc" * (len(tail.raw) - pad - 5))
+    cold = _cold_exit(tc, code_address + unit.tb_offset, tb_ret, reset)
+    if cold is None:
+        return None
+    code.extend(cold)
+    end = unit.tc_offset + len(code) + len(unit.search)
+    if end > limit:
+        return None
+    record = rec.replace(tc_size=len(code), end_offset=end, jmp_insn_offset=(field, NO_JUMP),
+                         jmp_reset_offset=(reset, NO_JUMP)).to_bytes(fix_checksum=True)
+    return record, bytes(code) + unit.search
+
+
+def _public_target(unit, target, binding, destinations, published):
+    # QEMU requires an identity-mapped span of one ROM RAMBlock. RAMBlock
+    # addresses need not equal guest VAs, but both must have the same delta.
+    ids = destinations.get((target, unit.key.flags, unit.key.cs_base, unit.key.cflags), ())
+    if len(ids) != 1 or ids[0] not in published:
+        return False
+    dest = binding.source.unit(ids[0])
+    rec = published[dest.uid]
+    return (len(dest.vaddrs) == 1 and dest.key.page_addr1 is None
+            and dest.key.page_addr0 - unit.key.page_addr0 == target - unit.vaddrs[0]
+            and rec.key == dest.key and rec.guest_hash == dest.guest_hash
+            and rec.guest_size == dest.guest_size and rec.icount == dest.icount
+            and (dest.key.cflags & CF_PCREL or rec.pc == target)
+            and unit_guest_bytes(dest, binding.image) is not None)
+
+
+def _emit_proved_call(unit, tail, binding, last, limit, reasons, *, new_tb=None, link_register=True):
+    target = unit.static_exits[0].dest_vaddr
+    return_pc = ((last.vaddr + last.size) | 1) if link_register else None
+    if not _prove_exit_values(unit, tail, binding, target, return_pc):
+        reasons["unproved_exit_stores"] += 1
+        return None
+    if new_tb is not None:
+        moved = relocate_unit(unit, new_tb)
+        rec = ScRecord.from_bytes(moved.record)
+        unit = replace(unit, tb_offset=rec.tb_offset, tc_offset=rec.tc_offset, end_offset=rec.end_offset,
+                       code=moved.body[:rec.tc_size], record=moved.record)
+    emitted = emit_exit(unit, tail, code_address=binding.source.header.code_address,
+                        tb_ret=binding.tb_ret, limit=limit)
+    if emitted is None:
+        reasons["slot_or_space_unavailable"] += 1
+    return emitted
+
+
+def chain_public(link, binding):
+    return _chain_public(link, binding, _emit_proved_call, slot_attr="multi_bl_slots", with_memory=False)
+
+
+def _chain_public(link, binding, emit, *, slot_attr, with_memory, kind="call"):
+    """Check source and destination ownership in the final public layout before applying an exit rewrite."""
+    src = binding.source
+    ca = src.header.code_address
+    reasons = Counter()
+    private = _private_sources(link)
+    destinations = {} if kind == "ram_return" else firmware_compatibility_index(src.units())
+    published = {}
+    for output in link.units:
+        record = ScRecord.from_bytes(output.record)
+        if record.tb_offset == output.new_tb_offset:
+            published[output.uid] = record
+    ceiling = arena_limit(src.header) - 1
+    if src.run_info is not None:
+        ceiling = min(ceiling, src.run_info.highwater_off - 1)
+    # Region directories and semantic variants have fixed addresses by the time
+    # the public passes run. Move a growing source beyond every occupied span.
+    # Also retain the original capture high-water extent if other passes moved TBs.
+    append_packed = with_memory or binding.append_packed
+    if append_packed:
+        original_end = max((u.end_offset for u in src.units()), default=0)
+        cursor = round_up(max(link.max_end, original_end), TB_ALIGN)
+        # References to an original source must be completely accounted for before
+        # moving it. An unclassified public body can contain an unrecorded address.
+        can_move = not link.rewritten and all(u.meta_status == "ok" and u.reloc.relocatable for u in src.units())
+    occupied = sorted({u.new_tb_offset for u in link.units}
+                      | {v.tb_offset for v in link.variants}
+                      | {r.start_offset for r in link.firmware_regions}
+                      | ({cursor} if append_packed else set())
+                      | {link.firmware_table_offset, ceiling})
+    # Retain any captured cross-unit reference added by native optimization.
+    # Relocating a unit keeps its external targets, and private region edges
+    # enter member copies within that region's separate occupied span.
+    external = _external_arena_targets(src, link=link)
+    if append_packed and link.ext is not None:
+        # Descriptor offsets are also recorded in the semantic extension tables.
+        protected = {slot.src_tb_offset for slot in link.ext.slots}
+        protected.update(v.general_tb_offset for v in link.ext.variants)
+    else:
+        protected = set()
+    outputs = []
+    rows = []
+    moved_sites = 0
+    for linked in link.units:
+        outputs.append(linked)
+        u = src.unit(linked.uid)
+        if with_memory and not u.ldst and kind == "call":
+            continue
+        if kind == "fp_call" and not any(h.func in (binding.fp_helpers or {}) for h in u.bindings.helpers):
+            continue
+        if kind == "spill_call" and not (
+                binding.chain_calls and u.ldst or any(h.func in (binding.fp_helpers or {}) for h in u.bindings.helpers)):
+            continue
+        guest_kind = "call" if kind == "spill_call" else kind
+        last = _guest_transfer(u, binding.image, src.header.target_page_bits, single=False, kind=guest_kind)
+        if last is None:
+            continue
+        if (u.uid in private or linked.moved or linked.record != u.record
+                or linked.body != u.code + u.search):
+            reasons["changed_or_private_source"] += 1
+            continue
+        if any(u.vaddrs[0] <= pc < u.vaddrs[0] + u.guest_size for pc in binding.pc_modifiers):
+            reasons["pc_modifier_exit"] += 1
+            continue
+        tails = lookup_tails(u)
+        if (len(tails) != 1 or tails[0].insn_idx != last.index
+                or u.sites[tails[0].goto_ptr_site].insn_idx != last.index
+                or not u.insns[-1].host_start <= tails[0].off < tails[0].end <= u.insns[-1].host_end
+                or not any(m.kind == OpMarkKind.GOTO_PTR and m.host_off == tails[0].off + 9
+                           and m.insn_idx == last.index for m in u.opmarks)):
+            reasons["unmatched_lookup"] += 1
+            continue
+        tail = tails[0]
+        if kind not in ("conditional", "fp_call") and (not with_memory or not u.ldst) and not _unit_edits(
+                u, binding.lookup, reasons, full_key_only=True):
+            continue
+        target = None if kind == "ram_return" else u.static_exits[0].dest_vaddr
+        if target is not None and not _public_target(u, target, binding, destinations, published):
+            reasons["no_compatible_public_target"] += 1
+            continue
+        if u.end_offset > ceiling:
+            reasons["slot_or_space_unavailable"] += 1
+            continue
+        limit = occupied[bisect_right(occupied, u.tb_offset)]
+        idx = bisect_right(external, ca + u.tb_offset)
+        if idx < len(external) and external[idx] < ca + u.tc_offset:
+            reasons["external_descriptor_reference"] += 1
+            continue
+        idx = bisect_right(external, ca + u.tc_offset)
+        if kind == "ram_return" and idx < len(external) and external[idx] < ca + u.end_offset:
+            reasons["external_interior_reference"] += 1
+            continue
+        if idx < len(external):
+            limit = min(limit, external[idx] - ca)
+        space_refusals = reasons["slot_or_space_unavailable"]
+        emitted = emit(u, tail, binding, last, limit, reasons)
+        placement = u.tb_offset
+        patched = linked.patched
+        if emitted is None:
+            if not append_packed or reasons["slot_or_space_unavailable"] == space_refusals:
+                continue
+            reasons.subtract({"slot_or_space_unavailable": 1})
+            index = bisect_left(external, ca + u.tb_offset)
+            if (not can_move or u.tb_offset in protected
+                    or (index < len(external) and external[index] < ca + u.end_offset)):
+                reasons["referenced_or_pinned_source"] += 1
+                continue
+            placement = cursor
+            index = bisect_left(external, ca + placement)
+            append_limit = ceiling if index == len(external) else min(ceiling, external[index] - ca)
+            if placement >= append_limit:
+                reasons["slot_or_space_unavailable"] += 1
+                continue
+            try:
+                emitted = emit(u, tail, binding, last, append_limit, reasons, new_tb=placement)
+            except LinkError:
+                reasons["relocation_unavailable"] += 1
+                continue
+            if emitted is None:
+                continue
+            record, body = emitted
+            moved = ScRecord.from_bytes(record)
+            if (moved.tb_offset != placement or moved.tc_offset - placement != u.tc_offset - u.tb_offset
+                    or moved.end_offset > append_limit or moved.end_offset != moved.tc_offset + len(body)):
+                raise ValueError(f"invalid relocated call placement for {u.uid}")
+            cursor = round_up(moved.end_offset, TB_ALIGN)
+            patched = tuple((fix.field_off, fix.width) for fix in u.reloc.fixups)
+            moved_sites += 1
+        record, body = emitted
+        outputs[-1] = replace(linked, record=record, body=body, new_tb_offset=placement, patched=patched)
+        rows.append((u.uid, last.vaddr, target, tail.off, sha256_id(record + body)))
+    link.units = tuple(outputs)
+    setattr(link, slot_attr, len(rows))
+    if rows and link.ext is not None:
+        link.ext = replace(link.ext, checksum=None, artifact_id8=_artifact_id8(link.ext, link.units, link.variants))
+    return {**({"relocated_public_sites": moved_sites} if append_packed else {}),
+            "affected": sorted(r[0] for r in rows), "public_sites": len(rows),
+            "runtime_witness": binding.witness, "refusals": dict(sorted((+reasons).items())),
+            "edit_digest": sha256_id(canonical_json(rows))}

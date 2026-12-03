@@ -12,6 +12,16 @@ import arducopter_sealed as sealed
 import arducopter_training as training
 
 
+def test_lookup_state_reuse_requires_wrappers_before_training(tmp_path, monkeypatch):
+    config = tmp_path / "mission.toml"
+    config.write_text(f'[Machine]\nqemu_path = "{sys.executable}"\n[[CPU.cpu0]]\n')
+    output = tmp_path / "training"
+    monkeypatch.setattr(training, "flight", lambda *args, **kwargs: pytest.fail("unexpected flight"))
+    with pytest.raises(ValueError, match="functions required by --lookup-state-reuse"):
+        training.train(config, tmp_path, tmp_path, output, tmp_path, lookup_state_reuse=True)
+    assert not output.exists()
+
+
 def producer(tmp_path):
     paths = {}
     native = {}

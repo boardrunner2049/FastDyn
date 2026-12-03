@@ -1,0 +1,294 @@
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+index 54c62a8..50d54ef 100644
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -452,37 +452,11 @@ static void tb_fw_store(CPUJumpCache *jc, vaddr pc, TranslationBlock *tb)
+ #endif
+ 
+ static inline QEMU_ALWAYS_INLINE TranslationBlock *
+-tb_lookup_key(CPUState *cpu, const TCGTBCPUState *s)
++tb_lookup_hash(CPUState *cpu, CPUJumpCache *jc, const TCGTBCPUState *s)
+ {
++    uint32_t hash = tb_jmp_cache_hash_func(s->pc);
+     TranslationBlock *tb;
+-    CPUJumpCache *jc;
+-    uint32_t hash;
+-
+-    /* we should never be trying to look up an INVALID tb */
+-    tcg_debug_assert(!(s->cflags & CF_INVALID));
+ 
+-    jc = cpu->tb_jmp_cache;
+-#ifndef CONFIG_USER_ONLY
+-    if (tb_fw_contains(jc, s->pc)) {
+-        size_t index = (s->pc - jc->fw_base) >> 1;
+-
+-        tb = qatomic_read(&jc->fw_slots[index]);
+-        if (likely(tb && tb->cs_base == s->cs_base && tb->flags == s->flags &&
+-                   tb_cflags(tb) == s->cflags)) {
+-#ifdef CONFIG_FW_INDEX_PC_CHECK_ON_FILL
+-            return tb;
+-#else
+-            goto hit;
+-#endif
+-        }
+-        tb = tb_htable_lookup(cpu, *s);
+-        if (tb && tb_cflags(tb) == s->cflags) {
+-            tb_fw_store(jc, s->pc, tb);
+-        }
+-        return tb;
+-    }
+-#endif
+-    hash = tb_jmp_cache_hash_func(s->pc);
+     tb = qatomic_read(&jc->array[hash].tb);
+     if (likely(tb &&
+                jc->array[hash].pc == s->pc &&
+@@ -509,6 +483,44 @@ hit:
+     return tb;
+ }
+ 
++#ifndef CONFIG_USER_ONLY
++static inline QEMU_ALWAYS_INLINE TranslationBlock *
++tb_lookup_firmware_slot(CPUState *cpu, CPUJumpCache *jc,
++                        TranslationBlock **slot, const TCGTBCPUState *s)
++{
++    TranslationBlock *tb = qatomic_read(slot);
++
++    if (likely(tb && tb->cs_base == s->cs_base && tb->flags == s->flags &&
++               tb_cflags(tb) == s->cflags)) {
++#ifndef CONFIG_FW_INDEX_PC_CHECK_ON_FILL
++        assert((tb_cflags(tb) & CF_PCREL) || tb->pc == s->pc);
++#endif
++        return tb;
++    }
++    tb = tb_htable_lookup(cpu, *s);
++    if (tb && tb_cflags(tb) == s->cflags) {
++        tb_fw_store(jc, s->pc, tb);
++    }
++    return tb;
++}
++#endif
++
++static inline QEMU_ALWAYS_INLINE TranslationBlock *
++tb_lookup_key(CPUState *cpu, const TCGTBCPUState *s)
++{
++    CPUJumpCache *jc = cpu->tb_jmp_cache;
++
++    tcg_debug_assert(!(s->cflags & CF_INVALID));
++#ifndef CONFIG_USER_ONLY
++    if (tb_fw_contains(jc, s->pc)) {
++        size_t i = (s->pc - jc->fw_base) >> 1;
++
++        return tb_lookup_firmware_slot(cpu, jc, &jc->fw_slots[i], s);
++    }
++#endif
++    return tb_lookup_hash(cpu, jc, s);
++}
++
+ /**
+  * tb_lookup:
+  * @cpu: CPU that will execute the returned translation block
+@@ -633,6 +645,35 @@ static inline bool check_for_breakpoints(CPUState *cpu, vaddr pc,
+         check_for_breakpoints_slow(cpu, pc, cflags);
+ }
+ 
++#ifdef TCG_ARM_FW_SLOT_PREFETCH
++static inline QEMU_ALWAYS_INLINE void arm_finish_lookup_key(CPUState *cpu,
++                                                           TCGTBCPUState *s)
++{
++    arm_finish_tb_cpu_state(cpu, s);
++    s->cflags = tcg_supercache_lookup_cflags(curr_cflags(cpu));
++    tcg_debug_assert(!(s->cflags & CF_INVALID));
++}
++
++static inline QEMU_ALWAYS_INLINE TranslationBlock *
++arm_lookup_prefetched_slot(CPUState *cpu, TCGTBCPUState *s)
++{
++    CPUJumpCache *jc = cpu->tb_jmp_cache;
++
++    s->pc = arm_lookup_guest_pc(cpu);
++    if (tb_fw_contains(jc, s->pc)) {
++        TranslationBlock **slot = &jc->fw_slots[(s->pc - jc->fw_base) >> 1];
++
++        /* A mapping change can evict the TB while we finish the key. */
++        __builtin_prefetch(slot);
++        arm_finish_lookup_key(cpu, s);
++        smp_rmb();
++        return tb_lookup_firmware_slot(cpu, jc, slot, s);
++    }
++    arm_finish_lookup_key(cpu, s);
++    return tb_lookup_hash(cpu, jc, s);
++}
++#endif
++
+ static inline QEMU_ALWAYS_INLINE const void *
+ lookup_tb_ptr_with_state(CPUState *cpu, bool proven, vaddr pc,
+                          uint32_t flags, uint64_t cs_base, uintptr_t retaddr)
+@@ -642,6 +683,12 @@ lookup_tb_ptr_with_state(CPUState *cpu, bool proven, vaddr pc,
+ 
+     /* A lookup may walk a page table in MMIO. I/O is allowed between TBs. */
+     cpu->neg.can_do_io = true;
++#ifdef TCG_ARM_FW_SLOT_PREFETCH
++    if (!proven && likely(QTAILQ_EMPTY(&cpu->breakpoints))) {
++        tb = arm_lookup_prefetched_slot(cpu, &s);
++        goto lookup_done;
++    }
++#endif
+     if (proven) {
+         s = (TCGTBCPUState){ .pc = pc, .flags = flags, .cs_base = cs_base };
+     } else {
+@@ -658,6 +705,9 @@ lookup_tb_ptr_with_state(CPUState *cpu, bool proven, vaddr pc,
+     }
+ 
+     tb = tb_lookup(cpu, &s);
++#ifdef TCG_ARM_FW_SLOT_PREFETCH
++lookup_done:
++#endif
+     if (tb == NULL) {
+         if (unlikely(scp_active)) {
+             scp_lookup_miss();          /* P3 miss */
+diff --git a/include/accel/tcg/arm-tb-state.h b/include/accel/tcg/arm-tb-state.h
+index f1700d0..29d7202 100644
+--- a/include/accel/tcg/arm-tb-state.h
++++ b/include/accel/tcg/arm-tb-state.h
+@@ -10,6 +10,15 @@ TCGTBCPUState arm_get_tb_cpu_state(CPUState *cpu);
+ #if defined(CONFIG_TCG_ARM_DIRECT_LOOKUP) && !defined(CONFIG_USER_ONLY)
+ /* The ARM-only system build uses LTO to inline this fieldwise write. */
+ #define TCG_ARM_DIRECT_LOOKUP
++#ifdef CONFIG_TCG_ARM_FW_SLOT_PREFETCH
++#define TCG_ARM_FW_SLOT_PREFETCH
++/* Without the optional SuperCache mask, use the ordinary normalizer. */
++#ifndef CONFIG_TCG_LOOKUP_CFLAGS_MASK
++#define tcg_supercache_lookup_cflags tcg_supercache_normalize_cflags
++#endif
++vaddr arm_lookup_guest_pc(CPUState *cpu);
++void arm_finish_tb_cpu_state(CPUState *cpu, TCGTBCPUState *state);
++#endif
+ void arm_write_tb_cpu_state(CPUState *cpu, TCGTBCPUState *state);
+ #endif
+ 
+diff --git a/meson.build b/meson.build
+index 6d64304..36a09d4 100644
+--- a/meson.build
++++ b/meson.build
+@@ -2541,6 +2541,10 @@ if have_tcg
+   config_host_data.set('CONFIG_TCG_ARM_TB_STATE', get_option('tcg_arm_tb_state'))
+   config_host_data.set('CONFIG_TCG_INTERPRETER', tcg_arch == 'tci')
+ endif
++if get_option('tcg_arm_fw_slot_prefetch') and not get_option('tcg_arm_direct_lookup')
++  error('tcg_arm_fw_slot_prefetch requires tcg_arm_direct_lookup')
++endif
++config_host_data.set('CONFIG_TCG_ARM_FW_SLOT_PREFETCH', get_option('tcg_arm_fw_slot_prefetch'))
+ if get_option('tcg_arm_direct_lookup')
+   if not have_tcg or not get_option('b_lto')
+     error('tcg_arm_direct_lookup requires TCG and link-time optimization')
+diff --git a/meson_options.txt b/meson_options.txt
+index e8dde3e..3a8d849 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -83,6 +83,8 @@ option('xen_pci_passthrough', type: 'feature', value: 'auto',
+        description: 'Xen PCI passthrough support')
+ option('tcg', type: 'feature', value: 'enabled',
+        description: 'TCG support')
++option('tcg_arm_fw_slot_prefetch', type: 'boolean', value: false,
++       description: 'Prefetch the firmware PC slot before computing the live ARM lookup key')
+ option('tcg_arm_direct_lookup', type: 'boolean', value: false,
+        description: 'Inline the ordinary ARM next-TB state writer in an ARM-only TCG system build with LTO')
+ option('tcg_arm_tb_state', type: 'boolean', value: false,
+diff --git a/scripts/meson-buildoptions.sh b/scripts/meson-buildoptions.sh
+index 0e2c3e8..7de2a65 100644
+--- a/scripts/meson-buildoptions.sh
++++ b/scripts/meson-buildoptions.sh
+@@ -53,6 +53,9 @@ meson_options_help() {
+   printf "%s\n" '  --enable-tcg-arm-direct-lookup'
+   printf "%s\n" '                           Inline the ordinary ARM next-TB state writer in'
+   printf "%s\n" '                           an ARM-only TCG system build with LTO'
++  printf "%s\n" '  --enable-tcg-arm-fw-slot-prefetch'
++  printf "%s\n" '                           Prefetch the firmware PC slot before computing'
++  printf "%s\n" '                           the live ARM lookup key'
+   printf "%s\n" '  --enable-tcg-arm-tb-state'
+   printf "%s\n" '                           per-vCPU ARM TB state getter selection for linked'
+   printf "%s\n" '                           scopt catalogs'
+@@ -514,6 +517,8 @@ _meson_option_parse() {
+     --tcg-helper-spec-object=*) quote_sh "-Dtcg_helper_spec_object=$2" ;;
+     --enable-tcg-arm-direct-lookup) printf "%s" -Dtcg_arm_direct_lookup=true ;;
+     --disable-tcg-arm-direct-lookup) printf "%s" -Dtcg_arm_direct_lookup=false ;;
++    --enable-tcg-arm-fw-slot-prefetch) printf "%s" -Dtcg_arm_fw_slot_prefetch=true ;;
++    --disable-tcg-arm-fw-slot-prefetch) printf "%s" -Dtcg_arm_fw_slot_prefetch=false ;;
+     --enable-tcg-arm-tb-state) printf "%s" -Dtcg_arm_tb_state=true ;;
+     --disable-tcg-arm-tb-state) printf "%s" -Dtcg_arm_tb_state=false ;;
+     --enable-tcg-interpreter) printf "%s" -Dtcg_interpreter=true ;;
+diff --git a/target/arm/tcg/hflags.c b/target/arm/tcg/hflags.c
+index b47f3de..5825432 100644
+--- a/target/arm/tcg/hflags.c
++++ b/target/arm/tcg/hflags.c
+@@ -549,7 +549,18 @@ static bool mve_no_pred(CPUARMState *env)
+     return true;
+ }
+ 
+-#ifdef TCG_ARM_DIRECT_LOOKUP
++#ifdef TCG_ARM_FW_SLOT_PREFETCH
++extern inline QEMU_ALWAYS_INLINE
++vaddr arm_lookup_guest_pc(CPUState *cs)
++{
++    CPUARMState *env = cpu_env(cs);
++
++    return EX_TBFLAG_ANY(env->hflags, AARCH64_STATE) ? env->pc : env->regs[15];
++}
++
++extern inline QEMU_ALWAYS_INLINE
++void arm_finish_tb_cpu_state(CPUState *cs, TCGTBCPUState *state)
++#elif defined(TCG_ARM_DIRECT_LOOKUP)
+ extern inline QEMU_ALWAYS_INLINE
+ void arm_write_tb_cpu_state(CPUState *cs, TCGTBCPUState *state)
+ #else
+@@ -558,18 +569,24 @@ TCGTBCPUState arm_get_tb_cpu_state(CPUState *cs)
+ {
+     CPUARMState *env = cpu_env(cs);
+     CPUARMTBFlags flags;
++#ifndef TCG_ARM_FW_SLOT_PREFETCH
+     vaddr pc;
++#endif
+ 
+     assert_hflags_rebuild_correctly(env);
+     flags = env->hflags;
+ 
+     if (EX_TBFLAG_ANY(flags, AARCH64_STATE)) {
++#ifndef TCG_ARM_FW_SLOT_PREFETCH
+         pc = env->pc;
++#endif
+         if (cpu_isar_feature(aa64_bti, env_archcpu(env))) {
+             DP_TBFLAG_A64(flags, BTYPE, env->btype);
+         }
+     } else {
++#ifndef TCG_ARM_FW_SLOT_PREFETCH
+         pc = env->regs[15];
++#endif
+ 
+         if (arm_feature(env, ARM_FEATURE_M)) {
+             if (arm_feature(env, ARM_FEATURE_M_SECURITY) &&
+@@ -632,7 +649,9 @@ TCGTBCPUState arm_get_tb_cpu_state(CPUState *cs)
+     }
+ 
+ #ifdef TCG_ARM_DIRECT_LOOKUP
++#ifndef TCG_ARM_FW_SLOT_PREFETCH
+     state->pc = pc;
++#endif
+     state->flags = flags.flags;
+     state->cflags = 0;
+     state->cs_base = flags.flags2;
+@@ -645,6 +664,15 @@ TCGTBCPUState arm_get_tb_cpu_state(CPUState *cs)
+ #endif
+ }
+ 
++#ifdef TCG_ARM_FW_SLOT_PREFETCH
++extern inline QEMU_ALWAYS_INLINE
++void arm_write_tb_cpu_state(CPUState *cs, TCGTBCPUState *state)
++{
++    state->pc = arm_lookup_guest_pc(cs);
++    arm_finish_tb_cpu_state(cs, state);
++}
++#endif
++
+ #ifdef TCG_ARM_DIRECT_LOOKUP
+ TCGTBCPUState arm_get_tb_cpu_state(CPUState *cs)
+ {

@@ -94,7 +94,7 @@ milestones were evaluated and name places outside the repository:
 
 ```sh
 python3.12 -m venv scopt-env
-scopt-env/bin/pip install -e 'tools/scopt[test]'      # from the FastDyn checkout root
+scopt-env/bin/pip install -e tools/hostsym -e 'tools/scopt[test]'      # from the FastDyn checkout root
 scopt-env/bin/scopt --help
 cd tools/scopt && ../../scopt-env/bin/python -m pytest tests -m 'not qemu' -q
 ```

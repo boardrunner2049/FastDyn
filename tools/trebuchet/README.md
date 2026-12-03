@@ -1,5 +1,7 @@
 # Trebuchet
 
+The running experiment log records each optimization tried, its measured effect, and the comparisons still underway. [Performance experiment log](results/experiment-log.md)
+
 Trebuchet is the end-to-end pipeline that takes an unoptimized (`-O0`) firmware image
 through every optimization stage this project has, and measures each stage:
 

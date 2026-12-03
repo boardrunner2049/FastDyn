@@ -1,0 +1,120 @@
+--- a/accel/tcg/tb-jmp-cache.h
++++ b/accel/tcg/tb-jmp-cache.h
+@@ -47,6 +47,7 @@
+     /* Selected once on realization. Flushes clear TB entries, not this method. */
+     TBStateGetter get_tb_cpu_state;
+ #endif
++    size_t fw_slot_mapping_size;
+ #endif
+ } CPUJumpCache;
+
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -18,6 +18,7 @@
+  */
+
+ #include "qemu/osdep.h"
++#include "qemu/madvise.h"
+ #include "exec/fw-direct-bl.h"
+ #include "qemu/cutils.h"
+ #include "qemu/qemu-print.h"
+@@ -1729,4 +1730,66 @@
+ #ifndef CONFIG_USER_ONLY
++static void tb_fw_free_slots(CPUJumpCache *jc)
++{
++    if (jc->fw_slot_mapping_size) {
++        qemu_anon_ram_free(jc->fw_slots, jc->fw_slot_mapping_size);
++        jc->fw_slots = NULL;
++        jc->fw_slot_mapping_size = 0;
++    } else {
++        g_clear_pointer(&jc->fw_slots, g_free);
++    }
++}
++
++static bool tb_fw_advise_slot_pages(void *ptr, size_t size, const char *mode)
++{
++    const size_t chunk = 2 * MiB;
++    size_t chunks = size / chunk;
++    uint64_t mask = 0;
++
++    if (!strcmp(mode, "huge")) {
++        return qemu_madvise(ptr, size, QEMU_MADV_HUGEPAGE) == 0;
++    }
++    if (strcmp(mode, "small")) {
++        if (!g_str_has_prefix(mode, "mask:0x") ||
++            !g_ascii_isxdigit(mode[7]) ||
++            qemu_strtou64(mode + 5, NULL, 16, &mask) ||
++            (chunks < 64 && (mask >> chunks))) {
++            return false;
++        }
++    }
++    if (qemu_madvise(ptr, size, QEMU_MADV_NOHUGEPAGE)) {
++        return false;
++    }
++    for (size_t i = 0; mask; i++, mask >>= 1) {
++        if ((mask & 1) &&
++            qemu_madvise((char *)ptr + i * chunk, chunk, QEMU_MADV_HUGEPAGE)) {
++            return false;
++        }
++    }
++    return true;
++}
++
++static void tb_fw_alloc_slots(CPUJumpCache *jc, size_t slots)
++{
++    const char *mode = g_getenv("QEMU_TB_FIRMWARE_INDEX_PAGES");
++    size_t bytes = slots * sizeof(*jc->fw_slots);
++
++    if (bytes >= 2 * MiB && mode) {
++        size_t size = ROUND_UP(bytes, 2 * MiB);
++        uint64_t alignment;
++        void *ptr = qemu_anon_ram_alloc(size, &alignment, false, false);
++
++        if (ptr) {
++            if (tb_fw_advise_slot_pages(ptr, size, mode)) {
++                jc->fw_slots = ptr;
++                jc->fw_slot_mapping_size = size;
++                return;
++            }
++            qemu_anon_ram_free(ptr, size);
++        }
++    }
++    jc->fw_slots = g_try_new0(TranslationBlock *, slots);
++}
++
+ void tcg_set_thumb_jmp_range(CPUState *cs, uint64_t first, uint64_t last)
+ {
+     CPUJumpCache *jc = cs->tb_jmp_cache;
+@@ -1743,16 +1806,21 @@
+     }
+     span = last - base + 1;
+     npages = DIV_ROUND_UP(span, 2 * TB_FW_PAGE_SLOTS);
+-    jc->fw_slots = g_try_new0(TranslationBlock *, npages * TB_FW_PAGE_SLOTS);
++    tb_fw_alloc_slots(jc, npages * TB_FW_PAGE_SLOTS);
+     jc->fw_populated = g_try_new0(bool, npages);
+     if (!jc->fw_slots || !jc->fw_populated) {
+         g_clear_pointer(&jc->fw_populated, g_free);
+-        g_clear_pointer(&jc->fw_slots, g_free);
++        tb_fw_free_slots(jc);
+         return;
+     }
+     jc->fw_base = base;
+     jc->fw_npages = npages;
+     jc->fw_span = span;
++    if (g_getenv("QEMU_TB_FIRMWARE_INDEX_MAP_LOG")) {
++        fprintf(stderr, "FW-INDEX-MAP base=%"PRIx64" span=%zu slots=%p bytes=%zu mapped=%zu\n",
++                base, span, (void *)jc->fw_slots,
++                npages * TB_FW_PAGE_SLOTS * sizeof(*jc->fw_slots), jc->fw_slot_mapping_size);
++    }
+ }
+ #endif
+
+@@ -1760,7 +1828,7 @@
+ {
+ #ifndef CONFIG_USER_ONLY
+     g_free(jc->fw_populated);
+-    g_free(jc->fw_slots);
++    tb_fw_free_slots(jc);
+ #endif
+     g_free(jc);
+ }

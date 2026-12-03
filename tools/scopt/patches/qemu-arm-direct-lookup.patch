@@ -1,0 +1,200 @@
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+index 6319f95..3d85f48 100644
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -59,6 +59,9 @@
+ #include "tb-context.h"
+ #include "tb-internal.h"
+ #include "internal-common.h"
++#if defined(CONFIG_TCG_ARM_DIRECT_LOOKUP) && !defined(CONFIG_USER_ONLY)
++#include "accel/tcg/arm-tb-state.h"
++#endif
+ 
+ #ifndef CONFIG_USER_ONLY
+ /* Cortex-M4 has a PMSA identity map. Its MPU and the board's FlatView can
+@@ -624,7 +627,11 @@ lookup_tb_ptr_with_state(CPUState *cpu, bool proven, vaddr pc,
+     if (proven) {
+         s = (TCGTBCPUState){ .pc = pc, .flags = flags, .cs_base = cs_base };
+     } else {
++#ifdef TCG_ARM_DIRECT_LOOKUP
++        arm_write_tb_cpu_state(cpu, &s);
++#else
+         s = tcg_tb_state_getter(cpu)(cpu);
++#endif
+     }
+     s.cflags = tcg_supercache_normalize_cflags(curr_cflags(cpu));
+ 
+@@ -1680,6 +1687,18 @@ bool tcg_exec_realizefn(CPUState *cpu, Error **errp)
+ {
+     static bool tcg_target_initialized;
+ 
++#ifdef TCG_ARM_DIRECT_LOOKUP
++    /*
++     * The ordinary lookup helper is shared by all TCG CPUs. Check each
++     * realized class after QOM/accelerator customization, including hotplug.
++     */
++    if (!cpu->cc->tcg_ops ||
++        cpu->cc->tcg_ops->get_tb_cpu_state != arm_get_tb_cpu_state) {
++        error_setg(errp, "ARM direct TB lookup requires the original "
++                   "CPU class getter");
++        return false;
++    }
++#endif
+     if (!tcg_target_initialized) {
+         /* Check mandatory TCGCPUOps handlers */
+         const TCGCPUOps *tcg_ops = cpu->cc->tcg_ops;
+diff --git a/include/accel/tcg/arm-tb-state.h b/include/accel/tcg/arm-tb-state.h
+new file mode 100644
+index 0000000..f1700d0
+--- /dev/null
++++ b/include/accel/tcg/arm-tb-state.h
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#ifndef ACCEL_TCG_ARM_TB_STATE_H
++#define ACCEL_TCG_ARM_TB_STATE_H
++
++#include "qemu/typedefs.h"
++#include "accel/tcg/tb-cpu-state.h"
++
++TCGTBCPUState arm_get_tb_cpu_state(CPUState *cpu);
++
++#if defined(CONFIG_TCG_ARM_DIRECT_LOOKUP) && !defined(CONFIG_USER_ONLY)
++/* The ARM-only system build uses LTO to inline this fieldwise write. */
++#define TCG_ARM_DIRECT_LOOKUP
++void arm_write_tb_cpu_state(CPUState *cpu, TCGTBCPUState *state);
++#endif
++
++#endif
+diff --git a/meson.build b/meson.build
+index 8695e52..6d64304 100644
+--- a/meson.build
++++ b/meson.build
+@@ -2541,6 +2541,24 @@ if have_tcg
+   config_host_data.set('CONFIG_TCG_ARM_TB_STATE', get_option('tcg_arm_tb_state'))
+   config_host_data.set('CONFIG_TCG_INTERPRETER', tcg_arch == 'tci')
+ endif
++if get_option('tcg_arm_direct_lookup')
++  if not have_tcg or not get_option('b_lto')
++    error('tcg_arm_direct_lookup requires TCG and link-time optimization')
++  endif
++  if get_option('tcg_arm_tb_state')
++    error('tcg_arm_direct_lookup is incompatible with runtime ARM TB getter selection (tcg_arm_tb_state)')
++  endif
++  direct_lookup_system_targets = []
++  foreach target : target_dirs
++    if target.endswith('-softmmu')
++      direct_lookup_system_targets += target
++    endif
++  endforeach
++  if direct_lookup_system_targets != ['arm-softmmu']
++    error('tcg_arm_direct_lookup requires arm-softmmu as the only system target')
++  endif
++  config_host_data.set('CONFIG_TCG_ARM_DIRECT_LOOKUP', 1)
++endif
+ config_host_data.set('CONFIG_TPM', have_tpm)
+ config_host_data.set('CONFIG_TSAN', get_option('tsan'))
+ config_host_data.set('CONFIG_USB_LIBUSB', libusb.found())
+diff --git a/meson_options.txt b/meson_options.txt
+index 99568a4..e8dde3e 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -83,6 +83,8 @@ option('xen_pci_passthrough', type: 'feature', value: 'auto',
+        description: 'Xen PCI passthrough support')
+ option('tcg', type: 'feature', value: 'enabled',
+        description: 'TCG support')
++option('tcg_arm_direct_lookup', type: 'boolean', value: false,
++       description: 'Inline the ordinary ARM next-TB state writer in an ARM-only TCG system build with LTO')
+ option('tcg_arm_tb_state', type: 'boolean', value: false,
+        description: 'per-vCPU ARM TB state getter selection for linked scopt catalogs')
+ option('tcg_helper_spec_object', type: 'string', value: '',
+diff --git a/scripts/meson-buildoptions.sh b/scripts/meson-buildoptions.sh
+index 351fdc2..0e2c3e8 100644
+--- a/scripts/meson-buildoptions.sh
++++ b/scripts/meson-buildoptions.sh
+@@ -50,6 +50,9 @@ meson_options_help() {
+   printf "%s\n" '  --enable-strict-rust-lints'
+   printf "%s\n" '                           Enable stricter set of Rust warnings'
+   printf "%s\n" '  --enable-strip           Strip targets on install'
++  printf "%s\n" '  --enable-tcg-arm-direct-lookup'
++  printf "%s\n" '                           Inline the ordinary ARM next-TB state writer in'
++  printf "%s\n" '                           an ARM-only TCG system build with LTO'
+   printf "%s\n" '  --enable-tcg-arm-tb-state'
+   printf "%s\n" '                           per-vCPU ARM TB state getter selection for linked'
+   printf "%s\n" '                           scopt catalogs'
+@@ -509,6 +512,8 @@ _meson_option_parse() {
+     --enable-tcg) printf "%s" -Dtcg=enabled ;;
+     --disable-tcg) printf "%s" -Dtcg=disabled ;;
+     --tcg-helper-spec-object=*) quote_sh "-Dtcg_helper_spec_object=$2" ;;
++    --enable-tcg-arm-direct-lookup) printf "%s" -Dtcg_arm_direct_lookup=true ;;
++    --disable-tcg-arm-direct-lookup) printf "%s" -Dtcg_arm_direct_lookup=false ;;
+     --enable-tcg-arm-tb-state) printf "%s" -Dtcg_arm_tb_state=true ;;
+     --disable-tcg-arm-tb-state) printf "%s" -Dtcg_arm_tb_state=false ;;
+     --enable-tcg-interpreter) printf "%s" -Dtcg_interpreter=true ;;
+diff --git a/target/arm/internals.h b/target/arm/internals.h
+index 3360de9..da76b48 100644
+--- a/target/arm/internals.h
++++ b/target/arm/internals.h
+@@ -28,7 +28,7 @@
+ #include "exec/hwaddr.h"
+ #include "exec/vaddr.h"
+ #include "exec/breakpoint.h"
+-#include "accel/tcg/tb-cpu-state.h"
++#include "accel/tcg/arm-tb-state.h"
+ #include "hw/registerfields.h"
+ #include "tcg/tcg-gvec-desc.h"
+ #include "system/memory.h"
+@@ -372,7 +372,6 @@ void arm_restore_state_to_opc(CPUState *cs,
+                               const uint64_t *data);
+ 
+ #ifdef CONFIG_TCG
+-TCGTBCPUState arm_get_tb_cpu_state(CPUState *cs);
+ void arm_cpu_synchronize_from_tb(CPUState *cs, const TranslationBlock *tb);
+ 
+ /* Our implementation of TCGCPUOps::cpu_exec_halt */
+diff --git a/target/arm/tcg/hflags.c b/target/arm/tcg/hflags.c
+index 03931af..b47f3de 100644
+--- a/target/arm/tcg/hflags.c
++++ b/target/arm/tcg/hflags.c
+@@ -549,7 +549,12 @@ static bool mve_no_pred(CPUARMState *env)
+     return true;
+ }
+ 
++#ifdef TCG_ARM_DIRECT_LOOKUP
++extern inline QEMU_ALWAYS_INLINE
++void arm_write_tb_cpu_state(CPUState *cs, TCGTBCPUState *state)
++#else
+ TCGTBCPUState arm_get_tb_cpu_state(CPUState *cs)
++#endif
+ {
+     CPUARMState *env = cpu_env(cs);
+     CPUARMTBFlags flags;
+@@ -626,13 +631,29 @@ TCGTBCPUState arm_get_tb_cpu_state(CPUState *cs)
+         DP_TBFLAG_ANY(flags, PSTATE__SS, 1);
+     }
+ 
++#ifdef TCG_ARM_DIRECT_LOOKUP
++    state->pc = pc;
++    state->flags = flags.flags;
++    state->cflags = 0;
++    state->cs_base = flags.flags2;
++#else
+     return (TCGTBCPUState){
+         .pc = pc,
+         .flags = flags.flags,
+         .cs_base = flags.flags2,
+     };
++#endif
+ }
+ 
++#ifdef TCG_ARM_DIRECT_LOOKUP
++TCGTBCPUState arm_get_tb_cpu_state(CPUState *cs)
++{
++    TCGTBCPUState state;
++    arm_write_tb_cpu_state(cs, &state);
++    return state;
++}
++#endif
++
+ #ifndef CONFIG_USER_ONLY
+ /*
+  * For a proven exit, scopt names a helper by its (flags, cs_base) pair.

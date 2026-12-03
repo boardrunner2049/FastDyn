@@ -1,0 +1,120 @@
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from scopt.decode.symbols import ElfImage, ElfSegment, ElfSymbol, Maps
+from scopt.formats.enums import Encoding, SiteKind
+from scopt.helper_tail import ENDBR64, HelperTailBindings, TailTarget, _resolve, fold_helper_tails
+from scopt.link import UnitLink
+from scopt.model.unit import Bindings, HelperBinding, PoolEntry, Site
+
+
+BASE, WRAPPER, TARGET = 0x10000, 0x5020, 0x5060
+
+
+def resolve(body, *, marker=ENDBR64, kind="STT_FUNC", writable=False, bias=0):
+    base, source, target = 0x5000, WRAPPER + bias, TARGET
+    data = bytearray(0x1000)
+    data[WRAPPER - base:WRAPPER - base + len(body)] = body
+    data[target - base:target - base + len(marker)] = marker
+    functions = (ElfSymbol(WRAPPER, len(body), "helper_forward", "STT_FUNC"),
+                 ElfSymbol(target, 8, "destination", kind))
+    image = ElfImage("qemu", (ElfSegment(base, len(data), 0, len(data), 5),), functions, True)
+    mode = "rwxp" if writable else "r-xp"
+    maps = Maps.parse(f"{base+bias:x}-{base+bias+len(data):x} {mode} 00000000 00:00 0 /qemu\n")
+    return _resolve(image, data, "/qemu", [maps], {("forward", source): (6, WRAPPER)})
+
+
+@pytest.mark.parametrize("prefix", [b"", ENDBR64])
+@pytest.mark.parametrize("opcode,width", [(b"\xeb", 1), (b"\xe9", 4)])
+def test_accepts_only_fixed_tail_and_applies_load_bias(prefix, opcode, width):
+    jump = TARGET - (WRAPPER + len(prefix) + 1 + width)
+    targets = resolve(prefix + opcode + jump.to_bytes(width, "little", signed=True), bias=0x10000)
+    assert targets == {("forward", WRAPPER + 0x10000):
+                       TailTarget("helper_forward", "destination", TARGET + 0x10000)}
+
+
+@pytest.mark.parametrize("body,opts", [
+    (b"\xeb\xfe", {}), (b"\xeb\x3f", {}), (b"\x90\xeb\x3d", {}),
+    (b"\xeb\x3e", {"marker": b"\x90" * 4}),
+    (b"\xeb\x3e", {"kind": "STT_GNU_IFUNC"}), (b"\xeb\x3e", {"writable": True}),
+])
+def test_rejects_unproved_destination(body, opts):
+    assert not resolve(body, **opts)
+
+
+def fixture(*, prefix=b"", malformed=None):
+    slot = 32
+    body = bytearray(prefix)
+    sites = []
+    pool = []
+    for i in range(2):
+        off = len(body)
+        rel = slot - (off + 6)
+        body.extend(b"\xff\x15" + rel.to_bytes(4, "little"))
+        sites.append(Site(off + 2, off, 4, Encoding.POOL_INDIRECT, SiteKind.HELPER_CALL, 1, WRAPPER, 0, rel))
+        pool.append(PoolEntry(off + 2, slot, 2, 1, -4, WRAPPER))
+    size = len(body)
+    body.extend(bytes(slot - size) + WRAPPER.to_bytes(8, "little"))
+    if malformed == "site":
+        sites.append(sites[0])
+    if malformed == "displacement":
+        sites[0] = replace(sites[0], final_field=1)
+    if malformed == "alias":
+        pool.append(replace(pool[0], slot_off=slot-4))
+    if malformed == "pointer":
+        body[-1] = 4
+    helper = HelperBinding(1, "forward", "qemu", "helper_forward", 6, WRAPPER)
+    unit = SimpleNamespace(uid="u", tb_offset=0, tc_offset=0, end_offset=44,
+                           meta_status="ok", reloc=SimpleNamespace(relocatable=True),
+                           native_fragments=(), stub_start=None, pool_start=slot, pool_end=len(body),
+                           ldst_end=size, code=bytes(body), search=b"info", record=b"rec", sites=sites,
+                           pool=pool, bindings=Bindings((helper,)))
+    snap = SimpleNamespace(units=lambda: (unit,), unit=lambda uid: unit,
+                           header=SimpleNamespace(code_address=BASE, code_size=0x1000))
+    binding = HelperTailBindings(snap, "qemu", {("forward", WRAPPER): TailTarget("helper_forward", "dest", TARGET)})
+    original = UnitLink("u", 0, 0, 0, unit.record, unit.code + unit.search)
+    link = SimpleNamespace(units=(original,), ext=None, firmware_regions=(), variants=())
+    return unit, binding, link
+
+
+def test_changes_one_literal_for_two_calls_and_preserves_return_sites_and_search():
+    unit, binding, link = fixture()
+    stats = fold_helper_tails(link, binding)
+    assert (stats["public_sites"], link.folded_helper_slots, stats["pool_slots"]) == (2, 1, 1)
+    assert stats["wrappers"] == {"helper_forward": 2}
+    assert link.units[0].body == unit.code[:32] + TARGET.to_bytes(8, "little") + unit.search
+    assert link.units[0].record == unit.record
+
+
+@pytest.mark.parametrize("malformed", ["site", "displacement", "alias", "pointer"])
+def test_disagreement_blocks_the_entire_shared_slot(malformed):
+    unit, binding, link = fixture(malformed=malformed)
+    assert fold_helper_tails(link, binding)["public_sites"] == 0
+    assert link.units[0].body == unit.code + unit.search
+
+
+def test_native_address_taken_without_matching_capture():
+    # lea rax,[rip+25] takes the address of the same word at offset 32.
+    _, binding, link = fixture(prefix=bytes.fromhex("48 8d 05 19 00 00 00"))
+    stats = fold_helper_tails(link, binding)
+    assert stats["refusals"] == {"other_native_reader": 1}
+    assert not stats["public_sites"]
+
+
+@pytest.mark.parametrize("changed", ["moved", "private", "body", "foreign"])
+def test_skips_interacting_link_edits(changed):
+    unit, binding, link = fixture()
+    linked, = link.units
+    if changed == "private":
+        link.variants = (SimpleNamespace(src_uid="u"),)
+    elif changed == "body":
+        link.units = (replace(linked, body=linked.body + b"extra"),)
+    elif changed == "moved":
+        link.units = (replace(linked, new_tb_offset=128),)
+    else:
+        site = replace(unit.sites[0], value=BASE + unit.pool_start + 1)
+        other = SimpleNamespace(tb_offset=128, end_offset=256, sites=(site,), pool=())
+        binding.source.units = lambda: (unit, other)
+    assert not fold_helper_tails(link, binding)["public_sites"]

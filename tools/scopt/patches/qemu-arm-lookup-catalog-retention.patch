@@ -1,0 +1,45 @@
+diff --git a/meson.build b/meson.build
+index 8695e52..0e1400f 100644
+--- a/meson.build
++++ b/meson.build
+@@ -4334,6 +4334,11 @@ foreach target : target_dirs
+   endif
+   if target.endswith('-softmmu')
+     target_type='system'
++    # The offline scopt linker calls Cortex-M lookup wrappers by ELF identity.
++    if host_os == 'linux' and target_base_arch == 'arm' and 'CONFIG_TCG' in config_target
++      link_args += ['-Wl,-u,scopt_arm_lookup_catalog_v1']
++      link_args += cc.get_supported_link_arguments('-Wl,--export-dynamic-symbol=scopt_arm_lookup_catalog_v1')
++    endif
+     t = target_system_arch[target_base_arch].apply(config_target, strict: false)
+     arch_srcs += t.sources()
+     arch_deps += t.dependencies()
+diff --git a/target/arm/tcg/hflags.c b/target/arm/tcg/hflags.c
+index 03931af..38fe32f 100644
+--- a/target/arm/tcg/hflags.c
++++ b/target/arm/tcg/hflags.c
+@@ -672,6 +672,24 @@ G_STATIC_ASSERT(R_TBFLAG_AM32_THUMB_MASK == 0x800000);
+ 
+ SCOPT_M4_CONTEXTS(00000010)
+ SCOPT_M4_CONTEXTS(00000110)
++
++/* scopt is a separate, offline caller. Root this table in the final link so
++ * LTO and section GC retain the symbols and callable entries it authenticates.
++ * The version-1 ABI is a NULL-terminated sequence of (name, function) pairs.
++ */
++typedef struct ScoptArmLookupExport {
++    const char *name;
++    const void *(*func)(CPUARMState *);
++} ScoptArmLookupExport;
++
++#undef SCOPT_ARM_LOOKUP
++#define SCOPT_ARM_LOOKUP(name, flags, base) { #name, name },
++const ScoptArmLookupExport scopt_arm_lookup_catalog_v1[] = {
++    SCOPT_M4_CONTEXTS(00000010)
++    SCOPT_M4_CONTEXTS(00000110)
++    { NULL, NULL }
++};
++
+ #undef SCOPT_M4_CONTEXTS
+ #undef SCOPT_M4_CONTEXT
+ #undef SCOPT_ARM_LOOKUP

@@ -17,10 +17,12 @@ from scopt.formats.bundle_v1 import (
     admission_facts, extend_runtime_identity, identity_bundle, run_info_fields, runtime_identity,
 )
 from scopt.formats.envlayout_v1 import find_envlayout
+from scopt.decode.symbols import load_elf
 from scopt.formats.sc_records import read_sc
 from scopt.formats.scm_v1 import read_scm
 from scopt.importer.import_cache import import_snapshot, open_compiler_snapshot
 from scopt.helper_spec import HELPER_SPEC_ENV, resolve_helper_spec
+from scopt.lookup_state_reuse import lookup_state_functions
 from scopt.run.helper_pgo import _COUNTER_MAGIC, _diagnostic_cache
 from scopt.run.restore_stats import check_immutable_firmware, restore_environment
 
@@ -122,7 +124,9 @@ def model_evidence(work, output, manifest):
 
 
 def train(config, repo, work, output, runtime_source, immutable_firmware=True, sealed_producer=None,
-          helper_spec=None):
+          helper_spec=None, lookup_state_reuse=False, lookup_ram_returns=False, chain_multi_bl=False, chain_ram_bl=False,
+          chain_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False, chain_direct_b=False, chain_page_fallthrough=False,
+          chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False, fold_helper_tails=False):
     config, repo, work, output, runtime_source = (
         p.resolve() for p in (config, repo, work, output, runtime_source))
     source = config.read_text()
@@ -134,6 +138,8 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
     if ("supercache" in machine and not sealed_producer) or source.count("[Machine]") != 1:
         raise ValueError("supply the uncached mission TOML with a single [Machine] table")
     qemu = Path(machine["qemu_path"]).resolve(strict=True)
+    if lookup_state_reuse or lookup_ram_returns:
+        lookup_state_functions(load_elf(qemu))
     specialization = resolve_helper_spec(helper_spec, is_o4=True, qemu=qemu)
     plugin = Path(cpu["plugin_library"]).resolve(strict=True)
     elf = Path(cpu["binary"])
@@ -231,6 +237,32 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
     exe = runtime["qemu_sha256"]
     receipt = output / "optimization.json"
     spec_args = [] if helper_spec is None else ["--helper-spec" if helper_spec else "--no-helper-spec"]
+    if lookup_state_reuse:
+        spec_args.append("--lookup-state-reuse")
+    if chain_multi_bl:
+        spec_args.append("--chain-multi-bl")
+    if relocate_packed_bl:
+        spec_args.append("--relocate-packed-bl")
+    if lookup_ram_returns:
+        spec_args.append("--lookup-ram-returns")
+    if chain_ram_bl:
+        spec_args.append("--chain-ram-bl")
+    if chain_memory_bl:
+        spec_args.append("--chain-memory-bl")
+    if preserve_memory_bl_layout:
+        spec_args.append("--preserve-memory-bl-layout")
+    if chain_direct_b:
+        spec_args.append("--chain-direct-b")
+    if chain_page_fallthrough:
+        spec_args.append("--chain-page-fallthrough")
+    if chain_conditional_b:
+        spec_args.append("--chain-conditional-b")
+    if fold_helper_tails:
+        spec_args.append("--fold-helper-tails")
+    if chain_spill_bl:
+        spec_args.append("--chain-spill-bl")
+    if chain_fp_bl:
+        spec_args.append("--chain-fp-bl")
     with receipt.open("w") as stream:
         subprocess.run([sys.executable, "-m", "scopt", "optimize", snapshot_dir, "-O4",
                         "--o4-runtime", "irq", "--semantic-exe", exe, "--v7-exe", exe,
@@ -282,11 +314,45 @@ def main(argv=None):
                         help="Hash live guest instructions when restoring the optimized cache.")
     parser.add_argument("--helper-spec", action=argparse.BooleanOptionalAction, default=None,
                         help="Select LLVM-specialized helpers at translation time (O4 default on supported builds).")
+    parser.add_argument("--lookup-state-reuse", action="store_true",
+                        help="Let scopt reuse proven ARM translation state at next-TB lookups.")
+    parser.add_argument("--chain-multi-bl", action="store_true",
+                        help="Let scopt chain proven direct Thumb calls at the end of multi-instruction TBs.")
+    parser.add_argument("--relocate-packed-bl", action="store_true",
+                        help="Enable direct calls for packed multi-instruction TBs by moving their source.")
+    parser.add_argument("--lookup-ram-returns", action="store_true",
+                        help="Reuse the ARM translation context on proved RAM stack returns.")
+    parser.add_argument("--chain-ram-bl", action="store_true",
+                        help="Let scopt chain proven RAM-load paths before direct Thumb calls.")
+    parser.add_argument("--preserve-memory-bl-layout", action="store_true",
+                        help="Use the local literal pool to preserve packed memory-BL caller addresses.")
+    parser.add_argument("--chain-memory-bl", action="store_true",
+                        help="Chain direct calls after guest memory operations with a verified runtime contract.")
+    parser.add_argument("--fold-helper-tails", action="store_true",
+                        help="Fold captured helper calls through proven jump-only wrappers.")
+    parser.add_argument("--chain-spill-bl", action="store_true",
+                        help="Extend memory or FP call chaining across verified native TCG spills.")
+    parser.add_argument("--chain-fp-bl", action="store_true",
+                        help="Chain direct Thumb calls after audited scalar FP helpers.")
+    parser.add_argument("--chain-conditional-b", action="store_true",
+                        help="Chain proved taken conditional Thumb exits across guest pages.")
+    parser.add_argument("--chain-page-fallthrough", action="store_true",
+                        help="Chain proved sequential Thumb exits across guest pages.")
+    parser.add_argument("--chain-direct-b", action="store_true",
+                        help="Chain unconditional off-page Thumb branches on a reviewed Cortex-M4 runtime.")
     sealed.add_arguments(parser)
     args = parser.parse_args(argv)
     producer = sealed.arguments(parser, args)
     print(train(args.config, args.repo, args.work, args.output, args.runtime_source,
-                immutable_firmware=args.immutable_firmware, sealed_producer=producer, helper_spec=args.helper_spec))
+                immutable_firmware=args.immutable_firmware, sealed_producer=producer, helper_spec=args.helper_spec,
+                lookup_state_reuse=args.lookup_state_reuse, lookup_ram_returns=args.lookup_ram_returns,
+                chain_multi_bl=args.chain_multi_bl,
+                chain_ram_bl=args.chain_ram_bl, chain_memory_bl=args.chain_memory_bl,
+                preserve_memory_bl_layout=args.preserve_memory_bl_layout,
+                relocate_packed_bl=args.relocate_packed_bl, chain_direct_b=args.chain_direct_b,
+                chain_page_fallthrough=args.chain_page_fallthrough, chain_conditional_b=args.chain_conditional_b,
+                chain_fp_bl=args.chain_fp_bl, chain_spill_bl=args.chain_spill_bl,
+                fold_helper_tails=args.fold_helper_tails))
 
 
 if __name__ == "__main__":

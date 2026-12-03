@@ -10,7 +10,7 @@ Install Python 3.12 and the Ubuntu 24.04 packages and versions listed in `source
 
 ```sh
 python3.12 -m venv scopt-env
-scopt-env/bin/pip install -e 'tools/scopt[test]'
+scopt-env/bin/pip install -e tools/hostsym -e 'tools/scopt[test]'
 scopt-env/bin/python tools/scopt/scripts/bootstrap_host_inline.py \
   --source-lock tools/scopt/fixtures/host-inline/source-lock.json \
   --work-dir /tmp/scopt-host-inline-baseline

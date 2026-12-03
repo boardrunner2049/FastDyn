@@ -1,0 +1,14 @@
+--- a/fpu/softfloat.c
++++ b/fpu/softfloat.c
+@@ -2279,6 +2279,11 @@
+
+ static bool force_soft_fma;
+
++/* Select the x86 FMA implementation once when resolving this symbol. */
++#if defined(CONFIG_FASTDYN_F32_FMA) && CONFIG_FASTDYN_F32_FMA && \
++    defined(__x86_64__) && defined(__ELF__)
++__attribute__((target_clones("fma", "default")))
++#endif
+ float32 QEMU_FLATTEN
+ float32_muladd(float32 xa, float32 xb, float32 xc, int flags, float_status *s)
+ {

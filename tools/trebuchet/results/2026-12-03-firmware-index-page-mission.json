@@ -1,0 +1,125 @@
+{
+  "workload": "ArduCopter five-waypoint AUTO mission",
+  "status": "Four independent O4 page-policy missions qualified; gated per-task study in progress",
+  "qemu_sha256": "d6b00da0161bce30325c50f812419d5cce4bd133f38d89e256fc07d724940dca",
+  "firmware_sha256": "sha256:650b343feb396c14311d2b96a6a91c8fc07d48b5883902c536a95fc60375a079",
+  "design_sha256": "7ca4695390f136670eedebeba7936647e32350c6ffb14c8408edd51cee0fc209",
+  "snapshot": "sha256:1fc5c5b1c930f5553165862151fcb5beba5a5770a20bcddb8fe874d78adf4aae",
+  "producer_coverage": "sha256:61d6e0f519c0ed484d8b6e0951d94f3b5751b3ccd41712d8cd3feed7edd75eec",
+  "staged_config": "sha256:bafa64e40bfaf9f5f95b248088b404b555d0be2368685bfa32f8542d5b539d05",
+  "hot_artifact": "sha256:707e4f1169563e0e0ae70109f4b77ec30edc00216d461f1c270e0460700f902a",
+  "sealed_cache": "sha256:dea8a27d61285e9c16c3e52e8f6e137e21e1b554ea0f69d013024ed70a4dffd5",
+  "qualified_mission": {
+    "valid": true,
+    "exit": 0,
+    "waypoints": 5,
+    "guest_hash_checks": 0,
+    "installed_direct_bl": 12693,
+    "regions_activated": 14,
+    "regions_loaded": 14,
+    "sealed_mode": "icount"
+  },
+  "compiler": {
+    "native_helper_inlines": 17,
+    "whopr_partitions": 4,
+    "direct_bl_chains": 1831,
+    "memory_bl_chains": 10810,
+    "lookup_rebindings": 2132
+  },
+  "preselected_mask": "0x102",
+  "residual_lookup_geometry": {
+    "snapshot": "sha256:1fc5c5b1c930f5553165862151fcb5beba5a5770a20bcddb8fe874d78adf4aae",
+    "runtime": "sha256:d6b00da0161bce30325c50f812419d5cce4bd133f38d89e256fc07d724940dca",
+    "profile": "366f5462e3a2f3c43be4598a922cb9829472cb3253dedb6ab575e92ea20b4219",
+    "phase": "steady",
+    "omitted_static_chains": 12641,
+    "total": 74468409,
+    "outside_firmware": 0,
+    "unmatched": 0,
+    "pcs": 8312,
+    "pages": 1000,
+    "chunks": {
+      "0": 13283151,
+      "1": 23220375,
+      "2": 1057785,
+      "3": 7645731,
+      "4": 3498335,
+      "7": 121409,
+      "8": 18995847,
+      "9": 6645776
+    },
+    "selected_hits": 42216222,
+    "selected_percent": 56.69010868756441
+  },
+  "comparisons": {
+    "arms": [
+      "default",
+      "small",
+      "selected",
+      "huge"
+    ],
+    "paired_blocks": 8,
+    "endpoint": "per-task throughput at a fixed mixture of calls in the default arm",
+    "units": "percent change",
+    "primary": "selected vs default",
+    "cadence_ns": 3500
+  },
+  "receipt_sha256": {
+    "training/sealed/qualification.json": "dfbc585596ba5ffb71a51b1b3557692c110f06dc4feb01116b12d04f98efc49f",
+    "training/cold/result.json": "441751fc83a8bb41fc973eecf017cce434e9a2388741836a9a1052ad32abf20c",
+    "training/warm/result.json": "e38f93b09806ff5c4ecdb0e0218c54c9b75317c9ae1f954a6093ee282462063e",
+    "training/edges/result.json": "da7fad9d70f0392beaefa276a92ea1ddf2df06b169c67c1d608ae2901dd3ae46",
+    "training/helpers/result.json": "8d43eaf2a687312abcbf0296b309bfd9119ec3de03bb2820b4ff6823126d082d",
+    "training/helper-sites.json": "04e99515a4782bbd4d0b702e4460d1872aa9273ebc71aafa83040eb71fc02908",
+    "training/optimized-flight/result.json": "285a9b1993e20de418aeb6a77d9dcdc019b2ee9c1a1dc85361b6443853c4e40d",
+    "training/optimized-flight/restore.json": "3ee1e992cfb23cce0728ff05683084b0ebad4f78082d8e8a9c0eee8343389624",
+    "training/optimized-flight/regions.json": "600175043152941712fb20a3451f8d350761bebbbbd345f071413bc58276025d"
+  },
+  "four_policy_runner_started_utc": "2026-12-03T06:23:04.584584+00:00",
+  "four_policy_qualification": {
+    "default": {
+      "valid_waypoints": 5,
+      "qualified_regions": 14,
+      "direct_bl_installed": 12730,
+      "guest_hash_checks": 0,
+      "logical_rss_kib": 6164,
+      "extent_anon_huge_kib": 0,
+      "extent_includes_other_addresses": true,
+      "qualification_sha256": "70fedd64560b86a8562c55b48546084033d20ab745b146b06b85cfc10cbe7c9d",
+      "index_sha256": "05209460d7140cfeecabd7286c54979cd5b6d5e258ab64a881d9b7ec8ba8e2a5"
+    },
+    "small": {
+      "valid_waypoints": 5,
+      "qualified_regions": 14,
+      "direct_bl_installed": 12731,
+      "guest_hash_checks": 0,
+      "logical_rss_kib": 6132,
+      "extent_anon_huge_kib": 0,
+      "extent_includes_other_addresses": true,
+      "qualification_sha256": "c6891cdf15a1d73dc3084d3b73ab52679bf24c1aef5c1538775df153f7fe45d9",
+      "index_sha256": "a7f52ca7bf33fccf982cd9759412faa454031fc9bfc9f3012b8ad3a580529e2c"
+    },
+    "selected": {
+      "valid_waypoints": 5,
+      "qualified_regions": 14,
+      "direct_bl_installed": 12694,
+      "guest_hash_checks": 0,
+      "logical_rss_kib": 7368,
+      "extent_anon_huge_kib": 4096,
+      "extent_includes_other_addresses": true,
+      "qualification_sha256": "ec2f1276916a721b22fa875cffa9f7c8c771a38b6866c12619006dc81b110375",
+      "index_sha256": "0830f4e04a7739d9f887291632855be4903d0ebcae0e66b2f82d9512436f73a6"
+    },
+    "huge": {
+      "valid_waypoints": 5,
+      "qualified_regions": 14,
+      "direct_bl_installed": 12765,
+      "guest_hash_checks": 0,
+      "logical_rss_kib": 16100,
+      "extent_anon_huge_kib": 16384,
+      "extent_includes_other_addresses": false,
+      "qualification_sha256": "87a720f926187412878c6f9c85f6aec2c5aab4e3e745fd96bc140ebb783b3dfb",
+      "index_sha256": "2e5b2cca11b5c1feec029c7fdfcf96b8eb048fe4cc51c2fa13eb3e3cfea52ee6"
+    }
+  }
+}

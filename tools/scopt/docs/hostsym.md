@@ -1,11 +1,14 @@
-# hostsym: the B3/B4 validator kernel (WP19)
+# Host-code verification in scopt
 
-Design: `docs/design/B3-B4-design.md` §9.2 (kernel), §9.3 (mutation suite), §9.1 rows V12, V13
-(path-condition part), V14, V18. Code: `scopt/validate_sym/`.
+The standalone [hostsym tool](../../hostsym/README.md) provides x86-64 instruction
+semantics, byte-addressed memory, path exploration, Z3 queries and native instruction
+tests. The scopt adapter in `scopt/validate_sym/` interprets translation blocks, QEMU
+helper effects and the events a rewritten block must preserve. The original validation
+contract is in `docs/design/B3-B4-design.md` §§9.1–9.3.
 
 ## What it checks
 
-`hostsym` symbolically executes the host bytes of one unit version from offset 0 and
+The scopt adapter symbolically executes the host bytes of one unit version from offset 0 and
 compares the observable traces of an original `O` and a candidate `N`.
 
 | Function | Row | Meaning |
@@ -34,8 +37,22 @@ With no contract every byte is compared. A field the layout cannot name is alway
 
 ## Semantics
 
-- **Concrete:** mov, movabs, movzx, movsx, movsxd, lea, add, sub, and, or, xor, not, neg, inc, dec, test, cmp, shl/shr/sar by an immediate (32/64-bit), setcc, cmovcc and nop. Flags ZF, SF, CF, OF and PF are modelled; undefined flags are terms. V18 checks every form natively.
-- **Uninterpreted:** every other mnemonic is a deterministic function of all its inputs: explicit and implicit registers, immediates, memory values and the flags it reads. Its result is the term `("uf", sig, inputs, slot)`.
+The verifier checks path feasibility offline. A conditional branch is pruned when
+Z3 proves its path conditions unsatisfiable. V14 can certify a field derived from
+symbolic arithmetic or from a branch condition when every feasible exit gives the
+same value. A second feasible value disproves constancy. A solver timeout or an
+unmodelled effect yields an inconclusive query. V12 can also compare symbolic memory
+bytes on matching paths. These queries add no per-transfer runtime checks.
+
+For Cortex-M4, `--lookup-state-reuse` first checks the decoded block's memory and
+call effects. On eligible blocks with stores to Thumb, IT state or cached translation
+flags, it can also prove that a field is restored on every path reaching the lookup.
+This proof uses exact instruction semantics and reads of vCPU-owned register and key
+fields. A single icount read at entry supplies an unconstrained input.
+The fallback keeps the ordinary lookup when the required key state cannot be proved.
+
+- **Concrete:** mov, movabs, movzx, movsx, movsxd, lea, add, sub, sbb, two- and three-operand imul, and, andn, or, xor, not, neg, inc, dec, test, cmp, shl/shr/sar by an immediate (32/64-bit), setcc, cmovcc and nop. The model tracks ZF, SF, CF, OF, PF and AF. Undefined flags retain distinct symbolic values. V18 checks these forms natively and records a skipped BMI1 check on a host that lacks ANDN.
+- **Uninterpreted** instruction summaries record register inputs, immediates, memory values, input flags and the occurrence number along the path. Repeated instructions may produce different results even with identical operands, as x86 leaves some register and flag values undefined.
 - **Unsupported:** the path ends UNSUPPORTED and the verdict is `validation_inconclusive`. This happens for:
   - backward branches and `ret`;
   - locked ops other than the barrier, and string ops;
@@ -54,7 +71,7 @@ allocator's input loads.
 - After the block these are havocked: registers written after the `jcc` or in the slow path, the flags, and the env bytes that are not TCG globals or `neg.can_do_io`.
 - The block's bytes (fast and slow path, compared modulo relocation) must be identical in `O` and `N`, else `edit_inside_ldst_block`.
 
-**Havoc.** A byte that a havoc does not keep becomes `("hv", epoch, old)`. So a store the other
+**Havoc.** A byte that a havoc does not keep becomes `("hv", (epoch, region, offset), old)`. So a store the other
 side deleted stays visible after a call or an LDST, and two sides that agreed still agree.
 
 **Calls.** Caller-saved registers and the flags are havocked, and `rax` gets the term

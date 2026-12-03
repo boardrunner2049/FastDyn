@@ -232,7 +232,8 @@ def test_v14_does_not_certify_hflags_across_a_rebuild():
     r = unit_nrwg("nrwg_r", lambda a: (a.mov_rdi_rbp(), a.call_pool("p_rb")), tail="lookup")
     pre = {(OFF_FLAGS, 4): 0x110}
     cert = certify_fact(r, None, (OFF_FLAGS, 4), layout=MINI_LAYOUT, pre=pre)
-    assert not cert.certified and cert.status == "not_constant"
+    # A helper-havoced byte has no concrete counterexample in the model.
+    assert not cert.certified and cert.status == "inconclusive"
     old = certify_fact(r, None, (OFF_FLAGS, 4), layout=MINI_LAYOUT, pre=pre,
                        effects=old_model())
     assert old.certified and old.value == 0x110  # the F13 defect

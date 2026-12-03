@@ -1,0 +1,49 @@
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -646,4 +646,4 @@ lookup_tb_ptr_with_state
+-    s.cflags = tcg_supercache_normalize_cflags(curr_cflags(cpu));
++    s.cflags = tcg_supercache_lookup_cflags(curr_cflags(cpu));
+ 
+     if (check_for_breakpoints(cpu, s.pc, &s.cflags)) {
+         cpu_loop_exit(cpu);
+--- a/tcg/supercache.c
++++ b/tcg/supercache.c
+@@ -13,6 +13,11 @@
+ #include "tcg/supercache.h"
+ #include "tcg/sc-capture.h"
+ #include "accel/tcg/sc-profile.h"
++
++#ifdef CONFIG_TCG_LOOKUP_CFLAGS_MASK
++/* Configured before any vCPU runs. No-cache and ordinary replay preserve every bit. */
++uint32_t tcg_supercache_lookup_cflags_mask = UINT32_MAX;
++#endif
+ 
+ #if defined(CONFIG_LINUX) && defined(HOST_X86_64)
+ 
+@@ -428,6 +433,9 @@
+     supercache.sealed = sealed != NULL;
+     supercache.sealed_skip_irq = sealed_skip_irq != NULL;
+     supercache.exact_pc = supercache.sealed || getenv("QEMU_SCOPT_SEALED_RANGES");
++#ifdef CONFIG_TCG_LOOKUP_CFLAGS_MASK
++    tcg_supercache_lookup_cflags_mask = supercache.exact_pc ? ~CF_PCREL : UINT32_MAX;
++#endif
+     sc6_configure_from_env();
+     sc7_configure_from_env();
+     scc_configure_from_env();
+--- a/include/tcg/supercache.h
++++ b/include/tcg/supercache.h
+@@ -237,4 +237,14 @@
+ 
+ bool tcg_supercache_get_info(TCGSupercacheInfo *info);
+ 
++#if defined(CONFIG_SOFTMMU) && defined(CONFIG_TCG_LOOKUP_CFLAGS_MASK)
++extern uint32_t tcg_supercache_lookup_cflags_mask;
++static inline uint32_t tcg_supercache_lookup_cflags(uint32_t cflags)
++{
++    return cflags & tcg_supercache_lookup_cflags_mask;
++}
++#else
++#define tcg_supercache_lookup_cflags tcg_supercache_normalize_cflags
+ #endif
++
++#endif

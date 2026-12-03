@@ -1,0 +1,44 @@
+--- a/target/arm/tcg/helper.h
++++ b/target/arm/tcg/helper.h
+@@ -125,4 +125,7 @@
+ DEF_HELPER_3(vfp_mulh, f16, f16, f16, fpst)
+ DEF_HELPER_3(vfp_muls, f32, f32, f32, fpst)
++#ifdef CONFIG_SCOPT_VFP_SQUARE
++DEF_HELPER_3(vfp_muls_selected, f32, f32, f32, fpst)
++#endif
+ DEF_HELPER_3(vfp_muld, f64, f64, f64, fpst)
+ DEF_HELPER_3(vfp_divh, f16, f16, f16, fpst)
+--- a/target/arm/tcg/translate-vfp.c
++++ b/target/arm/tcg/translate-vfp.c
+@@ -1929,4 +1929,12 @@
+ static bool trans_VMUL_sp(DisasContext *s, arg_VMUL_sp *a)
+ {
++#ifdef CONFIG_SCOPT_VFP_SQUARE
++    /* The decoder supplies both guest register numbers before TCG emits code.
++     * Short vectors can advance the source registers at different rates. */
++    if (a->vn == a->vm && s->vec_len == 0) {
++        return do_vfp_3op_sp(s, gen_helper_vfp_muls_selected,
++                             a->vd, a->vn, a->vm, false);
++    }
++#endif
+     return do_vfp_3op_sp(s, gen_helper_vfp_muls, a->vd, a->vn, a->vm, false);
+ }
+--- a/fpu/softfloat.c
++++ b/fpu/softfloat.c
+@@ -2169,4 +2169,16 @@
+                         f32_is_zon2, f32_addsubmul_post);
+ }
++
++#ifdef CONFIG_SCOPT_VFP_SQUARE
++/* Keep the ordinary three-argument TCG ABI. The scalar ARM decoder has
++ * established that both loaded guest FP registers contain the same bits. */
++uint32_t helper_vfp_muls_selected(uint32_t a, uint32_t b, float_status *s);
++uint32_t QEMU_FLATTEN __attribute__((noinline, section(".scopt_square")))
++helper_vfp_muls_selected(uint32_t a, uint32_t b, float_status *s)
++{
++    return float32_gen2(a, a, s, hard_f32_mul, soft_f32_mul,
++                        f32_is_zon2, f32_addsubmul_post);
++}
++#endif
+
+ float64 QEMU_FLATTEN

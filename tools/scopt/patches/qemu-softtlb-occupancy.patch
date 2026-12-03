@@ -1,0 +1,42 @@
+--- a/accel/tcg/cputlb.c
++++ b/accel/tcg/cputlb.c
+@@ -492,9 +492,7 @@
+ 
+     assert_cpu_is_self(cpu);
+     for (k = 0; k < CPU_VTLB_SIZE; k++) {
+-        if (tlb_flush_entry_mask_locked(&d->vtable[k], page, mask)) {
+-            tlb_n_used_entries_dec(cpu, mmu_idx);
+-        }
++        tlb_flush_entry_mask_locked(&d->vtable[k], page, mask);
+     }
+ }
+ 
+@@ -1145,7 +1143,6 @@
+         /* Evict the old entry into the victim tlb.  */
+         copy_tlb_helper_locked(tv, te);
+         desc->vfulltlb[vidx] = desc->fulltlb[index];
+-        tlb_n_used_entries_dec(cpu, mmu_idx);
+     }
+ 
+     /* refill the tlb */
+@@ -1189,8 +1186,9 @@
+     tlb_set_compare(full, &tn, addr_page, write_flags,
+                     MMU_DATA_STORE, prot & PAGE_WRITE);
+ 
++    /* Track occupied main slots; a displaced victim has no separate weight. */
++    desc->n_used_entries += tlb_entry_is_empty(te) - tlb_entry_is_empty(&tn);
+     copy_tlb_helper_locked(te, &tn);
+-    tlb_n_used_entries_inc(cpu, mmu_idx);
+     qemu_spin_unlock(&tlb->c.lock);
+ }
+ 
+@@ -1329,6 +1327,9 @@
+             CPUTLBEntry tmptlb, *tlb = &cpu->neg.tlb.f[mmu_idx].table[index];
+ 
+             qemu_spin_lock(&cpu->neg.tlb.c.lock);
++            if (tlb_entry_is_empty(tlb)) {
++                tlb_n_used_entries_inc(cpu, mmu_idx);
++            }
+             copy_tlb_helper_locked(&tmptlb, tlb);
+             copy_tlb_helper_locked(tlb, vtlb);
+             copy_tlb_helper_locked(vtlb, &tmptlb);

@@ -613,6 +613,7 @@ optimizer result.
 - Control: `max_units`.
 - Example: `--pipeline tcg-entry-sfb --only icount-entry-sfb`; the supported packaging
   workflow is `scopt sfb package`.
+- O4-irq integration: `scopt optimize -O4 --o4-runtime irq --icount-entry-sfb`. The final public linker uses the same encoder on entries that fit in place and have independent ownership. [Admission and runtime alternatives](O4.md#rewrite-public-icount-entries)
 - Evidence: the final SFB-only result was 1.073x [1.066, 1.079].
 - Source: `scopt/passes/icount_entry_sfb.py`; details: `docs/b4.md`.
 

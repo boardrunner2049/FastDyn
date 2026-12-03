@@ -1,0 +1,109 @@
+diff --git a/accel/tcg/arm-fw-scalar-lookup.c.inc b/accel/tcg/arm-fw-scalar-lookup.c.inc
+--- a/accel/tcg/arm-fw-scalar-lookup.c.inc
++++ b/accel/tcg/arm-fw-scalar-lookup.c.inc
+@@ -93,2 +93,54 @@
+ #define arm_generated_lookup arm_lookup_prefetched_slot
+ #endif
++
++#if defined(CONFIG_TCG_ARM_PROVEN_SCALAR_FW_HIT) && defined(TCG_ARM_FW_SLOT_PREFETCH)
++/* The offline wrapper supplies PC (live), flags, and cs_base. All CPU mode,
++ * breakpoint, software-TLB and observer state is still read by QEMU. */
++static inline QEMU_ALWAYS_INLINE TranslationBlock *
++arm_scalar_proven_lookup(CPUState *cpu, vaddr pc, uint32_t flags,
++                         uint64_t cs_base)
++{
++    CPUJumpCache *jc = cpu->tb_jmp_cache;
++    TranslationBlock **slot;
++    TranslationBlock *tb;
++#ifdef CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS
++    uint32_t cflags = tcg_supercache_lookup_cflags(lookup_execution_flags(cpu));
++#else
++    uint32_t cflags = tcg_supercache_lookup_cflags(curr_cflags(cpu));
++#endif
++
++    if (check_for_breakpoints(cpu, pc, &cflags)) {
++        cpu_loop_exit(cpu);
++    }
++    if (!tb_fw_contains(jc, pc)) {
++        return arm_hash_lookup(cpu, jc, pc, cs_base, flags, cflags);
++    }
++    slot = &jc->fw_slots[(pc - jc->fw_base) >> 1];
++    smp_rmb();
++    tb = qatomic_read(slot);
++    if (likely(tb && tb->cs_base == cs_base && tb->flags == flags &&
++               tb_cflags(tb) == cflags)) {
++#ifndef CONFIG_FW_INDEX_PC_CHECK_ON_FILL
++        assert((tb_cflags(tb) & CF_PCREL) || tb->pc == pc);
++#endif
++        return tb;
++    }
++    return arm_fw_refill(cpu, jc, pc, cs_base, flags, cflags);
++}
++
++#define arm_can_generate_lookup(proven) true
++static inline QEMU_ALWAYS_INLINE TranslationBlock *
++arm_select_generated_lookup(CPUState *cpu, TCGTBCPUState *state, bool proven,
++                            vaddr pc, uint32_t flags, uint64_t cs_base)
++{
++    if (proven) {
++        state->pc = pc;
++        return arm_scalar_proven_lookup(cpu, pc, flags, cs_base);
++    }
++    return arm_generated_lookup(cpu, state);
++}
++#else
++#define arm_can_generate_lookup(proven) (!(proven))
++#define arm_select_generated_lookup(cpu, state, proven, pc, flags, base) \
++    arm_generated_lookup(cpu, state)
++#endif
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -703,6 +703,6 @@
+     cpu->neg.can_do_io = true;
+ #ifdef TCG_ARM_FW_SLOT_PREFETCH
+-    if (!proven && arm_prefetch_applicable(cpu)) {
+-        tb = arm_generated_lookup(cpu, &s);
++    if (arm_can_generate_lookup(proven) && arm_prefetch_applicable(cpu)) {
++        tb = arm_select_generated_lookup(cpu, &s, proven, pc, flags, cs_base);
+         goto lookup_done;
+     }
+diff --git a/meson_options.txt b/meson_options.txt
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -90,4 +90,6 @@
+ option('tcg_arm_fw_slot_prefetch', type: 'boolean', value: false,
+        description: 'Prefetch the firmware PC slot before computing the live ARM lookup key')
++option('tcg_arm_proven_scalar_fw_hit', type: 'boolean', value: false,
++       description: 'Use the scalar firmware lookup for offline-proven ARM contexts')
+ option('tcg_arm_scalar_fw_hit', type: 'boolean', value: false,
+        description: 'Use a scalar ARM firmware-index hit and move key materialization to misses')
+diff --git a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -2565,4 +2565,8 @@
+ endif
+ config_host_data.set('CONFIG_TCG_ARM_SCALAR_FW_HIT', get_option('tcg_arm_scalar_fw_hit'))
++if get_option('tcg_arm_proven_scalar_fw_hit') and not get_option('tcg_arm_scalar_fw_hit')
++  error('tcg_arm_proven_scalar_fw_hit requires tcg_arm_scalar_fw_hit')
++endif
++config_host_data.set('CONFIG_TCG_ARM_PROVEN_SCALAR_FW_HIT', get_option('tcg_arm_proven_scalar_fw_hit'))
+ if get_option('tcg_arm_direct_lookup')
+   if not have_tcg or not get_option('b_lto')
+diff --git a/scripts/meson-buildoptions.sh b/scripts/meson-buildoptions.sh
+--- a/scripts/meson-buildoptions.sh
++++ b/scripts/meson-buildoptions.sh
+@@ -54,4 +54,6 @@
+   printf "%s\n" '                           Inline the ordinary ARM next-TB state writer in'
+   printf "%s\n" '                           an ARM-only TCG system build with LTO'
++  printf "%s\n" '  --enable-tcg-arm-proven-scalar-fw-hit'
++  printf "%s\n" '                           Use scalar lookup at offline-proven ARM call sites'
+   printf "%s\n" '  --enable-tcg-arm-scalar-fw-hit'
+   printf "%s\n" '                           Keep the ARM firmware-index hit key in registers'
+@@ -527,4 +529,6 @@
+     --enable-tcg-arm-direct-lookup) printf "%s" -Dtcg_arm_direct_lookup=true ;;
+     --disable-tcg-arm-direct-lookup) printf "%s" -Dtcg_arm_direct_lookup=false ;;
++    --enable-tcg-arm-proven-scalar-fw-hit) printf "%s" -Dtcg_arm_proven_scalar_fw_hit=true ;;
++    --disable-tcg-arm-proven-scalar-fw-hit) printf "%s" -Dtcg_arm_proven_scalar_fw_hit=false ;;
+     --enable-tcg-arm-scalar-fw-hit) printf "%s" -Dtcg_arm_scalar_fw_hit=true ;;
+     --disable-tcg-arm-scalar-fw-hit) printf "%s" -Dtcg_arm_scalar_fw_hit=false ;;

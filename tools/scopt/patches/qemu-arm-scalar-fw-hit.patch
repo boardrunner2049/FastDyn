@@ -1,0 +1,145 @@
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -675,3 +675,3 @@
+ #endif
+-
++#include "arm-fw-scalar-lookup.c.inc"
+ static inline QEMU_ALWAYS_INLINE const void *
+@@ -686,4 +686,4 @@
+ #ifdef TCG_ARM_FW_SLOT_PREFETCH
+-    if (!proven && likely(QTAILQ_EMPTY(&cpu->breakpoints))) {
+-        tb = arm_lookup_prefetched_slot(cpu, &s);
++    if (!proven && arm_prefetch_applicable(cpu)) {
++        tb = arm_generated_lookup(cpu, &s);
+         goto lookup_done;
+diff --git a/accel/tcg/arm-fw-scalar-lookup.c.inc b/accel/tcg/arm-fw-scalar-lookup.c.inc
+new file mode 100644
+--- /dev/null
++++ b/accel/tcg/arm-fw-scalar-lookup.c.inc
+@@ -0,0 +1,94 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later
++ * Scalar native hit path for the optional ordered ARM firmware index.
++ * Included after the ordinary lookup and breakpoint implementations.
++ */
++#if defined(CONFIG_TCG_ARM_SCALAR_FW_HIT) && defined(TCG_ARM_FW_SLOT_PREFETCH)
++typedef struct {
++    TranslationBlock *tb;
++    vaddr pc;
++} ArmLookupResult;
++
++/* Scalar ABI keeps the caller's completed key out of memory. */
++static G_GNUC_NO_INLINE TranslationBlock *
++arm_fw_refill(CPUState *cpu, CPUJumpCache *jc, vaddr pc, uint64_t cs_base,
++              uint32_t flags, uint32_t cflags)
++{
++    TCGTBCPUState key = {
++        .pc = pc, .cs_base = cs_base, .flags = flags, .cflags = cflags,
++    };
++    TranslationBlock *tb = tb_htable_lookup(cpu, key);
++    if (tb && tb_cflags(tb) == cflags) {
++        tb_fw_store(jc, pc, tb);
++    }
++    return tb;
++}
++
++static G_GNUC_NO_INLINE TranslationBlock *
++arm_hash_lookup(CPUState *cpu, CPUJumpCache *jc, vaddr pc, uint64_t cs_base,
++                uint32_t flags, uint32_t cflags)
++{
++    TCGTBCPUState key = {
++        .pc = pc, .cs_base = cs_base, .flags = flags, .cflags = cflags,
++    };
++    return tb_lookup_hash(cpu, jc, &key);
++}
++
++static G_GNUC_NO_INLINE ArmLookupResult arm_debug_lookup(CPUState *cpu)
++{
++    TCGTBCPUState key;
++    key.pc = arm_lookup_guest_pc(cpu);
++    arm_finish_lookup_key(cpu, &key);
++    if (check_for_breakpoints(cpu, key.pc, &key.cflags)) {
++        cpu_loop_exit(cpu);
++    }
++    return (ArmLookupResult){ tb_lookup(cpu, &key), key.pc };
++}
++
++static inline QEMU_ALWAYS_INLINE TranslationBlock *
++arm_scalar_lookup(CPUState *cpu, vaddr pc)
++{
++    CPUJumpCache *jc = cpu->tb_jmp_cache;
++    TCGTBCPUState key;
++    TranslationBlock **slot;
++    TranslationBlock *tb;
++
++    key.pc = pc;
++    if (!tb_fw_contains(jc, pc)) {
++        arm_finish_lookup_key(cpu, &key);
++        return arm_hash_lookup(cpu, jc, pc, key.cs_base, key.flags, key.cflags);
++    }
++    slot = &jc->fw_slots[(pc - jc->fw_base) >> 1];
++    __builtin_prefetch(slot);
++    arm_finish_lookup_key(cpu, &key);
++    smp_rmb();
++    tb = qatomic_read(slot);
++    if (likely(tb && tb->cs_base == key.cs_base && tb->flags == key.flags &&
++               tb_cflags(tb) == key.cflags)) {
++#ifndef CONFIG_FW_INDEX_PC_CHECK_ON_FILL
++        assert((tb_cflags(tb) & CF_PCREL) || tb->pc == pc);
++#endif
++        return tb;
++    }
++    return arm_fw_refill(cpu, jc, pc, key.cs_base, key.flags, key.cflags);
++}
++
++
++/* The scalar lookup handles both breakpoint states. Only the debug arm
++ * materializes a mutable CPU key for check_for_breakpoints. */
++#define arm_prefetch_applicable(cpu) true
++
++static inline QEMU_ALWAYS_INLINE TranslationBlock *
++arm_generated_lookup(CPUState *cpu, TCGTBCPUState *state)
++{
++    if (likely(QTAILQ_EMPTY(&cpu->breakpoints))) {
++        state->pc = arm_lookup_guest_pc(cpu);
++        return arm_scalar_lookup(cpu, state->pc);
++    }
++    ArmLookupResult result = arm_debug_lookup(cpu);
++    state->pc = result.pc;
++    return result.tb;
++}
++#else
++#define arm_prefetch_applicable(cpu) likely(QTAILQ_EMPTY(&(cpu)->breakpoints))
++#define arm_generated_lookup arm_lookup_prefetched_slot
++#endif
+diff --git a/meson_options.txt b/meson_options.txt
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -89,2 +89,4 @@
+        description: 'Prefetch the firmware PC slot before computing the live ARM lookup key')
++option('tcg_arm_scalar_fw_hit', type: 'boolean', value: false,
++       description: 'Use a scalar ARM firmware-index hit and move key materialization to misses')
+ option('tcg_arm_direct_lookup', type: 'boolean', value: false,
+diff --git a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -2548,2 +2548,6 @@
+ config_host_data.set('CONFIG_TCG_ARM_FW_SLOT_PREFETCH', get_option('tcg_arm_fw_slot_prefetch'))
++if get_option('tcg_arm_scalar_fw_hit') and not get_option('tcg_arm_fw_slot_prefetch')
++  error('tcg_arm_scalar_fw_hit requires tcg_arm_fw_slot_prefetch')
++endif
++config_host_data.set('CONFIG_TCG_ARM_SCALAR_FW_HIT', get_option('tcg_arm_scalar_fw_hit'))
+ if get_option('tcg_arm_direct_lookup')
+diff --git a/scripts/meson-buildoptions.sh b/scripts/meson-buildoptions.sh
+--- a/scripts/meson-buildoptions.sh
++++ b/scripts/meson-buildoptions.sh
+@@ -55,2 +55,4 @@
+   printf "%s\n" '                           an ARM-only TCG system build with LTO'
++  printf "%s\n" '  --enable-tcg-arm-scalar-fw-hit'
++  printf "%s\n" '                           Keep the ARM firmware-index hit key in registers'
+   printf "%s\n" '  --enable-tcg-arm-fw-slot-prefetch'
+@@ -522,2 +524,4 @@
+     --disable-tcg-arm-direct-lookup) printf "%s" -Dtcg_arm_direct_lookup=false ;;
++    --enable-tcg-arm-scalar-fw-hit) printf "%s" -Dtcg_arm_scalar_fw_hit=true ;;
++    --disable-tcg-arm-scalar-fw-hit) printf "%s" -Dtcg_arm_scalar_fw_hit=false ;;
+     --enable-tcg-arm-fw-slot-prefetch) printf "%s" -Dtcg_arm_fw_slot_prefetch=true ;;

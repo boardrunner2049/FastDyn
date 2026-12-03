@@ -1,0 +1,29 @@
+--- a/fpu/softfloat.c
++++ b/fpu/softfloat.c
+@@ -2334,4 +2334,20 @@
+         ur.h = fmaf(ua.h, ub.h, uc.h);
+
++#ifdef CONFIG_SCOPT_FMA_RESULT_BITS
++        /* Results between the smallest normal plus one ULP and the
++         * largest finite number need neither overflow nor tiny handling. */
++        const uint32_t min_normal = UINT32_C(0x00800000);
++        uint32_t mag = float32_abs(ur.s);
++        if (unlikely(mag - (min_normal + 1) >=
++                     float32_infinity - (min_normal + 1))) {
++            if (mag == float32_infinity) {
++                float_raise(float_flag_overflow, s);
++            } else if (mag <= min_normal) {
++                ua = ua_orig;
++                uc = uc_orig;
++                goto soft;
++            }
++        }
++#else
+         if (unlikely(f32_is_inf(ur))) {
+             float_raise(float_flag_overflow, s);
+@@ -2341,4 +2357,5 @@
+             goto soft;
+         }
++#endif
+     }
+     if (flags & float_muladd_negate_result) {

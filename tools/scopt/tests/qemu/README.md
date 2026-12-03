@@ -4,6 +4,31 @@ Standalone scripts that exercise a built `qemu-system-arm` (no pytest needed).
 Each takes the binary path explicitly, launches through `setarch x86_64 -R`
 with a timeout, and uses a fresh run directory per run.
 
+Run `python tools/scopt/tests/qemu/multi_bl.py /path/to/qemu-system-arm` from
+the FastDyn checkout with scopt installed and Arm binutils on `PATH`. The test
+uses the executable's matching layout from `SCOPT_ENVLAYOUT_PATH` or derives
+one from its DWARF. It compiles a Cortex-M4 guest, publishes a proved
+multi-instruction BL, and checks the installed link, SysTick delivery and
+stacked PCs, MPU execute-never fault, warm breakpoint and single-step.
+
+Run `python tools/scopt/tests/qemu/ram_bl.py /path/to/qemu-system-arm` with
+those prerequisites and host GDB. This test compares controls with a scopt
+RAM-load call published in place and relocated. It counts warmed jumps to the
+full callee and a returning TLB miss at the original lookup return address.
+The guest checks the CPUID MMIO value, a warmed data watchpoint, the MPU fault
+address and stacked state, and the delivery order of SysTick interrupts.
+
+Run `python tools/scopt/tests/qemu/memory_bl.py /path/to/qemu-system-arm` for
+the shared load/store exit. It observes two returning memory helpers in an
+armed caller, RAM code invalidation, a real device write, a data watchpoint,
+an MPU write denial and exact interrupt delivery. It also checks the cold
+linker's decision with an active vCPU dispatch different from the published
+AddressSpace. See [the helper return contract](../../docs/closed-memory-helpers.md).
+
+Add `--direct-branch` to exercise the same memory and recovery paths with
+an unconditional Thumb `B.W`. The guest changes LR between visits to the
+same source and verifies that the branch and its exception path preserve it.
+
 | Script | WP | What it checks |
 |---|---|---|
 | `base_warm_smoke.sh QEMU OUT_ROOT` | WP0 | minimal fixture: cold run appends records, warm run in a fresh dir (sparse copy of the cold cache) appends 0, leaves the `.sc` untouched and prints the B0 guest-visible lines |
@@ -129,3 +154,30 @@ Offline tests: `tests/unit/test_wp30_b5.py`.
 | `composed_v7.py LAUNCH.json OUT [--baseline BASE.json]` | a compiled sealed launch whose cache is composed v7 (a `sealed-*-b3` pipeline: B3 extension plus trusted firmware regions), on private cache copies with `QEMU_SC_SEALED=1 QEMU_SC_TRUSTED=1`: same guest output as the configuration 7 `--baseline`, no sealed miss, v7 stats `sc6_composed` with every region loaded and no `counter_problems`, v6 stats activated with `invariant_violations == 0`; with member skip flags (needs counters revision 4), `trusted_residual_slots_armed`/`_skipped` lie within `scopt.run.v7_stats.per_build_bounds` of the run's region builds (exactly the directory's static sums when every region was built once and v6 `flush_resets` is 0), and skipped slots are positive; then fail-loud mutants (bit 30 alone, a safe composed directory, sc6 arrays reaching `0xFF00`, a variant moved onto a region, member flag bit 2, and on a revision-4 QEMU a required skip bit cleared, an original slot's bit set, a flag on a legacy-region member) each exit non-zero with the loader message and no guest line. Writes `OUT/composed-v7.json` |
 
 Offline tests of the counter rules: `tests/unit/test_v7_stats.py`.
+
+
+Run `memory_bl.py /path/to/qemu-system-arm --page-fallthrough` to exercise
+TB-chaining from the last halfword of one guest page directly into the next.
+The guest executes a load and store before the boundary. The test observes
+warmed transfers, two returning memory helpers, the original MPU fault PC,
+rewound MMIO, a watchpoint and identical interrupt delivery on control and
+optimized caches.
+
+### Model-bound ARM helper catalog
+
+Run the checked VMRS guest against a FastDyn QEMU linked with the Cortex-M4 NZCV helper model catalog. The fixture exercises fresh compilation, cold and warm bare SC7, changed CPU properties, immutable cache admission and the ordinary fallback. It needs Arm GNU binutils and the scopt Python environment.
+
+```sh
+PYTHONPATH=tools/scopt python tools/scopt/tests/qemu/helper_model.py --qemu /path/to/qemu-system-arm
+```
+
+### Instruction-counted TB entries
+
+Run the same Cortex-M4 SysTick and MPU fault fixture on the original QEMU and
+the single-comparison QEMU. It checks the captured native prefix, the precise
+guest stack history on cold and warm execution, and a warm execution after scopt
+rewrites eligible public entries using its separate two-branch form.
+
+```sh
+PYTHONPATH=tools/scopt python tools/scopt/tests/qemu/icount_entry_compare.py ORIGINAL_QEMU COMPARE_QEMU
+```

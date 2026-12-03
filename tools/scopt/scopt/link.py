@@ -1580,6 +1580,18 @@ class LinkResultV2(LinkResult):
     firmware_regions: tuple[FirmwareRegionLink, ...] = ()
     firmware_table_offset: int = 0
     firmware_table_size: int = 0
+    rebound_lookup_slots: int = 0
+    folded_helper_slots: int = 0
+    multi_bl_slots: int = 0
+    ram_bl_slots: int = 0
+    ram_return_lookup_slots: int = 0
+    memory_bl_slots: int = 0
+    direct_b_slots: int = 0
+    fallthrough_slots: int = 0
+    conditional_b_slots: int = 0
+    fp_bl_slots: int = 0
+    spill_bl_slots: int = 0
+    icount_entry_sites: int = 0
 
     @property
     def max_end(self) -> int:  # type: ignore[override]
@@ -2119,7 +2131,7 @@ def _artifact_id8(ext: Any, links: Sequence[UnitLink], vlinks: Sequence[VariantL
     import hashlib
 
     hh = hashlib.sha256(b"scopt.sc6.artifact_id8/1")
-    hh.update(replace(ext, artifact_id8=b"\0" * 8).encode())
+    hh.update(replace(ext, artifact_id8=b"\0" * 8, checksum=None).encode())
     for lu in links:
         hh.update(lu.record)
         hh.update(hashlib.sha256(lu.body).digest())

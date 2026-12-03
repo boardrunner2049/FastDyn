@@ -3254,20 +3254,25 @@ def write_b3_files(stage: str | os.PathLike, snapshot: Any, link: Any) -> None:
     st = Path(stage)
     st.mkdir(parents=True, exist_ok=True)
     parts = [(u.record, u.body) for u in link.units]
-    if getattr(link, "firmware_regions", ()) and getattr(link, "ext", None) is not None:
+    has_extension = getattr(link, "ext", None) is not None
+    rewritten = has_extension and bool(link.grown or link.rewritten or link.rebound_lookup_slots
+                                       or link.folded_helper_slots or link.multi_bl_slots or link.ram_bl_slots or link.memory_bl_slots
+                                       or link.ram_return_lookup_slots
+                                       or link.direct_b_slots or link.fallthrough_slots or link.conditional_b_slots or link.fp_bl_slots or link.spill_bl_slots or link.icount_entry_sites)
+    if getattr(link, "firmware_regions", ()) and has_extension:
         from .formats.supercache import write_composed_cache
 
         write_composed_cache(st / "cache.sc", snapshot.header, parts, link,
                            [x.body for x in link.variants],
-                           rewritten=bool(link.grown or link.rewritten))
+                           rewritten=rewritten)
     elif getattr(link, "firmware_regions", ()):
         from .formats.supercache import write_region_cache
 
         write_region_cache(st / "cache.sc", snapshot.header, parts, link)
-    elif getattr(link, "ext", None) is not None:
+    elif has_extension:
         write_semantic_cache(st / "cache.sc", snapshot.header, parts, link.ext,
                            [x.body for x in link.variants],
-                           rewritten=bool(link.grown or link.rewritten))
+                           rewritten=rewritten)
     else:
         write_public_cache(st / "cache.sc", snapshot.header, parts)
     for name, data in link.derived_scms:
@@ -3290,6 +3295,18 @@ class B3PackageResult:
     link: Any = None
     reimport: Any = None
     publish_status: str | None = None  # created | exists (published only)
+    lookup_state_reuse: dict | None = None
+    fold_helper_tails: dict | None = None
+    icount_entry_sfb: dict | None = None
+    chain_multi_bl: dict | None = None
+    chain_ram_bl: dict | None = None
+    lookup_ram_returns: dict | None = None
+    chain_memory_bl: dict | None = None
+    chain_direct_b: dict | None = None
+    chain_page_fallthrough: dict | None = None
+    chain_conditional_b: dict | None = None
+    chain_fp_bl: dict | None = None
+    chain_spill_bl: dict | None = None
 
 
 #: V-rows whose body certifies B3/B4 edits (hostsym, facts, mutation suite). They
@@ -3463,8 +3480,8 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                scparse: Any = None, sc6parse: Any = None, allow_uncertified: bool = False,
                ledger_rows: Iterable[LedgerRow] = (),
                sidecar_extra: Mapping[str, Any] | None = None,
-               placement: Any = None, compile_only: bool = True,
-               **vkw: Any) -> B3PackageResult:
+               placement: Any = None, compile_only: bool = True, lookup_bindings=None, multi_bl=None, ram_bl=None, ram_returns=None, icount_entries=None,
+               memory_bl=None, helper_tails=None, **vkw: Any) -> B3PackageResult:
     """Link ``plan`` (NativeLinker v2), check compiler/linker invariants and
     publish into ``store`` or write ``store/rejections/<candidate>.json``.
 
@@ -3529,6 +3546,61 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         f = link.failures[0]
         led.emit("artifact", candidate_id, "compiled", "fail", f.reason, f.uid)
         return _reject_b3(store, candidate_id, f"failed:{f.reason}", led, link, None)
+    public_rows = {}
+    if any(binding is not None for binding in (lookup_bindings, multi_bl, ram_bl, memory_bl, helper_tails, ram_returns, icount_entries)):
+        from .o4_icount import rewrite_public_icount
+        from .helper_tail import fold_helper_tails
+        from .lookup_state_reuse import rebind_public
+        from .multi_bl import chain_public
+        from .ram_bl import chain_ram_public
+        from .ram_returns import rebind_ram_returns
+
+        # Chaining proves against the untouched source body. Remaining exact
+        # public lookups can then be rebound independently.
+        passes = [("chain-multi-bl", multi_bl, chain_public)]
+        if memory_bl is not None:
+            from .memory_bl import chain_branch_public, chain_conditional_public, chain_fallthrough_public, chain_fp_public, chain_memory_public, chain_spill_public
+
+            if memory_bl.chain_calls:
+                passes.append(("chain-memory-bl", memory_bl, chain_memory_public))
+            if memory_bl.chain_branches:
+                passes.append(("chain-direct-b", memory_bl, chain_branch_public))
+            if memory_bl.chain_fallthroughs:
+                passes.append(("chain-page-fallthrough", memory_bl, chain_fallthrough_public))
+            if memory_bl.chain_conditional_branches:
+                passes.append(("chain-conditional-b", memory_bl, chain_conditional_public))
+            if memory_bl.fp_helpers:
+                passes.append(("chain-fp-bl", memory_bl, chain_fp_public))
+            if memory_bl.chain_spills:
+                passes.append(("chain-spill-bl", memory_bl, chain_spill_public))
+        passes.extend((("chain-ram-bl", ram_bl, chain_ram_public),
+                       ("lookup-ram-returns", ram_returns, rebind_ram_returns),
+                       ("lookup-state-reuse", lookup_bindings, rebind_public),
+                       ("fold-helper-tails", helper_tails, fold_helper_tails),
+                       ("icount-entry-sfb", icount_entries, rewrite_public_icount)))
+        for name, binding, apply in passes:
+            if binding is None:
+                continue
+            if not compile_only or snapshot.runtime != binding.source.runtime or ri != binding.source.runtime:
+                raise ValueError(f"{name} requires capture-matched compiler output")
+            started = time.monotonic()
+            stats = apply(link, binding)
+            digest = stats.pop("edit_digest")
+            params = {"relocate_packed_bl": True} if name == "chain-multi-bl" and binding.append_packed else {}
+            if name == "chain-memory-bl" and binding.preserve_layout:
+                params["preserve_memory_bl_layout"] = True
+            stats.update(params)
+            kind = {"icount-entry-sfb": "entries", "lookup-ram-returns": "returns", "chain-direct-b": "branches", "chain-page-fallthrough": "fallthroughs",
+                    "chain-conditional-b": "conditional_branches"}.get(name, "calls")
+            reason = f"proved_public_{kind}" if stats["public_sites"] else f"no_proved_public_{kind}"
+            row = {"pass": name, "version": 1, "params_sha256": sha256_id(canonical_json(params)),
+                   "outcome": "candidate" if stats["public_sites"] else "no_change",
+                   "reason": reason,
+                   "affected": stats.pop("affected"), "edit_digest": digest,
+                   "n_edits": stats["public_sites"], "duration_s": time.monotonic() - started,
+                   "stats": stats}
+            public_rows[name.replace("-", "_")] = row
+            led.emit("artifact", candidate_id, "compiled", row["outcome"], row["reason"], digest)
     stage = A.staging_dir(store)
     try:
         try:
@@ -3579,6 +3651,9 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                           "chainable_residual_slots": r.chainable_residual_slots}
                          for r in link.firmware_regions]},
         }
+        for key, row in public_rows.items():
+            sidecar["pipeline"].append({k: v for k, v in row.items() if k not in ("stats", "n_edits")})
+            sidecar[f"x_{key}"] = row["stats"]
         if captured_helper_spec(snapshot.run_info):
             sidecar["x_helper_spec"] = True
         if link.ext is not None:
@@ -3616,6 +3691,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                            "relocation_encoding", "continuations", "linker_readback"],
                 "audit_command": "scopt audit <artifact> --snapshot <input-snapshot>",
             }
+            receipt.update(public_rows)
             receipt_bytes = A.write_json_file(stage / "compile-receipt.json", receipt)
             sidecar["validation_sha256"] = sha256_id(receipt_bytes)
             sidecar["x_assurance"] = receipt["assurance"]
@@ -3633,7 +3709,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                                   None, exc.detail)
             return B3PackageResult("published", candidate_id, None, aid, str(final),
                                    validation=None, link=link, reimport=None,
-                                   publish_status=status)
+                                   publish_status=status, **public_rows)
         val, res = validate_b3(snapshot, link, stage, plan=plan, sidecar=sidecar, layout=layout,
                                semantic_exes=semantic_exes, v7_exes=v7_exes,
                                trusted_v7_exes=trusted_v7_exes,

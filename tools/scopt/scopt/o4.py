@@ -94,7 +94,7 @@ PASSES: Mapping[str, Decision] = MappingProxyType({
                           arm="o4_nospec", marginal="NEUTRAL"),
     # -- not in O4 ----------------------------------------------------------------------
     "icount-entry-sfb": _exc(
-        "not_applicable_sealed", f"{_OUT}: sealed TBs have no icount entry (P13; the ordinary "
+        "not_applicable_sealed", f"{_OUT}: sealed icount-off TBs have no entry debit; O4-irq can opt in with --icount-entry-sfb (the ordinary "
         "tier's SFB+B3, c5, compute 1.161x)"),
     "irq-entry-mem-compare": _exc(
         "not_applicable_sealed", f"{_OUT}: its shape check needs the can_do_io=0 store that "

@@ -40,6 +40,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from hostsym.solver import constant_value, equivalent
+
 from .paths import MAX_PATHS, Exploration, block_insns, explore
 from .program import GSlot, Program
 from .state import ByteMem, Event, State, Term, binop
@@ -143,7 +145,7 @@ class _Obs:
 
 
 def _env_diff(a: ByteMem, b: ByteMem, obs: _Obs, sync: str, exit_kind: str | None,
-              *, all_bytes: bool = False, extra: Any = None) -> list[tuple[int, str]]:
+              *, all_bytes: bool = False, extra: Any = None, conditions=()) -> list[tuple[int, str]]:
     """Differing bytes: those observable at ``sync`` under the contract, plus every byte
     ``extra`` accepts (a call's helper read set)."""
     out = []
@@ -151,7 +153,8 @@ def _env_diff(a: ByteMem, b: ByteMem, obs: _Obs, sync: str, exit_kind: str | Non
         if not all_bytes and not obs.observable(x, sync, exit_kind) and \
                 not (extra is not None and extra(x)):
             continue
-        if a.byte(x) != b.byte(x):
+        left, right = a.byte(x), b.byte(x)
+        if left != right and equivalent(left, right, 1, conditions) is not True:
             out.append((x, obs.field_of(x)))
     return out
 
@@ -160,19 +163,19 @@ def _ev_label(e: Event) -> str:
     return f"{e.kind}:{e.cls}@{e.pc:#x}"
 
 
-def compare_traces(o: Sequence[Event], n: Sequence[Event], obs: _Obs) -> str | None:
+def compare_traces(o: Sequence[Event], n: Sequence[Event], obs: _Obs, conditions=()) -> str | None:
     """None when equal, else a description of the first difference."""
     if len(o) != len(n):
         return (f"trace length {len(o)} != {len(n)}: "
                 f"O {[_ev_label(e) for e in o]} N {[_ev_label(e) for e in n]}")
     for i, (a, b) in enumerate(zip(o, n)):
-        d = _event_diff(a, b, obs)
+        d = _event_diff(a, b, obs, conditions)
         if d:
             return f"event {i} ({_ev_label(a)} vs {_ev_label(b)}): {d}"
     return None
 
 
-def _event_diff(a: Event, b: Event, obs: _Obs) -> str | None:
+def _event_diff(a: Event, b: Event, obs: _Obs, conditions) -> str | None:
     if a.kind != b.kind or a.cls != b.cls or a.exit_kind != b.exit_kind:
         return f"kind {a.kind}/{a.cls}/{a.exit_kind} != {b.kind}/{b.cls}/{b.exit_kind}"
     if a.data != b.data:
@@ -184,11 +187,11 @@ def _event_diff(a: Event, b: Event, obs: _Obs) -> str | None:
     if sync is not None and a.env is not None and b.env is not None:
         # a call: the bytes its helper may read are compared too (helper effect table);
         # both sides call the same target (payload equal), so they carry the same set
-        d = _env_diff(a.env, b.env, obs, sync, ek, extra=a.reads)
+        d = _env_diff(a.env, b.env, obs, sync, ek, extra=a.reads, conditions=conditions)
         if d:
             return "env " + ", ".join(f"{f}@{x:#x}" for x, f in d[:6])
     if a.frame is not None and b.frame is not None:
-        d = _env_diff(a.frame, b.frame, obs, "S4", None, all_bytes=True)
+        d = _env_diff(a.frame, b.frame, obs, "S4", None, all_bytes=True, conditions=conditions)
         if d:
             return "frame " + ", ".join(f"{x:#x}" for x, _ in d[:6])
     return None
@@ -386,7 +389,7 @@ def _compare(o: Program, n: Program, eo: Exploration, en: Exploration, contract:
                         "validation_mismatch"
                     return _mismatch(reason, f"path {_sig_str(sig)}: {d}", **kw)
                 continue
-            d = compare_traces(ost.events, nst.events, obs)
+            d = compare_traces(ost.events, nst.events, obs, nst.cond)
             if d:
                 return _mismatch("validation_mismatch", f"path {_sig_str(sig)}: {d}", **kw)
     for sig in go:
@@ -423,7 +426,7 @@ def _guarded_diff(o: Program, n: Program, ost: State, nst: State, obs: _Obs, con
             oe[-2].kind != "call" or oe[-2].cls != "lookup":
         return "original path does not end in Call(lookup_tb_ptr); Exit(goto_ptr)"
     ne = nst.events
-    d = compare_traces(oe[:-2], ne[:-1], obs)
+    d = compare_traces(oe[:-2], ne[:-1], obs, nst.cond)
     if d:
         return d
     slot: GSlot = n.slots[nst.end[2]]
@@ -441,7 +444,7 @@ def _guarded_diff(o: Program, n: Program, ost: State, nst: State, obs: _Obs, con
     elif layout is not None and layout.has_field("neg.can_do_io"):
         cdio = layout.offset("neg.can_do_io")
     want.write(cdio, 1, 1)  # the lookup's own can_do_io = true, original side only
-    dd = _env_diff(want, exit_env, obs, "S2", "guarded_slot")
+    dd = _env_diff(want, exit_env, obs, "S2", "guarded_slot", conditions=nst.cond)
     if dd:
         return "env at slot " + ", ".join(f"{f}@{x:#x}" for x, f in dd[:6])
     return None
@@ -500,36 +503,54 @@ def certify_fact(r: Program, slot: int | None, fld: tuple[int, int], *, layout: 
     ``jmp reg`` is at that host offset (``T + 9`` for the tail at ``T``): the
     fact of one exit of a unit with several lookup tails."""
     ex = explore(r, pre, layout=layout, effects=effects)
+    result = fact_at_exit(ex, r, slot, fld, exit_pc=exit_pc)
+    if result.certified:
+        key = [r.uid, slot, list(fld), result.value, result.paths, hashlib.sha256(r.code).hexdigest()]
+        if exit_pc is not None:
+            key.append(exit_pc)
+        result.cert_hash = "sha256:" + hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    return result
+
+
+def fact_at_exit(ex: Exploration, r: Program, slot: int | None, fld: tuple[int, int], *,
+                 exit_pc: int | None = None) -> FactCert:
+    """Derive one fact from a shared exploration, without assuming any proposed value."""
     if not ex.complete:
         why = "budget" if ex.budget_exhausted else ", ".join(
             sorted({f"{w}@{pc:#x}" for w, pc in ex.unsupported})[:4])
         return FactCert(fld, "inconclusive", detail=why)
-    vals: list[Any] = []
+
+    constants: set[int] = set()
+    paths = 0
+    varying = unknown = False
     for st in ex.paths:
         ev = st.events
         if slot is None:
-            if len(ev) >= 2 and ev[-1].exit_kind == "goto_ptr" and ev[-2].kind == "call" and \
-                    ev[-2].cls == "lookup" and (exit_pc is None or ev[-1].pc == exit_pc):
-                vals.append(ev[-2].env.read(*fld))
-        elif st.end and st.end[1] == "guarded_slot" and r.slots[st.end[2]].n == slot:
+            if not (len(ev) >= 2 and ev[-1].exit_kind == "goto_ptr" and ev[-2].kind == "call"
+                    and ev[-2].cls == "lookup" and (exit_pc is None or ev[-1].pc == exit_pc)):
+                continue
+            env = ev[-2].env
+        else:
+            if not (st.end and st.end[1] == "guarded_slot" and r.slots[st.end[2]].n == slot):
+                continue
             env = ev[-1].env
-            value = env.read(*fld)
-            # A generated value-guard fact must be entailed by actual decoded
-            # run-time branches. The declared atom alone conveys no fact.
-            conditions = {(term, result) for term, result, pc in st.cond if r.in_stub(pc)}
-            for atom in r.slots[st.end[2]].atoms:
-                if (atom.atom == "g_r0_zero" and (atom.off, atom.width) == fld
-                        and atom_entailed(st, atom, env, conditions)):
-                    value = atom.value
-            vals.append(value)
-    if not vals:
-        return FactCert(fld, "unreached", detail="no path reaches the exit")
-    if all(isinstance(x, int) for x in vals) and len(set(vals)) == 1:
-        key = [r.uid, slot, list(fld), vals[0], len(vals), hashlib.sha256(r.code).hexdigest()]
-        if exit_pc is not None:
-            key.append(exit_pc)
-        h = hashlib.sha256(json.dumps(key).encode()).hexdigest()
-        return FactCert(fld, "certified", vals[0], len(vals), "constant on every path",
-                        "sha256:" + h)
-    return FactCert(fld, "not_constant", None, len(vals),
-                    "values: " + ", ".join(sorted({term_str(x, 60) for x in vals})[:4]))
+        # The entire decoded path is the premise. Declared guard atoms and
+        # proposed facts are never evidence for a value.
+        status, value = constant_value(env.read(*fld), fld[1], st.cond)
+        if status == "unsat":
+            continue
+        paths += 1
+        if status == "constant":
+            constants.add(value)
+        elif status == "varying":
+            varying = True
+        else:
+            unknown = True
+
+    if not paths:
+        return FactCert(fld, "unreached", detail="no feasible path reaches the exit")
+    if varying or len(constants) > 1:
+        return FactCert(fld, "not_constant", paths=paths, detail="feasible models give different values")
+    if unknown:
+        return FactCert(fld, "inconclusive", paths=paths, detail="unsupported term or solver unknown")
+    return FactCert(fld, "certified", constants.pop(), paths, "constant on every feasible path")

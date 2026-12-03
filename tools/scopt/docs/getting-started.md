@@ -20,7 +20,7 @@ The steps in short (each is explained below; none may be skipped):
 2. `git clone -b scopt https://github.com/boardrunner2049/FastDyn.git` and
    `git submodule update --init third_party/common/qemu` (§2);
 3. build QEMU and the FastDyn plugin with `setup.sh` (§3);
-4. create a Python 3.12 venv and `pip install -e 'tools/scopt[test]'` (`[test]` brings
+4. create a Python 3.12 venv and `pip install -e tools/hostsym -e 'tools/scopt[test]'` (`[test]` brings
    pytest) (§4);
 5. bind scopt to your QEMU (§5): write the environment file `~/scopt.env`
    (`SCOPT_ENVLAYOUT_PATH`, `SCOPT_HELPER_EFFECTS_PATH`, loader capability variables,
@@ -171,7 +171,7 @@ Write down that sha256. Everything scopt produces for this QEMU is bound to it.
 
 ```sh
 python3.12 -m venv scopt-env
-scopt-env/bin/pip install -e 'tools/scopt[test]'   # [test] adds pytest
+scopt-env/bin/pip install -e tools/hostsym -e 'tools/scopt[test]'   # [test] adds pytest
 . scopt-env/bin/activate
 scopt --help
 scopt contracts check            # schemas and frozen binary layouts: "contracts: ok"

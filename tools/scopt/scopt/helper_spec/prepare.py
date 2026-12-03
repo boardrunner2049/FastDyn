@@ -40,12 +40,23 @@ class CatalogOptions:
     helpers: tuple[str, ...] = ()
     sites: tuple[str, ...] = ()
     interactive: bool = False
+    helper_model: str | None = None
+    tb_state_model: str | None = None
+    helper_model_callees: str | None = None
 
     def __post_init__(self):
         if bool(self.qemu_build) == bool(self.bitcode):
             raise ValueError("supply exactly one of --qemu-build and --bitcode")
         if bool(self.bitcode) != bool(self.bitcode_provenance):
             raise ValueError("--bitcode and its --bitcode-provenance must be supplied together")
+        if self.tb_state_model and self.tb_state_model != "cortex-m4":
+            raise ValueError("unsupported --tb-state-model")
+        if self.helper_model and self.helper_model != "cortex-m4":
+            raise ValueError("unsupported --helper-model")
+        if self.helper_model_callees is not None and (
+            self.helper_model != "cortex-m4" or self.helper_model_callees not in {"runtime", "secure-reg", "all"}
+        ):
+            raise ValueError("--helper-model-callees requires --helper-model cortex-m4 and a known callee group")
         if self.callee_depth < 0 or (self.limit is not None and self.limit < 1):
             raise ValueError("callee depth must be nonnegative and tuple limit must be positive")
 
@@ -169,7 +180,7 @@ def sidecar_options(compiler, clang, flags, cwd, extra):
                                    "mirrored_flags": hardening}
 
 
-def emit_module(obj, row, work, llvm, args, receipt):
+def emit_module(obj, row, work, llvm, args, receipt, *, frontend=False):
     cwd, native, source = row
     source = (cwd / source).resolve()
     if source.suffix != ".c":
@@ -194,6 +205,8 @@ def emit_module(obj, row, work, llvm, args, receipt):
              (flag.startswith("-") or (cwd / flag).resolve() != source)]
     detected, host = sidecar_options(compiler, llvm / "clang", probe, cwd, args.clang_arg)
     argv = [str(llvm / "clang"), *opts, *detected, *args.clang_arg, "-emit-llvm", "-o", str(dest)]
+    if frontend:
+        argv.extend(["-Xclang", "-disable-llvm-passes"])
     before = sha(obj), sha(source)
     subprocess.run(argv, cwd=cwd, check=True)
     if before != (sha(obj), sha(source)):
@@ -290,15 +303,19 @@ def merge_profiles(directories, filename, output, snapshot_id):
     return roots
 
 
+def verify_bitcode(bitcode, provenance, backend_sha):
+    origin = json.loads(provenance.read_bytes())
+    expected = (origin.get("module_sha256") or origin.get("bitcode_sha256")
+                or (origin.get("bitcode") or {}).get("sha256", ""))
+    if (origin.get("qemu_sha256", "").removeprefix("sha256:") != backend_sha
+            or expected.removeprefix("sha256:") != sha(bitcode)):
+        raise ValueError("supplied bitcode or QEMU differs from the configured build's provenance")
+
+
 def prepare(args: CatalogOptions):
     backend_sha = sha(args.qemu)
     if args.bitcode:
-        origin = json.loads(args.bitcode_provenance.read_bytes())
-        expected = (origin.get("module_sha256") or origin.get("bitcode_sha256")
-                    or (origin.get("bitcode") or {}).get("sha256", ""))
-        if (origin.get("qemu_sha256", "").removeprefix("sha256:") != backend_sha
-                or expected.removeprefix("sha256:") != sha(args.bitcode)):
-            raise ValueError("supplied bitcode or QEMU differs from the configured build's provenance")
+        verify_bitcode(args.bitcode, args.bitcode_provenance, backend_sha)
     source = args.qemu_source
     if source is None and args.qemu_build:
         info = json.loads((args.qemu_build / "meson-info/meson-info.json").read_bytes())
@@ -356,10 +373,16 @@ def prepare(args: CatalogOptions):
     receipt["specializer_cache"] = {"key": cache.key, "hits": cache.cache_hits, "misses": cache.cache_misses}
     if status:
         raise ValueError(f"no eligible helper variants were generated. See {manifest}")
-    if sha(args.qemu) != backend_sha or sha(module) != receipt["bitcode"]["sha256"]:
-        raise ValueError("QEMU executable or input bitcode changed during helper generation")
+    if args.helper_model:
+        from .model_features import specialize_model
+        receipt["helper_model"] = specialize_model(args, source, manifest)
+    if args.tb_state_model:
+        from .model_features import prepare_tb_getters
+        receipt["tb_state_model"] = prepare_tb_getters(args, source, manifest)
     bundle = work / "helper-catalog.o"
     link_catalog(manifest, source, bundle, args.cc)
+    if sha(args.qemu) != backend_sha or sha(module) != receipt["bitcode"]["sha256"]:
+        raise ValueError("QEMU executable or input bitcode changed during helper generation")
     receipt.update(catalog_sha256=sha(bundle), variants_sha256=sha(manifest))
     (work / "preparation.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(f"QEMU catalog object: {bundle}")

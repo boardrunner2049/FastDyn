@@ -58,12 +58,15 @@ class OnDemandCatalog:
     manifest row last, so readers can recover after a failed generation.
     """
 
-    def __init__(self, bitcode, llvm_bin, cache, *, opt_level=3, specializer=None):
+    def __init__(self, bitcode, llvm_bin, cache, *, opt_level=3, specializer=None, softfloat=False):
         if opt_level not in (2, 3):
             raise ValueError("opt_level must be 2 or 3")
         self.bitcode = Path(bitcode).absolute()
         self.llvm_bin = Path(llvm_bin).absolute()
         self.opt_level = opt_level
+        self.softfloat = softfloat
+        if softfloat and specializer is not None:
+            raise ValueError("SoftFloat specialization requires the built-in specializer")
         self.cache_hits = self.cache_misses = 0
         self._lock = Lock()
         self._specialize = None
@@ -89,7 +92,10 @@ class OnDemandCatalog:
         self._states = {path: _stat_key(path) for path in inputs.values()}
         hashes = {role: _file_digest(path, self._states[path]) for role, path in inputs.items()}
         self.bitcode_sha256 = hashes["bitcode"]
-        self.key = _digest({"format": 1, "opt_level": opt_level, "inputs": hashes})
+        settings = {"format": 1, "opt_level": opt_level, "inputs": hashes}
+        if softfloat:
+            settings["softfloat"] = True
+        self.key = _digest(settings)
         self.directory = Path(cache).absolute() / self.key
 
     def _check_inputs(self):
@@ -130,7 +136,7 @@ class OnDemandCatalog:
             with self._lock:
                 self.cache_misses += 1
                 if self._specialize is None:
-                    self._specialize = Specializer(self.llvm_bin, self.directory).specialize
+                    self._specialize = Specializer(self.llvm_bin, self.directory, softfloat=self.softfloat).specialize
             with tempfile.TemporaryDirectory(dir=entry) as temp:
                 work = Path(temp)
                 row = generate.generate_variant(helper, bindings, work, specialize=self._specialize,

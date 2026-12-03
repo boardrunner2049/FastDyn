@@ -47,26 +47,10 @@ OUTCOMES = ("agree_const", "agree_nonconst", "inconclusive", "proposer_weaker",
             "fact_derivation_mismatch")
 
 
-def _hostsym_values(ex: Any, exit_pc: int, fld: tuple[int, int]) -> tuple[str, int | None]:
-    """certify_fact's verdict on an existing exploration (same rule, no re-exploration)."""
-    if not ex.complete:
-        return "inconclusive", None
-    vals = []
-    for st in ex.paths:
-        ev = st.events
-        if len(ev) >= 2 and ev[-1].exit_kind == "goto_ptr" and ev[-2].kind == "call" and \
-                ev[-2].cls == "lookup" and ev[-1].pc == exit_pc:
-            vals.append(ev[-2].env.read(*fld))
-    if not vals:
-        return "unreached", None
-    if all(isinstance(x, int) for x in vals) and len(set(vals)) == 1:
-        return "certified", vals[0]
-    return "not_constant", None
-
-
 def xcheck_unit(u: Any, facts: Any, program: Any, layout: Any,
                 explore: Callable[..., Any] | None = None) -> list[dict[str, Any]]:
     """One row per (tail, field) of unit ``u``; ``facts`` is its ``UnitExitFacts``."""
+    from ..validate_sym.equiv import fact_at_exit
     from ..validate_sym.link_check import fact_field
     from ..validate_sym.paths import explore as _explore
 
@@ -81,7 +65,8 @@ def xcheck_unit(u: Any, facts: Any, program: Any, layout: Any,
             fr = es.fact(f)
             fld = fact_field(f, layout)
             width_mask = (1 << (8 * fld[1])) - 1
-            hs, hv = _hostsym_values(ex, epc, fld)
+            cert = fact_at_exit(ex, program, None, fld, exit_pc=epc)
+            hs, hv = cert.status, cert.value
             if fr is not None:
                 if hs == "certified":
                     out = "agree_const" if hv == (fr.value & width_mask) else \

@@ -22,7 +22,7 @@ build the [pinned native bridge](../native/README.md).
 
 ```sh
 python3.12 -m venv scopt-env
-scopt-env/bin/pip install -e 'tools/scopt[test]'
+scopt-env/bin/pip install -e tools/hostsym -e 'tools/scopt[test]'
 source scopt-env/bin/activate
 
 W=/absolute/path/to/fresh-baseline

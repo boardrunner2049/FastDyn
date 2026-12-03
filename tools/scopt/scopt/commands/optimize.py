@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import click
@@ -496,6 +497,34 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
               help="Complete per-site call counts collected on this snapshot. Requires its exact edge --profile.")
 @click.option("--o4-runtime", type=click.Choice(["sealed", "irq"]), default=None,
               help="Runtime contract for -O4. Use irq for instruction-counted execution with live interrupts.")
+@click.option("--preserve-memory-bl-layout", is_flag=True,
+              help="Keep otherwise relocated --chain-memory-bl callers in place when their local literal pool permits.")
+@click.option("--icount-entry-sfb", is_flag=True,
+              help="Rewrite eligible public icount entries after O4-irq linking using the split budget and IRQ checks.")
+@click.option("--chain-memory-bl", is_flag=True,
+              help="Chain direct calls after verified guest memory operations on supported Cortex-M4 runtimes.")
+@click.option("--chain-spill-bl", is_flag=True,
+              help="Extend memory or FP call chaining across proved x86-64 TCG spill/reload pairs.")
+@click.option("--chain-fp-bl", is_flag=True,
+              help="Chain direct Thumb calls following verified scalar floating-point helpers.")
+@click.option("--chain-conditional-b", is_flag=True,
+              help="Chain the proved taken exit of a Thumb conditional branch across guest pages.")
+@click.option("--chain-page-fallthrough", is_flag=True,
+              help="Chain proved sequential Thumb exits at a guest page boundary.")
+@click.option("--chain-direct-b", is_flag=True,
+              help="Chain unconditional off-page Thumb branches on the reviewed Cortex-M4 runtime.")
+@click.option("--lookup-ram-returns", is_flag=True,
+              help="Reuse the proven ARM translation context on RAM hits for stack returns.")
+@click.option("--chain-ram-bl", is_flag=True,
+              help="Chain proven RAM-load paths before direct Thumb calls on Cortex-M4.")
+@click.option("--relocate-packed-bl", is_flag=True,
+              help="Enable --chain-multi-bl and relocate eligible callers that lack space for a direct slot.")
+@click.option("--chain-multi-bl", is_flag=True,
+              help="Chain proven immediate Thumb calls at the end of public multi-instruction Cortex-M4 TBs.")
+@click.option("--fold-helper-tails", is_flag=True,
+              help="Call the final function directly when a captured x86-64 helper only jumps to it.")
+@click.option("--lookup-state-reuse", is_flag=True,
+              help="Use proven ARM state at eligible public lookup exits (Cortex-M4).")
 @click.option("--helper-spec/--no-helper-spec", default=None,
               help="Use a snapshot translated with LLVM-specialized TCG helpers. "
                    "O4 enables this on QEMU builds with a linked helper catalog. "
@@ -559,7 +588,10 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                  elf, as_json, select_with=None, selection_out=None,
                  qemu=None, pairs=12, seed=193483, timeout=90.0, alpha=0.05, warm_baseline=None, warm_stage=(),
                  helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None,
-                 o4_runtime=None, helper_site_profile=None, helper_spec=None):
+                 o4_runtime=None, helper_site_profile=None, helper_spec=None, lookup_state_reuse=False,
+                 lookup_ram_returns=False, fold_helper_tails=False, icount_entry_sfb=False,
+                 chain_multi_bl=False, chain_ram_bl=False, chain_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False,
+                 chain_direct_b=False, chain_page_fallthrough=False, chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False):
     """Run PIPELINE on SNAPSHOT, link, check loadability, and publish the artifact.
 
     SNAPSHOT is a store snapshot directory or a SnapshotId in --store. Exit
@@ -574,6 +606,17 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
 
     if (pipeline is None) == (opt_level is None):
         raise click.UsageError("give exactly one of --pipeline and -O4")
+    chain_multi_bl = chain_multi_bl or relocate_packed_bl
+    if chain_spill_bl and not (chain_memory_bl or chain_fp_bl):
+        raise click.UsageError("--chain-spill-bl requires --chain-memory-bl or --chain-fp-bl")
+    if preserve_memory_bl_layout and not chain_memory_bl:
+        raise click.UsageError("--preserve-memory-bl-layout requires --chain-memory-bl")
+    public_calls = any((chain_multi_bl, chain_ram_bl, chain_memory_bl, chain_direct_b,
+                        chain_page_fallthrough, chain_conditional_b, chain_fp_bl))
+    if (lookup_state_reuse or lookup_ram_returns or public_calls or fold_helper_tails or icount_entry_sfb) and only is not None:
+        raise click.UsageError("public linker passes cannot run with --only")
+    if icount_entry_sfb and (opt_level != "4" or o4_runtime != "irq"):
+        raise click.UsageError("--icount-entry-sfb requires -O4 --o4-runtime irq")
     if o4_runtime and opt_level != "4":
         raise click.UsageError("--o4-runtime requires -O4")
     if helper_site_profile and (not profiles or helper_pgo_launch):
@@ -623,6 +666,54 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
             o4["helper_spec"] = {**decision.to_json(), "captured_enabled": captured}
         if not as_json:
             click.echo(f"helper specialization {decision.env[HELPER_SPEC_ENV]} ({decision.reason})")
+    icount_entries = None
+    if icount_entry_sfb:
+        from ..o4_icount import prepare_public_icount
+
+        try:
+            icount_entries = prepare_public_icount(snap, qemu)
+        except (OSError, ValueError) as exc:
+            raise click.UsageError(str(exc)) from exc
+    lookup_bindings = helper_tails = ram_returns = None
+    multi_bl = ram_bl = memory_bl = None
+    if lookup_state_reuse or lookup_ram_returns or public_calls or fold_helper_tails:
+        if not (b3_mode or pl.allowed_capabilities & B3_EDIT_KINDS):
+            raise click.UsageError("public linker passes require the TB-chaining linker or -O4")
+        from ..lookup_state_reuse import prepare_bindings
+
+        try:
+            if ri_file and json.loads(Path(ri_file).read_bytes()) != snap.runtime:
+                raise ValueError("optimization runtime differs from the capturing runtime")
+            if fold_helper_tails:
+                from ..helper_tail import prepare_helper_tails
+
+                helper_tails = prepare_helper_tails(snap, qemu)
+            if lookup_state_reuse or lookup_ram_returns or public_calls:
+                bindings = prepare_bindings(snap, qemu, require_wrappers=lookup_state_reuse or lookup_ram_returns)
+            if lookup_ram_returns:
+                from ..ram_returns import prepare_ram_returns
+
+                ram_returns = prepare_ram_returns(bindings, elf=elf, prep=prep)
+            if lookup_state_reuse:
+                lookup_bindings = bindings
+            if public_calls:
+                from ..multi_bl import prepare_multi_bl
+
+                call_bindings = prepare_multi_bl(bindings, elf=elf, prep=prep)
+                if chain_multi_bl:
+                    multi_bl = replace(call_bindings, append_packed=relocate_packed_bl)
+                ram_bl = call_bindings if chain_ram_bl else None
+                if chain_memory_bl or chain_direct_b or chain_page_fallthrough or chain_conditional_b or chain_fp_bl:
+                    from ..memory_bl import prepare_memory_bl
+
+                    memory_bl = replace(prepare_memory_bl(call_bindings, qemu=qemu, fp=chain_fp_bl, spills=chain_spill_bl),
+                                        chain_spills=chain_spill_bl,
+                                        preserve_layout=preserve_memory_bl_layout,
+                                        chain_calls=chain_memory_bl, chain_branches=chain_direct_b,
+                                        chain_fallthroughs=chain_page_fallthrough,
+                                        chain_conditional_branches=chain_conditional_b)
+        except (KeyError, OSError, ValueError) as exc:
+            raise click.UsageError(f"public linker pass: {exc}") from exc
     trust_input = trust_input or _user_trusted_pipeline(pl, params, disable)
     if trust_input:
         from ..formats.sc_records import trusted_record_input
@@ -731,7 +822,6 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     native_names = {"host-inline", *HOST_INLINE_ALIASES}
     if (pl.passes and pl.passes[0].name in native_names
             and pl.allowed_capabilities & B3_EDIT_KINDS):
-        from dataclasses import replace
         from ..passes.host_inline import host_inline_mode
 
         splice, *rest = pl.passes
@@ -776,7 +866,9 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                      semantic_exes, v7_exes, trusted_v7_exes,
                      selftest_file, prep, elf, as_json, native_stage=native_stage,
                      selection=(original_snapshot, select_with, selection_out, timing), enable=enable,
-                     training_phase=training_phase, member_skip_exes=member_skip_exes, o4=o4)
+                     training_phase=training_phase, member_skip_exes=member_skip_exes, o4=o4,
+                     lookup_bindings=lookup_bindings, multi_bl=multi_bl, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, icount_entries=icount_entries,
+                     helper_tails=helper_tails)
         return
     if o4 is not None:
         raise click.UsageError("scopt O4 needs the B3 path (" + _O4_HELP + ")")
@@ -822,7 +914,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
 def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
                  semantic_exes, v7_exes, trusted_v7_exes,
                  selftest_file, prep, elf, as_json, native_stage=None, selection=None, enable=(),
-                 training_phase=None, member_skip_exes=(), o4=None):
+                 training_phase=None, member_skip_exes=(), o4=None, lookup_bindings=None, multi_bl=None, ram_bl=None, ram_returns=None, icount_entries=None,
+                 memory_bl=None, helper_tails=None):
     from ..analysis.b3_inputs import resolve_for_snapshot
     from ..manager import PipelineError
     from ..manager_b3 import B3Env, optimize_b3
@@ -841,7 +934,8 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
         "prior_stages": native_stage["passes"] if native_stage else ()}
     try:
         r = optimize_b3(snap, pl, store, env=env, profiles=views, params=params,
-                        disable=disable, only=only, enable=enable, **gate)
+                        disable=disable, only=only, enable=enable, lookup_bindings=lookup_bindings,
+                        multi_bl=multi_bl, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, icount_entries=icount_entries, helper_tails=helper_tails, **gate)
     except PipelineError as e:
         raise click.UsageError(str(e)) from e
     c, pk, m = r["candidate"], r["package"], r["materialized"]
@@ -855,6 +949,15 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
            "downgraded": None if m is None else m.downgraded,
            "pass_byte_delta": None if m is None else m.pass_bytes,
            "validation": None if pk.validation is None else pk.validation.codes()}
+    for name in ("icount_entry_sfb", "chain_multi_bl", "chain_memory_bl", "chain_direct_b", "chain_page_fallthrough", "chain_conditional_b", "chain_fp_bl", "chain_spill_bl", "chain_ram_bl", "lookup_ram_returns", "lookup_state_reuse", "fold_helper_tails"):
+        row = getattr(pk, name, None)
+        if row is not None:
+            doc[name] = row
+            doc["passes"].append(row)
+            if o4 is not None:
+                o4[name] = {"enabled": True, "public_sites": row["n_edits"]}
+                if name == "chain_memory_bl" and row["stats"].get("preserve_memory_bl_layout"):
+                    o4[name]["preserve_memory_bl_layout"] = True
     if native_stage:
         doc["native_stage"] = native_stage
         doc["passes"] = [*native_stage["passes"], *doc["passes"]]
@@ -872,6 +975,13 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
             click.echo(n)
         for p in c.passes:
             click.echo(f"pass {p.name}@{p.version}: {p.outcome.value} ({p.reason})")
+        for name in ("icount_entry_sfb", "chain_multi_bl", "chain_memory_bl", "chain_direct_b", "chain_page_fallthrough", "chain_conditional_b", "chain_fp_bl", "chain_spill_bl", "chain_ram_bl", "lookup_ram_returns", "lookup_state_reuse", "fold_helper_tails"):
+            row = getattr(pk, name, None)
+            if row is not None:
+                unit = "helper call sites" if name == "fold_helper_tails" else "public exits"
+                if name == "icount_entry_sfb":
+                    unit = "public icount entries"
+                click.echo(f"{name.replace('_', '-')}: {row['n_edits']} {unit}")
         if m is not None:
             click.echo(f"plan: {len(m.plan.grow)} grown units, {len(m.plan.variants)} variants, "
                        f"{len(m.downgraded)} downgraded (no_simplification); bytes per pass "

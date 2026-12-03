@@ -231,18 +231,22 @@ def signatures(directory, meta, runtime, image):
     return {key: value for key, value in result.items() if key not in ambiguous}, process_maps
 
 
+def check_host_abi(stream):
+    elf = ELFFile(stream)
+    if (
+        elf.elfclass != 64
+        or not elf.little_endian
+        or elf["e_machine"] != "EM_X86_64"
+        or elf["e_ident"]["EI_OSABI"] not in ("ELFOSABI_SYSV", "ELFOSABI_LINUX")
+    ):
+        raise ValueError("expected x86-64 System V host ELF")
+
+
 def symbols(path, runtime):
     if digest(path.read_bytes()) != runtime["qemu_sha256"]:
         raise ValueError("QEMU binary hash differs")
     with path.open("rb") as f:
-        elf = ELFFile(f)
-        if (
-            elf.elfclass != 64
-            or not elf.little_endian
-            or elf["e_machine"] != "EM_X86_64"
-            or elf["e_ident"]["EI_OSABI"] not in ("ELFOSABI_SYSV", "ELFOSABI_LINUX")
-        ):
-            raise ValueError("expected x86-64 System V host ELF")
+        check_host_abi(f)
     return load_elf(str(path))
 
 
@@ -394,6 +398,9 @@ def collect(directory, profile, qemu, out, profile_sha256=None, *, inventory=Fal
     snap = read_compiler_ir(directory / "compiler-ir.v1")
     if snap.snapshot_id != meta["snapshot_id"] or snap.firmware_regions:
         raise ValueError("expected original imported snapshot")
+    if not snap.runtime or not snap.runtime.get("qemu_sha256") or not (
+            snap.runtime.get("qemu_exe_stat") or {}).get("path"):
+        raise ValueError("helper analysis requires an original snapshot imported with --runtime-identity")
     image = symbols(qemu, snap.runtime)
     masks, process_maps = signatures(directory, meta, snap.runtime, image)
     module_path = snap.runtime["qemu_exe_stat"]["path"]

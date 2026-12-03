@@ -39,12 +39,23 @@ def test_restore_whole_coverage_after_removing_unannotated_seed(tmp_path):
     captured = read_sc(raw, strict=True)
     assert read_sc(seed, strict=True).record_bytes == captured.record_bytes[:1]
     run("extract-hot", extracted, raw)
-    assert read_sc(extracted, strict=True).record_bytes == captured.record_bytes[1:]
+    standalone = read_sc(extracted, strict=True)
+    assert standalone.record_bytes == captured.record_bytes[1:]
     expected = build_sc([cold, sentinel, hot])
     for source in (extracted, raw):
         result = tmp_path / (source.stem + "-composed.sc")
         run("compose", result, source)
         assert result.read_bytes() == expected
+        layered = read_sc(result, strict=True)
+        # All three records have the same guest identity and distinct native
+        # bodies. The hot artifact's #0 now names the older coverage record.
+        uid, = standalone.unit_ids()
+        assert layered.unit_ids().index(uid) == 0
+        assert layered.records[0].tb_offset != standalone.records[0].tb_offset
+        assert layered.bodies[0] != standalone.bodies[0]
+        first_hot = layered.count - standalone.count
+        assert layered.record_bytes[first_hot:] == standalone.record_bytes
+        assert layered.bodies[first_hot:] == standalone.bodies
         with pytest.raises(FileExistsError):
             run("compose", result, source)
         assert result.read_bytes() == expected

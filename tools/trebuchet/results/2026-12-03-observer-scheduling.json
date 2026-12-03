@@ -1,0 +1,90 @@
+{
+  "before": {
+    "schedstat_sha256": "751353974e165df8f8aa211eddf865eca1288c611608d0ac5373e99fd7d65a94",
+    "flights": [
+      {
+        "flight": "helper-tail-study/mission/attempts/block-04-03/on",
+        "duration_s": 8.89476,
+        "background_wake_intervals": 36,
+        "background_wakes_within_2ms_of_wait": 36,
+        "observed_wait_intervals_over_100us": 58,
+        "observed_waits_within_2ms_of_writer": 37,
+        "tasks_sha256": "622a163f0c3255c438265b97d4d5896d63be053214a0ca1f548ab0a1f6489cc7",
+        "observed_ticks": 8174,
+        "kept_ticks": 7967,
+        "skipped_ticks": 207,
+        "missed_ticks": 0,
+        "gap_ticks": 114,
+        "missing_end": 63,
+        "large_gaps": 122,
+        "inconsistent": 0
+      },
+      {
+        "flight": "lookup-pages-mission/flights/block-02-attempt-1/small",
+        "duration_s": 19.798509,
+        "background_wake_intervals": 80,
+        "background_wakes_within_2ms_of_wait": 80,
+        "observed_wait_intervals_over_100us": 129,
+        "observed_waits_within_2ms_of_writer": 79,
+        "tasks_sha256": "e454d20c591dd0f669929ada4781e3543f76acf580b64bd79f52b320374dfc8b",
+        "observed_ticks": 8150,
+        "kept_ticks": 8016,
+        "skipped_ticks": 134,
+        "missed_ticks": 0,
+        "gap_ticks": 134,
+        "missing_end": 19,
+        "large_gaps": 131,
+        "inconsistent": 0
+      }
+    ]
+  },
+  "after": {
+    "schedstat_sha256": "6a11a69de2e66e8919f38e362862e40daf1408331521f741be5433aac17f5477",
+    "flights": [
+      {
+        "flight": "helper-tail-study/mission/attempts/block-04-04/on",
+        "duration_s": 19.15867,
+        "background_wake_intervals": 0,
+        "background_wakes_within_2ms_of_wait": 0,
+        "observed_wait_intervals_over_100us": 0,
+        "observed_waits_within_2ms_of_writer": 0,
+        "tasks_sha256": "cb3f12dc2ff1c0cc0e3b4d59a4e2ed6de9558f9f975d32790ba0f8194fa70fda",
+        "observed_ticks": 8194,
+        "kept_ticks": 8103,
+        "skipped_ticks": 91,
+        "missed_ticks": 0,
+        "gap_ticks": 1,
+        "missing_end": 45,
+        "large_gaps": 1,
+        "inconsistent": 0
+      },
+      {
+        "flight": "lookup-pages-mission/flights/block-02-attempt-1/default",
+        "duration_s": 18.530338,
+        "background_wake_intervals": 0,
+        "background_wakes_within_2ms_of_wait": 0,
+        "observed_wait_intervals_over_100us": 0,
+        "observed_waits_within_2ms_of_writer": 0,
+        "tasks_sha256": "6c77b153ba3af829a8a4206f7b5538ba4606184f71322ec230a86c52c06cfaf3",
+        "observed_ticks": 8184,
+        "kept_ticks": 8184,
+        "skipped_ticks": 0,
+        "missed_ticks": 0,
+        "gap_ticks": 0,
+        "missing_end": 0,
+        "large_gaps": 0,
+        "inconsistent": 0
+      }
+    ]
+  },
+  "relocations": [
+    {
+      "utc": "2026-12-03T09:46:51.319583+00:00",
+      "receipt_sha256": "7b0bafe35a5dac015c34bf53d2a9ad6361cc04ec9c918647c33d20b0ab276df9"
+    },
+    {
+      "utc": "2026-12-03T09:49:50.599332+00:00",
+      "receipt_sha256": "f5fef32c3be4b1d6656bd97cbf0f34514b30e9509db72588ce8127d186f753c7"
+    }
+  ]
+}

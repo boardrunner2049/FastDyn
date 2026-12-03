@@ -30,9 +30,19 @@ def cache_input(args, config, image, contract):
           ("O4-irq", "steady", "--helper-site-profile"), "expected published steady helper-profiled O4-IRQ")
     artifact = Path(receipt["artifact_dir"])
     check(not verify_manifest(artifact), "invalid scopt artifact manifest")
-    check(read(artifact / "runtime_identity.json")["qemu_sha256"] == "sha256:" + contract["qemu_sha256"]
-          and read(artifact / "bundle.json")["image_hash"] == sha256_file(image),
+    runtime = read(artifact / "runtime_identity.json")
+    bundle = read(artifact / "bundle.json")
+    check(runtime["qemu_sha256"] == "sha256:" + contract["qemu_sha256"]
+          and bundle["image_hash"] == sha256_file(image),
           "the published artifact does not match this QEMU or firmware")
+    if any(o4.get(name, {}).get("enabled") for name in ("chain_memory_bl", "chain_direct_b", "chain_page_fallthrough", "chain_conditional_b", "chain_fp_bl", "chain_spill_bl")):
+        from scopt.formats.bundle_v1 import check_bundle, identity_bundle
+        from scopt.run.toml_rewrite import normalized_config_sha256
+
+        check(runtime["plugin_sha256"] == "sha256:" + contract["plugin_sha256"]
+              and runtime["normalized_config_sha256"] == normalized_config_sha256(config.read_text()),
+              "memory-helper chaining requires the captured board, plugin and configuration")
+        check_bundle(bundle, identity_bundle(config, training / "ordinary.sc.fastdyn.json"))
     check(read(training / "optimized-flight/result.json")["valid"], "O4 failed mission qualification")
     source = artifact / "cache.sc"
     mode_env = trained_helper_spec_env(receipt, getattr(args, "helper_spec", None))

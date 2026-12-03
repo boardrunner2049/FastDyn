@@ -160,3 +160,68 @@ def test_cli_specializes_hex_binding(llvm, source, tmp_path):
     ], cwd=SCOPT_ROOT, text=True).strip()
     assert symbol == "scopt_spec_helper_math_a0_i32_3_a1_i8_a"
     assert "ret i32 33" in disassemble(llvm, output)
+
+
+def test_softfloat_copies_only_direct_private_comparison(llvm, tool, tmp_path):
+    source = tmp_path / "softfloat.ll"
+    output = tmp_path / "compiled.bc"
+    common = """
+define internal i32 @float32_do_compare(i32 %a, i32 %b) noinline nounwind {
+  %value = sub i32 %a, %b
+  ret i32 %value
+}
+define dso_local i32 @float32_compare(i32 %a, i32 %b) {
+  %r = call i32 @float32_do_compare(i32 %a, i32 %b)
+  ret i32 %r
+}
+define dso_local i32 @helper_vfp_cmpes(i32 %a, i32 %b) {
+  %r = call i32 @float32_compare(i32 %a, i32 %b)
+  ret i32 %r
+}
+"""
+    source.write_text(common)
+    with pytest.raises(specialize.UnsupportedVariant, match="non-exportable reference"):
+        tool.specialize(source, output, "helper_vfp_cmpes", [(1, 0)])
+    deep = specialize.Specializer(llvm, tmp_path, softfloat=True)
+    deep.specialize(source, output, "helper_vfp_cmpes", [(1, 0)])
+    ir = subprocess.check_output([llvm / "llvm-dis", output, "-o", "-"], text=True)
+    assert "define internal i32 @float32_do_compare" in ir
+
+    source.write_text(common + "@observable = global ptr @float32_do_compare\n")
+    with pytest.raises(specialize.UnsupportedVariant, match="non-exportable reference"):
+        deep.specialize(source, output, "helper_vfp_cmpes", [(1, 0)])
+    source.write_text("@state = internal global i32 0\n" + common.replace(
+        "%value = sub", "store volatile i32 %a, ptr @state\n  %value = sub"))
+    with pytest.raises(specialize.UnsupportedVariant, match="state"):
+        deep.specialize(source, output, "helper_vfp_cmpes", [(1, 0)])
+
+
+def test_softfloat_forwarder_must_preserve_all_operands(llvm, tmp_path):
+    from scopt.helper_spec.softfloat import _redirect
+
+    source = tmp_path / "forward.ll"
+    data = """
+define internal fastcc i32 @soft_f32_div(i32 %a, i32 %b, ptr %s) noinline nounwind {
+  ret i32 %a
+}
+define hidden i32 @scopt_soft_f32_div(i32 %a, i32 %b, ptr %s) noinline nounwind section ".scopt_softfloat_forward" {
+  %r = tail call fastcc i32 @soft_f32_div(i32 %a, i32 %b, ptr %s)
+  ret i32 %r
+}
+define dso_local i32 @float32_div(i32 %a, i32 %b, ptr %s) nounwind {
+  %r = call fastcc i32 @soft_f32_div(i32 %a, i32 %b, ptr %s)
+  ret i32 %r
+}
+"""
+    source.write_text(data)
+    output = _redirect(llvm, source, tmp_path)
+    ir = subprocess.check_output([llvm / "llvm-dis", output, "-o", "-"], text=True)
+    assert "call i32 @scopt_soft_f32_div(i32 %a, i32 %b, ptr %s)" in ir
+    source.write_text(data.replace("tail call fastcc i32 @soft_f32_div(i32 %a, i32 %b",
+                                   "tail call fastcc i32 @soft_f32_div(i32 %b, i32 %a"))
+    with pytest.raises(subprocess.CalledProcessError):
+        _redirect(llvm, source, tmp_path)
+    source.write_text(data.replace("define hidden i32 @scopt_soft_f32_div(i32 %a",
+                                   "define hidden i32 @scopt_soft_f32_div(i32 inreg %a"))
+    with pytest.raises(subprocess.CalledProcessError):
+        _redirect(llvm, source, tmp_path)

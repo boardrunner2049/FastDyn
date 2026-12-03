@@ -70,66 +70,30 @@ Abstractions (§9.2):
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
-from functools import lru_cache
+from dataclasses import dataclass
 from typing import Any
 
 import capstone
 from capstone import x86 as X
 
+from hostsym.engine import (MAX_PATHS, MAX_STEPS, Exploration, block_insns, conditional_branch,
+                            decode, explore_paths)
+
 from ..analysis.helper_effects import BoundEffects, call_class, effects_for_layout, \
     resolve_fail_closed
 from .program import LdstBlock, Program
-from .semantics import Unsupported, apply_cc, cond_of, execute, lea_addr, rd_reg, reg_info
+from .semantics import Unsupported, execute, lea_addr, rd_reg, reg_info
 from .state import ENV, FRAME, Event, State, Term, is_const, mentions
 
 __all__ = ["Exploration", "explore", "decode", "block_insns", "MAX_PATHS", "MAX_STEPS",
            "CALLER_SAVED", "pre_bytes", "globals_keep", "cdio_bytes", "havoc_keeps"]
 
-MAX_PATHS = 256
-MAX_STEPS = 4096
 CALLER_SAVED = ("rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11")
 ARG_REGS = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
 _FLAGS = ("ZF", "SF", "CF", "OF", "PF", "AF")
 # TCG globals of the ARM frontend (G21): regs[0..15] 0x00-0x3f, CF/VF/NF/ZF 0x210-0x21f,
 # exclusive_addr/val (EnvLayout gives their offsets when available).
 _DEFAULT_GLOBAL_RANGES = ((0x0, 0x40), (0x210, 0x220))
-
-
-@lru_cache(maxsize=1)
-def _md() -> capstone.Cs:
-    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
-    md.detail = True
-    return md
-
-
-_DEC: dict[tuple[bytes, int], Any] = {}
-
-
-def decode(p: Program, off: int) -> Any | None:
-    """The instruction at host offset ``off`` of ``p`` (absolute addresses), or None."""
-    k = (p.code[off:off + 15], p.base + off)
-    ci = _DEC.get(k)
-    if ci is None:
-        if len(_DEC) > 200_000:
-            _DEC.clear()
-        ci = next(_md().disasm(k[0], k[1], 1), None)
-        if ci is None:
-            return None
-        _DEC[k] = ci
-    return ci
-
-
-def block_insns(p: Program, start: int, end: int) -> list[Any] | None:
-    out = []
-    off = start
-    while off < end:
-        ci = decode(p, off)
-        if ci is None:
-            return None
-        out.append(ci)
-        off += ci.size
-    return out if off == end else None
 
 
 def pre_bytes(pre: Mapping[tuple[int, int], int] | None) -> dict[int, int]:
@@ -182,21 +146,6 @@ def globals_keep(layout: Any = None):
                 return True
         return False
     return keep
-
-
-@dataclass
-class Exploration:
-    uid: str
-    paths: list[State] = field(default_factory=list)
-    unsupported: list[tuple[str, int]] = field(default_factory=list)
-    budget_exhausted: bool = False
-
-    @property
-    def complete(self) -> bool:
-        return not self.unsupported and not self.budget_exhausted
-
-    def exits(self) -> list[State]:
-        return [s for s in self.paths if s.end and s.end[0] == "exit"]
 
 
 class _Mem:
@@ -432,40 +381,19 @@ class _BlockMem(_Mem):
 
 def explore(p: Program, pre: Mapping[tuple[int, int], int] | None = None, *, layout: Any = None,
             max_paths: int = MAX_PATHS, max_steps: int = MAX_STEPS,
-            effects: BoundEffects | None = None) -> Exploration:
+            effects: BoundEffects | None = None, allow_uninterpreted: bool = True) -> Exploration:
     """Every path of ``p`` from offset 0 (see the module doc). ``effects`` defaults to the
-    helper effect table bound to ``layout`` (none bound: every helper fail closed)."""
-    ex = Exploration(p.uid)
+    helper effect table bound to ``layout`` (none bound: every helper fail closed).
+    Set ``allow_uninterpreted=False`` to require modeled instructions throughout."""
     fx = effects if effects is not None else effects_for_layout(layout)
     keeps = havoc_keeps(layout) + (fx,)
     mem = _Mem(p, p.in_stub)
-    work: list[tuple[int, State]] = [(0, State.initial(pre_bytes(pre)))]
-    while work:
-        pc, st = work.pop()
-        while True:
-            st.steps += 1
-            if st.steps > max_steps:
-                _unsup(ex, st, "step_budget", pc)
-                break
-            try:
-                nxt = _step(p, st, pc, mem, keeps, work)
-            except Unsupported as e:
-                _unsup(ex, st, e.why, pc)
-                break
-            if nxt is None:
-                break
-            pc = nxt
-        ex.paths.append(st)
-        if len(ex.paths) > max_paths:
-            ex.budget_exhausted = True
-            break
-    return ex
 
+    def step(st: State, pc: int, work: list[tuple[int, State]]) -> int | None:
+        return _step(p, st, pc, mem, keeps, work, allow_uninterpreted)
 
-def _unsup(ex: Exploration, st: State, why: str, pc: int) -> None:
-    st.unsupported = (why, pc)
-    st.end = ("unsupported", why, pc)
-    ex.unsupported.append((why, pc))
+    return explore_paths(p.uid, State.initial(pre_bytes(pre)), step,
+                         max_paths=max_paths, max_steps=max_steps)
 
 
 def _exit(p: Program, st: State, kind: str, data: tuple, pc: int) -> None:
@@ -473,10 +401,11 @@ def _exit(p: Program, st: State, kind: str, data: tuple, pc: int) -> None:
     st.end = ("exit", kind, pc)
 
 
-def _step(p: Program, st: State, pc: int, mem: _Mem, keeps, work) -> int | None:
+def _step(p: Program, st: State, pc: int, mem: _Mem, keeps, work,
+          allow_uninterpreted: bool) -> int | None:
     b = p.ldst.get(pc)
     if b is not None:
-        return _ldst(p, st, b, keeps[1])
+        return _ldst(p, st, b, keeps[1], allow_uninterpreted)
     if pc in p.slots:
         ci = decode(p, pc)
         if ci is None or ci.mnemonic != "jmp" or ci.size != 5:
@@ -498,7 +427,7 @@ def _step(p: Program, st: State, pc: int, mem: _Mem, keeps, work) -> int | None:
     if lbs:
         lb = lbs.get(pc)
         if lb is not None:
-            return _log_head(p, st, lb)
+            return _log_head(p, st, lb, allow_uninterpreted)
         for lb in lbs.values():
             if pc == lb.ring_store:
                 return _log_store(p, st, lb, pc)
@@ -521,9 +450,9 @@ def _step(p: Program, st: State, pc: int, mem: _Mem, keeps, work) -> int | None:
         if p.in_stub(pc):
             st.stub_writes.append(pc)
         st.events.append(Event("barrier", "mb", (), pc=pc))
-        execute(st, ci, mem, allow_lock=True)
+        execute(st, ci, mem, allow_lock=True, allow_uninterpreted=allow_uninterpreted)
         return nxt
-    execute(st, ci, mem)
+    execute(st, ci, mem, allow_uninterpreted=allow_uninterpreted)
     return nxt
 
 
@@ -582,23 +511,16 @@ def _jump(p: Program, st: State, ci: Any, pc: int, nxt: int, work) -> int | None
         raise Unsupported(f"control:{m}")
     a = _target(p, ci)
     off = a - p.base
-    if not p.executable(off):
-        raise Unsupported("jcc_target")
-    if off <= pc and not (p.in_stub(off) and not p.in_stub(pc)) and not _spin_ok(p, pc, off):
-        raise Unsupported("backward_branch")
-    _no_middle_entry(p, off)
-    t = apply_cc(st, cond_of(st, m, "j"))
-    if is_const(t):
-        return off if t else nxt
-    base, val = (t[1], False) if t[0] == "bnot" else (t, True)
-    other = st.fork()
-    # taken: t is true
-    other.cond.append((base, val, pc))
-    other.known[base] = val
-    work.append((off, other))
-    st.cond.append((base, not val, pc))
-    st.known[base] = not val
-    return nxt
+
+    def validate_taken(target: int) -> None:
+        if not p.executable(target):
+            raise Unsupported("jcc_target")
+        if (target <= pc and not (p.in_stub(target) and not p.in_stub(pc))
+                and not _spin_ok(p, pc, target)):
+            raise Unsupported("backward_branch")
+        _no_middle_entry(p, target)
+
+    return conditional_branch(st, ci, pc, off, nxt, work, validate_taken)
 
 
 def _call(p: Program, st: State, ci: Any, pc: int, nxt: int, keeps) -> int | None:
@@ -649,13 +571,13 @@ def _call(p: Program, st: State, ci: Any, pc: int, nxt: int, keeps) -> int | Non
     return nxt
 
 
-def _ldst(p: Program, st: State, b: LdstBlock, keep_ldst) -> int:
+def _ldst(p: Program, st: State, b: LdstBlock, keep_ldst, allow_uninterpreted: bool) -> int:
     bi = block_info(p, b)
     bm = _BlockMem(p, p.in_stub)
     for i, ci in enumerate(bi.fast):
         if i in bi.skip:
             continue  # the TLB-miss branch: hit and miss are one atomic access (S5)
-        execute(st, ci, bm)
+        execute(st, ci, bm, allow_uninterpreted=allow_uninterpreted)
     cands = [r for r in bi.addr_regs
              if not (isinstance(st.regs[r], tuple) and st.regs[r][0] == "hmem")]
     if len(cands) != 1:
@@ -673,7 +595,8 @@ def _ldst(p: Program, st: State, b: LdstBlock, keep_ldst) -> int:
                            env=st.env.copy(), pc=b.fast_start))
     if bi.load_dst is not None:
         mo = [o for o in bi.access.operands if o.type == X.X86_OP_MEM][0]
-        execute(st, bi.access, _LoadHook(("gld", b.k, b.oi, addr, seq, mo.size)))
+        execute(st, bi.access, _LoadHook(("gld", b.k, b.oi, addr, seq, mo.size)),
+                allow_uninterpreted=allow_uninterpreted)
     for r in bi.clobbers:
         st.regs[r] = ("clob", "ldst", b.k, seq, r)
     for f in _FLAGS:
@@ -712,7 +635,7 @@ class _LogHeadMem(_Mem):
         raise Unsupported("logreg_head_store")
 
 
-def _log_head(p: Program, st: State, lb: Any) -> int:
+def _log_head(p: Program, st: State, lb: Any, allow_uninterpreted: bool) -> int:
     """``[S, S+0x22)`` once with fresh loads; the spin ``je`` not taken; continue at S+0x24."""
     hm = _LogHeadMem(p, lb, st.seq)
     off = lb.start
@@ -722,7 +645,7 @@ def _log_head(p: Program, st: State, lb: Any) -> int:
             raise Unsupported("undecodable")
         if ci.group(capstone.CS_GRP_JUMP) or ci.group(capstone.CS_GRP_CALL):
             raise Unsupported("logreg_head_control")
-        execute(st, ci, hm)
+        execute(st, ci, hm, allow_uninterpreted=allow_uninterpreted)
         off += ci.size
     ci = decode(p, lb.spin_jcc)
     if off != lb.spin_jcc or ci is None or ci.mnemonic != "je" or \

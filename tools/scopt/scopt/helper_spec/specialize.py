@@ -50,7 +50,7 @@ def load_bridge(llvm_bin, build_dir):
         "hs_call_has_integer": (integer, [handle, uint]),
         "hs_inline": (None, [handle, uint]),
         "hs_simplify": (integer, [handle, string]),
-        "hs_export": (integer, [handle, string]),
+        "hs_export": (integer, [handle, string, ctypes.c_bool]),
     }
     for name, (result, arguments) in signatures.items():
         function = getattr(bridge, name)
@@ -59,7 +59,8 @@ def load_bridge(llvm_bin, build_dir):
 
 
 class Specializer:
-    def __init__(self, llvm_bin, build_dir):
+    def __init__(self, llvm_bin, build_dir, *, softfloat=False):
+        self.softfloat = softfloat
         self.llvm = load_bridge(llvm_bin, build_dir)
 
     def _bindings(self, module, bindings):
@@ -109,7 +110,7 @@ class Specializer:
             output_path = Path(output_path)
             with tempfile.TemporaryDirectory(dir=output_path.parent) as tmp:
                 bitcode = Path(tmp) / "variant.bc"
-                status = llvm.hs_export(module, os.fsencode(bitcode))
+                status = llvm.hs_export(module, os.fsencode(bitcode), self.softfloat)
                 if status == 0:
                     raise UnsupportedVariant(os.fsdecode(llvm.hs_error(module)))
                 if status != 1:

@@ -32,20 +32,20 @@ class Env:
         self.vals = vals
 
     def read(self, off, width):
-        return self.vals.get(off, ("sym", off))  # not an int: a symbolic term
+        return self.vals.get(off, ("env0", off, width))  # not an int: a symbolic term
 
 
 TAIL = LookupTail(copy_idx=3, call_idx=4, goto_idx=5, off=0x40, end=0x4b, insn=2)
 
 
 def _path(vals, pc=TAIL.off + 9):
-    return NS(events=[NS(kind="call", cls="lookup", env=Env(vals), exit_kind=None, pc=pc - 6),
+    return NS(cond=[], events=[NS(kind="call", cls="lookup", env=Env(vals), exit_kind=None, pc=pc - 6),
                       NS(kind="exit", cls=None, env=None, exit_kind="goto_ptr", pc=pc)])
 
 
 def _run(facts, refused, paths, complete=True):
     fx = UnitExitFacts("tb:x#0", "ok", (), (ExitFactSet(TAIL, tuple(facts), tuple(refused), ()),))
-    ex = NS(complete=complete, paths=paths)
+    ex = NS(complete=complete, budget_exhausted=not complete, paths=paths)
     rows = xcheck_unit(NS(uid="tb:x#0", vaddrs=(0x1000,)), fx, None, Layout(),
                        explore=lambda p, pre, layout=None: ex)
     return {r["field"]: r for r in rows}

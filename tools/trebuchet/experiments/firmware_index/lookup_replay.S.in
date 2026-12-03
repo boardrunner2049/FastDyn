@@ -1,0 +1,107 @@
+.syntax unified
+.cpu cortex-m4
+.thumb
+.section .harness,"ax"
+.global reset
+.thumb_func
+reset:
+    movs r0,#1
+    adr r1, stdin_open
+    bkpt 0xab
+    ldr r1, =0x20000000    /* SYS_READ argument block */
+    str r0, [r1]
+    add r0, r1, #16
+    str r0, [r1,#4]
+    movs r0, #1
+    str r0, [r1,#8]
+    movs r0, #4
+    adr r1, initialize
+    bkpt 0xab
+    ldr r1, =0x20000000
+    movs r0, #6
+    bkpt 0xab
+    cmp r0, #0
+    bne fail
+
+
+    /* Each destination pops the next guest PC. Restore the real stack at the sentinel. */
+    mov r10,sp
+    ldr r8,=sequence_data
+    ldr r9,=sequence_end
+    mov r7,r8
+    movs r5,#0
+check_input:
+    ldr r4,[r7],#4
+    ror r5,r5,#1
+    eors r5,r5,r4
+    cmp r7,r9
+    bne check_input
+    ldr r0,=TRACE_SIGNATURE
+    cmp r0,r5
+    bne fail
+    movs r6,#0
+    movs r3,#1
+sweep:
+    mov sp,r8
+    pop {pc}
+after_sequence:
+    mov r7,sp
+    mov sp,r10
+    sub r7,r7,#4
+    cmp r7,r9
+    bne fail
+    subs r3,#1
+    bne sweep
+    cmp r6,#0
+    bne finished
+    movs r0,#4
+    adr r1,ready
+    bkpt 0xab
+    ldr r1,=0x20000000
+    movs r0,#6
+    bkpt 0xab
+    cmp r0,#0
+    bne fail
+    movs r6,#1
+    movs r3,#TRACE_SWEEPS
+    b sweep
+finished:
+    movs r0,#4
+    adr r1,done
+    bkpt 0xab
+    ldr r1,=0x20000000
+    movs r0,#6
+    bkpt 0xab
+    cmp r0,#0
+    bne fail
+    movs r0,#0x18
+    ldr r1,=0x20026
+    bkpt 0xab
+fail:
+    movs r0,#4
+    adr r1,failed
+    bkpt 0xab
+    movs r0,#0x18
+    ldr r1, =0x20023
+    bkpt 0xab
+.balign 4
+initialize: .asciz "TABLE-INIT\n"
+.balign 4
+ready: .asciz "LOOP-READY\n"
+.balign 4
+done: .asciz "LOOP-DONE\n"
+.balign 4
+failed: .asciz "LOOP-FAIL\n"
+.balign 4
+stdin_open: .word terminal,0,3
+terminal: .asciz ":tt"
+
+.ltorg
+.section .targets_pre,"ax"
+.word 0x20002000,reset
+.incbin "pre.bin"
+.section .targets_post,"ax"
+.incbin "post.bin"
+.section .sequence,"a"
+sequence_data: .incbin "trace.bin"
+sequence_end: .word after_sequence + 1

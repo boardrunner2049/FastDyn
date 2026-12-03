@@ -54,7 +54,8 @@ def test_shared_entries_compile_once_and_repair_corruption(tmp_path, inputs, bui
     instances = []
 
     class Builder:
-        def __init__(self, *args):
+        def __init__(self, *args, softfloat=False):
+            assert not softfloat
             instances.append(self)
 
         def specialize(self):

@@ -1,0 +1,40 @@
+diff --git a/fpu/softfloat.c b/fpu/softfloat.c
+--- a/fpu/softfloat.c
++++ b/fpu/softfloat.c
+@@ -5347,3 +5347,36 @@
+         force_soft_fma = true;
+     }
+ }
++
++#ifdef CONFIG_SCOPT_SOFTFLOAT_FORWARDERS
++/* C ABI boundaries for LLVM specializations. Keep the existing private
++ * implementations and their original calling conventions in this object.
++ * scopt verifies each forwarding body in the matching LLVM sidecar. */
++#define SCOPT_SOFTFLOAT_FORWARD \
++    __attribute__((visibility("hidden"), noinline, used, retain, \
++                   section(".scopt_softfloat_forward")))
++
++SCOPT_SOFTFLOAT_FORWARD float32
++scopt_soft_f32_div(float32 a, float32 b, float_status *status);
++SCOPT_SOFTFLOAT_FORWARD float32
++scopt_soft_f32_div(float32 a, float32 b, float_status *status)
++{
++    return soft_f32_div(a, b, status);
++}
++
++SCOPT_SOFTFLOAT_FORWARD float32
++scopt_soft_f32_addsub(float32 a, float32 b, float_status *status, bool subtract);
++SCOPT_SOFTFLOAT_FORWARD float32
++scopt_soft_f32_addsub(float32 a, float32 b, float_status *status, bool subtract)
++{
++    return soft_f32_addsub(a, b, status, subtract);
++}
++
++SCOPT_SOFTFLOAT_FORWARD float32
++scopt_soft_f32_mul(float32 a, float32 b, float_status *status);
++SCOPT_SOFTFLOAT_FORWARD float32
++scopt_soft_f32_mul(float32 a, float32 b, float_status *status)
++{
++    return soft_f32_mul(a, b, status);
++}
++#endif

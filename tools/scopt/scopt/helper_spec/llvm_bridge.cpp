@@ -38,10 +38,9 @@ struct Session {
 
 // QEMU uses a host return address at some helper boundaries to recover guest
 // state on faults. Moving such an observation across a call frame is unsafe.
-static bool canInlineCallee(Function &callee) {
+static bool hasSafeCalleeBody(Function &callee) {
   if (callee.isDeclaration() || !callee.isDSOLocal() || callee.isWeakForLinker() ||
       callee.isVarArg() || callee.hasPersonalityFn() ||
-      callee.hasFnAttribute(Attribute::NoInline) ||
       callee.hasFnAttribute(Attribute::ReturnsTwice) || callee.hasFnAttribute(Attribute::Naked))
     return false;
   for (Instruction &inst : instructions(callee)) {
@@ -97,6 +96,25 @@ static const Value *unsupportedReference(const Value *value,
       if (const Value *unsupported = unsupportedReference(use.get(), seen))
         return unsupported;
   return nullptr;
+}
+
+// Keep the noinline boundary of the private comparison, including its cold
+// assertion path. Its address cannot escape to another part of QEMU.
+static bool isPrivateComparison(Function &fn) {
+  if (fn.getName() != "float32_do_compare" || !fn.hasLocalLinkage() ||
+      !fn.hasFnAttribute(Attribute::NoInline) || !fn.doesNotThrow() ||
+      fn.hasAddressTaken() || fn.hasComdat() || fn.hasSection() ||
+      fn.hasPrefixData() || fn.hasPrologueData() || !hasSafeCalleeBody(fn))
+    return false;
+  for (Instruction &inst : instructions(fn)) {
+    if (auto *call = dyn_cast<CallBase>(&inst)) {
+      Function *callee = call->getCalledFunction();
+      if (!callee || (!callee->isIntrinsic() &&
+          !(callee->getName() == "g_assertion_message_expr" && call->doesNotReturn())))
+        return false;
+    }
+  }
+  return true;
 }
 
 } // namespace
@@ -173,7 +191,8 @@ unsigned hs_find_calls(void *handle) {
     if (!call || call->isMustTailCall() || call->isNoInline())
       continue;
     Function *callee = call->getCalledFunction();
-    if (callee && callee != session.original && canInlineCallee(*callee))
+    if (callee && callee != session.original && !callee->hasFnAttribute(Attribute::NoInline) &&
+        hasSafeCalleeBody(*callee))
       session.calls.push_back(call);
   }
   return session.calls.size();
@@ -212,25 +231,45 @@ int hs_simplify(void *handle, const char *passes) {
   return 1;
 }
 
-int hs_export(void *handle, const char *path) {
+int hs_export(void *handle, const char *path, bool softfloat) {
   auto &session = *static_cast<Session *>(handle);
   Function *variant = session.variant;
   SmallPtrSet<const Value *, 32> seen;
-  for (const Instruction &inst : instructions(variant))
-    for (const Use &use : inst.operands())
-      if (const Value *unsupported = unsupportedReference(use.get(), seen)) {
-        if (const auto *global = dyn_cast<GlobalValue>(unsupported))
-          return session.reject(Twine("variant needs a non-exportable reference: ") +
-                                global->getName());
-        return session.reject("variant retains a block address or inline assembly");
+  SmallVector<Function *, 2> bodies{variant};
+  Function *comparison = nullptr;
+  if (softfloat) {
+    for (Instruction &inst : instructions(variant)) {
+      auto *call = dyn_cast<CallBase>(&inst);
+      Function *fn = call ? call->getCalledFunction() : nullptr;
+      if (fn && !comparison && isPrivateComparison(*fn)) {
+        comparison = fn;
+        bodies.push_back(fn);
       }
+    }
+  }
+  for (Function *body : bodies) {
+    for (const Instruction &inst : instructions(body)) {
+      for (const Use &use : inst.operands()) {
+        const auto *call = dyn_cast<CallBase>(&inst);
+        if (comparison && use.get() == comparison && call &&
+            &use == &call->getCalledOperandUse() && body == variant)
+          continue;
+        if (const Value *unsupported = unsupportedReference(use.get(), seen)) {
+          if (const auto *global = dyn_cast<GlobalValue>(unsupported))
+            return session.reject(Twine("variant needs a non-exportable reference: ") +
+                                  global->getName());
+          return session.reject("variant retains a block address or inline assembly");
+        }
+      }
+    }
+  }
   if (variant->hasPersonalityFn() || variant->hasPrefixData() || variant->hasPrologueData())
     return session.reject("unsupported out-of-body function reference");
 
   ValueToValueMapTy exports;
   auto output = CloneModule(*session.module, exports, [&](const GlobalValue *g) {
     const auto *data = dyn_cast<GlobalVariable>(g);
-    return g == variant || (data && seen.contains(g) && canCopyConstant(*data));
+    return g == variant || g == comparison || (data && seen.contains(g) && canCopyConstant(*data));
   });
   output->setModuleInlineAsm("");
   std::string diagnostics;

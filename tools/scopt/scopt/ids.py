@@ -12,7 +12,11 @@ Exact byte-level definitions (any change is a contract change):
 
 ``UnitId``
     ``tb_uid + "#" + k`` where ``k`` is the occurrence index (0, 1, …) among equal
-    ``tb_uid`` values in slot order.
+    ``tb_uid`` values in one snapshot's slot order. Prepending a coverage layer
+    can assign the same spelling to an older copy with different host code.
+    Resolve an optimizer receipt against its published hot artifact first.
+    Sealed composition appends that artifact's record rows and preserves
+    their descriptor offsets, native addresses and code/search bytes.
 
 ``SnapshotId``
     ``"sha256:" + sha256(header[0:72] ‖ for each valid slot in slot order:
@@ -85,7 +89,7 @@ def tb_uid(key: TBKey, guest_size: int, icount: int, guest_hash: int) -> str:
 
 
 def unit_ids(tb_uids_in_slot_order: Iterable[str]) -> list[str]:
-    """Assign ``UnitId``s (``tb_uid#k``) to tb_uids given in slot order."""
+    """Assign snapshot-local ``tb_uid#k`` occurrence IDs in slot order."""
     seen: dict[str, int] = {}
     out = []
     for u in tb_uids_in_slot_order:

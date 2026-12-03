@@ -1,0 +1,206 @@
+"""Retarget public helper CALLs whose captured callee is only a direct tail jump."""
+from __future__ import annotations
+
+import io
+import json
+from bisect import bisect_right
+from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from .canon import canonical_json, sha256_id
+from .decode.symbols import read_elf
+from .decode.x86 import sweep
+from .formats.enums import Encoding, SiteKind
+from .helper_spec.collect import check_host_abi, mapped_vaddr, signatures
+from .link import _artifact_id8
+from .lookup_state_reuse import _external_arena_targets, _private_sources
+from .model.cache_snapshot import CacheSnapshot
+
+
+ENDBR64 = bytes.fromhex("f3 0f 1e fa")
+
+
+@dataclass(frozen=True)
+class TailTarget:
+    wrapper: str
+    destination: str
+    address: int
+
+
+@dataclass(frozen=True)
+class HelperTailBindings:
+    source: CacheSnapshot
+    module: str
+    targets: dict[tuple[str, int], TailTarget]
+
+
+def _jump_target(entry, body):
+    code = body.removeprefix(ENDBR64)
+    if not ((len(code) == 5 and code[0] == 0xe9) or (len(code) == 2 and code[0] == 0xeb)):
+        return None
+    return entry + len(body) + int.from_bytes(code[1:], "little", signed=True)
+
+
+def _resolve(image, binary, module, maps, masks):
+    targets = {}
+    biases = {m.load_bias(module, image) for m in maps}
+    if len(biases) != 1 or None in biases:
+        raise ValueError("captured process mappings disagree on the QEMU load address")
+    bias = biases.pop()
+
+    def verified_bytes(address, length):
+        seg = image.segment_for(address)
+        if not seg or not length or address + length > seg.vaddr + seg.filesz:
+            return None
+        for endpoint in (address, address + length - 1):
+            if any(mapped_vaddr(m, bias + endpoint, module, image) != endpoint for m in maps):
+                return None
+        offset = seg.offset + address - seg.vaddr
+        return binary[offset:offset + length]
+
+    for (name, func), (_, offset) in masks.items():
+        entry = image.lookup(offset)
+        if entry is None or entry[1] or not entry[0].startswith(("helper_", "scopt_spec_helper_")):
+            continue
+        wrapper = image.bounded_function(entry[0], offset)
+        if not wrapper or wrapper.size not in (2, 5, 6, 9):
+            continue
+        body = verified_bytes(offset, wrapper.size)
+        dest = _jump_target(offset, body) if body is not None else None
+        if dest is None or dest == offset or verified_bytes(dest, len(ENDBR64)) != ENDBR64:
+            continue
+        destination = image.lookup(dest)
+        if (destination is not None and destination[1] == 0
+                and image.bounded_function(destination[0], dest)):
+            targets[name, func] = TailTarget(wrapper.name, destination[0], bias + dest)
+    return targets
+
+
+def prepare_helper_tails(snapshot, qemu=None):
+    runtime = snapshot.runtime or {}
+    module = (runtime.get("qemu_exe_stat") or {}).get("path")
+    if not module:
+        raise ValueError("helper tail calls need the capturing QEMU identity")
+    exe = Path(qemu or module)
+    binary = exe.read_bytes()
+    if sha256_id(binary) != runtime.get("qemu_sha256"):
+        raise ValueError("QEMU binary hash differs")
+    with io.BytesIO(binary) as stream:
+        check_host_abi(stream)
+        stream.seek(0)
+        image = read_elf(stream, str(exe))
+    directory = Path(snapshot.path)
+    meta = json.loads((directory / "snapshot.json").read_bytes())
+    if meta["snapshot_id"] != snapshot.snapshot_id:
+        raise ValueError("helper tail calls need the original capture")
+    masks, maps = signatures(directory, meta, runtime, image)
+    return HelperTailBindings(snapshot, Path(module).name,
+                              _resolve(image, binary, module, maps, masks))
+
+
+def _slot_edits(unit, bindings, refusals):
+    """Require every captured and decoded reader of a pool word to be the same helper call."""
+    if (unit.meta_status != "ok" or not unit.reloc.relocatable or unit.native_fragments
+            or unit.stub_start is not None or unit.pool_start is None):
+        return []
+    if not unit.ldst_end or unit.ldst_end > unit.pool_start:
+        return []
+    hb = {h.id: h for h in unit.bindings.helpers}
+    pins = defaultdict(list)
+    for p in unit.pool:
+        pins[p.slot_off].append(p)
+    proposals = defaultdict(dict)
+    helper_sites = [s for s in unit.sites if s.kind == SiteKind.HELPER_CALL]
+    by_offset = {s.insn_off: s for s in helper_sites}
+    if len(helper_sites) != len(by_offset):
+        refusals["ambiguous_call_site"] += 1
+        return []
+    for off, site in by_offset.items():
+        h = hb.get(site.aux)
+        if (not h or h.module != bindings.module or h.func != site.value
+                or site.enc != Encoding.POOL_INDIRECT or site.width != 4 or site.field_off != off + 2
+                or not 0 <= off <= unit.ldst_end - 6 or unit.code[off:off + 2] != b"\xff\x15"):
+            continue
+        target = bindings.targets.get((h.name, h.func))
+        if target is None or h.symbol != target.wrapper:
+            continue
+        relative = int.from_bytes(unit.code[off + 2:off + 6], "little", signed=True)
+        if site.final_field != (relative & 0xffffffff):
+            continue
+        slot = off + 6 + relative
+        if (not unit.pool_start <= slot <= unit.pool_end - 8
+                or int.from_bytes(unit.code[slot:slot + 8], "little") != h.func):
+            continue
+        proposals[slot][off] = target
+    if not proposals:
+        return []
+
+    tc = bindings.source.header.code_address + unit.tc_offset
+    ops = sweep(unit.code[:unit.ldst_end], tc)
+    if not ops or any(op.bad for op in ops) or ops[-1].end != tc + unit.ldst_end:
+        refusals["unknown_code_boundary"] += len(proposals)
+        return []
+    edits = []
+    for slot, calls in proposals.items():
+        address = tc + slot
+        captured = pins[slot]
+        targets = set(calls.values())
+        overlaps = any(p.slot_off != slot and p.slot_off < slot + 8
+                       and p.slot_off + 8 * p.nlong > slot for p in unit.pool)
+        if (overlaps or address % 8 or len(targets) != 1 or len(captured) != len(calls)
+                or {r.user_field_off - 2 for r in captured} != calls.keys()
+                or any((r.rtype, r.addend, r.nlong) != (2, -4, 1)
+                       or r.data0 != by_offset[r.user_field_off - 2].value for r in captured)):
+            refusals["ambiguous_pool_binding"] += 1
+            continue
+        readers = [op for op in ops if op.rip_target is not None and op.rip_target < address + 8
+                   and op.rip_target + max(1, op.rip_mem.size) > address]
+        if (len(readers) != len(calls) or {op.address - tc for op in readers} != calls.keys()
+                or any(op.rip_target != address or op.rip_mem.size != 8 for op in readers)):
+            refusals["other_native_reader"] += 1
+            continue
+        edits.append((slot, tuple(sorted(calls)), targets.pop()))
+    return edits
+
+
+def fold_helper_tails(link, bindings):
+    src = bindings.source
+    private = _private_sources(link)
+    foreign = _external_arena_targets(src, link=link)
+    refusals = Counter()
+    callees = Counter()
+    affected = []
+    changed = []
+    output = []
+    sites = 0
+    for linked in link.units:
+        unit = src.unit(linked.uid)
+        if (linked.uid in private or linked.moved or linked.record != unit.record
+                or linked.body != unit.code + unit.search):
+            output.append(linked)
+            continue
+        edits = _slot_edits(unit, bindings, refusals)
+        if edits:
+            low = src.header.code_address + unit.tc_offset
+            i = bisect_right(foreign, low)
+            if i < len(foreign) and foreign[i] < low + len(linked.body):
+                refusals["external_interior_reference"] += len(edits)
+                edits = []
+        if edits:
+            body = bytearray(linked.body)
+            for slot, calls, target in edits:
+                body[slot:slot + 8] = target.address.to_bytes(8, "little")
+                callees[target.wrapper] += len(calls)
+                sites += len(calls)
+                changed.append((linked.uid, slot, calls, target.wrapper, target.destination, target.address))
+            linked = replace(linked, body=bytes(body))
+            affected.append(linked.uid)
+        output.append(linked)
+    link.units = tuple(output)
+    link.folded_helper_slots = len(changed)
+    if changed and link.ext is not None:
+        link.ext = replace(link.ext, checksum=None, artifact_id8=_artifact_id8(link.ext, link.units, link.variants))
+    return {"affected": sorted(affected), "public_sites": sites, "pool_slots": len(changed),
+            "wrappers": dict(callees), "refusals": dict(refusals),
+            "edit_digest": sha256_id(canonical_json(changed))}

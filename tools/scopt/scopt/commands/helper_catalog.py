@@ -15,6 +15,7 @@ _DIR = click.Path(path_type=Path, file_okay=False, resolve_path=True)
 def register(group: click.Group) -> None:
     group.add_command(helper_catalog)
     group.add_command(helper_sites)
+    group.add_command(helper_softfloat)
 
 
 @click.command("helper-sites")
@@ -70,6 +71,12 @@ def helper_sites(snapshot, qemu, profile, helper, summary, output_format):
 @click.option("--specializer", type=_FILE,
               help="Compatible external helper-specialization executable. Defaults to scopt's Python specializer.")
 @click.option("--clang-arg", multiple=True, help="Additional sidecar compiler flag. Repeat for multiple flags.")
+@click.option("--tb-state-model", type=click.Choice(["cortex-m4"]),
+              help="Generate live and model-folded O3 TB state getters for cold per-CPU selection in QEMU.")
+@click.option("--helper-model", type=click.Choice(["cortex-m4"]),
+              help="Fold model features in the NZCV helper using configured sources or attested frontend IR.")
+@click.option("--helper-model-callees", type=click.Choice(["runtime", "secure-reg", "all"]),
+              help="Inline the NZCV runtime callees, secure-register selector, or both in the model helper.")
 @click.option("--callee-depth", type=click.IntRange(min=0), default=1, show_default=True,
               help="Levels of direct LLVM callees to resolve when building bitcode.")
 @click.option("--limit", type=click.IntRange(min=1),
@@ -102,3 +109,31 @@ def helper_catalog(snapshot, **options):
         prepare(config)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+@click.command("helper-softfloat")
+@click.option("--manifest", type=_FILE, required=True, help="Existing O4 variants.json.")
+@click.option("--candidates", type=_FILE, required=True, help="Collector binding/count JSONL.")
+@click.option("--helper", "helpers", multiple=True, help="Restrict selection to this helper name.")
+@click.option("--limit", type=click.IntRange(min=1), default=6, show_default=True,
+              help="Maximum profiled argument tuples to attempt, highest call counts first.")
+@click.option("--qemu", type=_FILE, required=True, help="Executable matching the input sidecar or build.")
+@click.option("--qemu-build", type=_DIR, help="Configured matching Meson build.")
+@click.option("--target", help="Meson target name if different from the QEMU executable name.")
+@click.option("--qemu-source", type=_DIR, help="Source tree with QEMU's registry generator.")
+@click.option("--bitcode", type=_FILE, help="Alternatively, supply matched VFP and SoftFloat LLVM IR.")
+@click.option("--bitcode-provenance", type=_FILE, help="Manifest binding QEMU and bitcode SHA-256.")
+@click.option("--llvm-bin", type=_DIR, required=True)
+@click.option("--cache-dir", type=_DIR, help="Cache for on-demand native objects.")
+@click.option("--cc", default="cc", envvar="CC")
+@click.option("--output", type=_DIR, required=True, help="New directory for the catalog and receipt.")
+def helper_softfloat(**options):
+    """Specialize the SoftFloat callees of selected ARM floating-point helpers."""
+    from ..helper_spec.softfloat import prepare_softfloat
+
+    try:
+        result = prepare_softfloat(**options)
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    applied = sum("selected_sha256" in rule for rule in result["forms"])
+    click.echo(f"Deepened {applied} of {len(result['forms'])} selected forms.")

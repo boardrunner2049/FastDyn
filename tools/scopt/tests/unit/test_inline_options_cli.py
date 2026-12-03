@@ -117,7 +117,7 @@ def test_maximal_pipeline_has_no_growth_profitability_cap():
     assert "max_sites" not in entry.params
     assert "max_growth_per_unit" not in entry.params
     assert "max_total_growth" not in entry.params
-    assert HostInline.descriptor.budgets.max_code_growth_bytes > (1 << 32)
+    assert HostInline.descriptor.budgets.max_code_growth_bytes is None
 
 
 def test_extensionless_path_with_equals_is_literal(tmp_path, monkeypatch):

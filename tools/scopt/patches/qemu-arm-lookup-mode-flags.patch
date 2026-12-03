@@ -1,0 +1,303 @@
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -85,6 +85,8 @@
+        description: 'TCG support')
+ option('tcg_arm_ltpsize_first', type: 'boolean', value: false,
+        description: 'Test the M-profile loop predicate size before the MVE feature registers in TB lookup')
++option('tcg_arm_lookup_mode_flags', type: 'combo', choices: ['off', 'global', 'vcpu'], value: 'off',
++       description: 'Publish ARM next-TB compilation flags when logging and execution settings change')
+ option('tcg_arm_fw_slot_prefetch', type: 'boolean', value: false,
+        description: 'Prefetch the firmware PC slot before computing the live ARM lookup key')
+ option('tcg_arm_direct_lookup', type: 'boolean', value: false,
+--- a/meson.build
++++ b/meson.build
+@@ -2541,6 +2541,20 @@
+   config_host_data.set('CONFIG_TCG_ARM_LTPSIZE_FIRST', get_option('tcg_arm_ltpsize_first'))
+   config_host_data.set('CONFIG_TCG_ARM_TB_STATE', get_option('tcg_arm_tb_state'))
+   config_host_data.set('CONFIG_TCG_INTERPRETER', tcg_arch == 'tci')
++endif
++lookup_mode_flags = get_option('tcg_arm_lookup_mode_flags')
++if lookup_mode_flags != 'off'
++  lookup_system_targets = []
++  foreach target : target_dirs
++    if target.endswith('-softmmu')
++      lookup_system_targets += target
++    endif
++  endforeach
++  if not have_tcg or lookup_system_targets != ['arm-softmmu']
++    error('tcg_arm_lookup_mode_flags requires TCG and arm-softmmu as the only system target')
++  endif
++  config_host_data.set('CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS', 1)
++  config_host_data.set('CONFIG_TCG_ARM_LOOKUP_LOCAL_FLAGS', lookup_mode_flags == 'vcpu')
+ endif
+ if get_option('tcg_arm_fw_slot_prefetch') and not get_option('tcg_arm_direct_lookup')
+   error('tcg_arm_fw_slot_prefetch requires tcg_arm_direct_lookup')
+--- a/scripts/meson-buildoptions.sh
++++ b/scripts/meson-buildoptions.sh
+@@ -89,6 +89,10 @@
+   printf "%s\n" '  --rtsig-map=VALUE        default value of QEMU_RTSIG_MAP [NULL]'
+   printf "%s\n" '  --smbd=VALUE             Path to smbd for slirp networking'
+   printf "%s\n" '  --sysconfdir=VALUE       Sysconf data directory [etc]'
++  printf "%s\n" '  --tcg-arm-lookup-mode-flags=CHOICE'
++  printf "%s\n" '                           Publish ARM next-TB compilation flags when'
++  printf "%s\n" '                           logging and execution settings change [off]'
++  printf "%s\n" '                           (choices: global/off/vcpu)'
+   printf "%s\n" '  --tcg-helper-spec-object=VALUE'
+   printf "%s\n" '                           external PIC x86-64 relocatable helper catalog'
+   printf "%s\n" '                           for arm-softmmu'
+@@ -522,6 +526,7 @@
+     --disable-tcg-arm-direct-lookup) printf "%s" -Dtcg_arm_direct_lookup=false ;;
+     --enable-tcg-arm-fw-slot-prefetch) printf "%s" -Dtcg_arm_fw_slot_prefetch=true ;;
+     --disable-tcg-arm-fw-slot-prefetch) printf "%s" -Dtcg_arm_fw_slot_prefetch=false ;;
++    --tcg-arm-lookup-mode-flags=*) quote_sh "-Dtcg_arm_lookup_mode_flags=$2" ;;
+     --enable-tcg-arm-ltpsize-first) printf "%s" -Dtcg_arm_ltpsize_first=true ;;
+     --disable-tcg-arm-ltpsize-first) printf "%s" -Dtcg_arm_ltpsize_first=false ;;
+     --enable-tcg-arm-tb-state) printf "%s" -Dtcg_arm_tb_state=true ;;
+--- a/include/qemu/log.h
++++ b/include/qemu/log.h
+@@ -84,6 +84,10 @@
+ 
+ extern const QEMULogItem qemu_log_items[];
+ 
++#if defined(CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS)
++/* Called under the log mutex at registration and after each mask change. */
++void qemu_register_lookup_log_listener(void (*notify)(int));
++#endif
+ bool qemu_set_log(int log_flags, Error **errp);
+ bool qemu_set_log_filename(const char *filename, Error **errp);
+ bool qemu_set_log_filename_flags(const char *name, int flags, Error **errp);
+--- a/include/exec/translation-block.h
++++ b/include/exec/translation-block.h
+@@ -158,6 +158,12 @@
+ 
+ bool tcg_cflags_has(CPUState *cpu, uint32_t flags);
+ void tcg_cflags_set(CPUState *cpu, uint32_t flags);
++#if defined(CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS) && !defined(CONFIG_USER_ONLY)
++extern uint32_t tcg_lookup_global_flags;
++#if defined(CONFIG_TCG_ARM_LOOKUP_LOCAL_FLAGS)
++void tcg_lookup_set_singlestep(CPUState *cpu, int enabled);
++#endif
++#endif
+ 
+ static inline tb_page_addr_t tb_page_addr0(const TranslationBlock *tb)
+ {
+--- a/include/hw/core/cpu.h
++++ b/include/hw/core/cpu.h
+@@ -558,6 +558,9 @@
+     uint32_t tcg_cflags;
+     uint32_t halted;
+     int32_t exception_index;
++#if defined(CONFIG_TCG_ARM_LOOKUP_LOCAL_FLAGS)
++    uint32_t tcg_lookup_local_flags;
++#endif
+ 
+     AccelCPUState *accel;
+ 
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -645,12 +645,30 @@
+         check_for_breakpoints_slow(cpu, pc, cflags);
+ }
+ 
++#if defined(CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS) && !defined(CONFIG_USER_ONLY)
++static inline uint32_t lookup_execution_flags(CPUState *cpu)
++{
++#if defined(CONFIG_TCG_ARM_LOOKUP_LOCAL_FLAGS)
++    return qatomic_read(&cpu->tcg_lookup_local_flags) |
++           qatomic_read(&tcg_lookup_global_flags);
++#else
++    uint32_t flags = cpu->tcg_cflags | qatomic_read(&tcg_lookup_global_flags);
++    if (unlikely(cpu->singlestep_enabled)) {
++        flags |= CF_NO_GOTO_TB | CF_NO_GOTO_PTR | CF_SINGLE_STEP | 1;
++    }
++    return flags;
++#endif
++}
++#else
++#define lookup_execution_flags curr_cflags
++#endif
++
+ #ifdef TCG_ARM_FW_SLOT_PREFETCH
+ static inline QEMU_ALWAYS_INLINE void arm_finish_lookup_key(CPUState *cpu,
+                                                            TCGTBCPUState *s)
+ {
+     arm_finish_tb_cpu_state(cpu, s);
+-    s->cflags = tcg_supercache_lookup_cflags(curr_cflags(cpu));
++    s->cflags = tcg_supercache_lookup_cflags(lookup_execution_flags(cpu));
+     tcg_debug_assert(!(s->cflags & CF_INVALID));
+ }
+ 
+@@ -698,7 +716,7 @@
+         s = tcg_tb_state_getter(cpu)(cpu);
+ #endif
+     }
+-    s.cflags = tcg_supercache_lookup_cflags(curr_cflags(cpu));
++    s.cflags = tcg_supercache_lookup_cflags(lookup_execution_flags(cpu));
+ 
+     if (check_for_breakpoints(cpu, s.pc, &s.cflags)) {
+         cpu_loop_exit(cpu);
+--- a/accel/tcg/cpu-exec-common.c
++++ b/accel/tcg/cpu-exec-common.c
+@@ -30,10 +30,40 @@
+     return cpu->tcg_cflags & flags;
+ }
+ 
++#if defined(CONFIG_TCG_ARM_LOOKUP_LOCAL_FLAGS) && !defined(CONFIG_USER_ONLY)
++/* Both per-CPU inputs can change. Publish their union after either write. */
++static GMutex lookup_local_mutex;
++
++static void publish_lookup_local(CPUState *cpu)
++{
++    uint32_t flags = cpu->tcg_cflags;
++    if (cpu->singlestep_enabled) {
++        flags |= CF_NO_GOTO_TB | CF_NO_GOTO_PTR | CF_SINGLE_STEP | 1;
++    }
++    qatomic_set(&cpu->tcg_lookup_local_flags, flags);
++}
++
++void tcg_lookup_set_singlestep(CPUState *cpu, int enabled)
++{
++    g_mutex_lock(&lookup_local_mutex);
++    cpu->singlestep_enabled = enabled;
++    publish_lookup_local(cpu);
++    g_mutex_unlock(&lookup_local_mutex);
++}
++
++void tcg_cflags_set(CPUState *cpu, uint32_t flags)
++{
++    g_mutex_lock(&lookup_local_mutex);
++    cpu->tcg_cflags |= flags;
++    publish_lookup_local(cpu);
++    g_mutex_unlock(&lookup_local_mutex);
++}
++#else
+ void tcg_cflags_set(CPUState *cpu, uint32_t flags)
+ {
+     cpu->tcg_cflags |= flags;
+ }
++#endif
+ 
+ uint32_t curr_cflags(CPUState *cpu)
+ {
+--- a/accel/tcg/tcg-all.c
++++ b/accel/tcg/tcg-all.c
+@@ -32,6 +32,7 @@
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+ #include "qemu/accel.h"
++#include "qemu/log.h"
+ #include "qemu/atomic.h"
+ #include "qapi/qapi-types-common.h"
+ #include "qapi/qapi-builtin-visit.h"
+@@ -83,10 +84,38 @@
+ 
+ bool one_insn_per_tb;
+ 
++#if defined(CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS) && !defined(CONFIG_USER_ONLY)
++uint32_t tcg_lookup_global_flags;
++static GMutex lookup_mode_mutex;
++static bool lookup_nochain;
++
++/* Caller holds lookup_mode_mutex. Each writer preserves the other mode. */
++static void publish_lookup_modes(void)
++{
++    uint32_t flags = lookup_nochain ? CF_NO_GOTO_TB : 0;
++    if (qatomic_read(&one_insn_per_tb)) {
++        flags |= CF_NO_GOTO_TB | 1;
++    }
++    qatomic_set(&tcg_lookup_global_flags, flags);
++}
++
++static void update_lookup_log_mode(int flags)
++{
++    g_mutex_lock(&lookup_mode_mutex);
++    lookup_nochain = (flags & CPU_LOG_TB_NOCHAIN) != 0;
++    publish_lookup_modes();
++    g_mutex_unlock(&lookup_mode_mutex);
++}
++#endif
++
+ static int tcg_init_machine(MachineState *ms)
+ {
+     TCGState *s = TCG_STATE(current_accel());
+     unsigned max_threads = 1;
++
++#if defined(CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS) && !defined(CONFIG_USER_ONLY)
++    qemu_register_lookup_log_listener(update_lookup_log_mode);
++#endif
+ 
+     if (s->supercache_flat && !s->supercache) {
+         error_report("supercache-flat requires supercache=file");
+@@ -259,7 +288,14 @@
+     TCGState *s = TCG_STATE(obj);
+     s->one_insn_per_tb = value;
+     /* Set the global also: this changes the behaviour */
++#if defined(CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS) && !defined(CONFIG_USER_ONLY)
++    g_mutex_lock(&lookup_mode_mutex);
+     qatomic_set(&one_insn_per_tb, value);
++    publish_lookup_modes();
++    g_mutex_unlock(&lookup_mode_mutex);
++#else
++    qatomic_set(&one_insn_per_tb, value);
++#endif
+     if (value) {
+         /* supercache v6 Q9: forbid arming; disarm in exclusive context */
+         tcg_supercache_v6_one_insn_per_tb();
+--- a/util/log.c
++++ b/util/log.c
+@@ -39,6 +39,19 @@
+ 
+ /* Mutex covering the other global_* variables. */
+ static QemuMutex global_mutex;
++
++#if defined(CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS)
++/* A late-registered observer receives the mask set during startup as well. */
++static void (*lookup_log_listener)(int);
++
++void qemu_register_lookup_log_listener(void (*notify)(int))
++{
++    QEMU_LOCK_GUARD(&global_mutex);
++    assert(!lookup_log_listener || lookup_log_listener == notify);
++    lookup_log_listener = notify;
++    notify(qemu_loglevel);
++}
++#endif
+ static char *global_filename;
+ static FILE *global_file;
+ static __thread FILE *thread_file;
+@@ -274,6 +287,11 @@
+     log_flags |= LOG_TRACE;
+ #endif
+     qemu_loglevel = log_flags;
++#if defined(CONFIG_TCG_ARM_LOOKUP_MODE_FLAGS)
++    if (lookup_log_listener) {
++        lookup_log_listener(log_flags);
++    }
++#endif
+ 
+     daemonized = is_daemonized();
+     need_to_open_file = false;
+--- a/cpu-target.c
++++ b/cpu-target.c
+@@ -27,6 +27,9 @@
+ #include "exec/replay-core.h"
+ #include "exec/log.h"
+ #include "hw/core/cpu.h"
++#if defined(CONFIG_TCG_ARM_LOOKUP_LOCAL_FLAGS) && !defined(CONFIG_USER_ONLY)
++#include "exec/translation-block.h"
++#endif
+ #include "trace/trace-root.h"
+ 
+ /* Validate correct placement of CPUArchState. */
+@@ -38,7 +41,11 @@
+ void cpu_single_step(CPUState *cpu, int enabled)
+ {
+     if (cpu->singlestep_enabled != enabled) {
++#if defined(CONFIG_TCG_ARM_LOOKUP_LOCAL_FLAGS) && !defined(CONFIG_USER_ONLY)
++        tcg_lookup_set_singlestep(cpu, enabled);
++#else
+         cpu->singlestep_enabled = enabled;
++#endif
+         if (enabled) {
+             tcg_fw_bl_debug_changed(cpu);
+         }

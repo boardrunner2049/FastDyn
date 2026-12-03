@@ -1,0 +1,116 @@
+--- a/fpu/softfloat.c
++++ b/fpu/softfloat.c
+@@ -2279,8 +2279,14 @@
+
+ static bool force_soft_fma;
+
++#if defined(CONFIG_FASTDYN_F32_FMA_ENTRY) && CONFIG_FASTDYN_F32_FMA_ENTRY && \
++    defined(__x86_64__) && defined(__ELF__)
++static inline QEMU_ALWAYS_INLINE float32
++float32_muladd_impl(float32 xa, float32 xb, float32 xc, int flags, float_status *s)
++#else
+ float32 QEMU_FLATTEN
+ float32_muladd(float32 xa, float32 xb, float32 xc, int flags, float_status *s)
++#endif
+ {
+     union_float32 ua, ub, uc, ur;
+
+@@ -2349,6 +2355,27 @@
+  soft:
+     return float32_muladd_scalbn(ua.s, ub.s, uc.s, 0, flags, s);
+ }
++
++#if defined(CONFIG_FASTDYN_F32_FMA_ENTRY) && CONFIG_FASTDYN_F32_FMA_ENTRY && \
++    defined(__x86_64__) && defined(__ELF__)
++float32 QEMU_FLATTEN
++float32_muladd(float32 xa, float32 xb, float32 xc, int flags, float_status *s)
++{
++    return float32_muladd_impl(xa, xb, xc, flags, s);
++}
++
++float32 QEMU_FLATTEN
++float32_muladd_unflagged_generic(float32 a, float32 b, float32 c, float_status *s)
++{
++    return float32_muladd_impl(a, b, c, 0, s);
++}
++
++float32 QEMU_FLATTEN __attribute__((target("fma")))
++float32_muladd_unflagged_fma(float32 a, float32 b, float32 c, float_status *s)
++{
++    return float32_muladd_impl(a, b, c, 0, s);
++}
++#endif
+
+ float64 QEMU_FLATTEN
+ float64_muladd(float64 xa, float64 xb, float64 xc, int flags, float_status *s)
+--- a/include/fpu/softfloat.h
++++ b/include/fpu/softfloat.h
+@@ -601,6 +601,11 @@
+ float32 float32_div(float32, float32, float_status *status);
+ float32 float32_rem(float32, float32, float_status *status);
+ float32 float32_muladd(float32, float32, float32, int, float_status *status);
++#if defined(CONFIG_FASTDYN_F32_FMA_ENTRY) && CONFIG_FASTDYN_F32_FMA_ENTRY && \
++    defined(__x86_64__) && defined(__ELF__)
++float32 float32_muladd_unflagged_generic(float32, float32, float32, float_status *);
++float32 float32_muladd_unflagged_fma(float32, float32, float32, float_status *);
++#endif
+ float32 float32_muladd_scalbn(float32, float32, float32,
+                               int, int, float_status *status);
+ float32 float32_sqrt(float32, float_status *status);
+--- a/target/arm/tcg/vfp_helper.c
++++ b/target/arm/tcg/vfp_helper.c
+@@ -1109,11 +1109,26 @@
+     return float16_muladd(a, b, c, 0, fpst);
+ }
+
++#if defined(CONFIG_FASTDYN_F32_FMA_ENTRY) && CONFIG_FASTDYN_F32_FMA_ENTRY && \
++    defined(__x86_64__) && defined(__ELF__)
++typedef float32 (*ArmMulAddFn)(float32, float32, float32, float_status *);
++
++static ArmMulAddFn resolve_arm_muladd(void)
++{
++    __builtin_cpu_init();
++    return __builtin_cpu_supports("fma") ?
++        float32_muladd_unflagged_fma : float32_muladd_unflagged_generic;
++}
++
++float32 VFP_HELPER(muladd, s)(float32 a, float32 b, float32 c, float_status *fpst)
++    __attribute__((ifunc("resolve_arm_muladd")));
++#else
+ float32 VFP_HELPER(muladd, s)(float32 a, float32 b, float32 c,
+                               float_status *fpst)
+ {
+     return float32_muladd(a, b, c, 0, fpst);
+ }
++#endif
+
+ float64 VFP_HELPER(muladd, d)(float64 a, float64 b, float64 c,
+                               float_status *fpst)
+--- a/tcg/supercache.c
++++ b/tcg/supercache.c
+@@ -183,12 +183,25 @@
+  * embedded directly in generated code.
+  */
+
++#if defined(CONFIG_FASTDYN_F32_FMA_ENTRY) && CONFIG_FASTDYN_F32_FMA_ENTRY && \
++    defined(__x86_64__) && defined(__ELF__)
++/* A translated call can embed the resolved ARM helper address directly. */
++extern const unsigned char arm_f32_muladd_entry[]
++    __asm__("helper_vfp_muladds") __attribute__((weak));
++#endif
++
+ static uint64_t runtime_signature(void)
+ {
+     g_autofree char *maps = NULL;
+     gsize maps_len;
+     struct stat st;
+     uint64_t hash = SUPERCACHE_FNV_OFFSET;
++#if defined(CONFIG_FASTDYN_F32_FMA_ENTRY) && CONFIG_FASTDYN_F32_FMA_ENTRY && \
++    defined(__x86_64__) && defined(__ELF__)
++    uintptr_t muladd_entry = (uintptr_t)arm_f32_muladd_entry;
++
++    hash = hash_bytes(hash, &muladd_entry, sizeof(muladd_entry));
++#endif
+
+     if (tcg_helper_specialization_enabled()) {
+         const char tag[] = "tcg-helper-specialization-1";

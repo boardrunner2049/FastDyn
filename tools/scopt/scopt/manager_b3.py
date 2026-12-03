@@ -989,7 +989,8 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                 candidate_id: str | None = None,
                 required_stages: Iterable[str] | None = None,
                 prior_stages: Iterable[Mapping[str, Any]] = (),
-                **manager_kw: Any) -> dict[str, Any]:
+                lookup_bindings=None, multi_bl=None, ram_bl=None, memory_bl=None, ram_returns=None, icount_entries=None,
+                helper_tails=None, **manager_kw: Any) -> dict[str, Any]:
     """PassManager (B3 mode) -> :func:`materialize` -> :func:`scopt.validate.package_b3`
     (hostsym-certified) or, for a candidate without B3/B4 edits, the B1/B2
     :class:`~scopt.validate.ValidateAndPackage` (V9 byte identity).
@@ -1035,7 +1036,12 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                              Ledger(cand.ledger), None, None, "; ".join(problems))
             return {"candidate": cand, "materialized": None, "package": res,
                     "path": "b3", "outcome": "failed"}
-    if st is None or st.empty:
+    has_public_pass = any(binding is not None for binding in (lookup_bindings, multi_bl, ram_bl, memory_bl, helper_tails, ram_returns, icount_entries))
+    if has_public_pass and st is None:
+        from .manager import PipelineError
+
+        raise PipelineError("public lookup optimization requires the TB-chaining linker")
+    if st is None or (st.empty and not has_public_pass):
         res = ValidateAndPackage(cand, store, profiles=profiles).run()
         return {"candidate": cand, "materialized": None, "package": res, "path": "v5_identity",
                 "outcome": "published" if res.status == "published" else
@@ -1057,6 +1063,29 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
     m.plan.member_slot_skip = bool(firmware) and all(
         record.stats.get("member_slot_skip") == 1 for record in firmware)
     cid = candidate_id or cand.candidate_id
+    if has_public_pass:
+        from .canon import canonical_json, sha256_id
+
+        for name, binding in (("lookup-state-reuse", lookup_bindings), ("chain-multi-bl", multi_bl),
+                              ("icount-entry-sfb", icount_entries), ("chain-ram-bl", ram_bl), ("lookup-ram-returns", ram_returns), ("fold-helper-tails", helper_tails)):
+            if binding is not None:
+                cid = sha256_id(canonical_json([cid, name, 1]))
+        if memory_bl is not None and memory_bl.chain_calls:
+            cid = sha256_id(canonical_json([cid, "chain-memory-bl", 1]))
+            if memory_bl.preserve_layout:
+                cid = sha256_id(canonical_json([cid, "preserve-memory-bl-layout", 1]))
+        if multi_bl is not None and multi_bl.append_packed:
+            cid = sha256_id(canonical_json([cid, "relocate-packed-bl", 1]))
+        if memory_bl is not None and memory_bl.chain_branches:
+            cid = sha256_id(canonical_json([cid, "chain-direct-b", 1]))
+        if memory_bl is not None and memory_bl.chain_fallthroughs:
+            cid = sha256_id(canonical_json([cid, "chain-page-fallthrough", 1]))
+        if memory_bl is not None and memory_bl.chain_conditional_branches:
+            cid = sha256_id(canonical_json([cid, "chain-conditional-b", 1]))
+        if memory_bl is not None and memory_bl.fp_helpers:
+            cid = sha256_id(canonical_json([cid, "chain-fp-bl", 1]))
+        if memory_bl is not None and memory_bl.chain_spills:
+            cid = sha256_id(canonical_json([cid, "chain-spill-bl", 1]))
     from .ledger import Ledger
 
     led = Ledger(cand.ledger)
@@ -1072,8 +1101,8 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                      runtime=env.runtime, semantic_exes=env.semantic_exes, v7_exes=env.v7_exes,
                      trusted_v7_exes=env.trusted_v7_exes,
                      member_skip_exes=env.member_skip_exes,
-                     compile_only=True,
-                     ledger_rows=led.rows,
+                     compile_only=True, lookup_bindings=lookup_bindings, multi_bl=multi_bl, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, icount_entries=icount_entries,
+                     helper_tails=helper_tails, ledger_rows=led.rows,
                      sidecar_extra={"x_b3_manager": b3_report(cand, m)})
     return {"candidate": cand, "materialized": m, "package": res, "path": "b3",
             "outcome": "published" if res.status == "published" else
