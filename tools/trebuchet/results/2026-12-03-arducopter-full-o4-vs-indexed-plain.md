@@ -34,6 +34,17 @@ Both arms had to reach waypoint five and retain at least 99% of scheduler ticks.
 
 Block 4 reached the original eight-attempt cap. The broad arm missed tick_retention on 8 attempts. Its retention ranged from 98.218% to 98.897%. The meter recorded 470 missing end-of-sweep snapshots, 6 gap-tagged intervals, 0 inconsistent task observations, and 0 skipped scheduler tick IDs. It uses consecutive snapshots to identify which tasks completed. One absent snapshot can invalidate two adjacent intervals.
 
+## Host CPU sharing
+
+The flight harness allowed QEMU to run on logical CPUs 6 and 7 and pinned the callback observer to CPU 4. CPUs 22 and 23 share the physical cores of CPUs 6 and 7, respectively. Linux CPU-time counters from mission start to landing show that both siblings were lightly loaded through the seven qualified pairs.
+
+| Sibling | Mean busy time, plain | Mean busy time, O4 | Range of paired O4 minus plain | Correlation with throughput gain |
+|---|---:|---:|---:|---:|
+| CPU 22 | 1.47% | 1.90% | −0.28 to +1.56 percentage points | +0.23 |
+| CPU 23 | 2.17% | 1.59% | −2.72 to +1.02 percentage points | −0.45 |
+
+Every qualified pair gained at least 13.70%. Averaging the signed occupancy differences of the two siblings gave a correlation of −0.34 with per-pair throughput gain. The harness recorded the two-CPU affinity mask without a per-thread history of which CPU ran the vCPU at each instant. [All 21 paired occupancy measurements](2026-12-03-arducopter-indexed-smt-by-pair.csv)
+
 ## Task-level results
 
 0 tasks had an unadjusted 95% interval entirely below zero. 0 remained below zero after the paired log-t tests were adjusted for 81 matched tasks using Holm’s method. The CSV includes both cohorts’ active time, calls, sample counts, calls per active second, signed changes, intervals and fixed-mix cost contributions.
