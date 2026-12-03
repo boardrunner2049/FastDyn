@@ -1,6 +1,6 @@
 # Inlining a hot ArduCopter guest call in FirmBOLT
 
-The published pass sped up a Cortex-M4 clamp workload by **25.60%** over the original guest instructions. Redirecting the same calls to a placement-matched outlined caller gave **−0.08%**. The selected firmware also flew the five-waypoint ArduCopter mission and landed. Its independent sealed O4 build and counter-free per-task comparisons are pending. [FirmBOLT implementation and tests](https://github.com/boardrunner2049/firmbolt/commit/d6ca1700b551a1da363389fe09e36e0dc84879fe)
+The published pass sped up a Cortex-M4 clamp workload by **25.60%** over the original guest instructions. Redirecting the same calls to a placement-matched outlined caller gave **−0.08%**. The selected firmware also flew the five-waypoint ArduCopter mission and landed. Its independent sealed O4 build passed the mission qualification. Counter-free per-task timing is pending. [FirmBOLT implementation and tests](https://github.com/boardrunner2049/firmbolt/commit/d6ca1700b551a1da363389fe09e36e0dc84879fe)
 
 ## Which calls moved
 
@@ -35,3 +35,5 @@ An early Boolean-folded prototype slowed down by **10.80%** against the original
 ## Full mission comparison
 
 The original and rewritten guest have separate firmware identities and separate O4 caches. Both use the same QEMU, FastDyn plugin, board and simulation settings. The registered comparison retains four-partition WHOPR, helper specialization and inlining, multi-instruction and memory-helper TB-chaining, lookup-state reuse and immutable sealed execution. The primary endpoint is throughput at a fixed mix of 83 scheduler callbacks, with eight balanced matched blocks. The first rewritten-guest producer completed all five waypoints and exited with status zero. Its elapsed time is an untimed capture.
+
+The independent sealed O4 qualification completed on December 3 at 18:51 UTC. The first attempt had stopped because the relocated runner looked in the wrong directory for `layer_sealed_firmware.py`. With the script path corrected, the candidate restored 2,030,725 cache records, reached waypoint five and landed. The timing runner accepted the candidate cache `3672427f97d254272d1137c0df3ba0e63266624e4c638a4a70eb546d9f3c868b` and the control cache `aefb3d0dea8d92f7ff832f426ac2148aebf0da18519d799a308a9863975eaf62`. This flight qualifies the builds for the paired throughput comparison.
