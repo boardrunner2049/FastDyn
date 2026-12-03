@@ -1592,6 +1592,7 @@ class LinkResultV2(LinkResult):
     fp_bl_slots: int = 0
     spill_bl_slots: int = 0
     icount_entry_sites: int = 0
+    multi_ram_return_lookup_slots: int = 0
 
     @property
     def max_end(self) -> int:  # type: ignore[override]

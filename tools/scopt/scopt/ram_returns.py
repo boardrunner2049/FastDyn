@@ -2,40 +2,41 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from functools import partial
 from struct import pack
 
 from .analysis.b3_inputs import resolve_for_snapshot
 from .analysis.return_edges import THUMB_BIT
-from .decode.search import decode_search, encode_search, is_pcrel
+from .decode.search import decode_search, encode_search, is_pcrel, unwind
 from .formats.sc_records import ScRecord
 from .link import relocate_unit
 from .multi_bl import MultiBL, NO_JUMP, _chain_public, _may_redirect
-from .ram_bl import _load_path
+from .ram_bl import _load_paths
 
 
-def prepare_ram_returns(lookup, *, elf=None, prep=None):
+def prepare_ram_returns(lookup, *, elf=None, prep=None, option="--lookup-ram-returns"):
     source = lookup.source
     image, plan = resolve_for_snapshot(source, elf=elf, prep=prep)
     if image is None or not plan.modifiers_known or plan.virtuals_status not in {"absent", "empty", "verified"}:
-        raise ValueError("--lookup-ram-returns requires the capture-matched guest ELF and patch plan")
+        raise ValueError(f"{option} requires the capture-matched guest ELF and patch plan")
     ri = source.run_info
     if (not ri or not 0 < ri.tb_ret_off < source.header.prologue_end or ri.code_address != source.header.code_address
             or ri.runtime_signature != source.header.runtime_signature):
-        raise ValueError("--lookup-ram-returns requires the capture-matched TCG dispatcher")
+        raise ValueError(f"{option} requires the capture-matched TCG dispatcher")
     if not any(key[2] for key in lookup.wrappers):
-        raise ValueError("--lookup-ram-returns requires an authenticated live-Thumb lookup wrapper")
+        raise ValueError(f"{option} requires an authenticated live-Thumb lookup wrapper")
     modifiers = frozenset(item.vaddr for item in plan.entries if _may_redirect(item))
     return MultiBL(lookup, image, modifiers, "live_thumb_lookup", ri.code_address + ri.tb_ret_off)
 
 
-def emit_ram_return(unit, tail, binding, last, limit, reasons, *, new_tb=None):
+def emit_ram_return(unit, tail, binding, last, limit, reasons, *, new_tb=None, multiple=False):
     key = (unit.key.flags, unit.key.cs_base & ~THUMB_BIT, True)
     wrapper = binding.lookup.wrappers.get(key)
     if wrapper is None:
         reasons["missing_live_thumb_wrapper"] += 1
         return None
-    ret_field = _load_path(unit, tail, binding, last, stack_return=True)
-    if ret_field is None:
+    paths = _load_paths(unit, tail, binding, last, stack_return=True, multiple=multiple)
+    if paths is None:
         reasons["unproved_ram_return"] += 1
         return None
     old = ScRecord.from_bytes(unit.record)
@@ -47,20 +48,26 @@ def emit_ram_return(unit, tail, binding, last, limit, reasons, *, new_tb=None):
     rec = ScRecord.from_bytes(moved.record)
     tc = binding.source.header.code_address + rec.tc_offset
     code = bytearray(moved.body[:rec.tc_size])
-    after_load = unit.ldst[0].raddr_off
-    continuation = len(code)
+    after_load = paths[0].after_load
+    shift = len(code) - after_load
 
-    # QEMU already selects RAM versus slow memory. The original faultable helper
-    # keeps its explicit guest restore address; a successful slow access executes
-    # the same scalar suffix with the ordinary lookup, even after MMIO changed state.
+    # The existing TLB branches select the route. Keep each original helper
+    # and fault address. After its result move, resume from that exact load
+    # in a shared copy, even if a returning MMIO access changed the CPU key.
     code.extend(code[after_load:tail.off])
+    for path in paths:
+        ret = path.return_field
+        code[ret:ret + 4] = pack("<i", path.after_load + shift - ret - 4)
+        for field in path.branch_fields:
+            if field >= after_load:
+                copied = field + shift
+                code[copied:copied + 4] = pack("<i", path.slow_start - copied - 4)
     cold = len(code)
     code.extend(tail.raw[:3] + b"\xff\x15" + pack("<i", tail.pool_slot_off - cold - 9) + b"\xff\xe0")
     cold_end = len(code)
     code.extend(bytes(-(tc + cold_end) % 8))
     wrapper_slot = len(code)
     code.extend(pack("<Q", wrapper[0]))
-    code[ret_field:ret_field + 4] = pack("<i", continuation - ret_field - 4)
     code[tail.off + 5:tail.off + 9] = pack("<i", wrapper_slot - tail.off - 9)
 
     # The copied suffix belongs entirely to the final guest instruction. Its
@@ -72,7 +79,18 @@ def emit_ram_return(unit, tail, binding, last, limit, reasons, *, new_tb=None):
             or any(unit.search[rows.nbytes:])):
         reasons["unmatched_guest_restore_range"] += 1
         return None
-    search = encode_search([*rows[:-1], replace(rows[-1], host_end=cold_end)], pcrel, pc=rec.pc)
+    extended = [*rows[:-1], replace(rows[-1], host_end=cold_end)]
+    if multiple:
+        # Soft-MMU faults use the original explicit restore address. Cold
+        # lookup GETPC and all copied load PCs must describe that same POP.
+        expected = (last.index, rows[-1].words)
+        if (pcrel or rows[-1].words != unit.insns[-1].words or rows[-1].words[0] != last.vaddr
+                or any(unwind(rows, p.after_load) != expected for p in paths)
+                or any(unwind(extended, p.after_load + shift) != expected for p in paths)
+                or unwind(extended, cold + 9) != expected):
+            reasons["unmatched_guest_restore_range"] += 1
+            return None
+    search = encode_search(extended, pcrel, pc=rec.pc)
     end = rec.tc_offset + len(code) + len(search)
     if end > limit:
         reasons["slot_or_space_unavailable"] += 1
@@ -84,3 +102,8 @@ def emit_ram_return(unit, tail, binding, last, limit, reasons, *, new_tb=None):
 def rebind_ram_returns(link, binding):
     return _chain_public(link, binding, emit_ram_return, slot_attr="ram_return_lookup_slots",
                          with_memory=True, kind="ram_return")
+
+
+def rebind_multi_ram_returns(link, binding):
+    return _chain_public(link, binding, partial(emit_ram_return, multiple=True),
+                         slot_attr="multi_ram_return_lookup_slots", with_memory=True, kind="multi_ram_return")

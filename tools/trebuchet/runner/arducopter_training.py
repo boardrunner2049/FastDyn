@@ -126,7 +126,8 @@ def model_evidence(work, output, manifest):
 def train(config, repo, work, output, runtime_source, immutable_firmware=True, sealed_producer=None,
           helper_spec=None, lookup_state_reuse=False, lookup_ram_returns=False, chain_multi_bl=False, chain_ram_bl=False,
           chain_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False, chain_direct_b=False, chain_page_fallthrough=False,
-          chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False, fold_helper_tails=False):
+          chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False, fold_helper_tails=False,
+          lookup_multi_ram_returns=False):
     config, repo, work, output, runtime_source = (
         p.resolve() for p in (config, repo, work, output, runtime_source))
     source = config.read_text()
@@ -138,7 +139,7 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
     if ("supercache" in machine and not sealed_producer) or source.count("[Machine]") != 1:
         raise ValueError("supply the uncached mission TOML with a single [Machine] table")
     qemu = Path(machine["qemu_path"]).resolve(strict=True)
-    if lookup_state_reuse or lookup_ram_returns:
+    if lookup_state_reuse or lookup_ram_returns or lookup_multi_ram_returns:
         lookup_state_functions(load_elf(qemu))
     specialization = resolve_helper_spec(helper_spec, is_o4=True, qemu=qemu)
     plugin = Path(cpu["plugin_library"]).resolve(strict=True)
@@ -245,6 +246,8 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
         spec_args.append("--relocate-packed-bl")
     if lookup_ram_returns:
         spec_args.append("--lookup-ram-returns")
+    if lookup_multi_ram_returns:
+        spec_args.append("--lookup-multi-ram-returns")
     if chain_ram_bl:
         spec_args.append("--chain-ram-bl")
     if chain_memory_bl:
@@ -320,6 +323,8 @@ def main(argv=None):
                         help="Let scopt chain proven direct Thumb calls at the end of multi-instruction TBs.")
     parser.add_argument("--relocate-packed-bl", action="store_true",
                         help="Enable direct calls for packed multi-instruction TBs by moving their source.")
+    parser.add_argument("--lookup-multi-ram-returns", action="store_true",
+                        help="specialize memory-hit lookups for verified multi-register stack returns")
     parser.add_argument("--lookup-ram-returns", action="store_true",
                         help="Reuse the ARM translation context on proved RAM stack returns.")
     parser.add_argument("--chain-ram-bl", action="store_true",
@@ -346,6 +351,7 @@ def main(argv=None):
     print(train(args.config, args.repo, args.work, args.output, args.runtime_source,
                 immutable_firmware=args.immutable_firmware, sealed_producer=producer, helper_spec=args.helper_spec,
                 lookup_state_reuse=args.lookup_state_reuse, lookup_ram_returns=args.lookup_ram_returns,
+                lookup_multi_ram_returns=args.lookup_multi_ram_returns,
                 chain_multi_bl=args.chain_multi_bl,
                 chain_ram_bl=args.chain_ram_bl, chain_memory_bl=args.chain_memory_bl,
                 preserve_memory_bl_layout=args.preserve_memory_bl_layout,

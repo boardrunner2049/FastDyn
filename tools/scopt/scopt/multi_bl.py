@@ -11,7 +11,7 @@ from capstone import x86 as X
 from .analysis.b3_inputs import resolve_for_snapshot
 from .analysis.firmware_calls import firmware_compatibility_index
 from .analysis.lookup_state import _integer_effect, lookup_environments
-from .analysis.return_edges import CONDEXEC_SHIFT, THUMB_BIT
+from .analysis.return_edges import CONDEXEC_SHIFT, HANDLER_BIT, THUMB_BIT
 from .canon import canonical_json, sha256_id
 from .decode.guest_symbols import GuestImage, unit_guest_bytes
 from .decode.search import CF_PCREL
@@ -49,7 +49,7 @@ def _guest_call(unit, image, page_bits, *, single, branch=False):
 
 
 def _guest_transfer(unit, image, page_bits, *, single, kind):
-    is_return = kind == "ram_return"
+    is_return = kind in ("ram_return", "multi_ram_return")
     is_call = kind in ("call", "fp_call")
     conditional = kind == "conditional"
     if (unit.origin != "elf_verified" or unit.meta_status != "ok" or not unit.key.cs_base & THUMB_BIT
@@ -60,7 +60,11 @@ def _guest_transfer(unit, image, page_bits, *, single, kind):
             or (is_call and (unit.icount == 1) != single)):
         return None
     if is_return:
-        if len(unit.ldst) != 1 or not unit.ldst[0].is_ld or unit.static_exits:
+        if not unit.ldst or not all(load.is_ld for load in unit.ldst) or unit.static_exits:
+            return None
+        if (len(unit.ldst) > 1) != (kind == "multi_ram_return"):
+            return None
+        if kind == "multi_ram_return" and (unit.key.cs_base & HANDLER_BIT or unit.key.cflags & CF_PCREL):
             return None
     else:
         if len(unit.static_exits) != (2 if conditional else 1):
@@ -74,8 +78,8 @@ def _guest_transfer(unit, image, page_bits, *, single, kind):
         return None
     last = guest[-1]
     if is_return:
-        if (last.in_it or last.conditional or last.cc not in (0, 15)
-                or classify_last(last)[1] not in ("ldr_pc_sp", "ldm_sp_pc", "pop_pc")):
+        forms = ("pop_pc", "ldm_sp_pc") if kind == "multi_ram_return" else ("pop_pc", "ldm_sp_pc", "ldr_pc_sp")
+        if last.in_it or last.conditional or last.cc not in (0, 15) or classify_last(last)[1] not in forms:
             return None
         return last
     target = _TRANSFER_TARGETS[kind](last)
@@ -306,7 +310,8 @@ def _chain_public(link, binding, emit, *, slot_attr, with_memory, kind="call"):
     ca = src.header.code_address
     reasons = Counter()
     private = _private_sources(link)
-    destinations = {} if kind == "ram_return" else firmware_compatibility_index(src.units())
+    is_return = kind in ("ram_return", "multi_ram_return")
+    destinations = {} if is_return else firmware_compatibility_index(src.units())
     published = {}
     for output in link.units:
         record = ScRecord.from_bytes(output.record)
@@ -376,7 +381,7 @@ def _chain_public(link, binding, emit, *, slot_attr, with_memory, kind="call"):
         if kind not in ("conditional", "fp_call") and (not with_memory or not u.ldst) and not _unit_edits(
                 u, binding.lookup, reasons, full_key_only=True):
             continue
-        target = None if kind == "ram_return" else u.static_exits[0].dest_vaddr
+        target = None if is_return else u.static_exits[0].dest_vaddr
         if target is not None and not _public_target(u, target, binding, destinations, published):
             reasons["no_compatible_public_target"] += 1
             continue
@@ -389,7 +394,7 @@ def _chain_public(link, binding, emit, *, slot_attr, with_memory, kind="call"):
             reasons["external_descriptor_reference"] += 1
             continue
         idx = bisect_right(external, ca + u.tc_offset)
-        if kind == "ram_return" and idx < len(external) and external[idx] < ca + u.end_offset:
+        if is_return and idx < len(external) and external[idx] < ca + u.end_offset:
             reasons["external_interior_reference"] += 1
             continue
         if idx < len(external):
