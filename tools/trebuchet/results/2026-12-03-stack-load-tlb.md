@@ -40,3 +40,10 @@ The proof admitted 137 two-word, 46 three-word and 19 four-word public return so
 The measured QEMU SHA-256 was `b478075de2229a1d2ef2ae34c02b796b7c12051801dbf9c21f7064384d24b9c5`. Guest SHA-256 values were `8c5510878540ff9bcc0364b4007b4cf4f59e07c6e6fdf6ff5eb6f5e4ecf5ed13` for the aligned stack and `2f38ca6fa8e646baeb520ddd8e4b4cac7c408037d1b9430db29f9c4e9f73311c` for the offset stack.
 
 The maintained emitter reproduced all 2,048 checked native bodies from the benchmark across both stack alignments and lookup forms. The release binds the page-tag contract to the two audited older executables or to a read-only ABI marker exported by newer QEMU builds. scopt reads the marker during preparation. A third, independently rebuilt executable passed the four-word guest tests through the CLI. The full O4 comparison keeps both return options enabled and toggles only grouped stack loads. [FastDyn source, option and tests](https://github.com/boardrunner2049/FastDyn/commit/4ad57855b38a0d75bc59635b5fec47eedc4f4031) · [QEMU producer contract](https://github.com/boardrunner2049/qemu/commit/8b8ca0c51c97a05877d8f18454d43d6ae8aa6621)
+
+
+## Full O4 mission qualification
+
+The group-stack-load build emitted 468 grouped stack-return sites plus 586 other multi-register return sites, covering all 1,054 edits of the comparison control. Both artifacts also contain 1,804 single-load return edits and 10,871 memory-call TB-chaining edits. The candidate hot artifact is `9a944dc0b815766d9c3466e4d10b477ed8cbd3ffeff7afb87ab7c65b290bbd5e`. Its qualified sealed cache has SHA-256 `1c5dbbf798820728dc544a721eefbc8d7167956c7ded71a1a2fdeb4b383333db`.
+
+The five-waypoint AUTO mission landed with exit status zero. The restore validated 2,030,911 records, installed 12,665 direct links and performed zero guest-code hash checks. All 14 WHOPR regions activated. The per-task comparison entered its eight registered pairs after qualification. The flight establishes correctness and activation on this mission. Incremental whole-mission throughput remains pending.

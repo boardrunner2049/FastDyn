@@ -1,6 +1,6 @@
 # Reusing flagged victim translations on Cortex-M4
 
-On a Cortex-M4 loop that alternates a RAM read with a colliding device read, accepting a still-valid device translation from QEMU’s victim TLB improved throughput by **+56.51% [+55.71%, +57.28%]**. In a short run it cut translation fills on the device page from 67 to one. The emulated device still received all 66 reads. In three existing ArduCopter active-task profiles, all 118 samples within the victim lookup requested ROM or SRAM. This experiment establishes a device-conflict improvement. Its effect on whole-mission throughput remains unmeasured.
+On a Cortex-M4 loop that alternates a RAM read with a colliding device read, accepting a still-valid device translation from QEMU’s victim TLB improved throughput by **+56.51% [+55.71%, +57.28%]**. In a short run it cut translation fills on the device page from 67 to one. The emulated device still received all 66 reads. During a five-waypoint ArduCopter flight, the change could have avoided three of 1,619 observed fills (0.185%). All three occurred in IRQ handlers. This experiment establishes a device-conflict improvement. Its effect on whole-mission throughput remains unmeasured.
 
 ## How QEMU handles the access
 
@@ -38,6 +38,15 @@ All six QEMU builds also ran one guest that exercises read watchpoints, subpage 
 
 ## ArduCopter applicability
 
-The existing three active-task profiles on the broad O4 mission, QEMU `5829863d`, included 118 victim-lookup samples among 21,974. The recorded native stack and registers recover the guest address and access type in all 118. On this rehost the memory map places 62 of the reads in ROM. Another 52 reads and four writes addressed SRAM. An additional 247 samples on the post-miss refill path had recoverable guest addresses, 178 ROM and 69 SRAM. These observations identify where CPU time went. Counting eligible translations requires the actual victim tags. In particular, each of the four sampled SRAM writes could have targeted either a clean or a dirty page.
+The existing three active-task profiles on the broad O4 mission, QEMU `5829863d`, included 118 victim-lookup samples among 21,974. The recorded native stack and registers recover the guest address and access type in all 118. On this rehost the memory map places 62 of the reads in ROM. Another 52 reads and four writes addressed SRAM. An additional 247 samples on the post-miss refill path had recoverable guest addresses, 178 ROM and 69 SRAM. These are runnable-vCPU samples. Counting eligible translations requires the actual victim tags. In particular, each of the four sampled SRAM writes could have targeted either a clean or a dirty page.
 
-The direct diagnostic for the mission samples all eight access-specific victim tags, their slow flags and the actual requested page on the stock runtime. Its RAM control observed 98 ordinary hits and 158 true misses in 256 calls. Its conflicting-device control observed 128 ordinary hits and 128 discarded MMIO translations. The real five-waypoint diagnostic is queued behind already registered flights. Production O4 retains the released victim comparator pending evidence of workload benefit.
+The direct diagnostic for the mission samples all eight access-specific victim tags, their slow flags and the actual requested page on the stock runtime. Its RAM control observed 98 ordinary hits and 158 true misses in 256 calls. Its conflicting-device control observed 128 ordinary hits and 128 discarded MMIO translations. The unmodified broad O4 release completed all five waypoints with 14 active WHOPR regions. An execution breakpoint on the vCPU collected 24 scheduled windows of 128 consecutive victim lookups. Of 420 calls with at least one valid flagged victim present, only three requested a page matching such an entry. All three were reads of the Cortex-M system-control page at `0xe000ec00` during an IRQ. Each tag had `TLB_FORCE_SLOW` (0x100) and its full entry had the MMIO slow flag (0x10). No sampled store or instruction fetch gained a hit.
+
+| Guest activity | Sampled victim lookups | Stock victim hits | Stock fills | Fills newly avoidable |
+|---|---:|---:|---:|---:|
+| Scheduled task | 2,441 | 1,141 | 1,300 | 0 |
+| IRQ | 51 | 2 | 49 | 3 |
+| Other | 580 | 310 | 270 | 0 |
+| **All** | **3,072** | **1,453** | **1,619** | **3** |
+
+The denominator is the stock refill attempts in the observed windows. Promoting an entry on one access can change later victim contents. These counts describe opportunities in the original runtime. The mission diagnostic collected no candidate timing. Production O4 retains the release comparator.
