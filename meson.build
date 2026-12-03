@@ -38,6 +38,10 @@ srcs = []
 DEBUG_PRINT = get_option('DEBUG_PRINT')
 
 #enable SUNDIALS
+if get_option('fast_register_reads')
+  add_project_arguments('-DFASTDYN_FAST_REGISTER_READS', language: 'c')
+endif
+
 if get_option('cache_pwm_debug')
   add_project_arguments('-DFASTDYN_CACHE_PWM_DEBUG', language: 'c')
 endif

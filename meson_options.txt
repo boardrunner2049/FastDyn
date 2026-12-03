@@ -11,6 +11,7 @@ option('enable_libfuzz', type: 'boolean', value: false, description: 'Enable rus
 option('enable_aflnet', type: 'boolean', value: false, description: 'Enable protocol fuzzing support')
 
 #Configuration Options
+option('fast_register_reads', type: 'boolean', value: false, description: 'Reuse the per-thread register buffer and load a little-endian word in plugin callbacks')
 option('device_models', type: 'boolean', value: false, description: 'Enable device models support')
 option('enable_libpy', type: 'boolean', value: false, description: 'Enable Python Library')
 

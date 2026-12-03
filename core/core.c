@@ -521,6 +521,23 @@ uint32_t qemu_get_register(int reg)
     if (!g_register_descriptors) {
             g_register_descriptors = qemu_plugin_get_registers();
     }
+#ifdef FASTDYN_FAST_REGISTER_READS
+    GByteArray *value = g_register_value;
+    if (!value) {
+        value = g_byte_array_sized_new(8);
+        g_register_value = value;
+    }
+    if (g_register_descriptors) {
+        qemu_plugin_reg_descriptor *descriptor = &g_array_index(
+            g_register_descriptors, qemu_plugin_reg_descriptor, oreg);
+        g_byte_array_set_size(value, 0);
+        int count = qemu_plugin_read_register(descriptor->handle, value);
+        g_assert(count > offset + 3);
+    }
+    uint32_t word;
+    memcpy(&word, value->data + offset, sizeof(word));
+    return GUINT32_FROM_LE(word);
+#else
     if (!g_register_value) {
             g_register_value = g_byte_array_sized_new(8);
     }
@@ -538,6 +555,7 @@ uint32_t qemu_get_register(int reg)
     return_data = (((uint32_t) (g_register_value->data[offset + 2])) << 16) | return_data;
     return_data = (((uint32_t) (g_register_value->data[offset + 3])) << 24) | return_data;
     return return_data;
+#endif
 }
 
 static struct qemu_plugin_register *g_pc_reg_handle = NULL;

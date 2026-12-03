@@ -119,6 +119,15 @@ make DEV=true LIBHW=true
 `make` uses the submodules once they are built; `qemu_path=<path/to/qemu>` and
 `libhw_path=<path/to/libhw>` point it at other checkouts.
 
+The optional Meson setting `-Dfast_register_reads=true` changes how the FastDyn
+plugin reads a 32-bit guest register for a virtual callback. The getter keeps
+its existing thread-local byte buffer in a local variable for the duration of
+a read, then copies the four bytes as a little-endian word. The QEMU register
+descriptor, API call, returned-width check and upper-half selection for scalar
+FP registers remain the same. The setting defaults to `false`. To apply it to
+an existing build, run `meson configure build -Dfast_register_reads=true` and
+`meson compile -C build`.
+
 ## make flags
 
 `make` reconfigures from scratch with the flags given, and every feature is
