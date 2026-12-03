@@ -34,6 +34,8 @@ The counts came from separate untimed traces. A native debugger read the running
 
 A separate control enabled and then disabled the highest external IRQ while the vCPU was stopped. The enable, pending and active registers read zero again before the guest started. This gave the enabled option the same upper bound as the original scanner. Across six balanced triples on the first O4 input, the enabled option with the maximum bound measured +6.80% [−14.17%, +32.89%] against disabled on the 240-line board and +1.36% [−8.11%, +11.82%] on the 32-line board. The wide intervals include zero. With the ordinary short bound, the 240-line control measured +26.69% [+8.43%, +48.03%] against disabled.
 
+The earlier ArduCopter O4 profiles recorded 7, 9 and 11 active-task samples in `nvic_recompute_state`, totaling **27 of 21,974 (0.123%)**. The sampler observes scheduled callbacks outside exceptions, so these counts address the per-task throughput metric and omit time spent running interrupt handlers. A large transfer of the Kernbench gain to that metric is unlikely. [ArduCopter sampling window and configuration](2026-12-03-arducopter-post-memory-profile.md)
+
 ## Enabling and checking it
 
 Pass `-global armv7m_nvic.bounded-scan=on` to QEMU. A FastDyn TOML configuration can enable it during preparation and execution.

@@ -27,3 +27,5 @@ Each row uses a separate registered schedule of 16 balanced, randomized block or
 | Earlier executable, Vector3 | 16/16 | 30 | +0.40% [−0.78%, +1.58%] | +0.37% [−0.53%, +1.27%] |
 
 For release Vector3, all six attempts for block 2 exceeded the sibling-load difference limit. The first also exceeded the memory-pressure limit. All twelve guest executions in that block completed. The release wall-time throughput cross-check was +7.98% [6.80%, 9.17%] for ordered and +0.66% [−0.14%, +1.47%] for Vector3. The release ELF SHA-256 was `9248ecf36fc0c99aa00f950a9afedaf40160bd83e0007a460d3c9c4e2a6672a8`. The earlier executable beginning `004104f5` lacked the grouped-read ABI required by the full O4 mission. Its measurements are an independent component replication.
+
+Across three full FreeRTOS programs, the incremental change measured −0.89% [−2.96%, +1.22%] over near-address full O4 in 108 paired runs. [Application results, dynamic exposure and slow-run investigation](2026-12-03-freertos-public-helper-calls.md)
