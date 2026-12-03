@@ -315,6 +315,10 @@ void adc_voltage(unsigned int cpu_index, void *udata)
 // volatile static const int RC_SAFETY_DISARMED = 0;
 
 // Servo / RC Channel
+#ifdef FASTDYN_CACHE_PWM_DEBUG
+static bool log_channel_pwm;
+#endif
+
 /**
  * @brief Write PWM value to a servo channel
  *
@@ -331,8 +335,12 @@ void write_channel(unsigned int cpu_index, void *udata)
     static uint16_t last_pwm[16] = {0};
     if (chan < 16 && (last_pwm[chan] == 0 || abs((int)pwm - (int)last_pwm[chan]) >= 25))
     {
+#ifdef FASTDYN_CACHE_PWM_DEBUG
+        if (log_channel_pwm)
+#else
         const char *debug_pwm = getenv("FASTDYN_DEBUG_PWM");
         if (debug_pwm != NULL && debug_pwm[0] != '\0' && strcmp(debug_pwm, "0") != 0)
+#endif
         {
             printf("write_channel: Channel=%u, PWM=%u\n", chan, pwm);
             fflush(stdout);
@@ -2420,6 +2428,10 @@ static void bridge_px4_uorb(unsigned int cpu_index, void *udata)
 
 int ardupilot_init_virtuals(int argc, char **argv)
 {
+#ifdef FASTDYN_CACHE_PWM_DEBUG
+    const char *debug_pwm = getenv("FASTDYN_DEBUG_PWM");
+    log_channel_pwm = debug_pwm != NULL && debug_pwm[0] != '\0' && strcmp(debug_pwm, "0") != 0;
+#endif
     int status = 0;
 
     virtual_register("bridge_px4_uorb", bridge_px4_uorb);

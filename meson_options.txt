@@ -19,6 +19,7 @@ option('DEBUG_PRINT', type: 'boolean', value: false, description: 'Enable Debugg
 
 
 #physics support
+option('cache_pwm_debug', type: 'boolean', value: false, description: 'Read the ArduPilot and FMU PWM logging setting during plugin initialization')
 option('enable_phy', type: 'boolean', value: false, description: 'Enable Physics Engine')
 option('enable_sundials', type: 'boolean', value: false, description: 'Enable SUNDIALS solver support')
 option('enable_fmu', type: 'boolean', value: false, description: 'Enable FMU engine')

@@ -585,6 +585,10 @@ static int fmu_get_navsat_reading(gps_data_t *gps_data)
     return 1;
 }
 
+#ifdef FASTDYN_CACHE_PWM_DEBUG
+static bool log_fmu_pwm;
+#endif
+
 static int fmu_set_servo_pwm(int channel, int pwm)
 {
     if (channel < 0 || channel >= 4) {
@@ -597,7 +601,11 @@ static int fmu_set_servo_pwm(int channel, int pwm)
     }
     static int last_pwm[4] = {0};
     if (last_pwm[channel] == 0 || abs(pwm - last_pwm[channel]) >= 25) {
+#ifdef FASTDYN_CACHE_PWM_DEBUG
+        if (log_fmu_pwm) {
+#else
         if (env_flag_enabled("FASTDYN_DEBUG_PWM")) {
+#endif
             printf("FMU PWM input: channel=%d pwm=%d\n", channel, pwm);
             fflush(stdout);
         }
@@ -692,6 +700,9 @@ static int fmu_get_lidar_samples(rplidar_sample_t *samples, size_t num_samples)
 
 int fmu_init(int argc, char **argv)
 {
+#ifdef FASTDYN_CACHE_PWM_DEBUG
+    log_fmu_pwm = env_flag_enabled("FASTDYN_DEBUG_PWM");
+#endif
     fmu_state.argc = argc;
     fmu_state.argv = argv;
     return 0;

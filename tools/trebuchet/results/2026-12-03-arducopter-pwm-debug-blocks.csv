@@ -1,0 +1,241 @@
+study,input,block,attempt,quality_pass,arm,calls_per_thread_second,sibling_busy_percent,host_memory_stall_percent
+timing,Recorded 14 channels,1,1,True,both,14668531.51,6.25,0.0
+timing,Recorded 14 channels,1,1,True,channel,14079208.68,0.0,0.0
+timing,Recorded 14 channels,1,1,True,exact,7632420.64,0.0,0.0
+timing,Four recorded motors,1,1,True,exact,11704318.48,5.263,0.0
+timing,Four recorded motors,1,1,True,channel,13136455.05,0.0,0.0
+timing,Four recorded motors,1,1,True,both,14999233.18,0.0,0.0
+timing,Four steady nonzero outputs,1,1,True,exact,14864021.32,0.0,0.0
+timing,Four steady nonzero outputs,1,1,True,channel,15215954.06,0.0,0.0
+timing,Four steady nonzero outputs,1,1,True,both,14885812.83,0.0,0.0
+timing,Four alternating nonzero outputs,1,1,True,channel,6122877.78,0.0,0.0
+timing,Four alternating nonzero outputs,1,1,True,exact,4125314.74,0.0,0.0
+timing,Four alternating nonzero outputs,1,1,True,both,14795677.44,0.0,0.0
+timing,Four recorded motors,2,1,True,channel,13129876.53,5.882,0.0
+timing,Four recorded motors,2,1,True,both,15086704.53,0.0,0.0
+timing,Four recorded motors,2,1,True,exact,11666001.11,0.0,0.0
+timing,Four steady nonzero outputs,2,1,True,exact,14827189.58,0.0,0.0
+timing,Four steady nonzero outputs,2,1,True,both,14887170.81,0.0,0.0
+timing,Four steady nonzero outputs,2,1,True,channel,14966891.45,0.0,0.0
+timing,Four alternating nonzero outputs,2,1,True,exact,4093708.15,0.0,0.037
+timing,Four alternating nonzero outputs,2,1,True,channel,6029914.2,0.0,0.002
+timing,Four alternating nonzero outputs,2,1,True,both,14532468.99,0.0,0.0
+timing,Recorded 14 channels,2,1,True,exact,7589049.95,3.448,0.0
+timing,Recorded 14 channels,2,1,True,both,14824246.41,0.0,0.0
+timing,Recorded 14 channels,2,1,True,channel,14047497.61,0.0,0.0
+timing,Four steady nonzero outputs,3,1,True,channel,14914402.69,0.0,0.0
+timing,Four steady nonzero outputs,3,1,True,exact,15033130.74,0.0,0.0
+timing,Four steady nonzero outputs,3,1,True,both,15046947.41,0.0,0.0
+timing,Four alternating nonzero outputs,3,1,True,exact,4103950.46,0.0,0.0
+timing,Four alternating nonzero outputs,3,1,True,both,14829707.09,0.0,0.0
+timing,Four alternating nonzero outputs,3,1,True,channel,6118023.55,0.0,0.0
+timing,Recorded 14 channels,3,1,True,exact,7623044.1,0.0,0.0
+timing,Recorded 14 channels,3,1,True,both,14852099.15,0.0,0.0
+timing,Recorded 14 channels,3,1,True,channel,14191451.56,0.0,0.0
+timing,Four recorded motors,3,1,True,exact,11606216.03,0.0,0.0
+timing,Four recorded motors,3,1,True,both,14908805.6,0.0,0.0
+timing,Four recorded motors,3,1,True,channel,13050564.38,0.0,0.0
+timing,Four alternating nonzero outputs,4,1,True,both,14454746.15,0.0,0.0
+timing,Four alternating nonzero outputs,4,1,True,exact,4087098.91,0.0,0.0
+timing,Four alternating nonzero outputs,4,1,True,channel,6068981.98,0.0,0.0
+timing,Recorded 14 channels,4,1,True,exact,7635868.79,3.704,0.112
+timing,Recorded 14 channels,4,1,True,channel,14225903.25,0.0,0.0
+timing,Recorded 14 channels,4,1,True,both,14774716.21,0.0,0.0
+timing,Four recorded motors,4,1,True,both,14894043.84,0.0,0.0
+timing,Four recorded motors,4,1,True,channel,12815984.23,0.0,0.0
+timing,Four recorded motors,4,1,True,exact,11595773.22,0.0,0.0
+timing,Four steady nonzero outputs,4,1,True,both,14416063.11,6.667,0.0
+timing,Four steady nonzero outputs,4,1,True,exact,14900653.35,0.0,0.0
+timing,Four steady nonzero outputs,4,1,True,channel,14918548.53,0.0,0.0
+timing,Recorded 14 channels,5,1,True,both,14757644.3,0.0,0.0
+timing,Recorded 14 channels,5,1,True,exact,7687052.22,0.0,0.0
+timing,Recorded 14 channels,5,1,True,channel,14215089.03,0.0,0.0
+timing,Four recorded motors,5,1,True,channel,13099739.13,0.0,0.0
+timing,Four recorded motors,5,1,True,exact,11710840.58,0.0,0.0
+timing,Four recorded motors,5,1,True,both,15022225.95,6.667,0.0
+timing,Four steady nonzero outputs,5,1,False,both,15033883.18,0.0,0.0
+timing,Four steady nonzero outputs,5,1,False,channel,15205577.16,0.0,0.0
+timing,Four steady nonzero outputs,5,1,False,exact,15094859.49,7.143,0.0
+timing,Four steady nonzero outputs,5,2,True,both,15025686.94,0.0,0.0
+timing,Four steady nonzero outputs,5,2,True,channel,15170419.53,0.0,0.0
+timing,Four steady nonzero outputs,5,2,True,exact,15167502.98,0.0,0.0
+timing,Four alternating nonzero outputs,5,1,True,both,15033226.11,0.0,0.0
+timing,Four alternating nonzero outputs,5,1,True,channel,6130769.36,0.0,0.0
+timing,Four alternating nonzero outputs,5,1,True,exact,4116878.48,0.0,0.0
+timing,Four recorded motors,6,1,True,channel,12926487.22,0.0,0.0
+timing,Four recorded motors,6,1,True,exact,11643180.19,0.0,0.0
+timing,Four recorded motors,6,1,True,both,15065253.18,0.0,0.0
+timing,Four steady nonzero outputs,6,1,True,exact,15207780.92,0.0,0.308
+timing,Four steady nonzero outputs,6,1,True,both,15252127.58,0.0,0.0
+timing,Four steady nonzero outputs,6,1,True,channel,15186020.52,0.0,0.0
+timing,Four alternating nonzero outputs,6,1,True,channel,6183586.26,0.0,0.0
+timing,Four alternating nonzero outputs,6,1,True,exact,4114232.07,1.961,0.0
+timing,Four alternating nonzero outputs,6,1,True,both,14966914.42,0.0,0.0
+timing,Recorded 14 channels,6,1,True,channel,14182857.43,0.0,0.401
+timing,Recorded 14 channels,6,1,True,exact,7656670.88,0.0,0.0
+timing,Recorded 14 channels,6,1,True,both,14874326.62,0.0,0.0
+timing,Four steady nonzero outputs,7,1,True,exact,15021920.67,0.0,0.0
+timing,Four steady nonzero outputs,7,1,True,channel,15093934.62,0.0,0.0
+timing,Four steady nonzero outputs,7,1,True,both,15097167.24,0.0,0.0
+timing,Four alternating nonzero outputs,7,1,True,exact,4122949.41,0.0,0.0
+timing,Four alternating nonzero outputs,7,1,True,both,14943635.51,0.0,0.0
+timing,Four alternating nonzero outputs,7,1,True,channel,6072359.35,2.857,0.0
+timing,Recorded 14 channels,7,1,True,both,14705946.08,0.0,0.0
+timing,Recorded 14 channels,7,1,True,channel,14248241.19,0.0,0.0
+timing,Recorded 14 channels,7,1,True,exact,7640917.95,0.0,0.0
+timing,Four recorded motors,7,1,True,exact,11601158.36,0.0,0.0
+timing,Four recorded motors,7,1,True,both,14711733.57,0.0,0.0
+timing,Four recorded motors,7,1,True,channel,12899234.27,0.0,0.0
+timing,Four alternating nonzero outputs,8,1,True,both,14791060.66,0.0,0.0
+timing,Four alternating nonzero outputs,8,1,True,exact,4101112.73,0.0,0.0
+timing,Four alternating nonzero outputs,8,1,True,channel,5990037.06,0.0,0.0
+timing,Recorded 14 channels,8,1,True,channel,14167354.09,6.25,0.0
+timing,Recorded 14 channels,8,1,True,both,14672825.72,0.0,0.0
+timing,Recorded 14 channels,8,1,True,exact,7585412.27,3.571,0.0
+timing,Four recorded motors,8,1,True,channel,12794907.42,0.0,0.0
+timing,Four recorded motors,8,1,True,both,14822374.81,0.0,0.0
+timing,Four recorded motors,8,1,True,exact,11487124.84,0.0,0.0
+timing,Four steady nonzero outputs,8,1,True,both,14677129.01,0.0,0.0
+timing,Four steady nonzero outputs,8,1,True,exact,14995945.2,0.0,0.0
+timing,Four steady nonzero outputs,8,1,True,channel,14794480.23,0.0,0.0
+timing,Recorded 14 channels,9,1,True,channel,14187735.16,0.0,0.0
+timing,Recorded 14 channels,9,1,True,both,15060135.17,0.0,0.0
+timing,Recorded 14 channels,9,1,True,exact,7749368.45,0.0,0.0
+timing,Four recorded motors,9,1,True,both,14985720.58,0.0,0.0
+timing,Four recorded motors,9,1,True,exact,11629307.16,0.0,0.0
+timing,Four recorded motors,9,1,True,channel,12937297.22,0.0,0.0
+timing,Four steady nonzero outputs,9,1,False,channel,15033623.34,6.667,0.831
+timing,Four steady nonzero outputs,9,1,False,exact,14938778.46,0.0,2.975
+timing,Four steady nonzero outputs,9,1,False,both,14869194.85,0.0,0.0
+timing,Four steady nonzero outputs,9,2,True,channel,15107628.69,0.0,0.0
+timing,Four steady nonzero outputs,9,2,True,exact,14934870.88,0.0,0.0
+timing,Four steady nonzero outputs,9,2,True,both,14973641.7,0.0,0.0
+timing,Four alternating nonzero outputs,9,1,True,channel,6051622.94,2.857,0.0
+timing,Four alternating nonzero outputs,9,1,True,both,14972044.82,0.0,0.0
+timing,Four alternating nonzero outputs,9,1,True,exact,4140006.32,0.0,0.0
+timing,Four recorded motors,10,1,True,both,15008418.2,0.0,0.0
+timing,Four recorded motors,10,1,True,exact,11566294.38,0.0,0.226
+timing,Four recorded motors,10,1,True,channel,12957602.46,0.0,0.0
+timing,Four steady nonzero outputs,10,1,True,channel,14758915.32,0.0,0.0
+timing,Four steady nonzero outputs,10,1,True,both,14681933.64,0.0,0.0
+timing,Four steady nonzero outputs,10,1,True,exact,14945748.34,0.0,0.0
+timing,Four alternating nonzero outputs,10,1,True,channel,6107592.41,0.0,0.0
+timing,Four alternating nonzero outputs,10,1,True,both,14598907.32,0.0,0.0
+timing,Four alternating nonzero outputs,10,1,True,exact,4087542.07,0.0,0.002
+timing,Recorded 14 channels,10,1,True,exact,7644312.18,0.0,0.0
+timing,Recorded 14 channels,10,1,True,channel,14167950.56,0.0,0.0
+timing,Recorded 14 channels,10,1,True,both,14730498.65,0.0,0.0
+timing,Four steady nonzero outputs,11,1,True,both,14921478.72,0.0,0.0
+timing,Four steady nonzero outputs,11,1,True,channel,15031684.92,6.667,0.0
+timing,Four steady nonzero outputs,11,1,True,exact,15056114.24,0.0,0.0
+timing,Four alternating nonzero outputs,11,1,True,exact,4090469.36,1.923,0.0
+timing,Four alternating nonzero outputs,11,1,True,channel,6057292.43,2.941,0.781
+timing,Four alternating nonzero outputs,11,1,True,both,14687363.61,0.0,1.063
+timing,Recorded 14 channels,11,1,True,channel,14071395.41,0.0,0.0
+timing,Recorded 14 channels,11,1,True,exact,7661250.98,0.0,0.0
+timing,Recorded 14 channels,11,1,True,both,14738583.4,0.0,0.0
+timing,Four recorded motors,11,1,True,both,14807624.28,6.667,0.0
+timing,Four recorded motors,11,1,True,channel,12849023.21,0.0,0.0
+timing,Four recorded motors,11,1,True,exact,11528799.42,0.0,0.0
+timing,Four alternating nonzero outputs,12,1,True,both,14676330.0,0.0,0.0
+timing,Four alternating nonzero outputs,12,1,True,channel,6051973.64,0.0,0.0
+timing,Four alternating nonzero outputs,12,1,True,exact,4083986.54,0.0,0.0
+timing,Recorded 14 channels,12,1,True,both,14782785.81,0.0,0.0
+timing,Recorded 14 channels,12,1,True,exact,7612602.81,0.0,0.0
+timing,Recorded 14 channels,12,1,True,channel,14221380.45,0.0,0.0
+timing,Four recorded motors,12,1,True,exact,11654168.86,5.263,0.0
+timing,Four recorded motors,12,1,True,channel,13073076.74,0.0,0.423
+timing,Four recorded motors,12,1,True,both,15150044.94,0.0,0.0
+timing,Four steady nonzero outputs,12,1,False,channel,15035048.3,0.0,0.0
+timing,Four steady nonzero outputs,12,1,False,both,14641048.29,0.0,2.613
+timing,Four steady nonzero outputs,12,1,False,exact,14787800.74,6.25,2.699
+timing,Four steady nonzero outputs,12,2,True,channel,14859580.59,0.0,0.051
+timing,Four steady nonzero outputs,12,2,True,both,14828775.73,0.0,0.0
+timing,Four steady nonzero outputs,12,2,True,exact,14841577.89,0.0,0.0
+footprint-timing,Four steady nonzero outputs,1,1,True,pinned,14947767.47,0.0,0.0
+footprint-timing,Four steady nonzero outputs,1,1,True,exact,15148184.7,0.0,0.0
+footprint-timing,Four steady nonzero outputs,1,1,True,both,15202185.1,0.0,0.0
+footprint-timing,Recorded 14 channels,1,1,True,pinned,14747482.37,0.0,0.0
+footprint-timing,Recorded 14 channels,1,1,True,both,14731489.52,0.0,0.0
+footprint-timing,Recorded 14 channels,1,1,True,exact,7603917.95,3.571,0.0
+footprint-timing,Recorded 14 channels,2,1,False,pinned,14861401.36,0.0,2.501
+footprint-timing,Recorded 14 channels,2,1,False,exact,7662271.1,3.704,1.013
+footprint-timing,Recorded 14 channels,2,1,False,both,14947350.26,0.0,0.127
+footprint-timing,Recorded 14 channels,2,2,False,pinned,15188012.92,0.0,17.069
+footprint-timing,Recorded 14 channels,2,2,False,exact,7721922.91,0.0,11.356
+footprint-timing,Recorded 14 channels,2,2,False,both,14874321.76,0.0,0.001
+footprint-timing,Recorded 14 channels,2,3,True,pinned,14820265.92,0.0,0.651
+footprint-timing,Recorded 14 channels,2,3,True,exact,7683623.33,0.0,0.675
+footprint-timing,Recorded 14 channels,2,3,True,both,15079239.69,0.0,0.828
+footprint-timing,Four steady nonzero outputs,2,1,True,exact,15105312.95,0.0,0.0
+footprint-timing,Four steady nonzero outputs,2,1,True,both,15080502.84,0.0,0.0
+footprint-timing,Four steady nonzero outputs,2,1,True,pinned,15275724.58,0.0,0.0
+footprint-timing,Four steady nonzero outputs,3,1,True,both,14760179.7,0.0,0.0
+footprint-timing,Four steady nonzero outputs,3,1,True,exact,14847893.86,0.0,0.0
+footprint-timing,Four steady nonzero outputs,3,1,True,pinned,15054200.27,0.0,0.0
+footprint-timing,Recorded 14 channels,3,1,False,both,14817668.49,6.25,6.077
+footprint-timing,Recorded 14 channels,3,1,False,exact,7595112.15,0.0,0.0
+footprint-timing,Recorded 14 channels,3,1,False,pinned,14740205.66,0.0,0.0
+footprint-timing,Recorded 14 channels,3,2,False,both,14692098.36,0.0,0.0
+footprint-timing,Recorded 14 channels,3,2,False,exact,7629650.42,0.0,0.0
+footprint-timing,Recorded 14 channels,3,2,False,pinned,14749971.43,6.667,13.12
+footprint-timing,Recorded 14 channels,3,3,False,both,14704723.76,0.0,0.321
+footprint-timing,Recorded 14 channels,3,3,False,exact,7636576.49,0.0,6.015
+footprint-timing,Recorded 14 channels,3,3,False,pinned,14816801.34,0.0,1.483
+footprint-timing,Recorded 14 channels,4,1,True,pinned,14797300.5,0.0,0.0
+footprint-timing,Recorded 14 channels,4,1,True,exact,7610199.67,0.0,0.0
+footprint-timing,Recorded 14 channels,4,1,True,both,14750899.66,0.0,0.0
+footprint-timing,Four steady nonzero outputs,4,1,True,both,15298901.39,0.0,0.0
+footprint-timing,Four steady nonzero outputs,4,1,True,pinned,15024951.25,6.667,0.0
+footprint-timing,Four steady nonzero outputs,4,1,True,exact,15097065.73,0.0,0.0
+footprint-timing,Four steady nonzero outputs,5,1,True,exact,15031685.03,0.0,0.0
+footprint-timing,Four steady nonzero outputs,5,1,True,pinned,15186176.34,0.0,0.0
+footprint-timing,Four steady nonzero outputs,5,1,True,both,15029801.5,0.0,0.0
+footprint-timing,Recorded 14 channels,5,1,True,exact,7703201.93,0.0,0.0
+footprint-timing,Recorded 14 channels,5,1,True,pinned,14921830.36,0.0,0.0
+footprint-timing,Recorded 14 channels,5,1,True,both,14843789.18,0.0,0.0
+footprint-timing,Recorded 14 channels,6,1,True,exact,7665160.77,0.0,0.0
+footprint-timing,Recorded 14 channels,6,1,True,both,15100882.5,0.0,0.0
+footprint-timing,Recorded 14 channels,6,1,True,pinned,15129853.36,0.0,0.0
+footprint-timing,Four steady nonzero outputs,6,1,True,both,14936951.65,0.0,0.0
+footprint-timing,Four steady nonzero outputs,6,1,True,pinned,15299655.56,0.0,0.0
+footprint-timing,Four steady nonzero outputs,6,1,True,exact,15261600.16,0.0,0.0
+footprint-timing,Four steady nonzero outputs,7,1,False,pinned,14932556.02,7.143,0.0
+footprint-timing,Four steady nonzero outputs,7,1,False,both,15024991.51,0.0,0.0
+footprint-timing,Four steady nonzero outputs,7,1,False,exact,14998836.69,0.0,0.0
+footprint-timing,Four steady nonzero outputs,7,2,True,pinned,15260639.08,0.0,0.0
+footprint-timing,Four steady nonzero outputs,7,2,True,both,14908379.22,0.0,0.0
+footprint-timing,Four steady nonzero outputs,7,2,True,exact,14691691.08,0.0,0.0
+footprint-timing,Recorded 14 channels,7,1,True,both,14765804.42,0.0,0.0
+footprint-timing,Recorded 14 channels,7,1,True,exact,7698745.27,0.0,0.0
+footprint-timing,Recorded 14 channels,7,1,True,pinned,14793141.83,0.0,0.0
+footprint-timing,Recorded 14 channels,8,1,True,pinned,14738930.61,0.0,0.0
+footprint-timing,Recorded 14 channels,8,1,True,both,14595787.01,0.0,0.0
+footprint-timing,Recorded 14 channels,8,1,True,exact,7693268.79,3.279,0.0
+footprint-timing,Four steady nonzero outputs,8,1,True,both,14667936.98,0.0,0.0
+footprint-timing,Four steady nonzero outputs,8,1,True,exact,14704240.21,0.0,0.0
+footprint-timing,Four steady nonzero outputs,8,1,True,pinned,14758437.44,3.448,0.0
+footprint-timing,Four steady nonzero outputs,9,1,True,pinned,14740446.54,0.0,0.0
+footprint-timing,Four steady nonzero outputs,9,1,True,exact,14667640.08,0.0,0.0
+footprint-timing,Four steady nonzero outputs,9,1,True,both,14809804.76,0.0,0.0
+footprint-timing,Recorded 14 channels,9,1,True,both,15092652.92,0.0,0.0
+footprint-timing,Recorded 14 channels,9,1,True,pinned,14911957.6,0.0,0.0
+footprint-timing,Recorded 14 channels,9,1,True,exact,7750862.65,2.703,0.0
+footprint-timing,Recorded 14 channels,10,1,True,exact,7638627.54,0.0,0.0
+footprint-timing,Recorded 14 channels,10,1,True,both,14675618.37,0.0,0.0
+footprint-timing,Recorded 14 channels,10,1,True,pinned,14806464.87,0.0,0.0
+footprint-timing,Four steady nonzero outputs,10,1,True,pinned,15007125.65,0.0,0.0
+footprint-timing,Four steady nonzero outputs,10,1,True,both,14747154.76,0.0,0.0
+footprint-timing,Four steady nonzero outputs,10,1,True,exact,14832796.04,0.0,0.0
+footprint-timing,Four steady nonzero outputs,11,1,True,exact,14783604.37,0.0,0.0
+footprint-timing,Four steady nonzero outputs,11,1,True,both,14463606.41,0.0,0.0
+footprint-timing,Four steady nonzero outputs,11,1,True,pinned,14537658.03,0.0,0.0
+footprint-timing,Recorded 14 channels,11,1,True,both,14621032.56,0.0,0.0
+footprint-timing,Recorded 14 channels,11,1,True,pinned,14807749.64,0.0,0.0
+footprint-timing,Recorded 14 channels,11,1,True,exact,7692428.29,0.0,0.154
+footprint-timing,Recorded 14 channels,12,1,True,exact,7675534.17,0.0,0.0
+footprint-timing,Recorded 14 channels,12,1,True,pinned,15188016.44,0.0,0.0
+footprint-timing,Recorded 14 channels,12,1,True,both,14920317.12,0.0,0.0
+footprint-timing,Four steady nonzero outputs,12,1,True,exact,15241347.71,0.0,0.0
+footprint-timing,Four steady nonzero outputs,12,1,True,pinned,14887833.14,6.667,0.0
+footprint-timing,Four steady nonzero outputs,12,1,True,both,14919621.97,5.556,0.0

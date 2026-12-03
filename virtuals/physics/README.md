@@ -38,6 +38,22 @@ FastDyn prints the web viewer URL during startup:
 MAVCesium web viewer: open http://127.0.0.1:5000/mavcesium/
 ```
 
+## PWM logging
+
+The ArduPilot `write_channel` callback logs a channel's first pulse and changes
+of at least 25 units. A zero previous pulse also qualifies on the next write.
+The FMU applies its own threshold after clamping the four motor channels.
+Every callback still sends its value to the physics backend.
+
+By default, both loggers read `FASTDYN_DEBUG_PWM` when a pulse qualifies.
+For launches that set the environment before starting QEMU, build with
+`meson configure build -Dcache_pwm_debug=true` and rebuild the plugin.
+Both loggers then read their settings at initialization. The callback enables
+logging for any nonempty value other than `0`. The FMU also treats `false`,
+`off`, and `no` as disabled. These checks are case-sensitive.
+Use the default `-Dcache_pwm_debug=false` when an embedder changes the
+environment during execution.
+
 ## Modelica And FMU Layout
 
 Reusable Modelica dynamics live in the `modelica_models` submodule:
