@@ -343,6 +343,12 @@ class _Pin(Exception):
 _CALLER_SAVED = frozenset({"rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"})
 
 
+@lru_cache(maxsize=256)
+def _share_effect_names(names: frozenset[str]) -> frozenset[str]:
+    """Share common, immutable register and flag sets across decoded host ops."""
+    return names
+
+
 def _replace(op: "HostOp", **kw: Any) -> "HostOp":
     from dataclasses import replace
 
@@ -653,8 +659,10 @@ class _Builder:
         text = f"{m} {ci.op_str}".strip()
         kinds = tuple(SiteKind(s.kind).name for s in sites)
         common = dict(off=o, size=ci.size, text=text, block=block, insn=insn, ldst=ldk, exit=ex,
-                      regs_read=frozenset(rd), regs_written=frozenset(wr),
-                      regs_partial=frozenset(pw), flags_read=fr, flags_written=fw, sites=kinds,
+                      regs_read=_share_effect_names(frozenset(rd)),
+                      regs_written=_share_effect_names(frozenset(wr)),
+                      regs_partial=_share_effect_names(frozenset(pw)),
+                      flags_read=_share_effect_names(fr), flags_written=_share_effect_names(fw), sites=kinds,
                       site_auxs=tuple(int(s.aux) for s in sites))
         if other and m not in ("nop", "call", "ret") and not m.startswith("j"):
             self.pin(f"unsupported_register_class@{o:#x}")

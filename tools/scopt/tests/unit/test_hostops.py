@@ -350,3 +350,39 @@ def test_analysis_store_chain():
     assert lay["bound"]
     oc = st.get("obs-contract", s.snapshot_id).value
     assert oc.tb_start_cb_possible is True  # v1 RuntimeIdentity: unknown => true
+
+
+def test_effect_sets_are_shared_without_changing_analysis_hashes(monkeypatch):
+    import scopt.analysis.hostops as hostops
+    from scopt.analysis.store import value_digest
+    from scopt.formats.envlayout_v1 import EnvLayout
+    from tests.unit.test_native_splice_scm import _two_site_fixture
+
+    _, unit, _, arena = _two_site_fixture()
+    layout = EnvLayout.build(exe_sha256="sha256:" + "0" * 64, fields=(), sizes={},
+                             env_offset_in_cpu=0, neg_offset_in_cpustate=0)
+    with monkeypatch.context() as patch:
+        patch.setattr(hostops, "_share_effect_names", lambda names: names)
+        original = build_hostops(unit, layout, arena)
+    hostops._share_effect_names.cache_clear()
+    cold = build_hostops(unit, layout, arena)
+    warm = build_hostops(unit, layout, arena)
+    assert cold.ops and original == cold == warm
+    assert value_digest(original) == value_digest(cold) == value_digest(warm)
+    sets = [getattr(op, field) for result in (cold, warm) for op in result.ops
+            for field in ("regs_read", "regs_written", "regs_partial", "flags_read", "flags_written")]
+    assert all(type(names) is frozenset for names in sets)
+    assert len({id(names) for names in sets}) == len(set(sets)) < len(sets)
+
+
+def test_effect_sets_remain_bounded_across_compiler_generations():
+    from scopt.analysis.hostops import _share_effect_names
+
+    _share_effect_names.cache_clear()
+    registers = ("rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10")
+    for mask in range(1 << len(registers)):
+        names = frozenset(name for index, name in enumerate(registers) if mask & (1 << index))
+        assert _share_effect_names(names) == names
+    info = _share_effect_names.cache_info()
+    assert info.currsize == info.maxsize == 256
+    _share_effect_names.cache_clear()
