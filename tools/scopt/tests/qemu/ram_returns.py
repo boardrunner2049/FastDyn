@@ -35,7 +35,7 @@ def watchpoint(gdb, symbols, address, multiple):
     assert gdb.command(f"z3,{address:x},4") == "OK"
 
 
-def cli_replay(qemu, folder, elf, command, env, units, metadata, lookup):
+def cli_replay(qemu, folder, elf, command, env, units, metadata, lookup, *, grouped=False, specialize=True):
     """Import the real uninstrumented guest and replay a published CLI artifact."""
     from scopt.formats.bundle_v1 import identity_bundle
     from scopt.importer.import_cache import import_snapshot
@@ -81,17 +81,30 @@ def cli_replay(qemu, folder, elf, command, env, units, metadata, lookup):
                           bundle=identity_bundle(cfg, manifest), runtime_identity=lookup.source.runtime)
     args = [sys.executable, "-m", "scopt", "optimize", str(src.store_dir), "--pipeline", "b3",
             "--b3", "--qemu", str(qemu), "--elf", str(elf), "--store", str(folder / "outputs"),
-            "--semantic-exe", lookup.source.runtime["qemu_sha256"], "--lookup-ram-returns",
-            "--lookup-multi-ram-returns", "--json"]
+            "--semantic-exe", lookup.source.runtime["qemu_sha256"],
+            "--json"]
+    if not grouped:
+        args.append("--lookup-ram-returns")
+    if specialize:
+        args.append("--lookup-multi-ram-returns")
+    if grouped:
+        args.append("--group-stack-loads")
     if captured_helper_spec(lookup.source.run_info):
         args.append("--helper-spec")
     result = subprocess.run(args, stdout=subprocess.PIPE, text=True, check=True)
     receipt = json.loads(result.stdout)
-    assert receipt["status"] == "published" and receipt["lookup_multi_ram_returns"]["n_edits"] > 0, receipt
+    name = "group_stack_loads" if grouped else "lookup_multi_ram_returns"
+    assert receipt["status"] == "published" and receipt[name]["n_edits"] > 0, receipt
+    if grouped:
+        assert receipt[name]["stats"]["live_thumb"] == specialize
     cache = Path(receipt["artifact_dir"]) / "cache.sc"
-    assert receipt["lookup_ram_returns"]["n_edits"] == 0
-    run(command(cache), env)
-    return receipt["lookup_multi_ram_returns"]["n_edits"]
+    if not grouped:
+        assert receipt["lookup_ram_returns"]["n_edits"] == 0
+    from scopt.formats.sc_records import sparse_copy
+    disposable = folder / "cli-disposable.sc"
+    sparse_copy(cache, disposable)
+    run(command(disposable), env)
+    return receipt[name]["n_edits"]
 
 
 def check(qemu, folder, *, multiple=False, cli=False):

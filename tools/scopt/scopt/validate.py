@@ -3257,7 +3257,7 @@ def write_b3_files(stage: str | os.PathLike, snapshot: Any, link: Any) -> None:
     has_extension = getattr(link, "ext", None) is not None
     rewritten = has_extension and bool(link.grown or link.rewritten or link.rebound_lookup_slots
                                        or link.folded_helper_slots or link.multi_bl_slots or link.ram_bl_slots or link.memory_bl_slots
-                                       or link.ram_return_lookup_slots or link.multi_ram_return_lookup_slots
+                                       or link.ram_return_lookup_slots or link.multi_ram_return_lookup_slots or link.grouped_stack_load_sites
                                        or link.direct_b_slots or link.fallthrough_slots or link.conditional_b_slots or link.fp_bl_slots or link.spill_bl_slots or link.icount_entry_sites)
     if getattr(link, "firmware_regions", ()) and has_extension:
         from .formats.supercache import write_composed_cache
@@ -3308,6 +3308,7 @@ class B3PackageResult:
     chain_fp_bl: dict | None = None
     chain_spill_bl: dict | None = None
     lookup_multi_ram_returns: dict | None = None
+    group_stack_loads: dict | None = None
 
 
 #: V-rows whose body certifies B3/B4 edits (hostsym, facts, mutation suite). They
@@ -3481,7 +3482,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                scparse: Any = None, sc6parse: Any = None, allow_uncertified: bool = False,
                ledger_rows: Iterable[LedgerRow] = (),
                sidecar_extra: Mapping[str, Any] | None = None,
-               placement: Any = None, compile_only: bool = True, lookup_bindings=None, multi_bl=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, icount_entries=None,
+               placement: Any = None, compile_only: bool = True, lookup_bindings=None, multi_bl=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
                memory_bl=None, helper_tails=None, **vkw: Any) -> B3PackageResult:
     """Link ``plan`` (NativeLinker v2), check compiler/linker invariants and
     publish into ``store`` or write ``store/rejections/<candidate>.json``.
@@ -3548,12 +3549,13 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         led.emit("artifact", candidate_id, "compiled", "fail", f.reason, f.uid)
         return _reject_b3(store, candidate_id, f"failed:{f.reason}", led, link, None)
     public_rows = {}
-    if any(binding is not None for binding in (lookup_bindings, multi_bl, ram_bl, memory_bl, helper_tails, ram_returns, multi_ram_returns, icount_entries)):
+    if any(binding is not None for binding in (lookup_bindings, multi_bl, ram_bl, memory_bl, helper_tails, ram_returns, multi_ram_returns, grouped_loads, icount_entries)):
         from .o4_icount import rewrite_public_icount
         from .helper_tail import fold_helper_tails
         from .lookup_state_reuse import rebind_public
         from .multi_bl import chain_public
         from .ram_bl import chain_ram_public
+        from .grouped_stack_loads import group_stack_loads
         from .ram_returns import rebind_multi_ram_returns, rebind_ram_returns
 
         # Chaining proves against the untouched source body. Remaining exact
@@ -3576,6 +3578,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                 passes.append(("chain-spill-bl", memory_bl, chain_spill_public))
         passes.extend((("chain-ram-bl", ram_bl, chain_ram_public),
                        ("lookup-ram-returns", ram_returns, rebind_ram_returns),
+                       ("group-stack-loads", grouped_loads, group_stack_loads),
                        ("lookup-multi-ram-returns", multi_ram_returns, rebind_multi_ram_returns),
                        ("lookup-state-reuse", lookup_bindings, rebind_public),
                        ("fold-helper-tails", helper_tails, fold_helper_tails),
@@ -3591,8 +3594,10 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
             params = {"relocate_packed_bl": True} if name == "chain-multi-bl" and binding.append_packed else {}
             if name == "chain-memory-bl" and binding.preserve_layout:
                 params["preserve_memory_bl_layout"] = True
+            if name == "group-stack-loads":
+                params["live_thumb"] = binding.live_thumb
             stats.update(params)
-            kind = {"icount-entry-sfb": "entries", "lookup-ram-returns": "returns", "lookup-multi-ram-returns": "returns", "chain-direct-b": "branches", "chain-page-fallthrough": "fallthroughs",
+            kind = {"icount-entry-sfb": "entries", "lookup-ram-returns": "returns", "lookup-multi-ram-returns": "returns", "group-stack-loads": "returns", "chain-direct-b": "branches", "chain-page-fallthrough": "fallthroughs",
                     "chain-conditional-b": "conditional_branches"}.get(name, "calls")
             reason = f"proved_public_{kind}" if stats["public_sites"] else f"no_proved_public_{kind}"
             row = {"pass": name, "version": 1, "params_sha256": sha256_id(canonical_json(params)),

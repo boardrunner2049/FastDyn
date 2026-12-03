@@ -14,7 +14,7 @@ from .multi_bl import MultiBL, NO_JUMP, _chain_public, _may_redirect
 from .ram_bl import _load_paths
 
 
-def prepare_ram_returns(lookup, *, elf=None, prep=None, option="--lookup-ram-returns"):
+def prepare_ram_returns(lookup, *, elf=None, prep=None, option="--lookup-ram-returns", require_wrappers=True):
     source = lookup.source
     image, plan = resolve_for_snapshot(source, elf=elf, prep=prep)
     if image is None or not plan.modifiers_known or plan.virtuals_status not in {"absent", "empty", "verified"}:
@@ -23,7 +23,7 @@ def prepare_ram_returns(lookup, *, elf=None, prep=None, option="--lookup-ram-ret
     if (not ri or not 0 < ri.tb_ret_off < source.header.prologue_end or ri.code_address != source.header.code_address
             or ri.runtime_signature != source.header.runtime_signature):
         raise ValueError(f"{option} requires the capture-matched TCG dispatcher")
-    if not any(key[2] for key in lookup.wrappers):
+    if require_wrappers and not any(key[2] for key in lookup.wrappers):
         raise ValueError(f"{option} requires an authenticated live-Thumb lookup wrapper")
     modifiers = frozenset(item.vaddr for item in plan.entries if _may_redirect(item))
     return MultiBL(lookup, image, modifiers, "live_thumb_lookup", ri.code_address + ri.tb_ret_off)
@@ -48,34 +48,46 @@ def emit_ram_return(unit, tail, binding, last, limit, reasons, *, new_tb=None, m
     rec = ScRecord.from_bytes(moved.record)
     tc = binding.source.header.code_address + rec.tc_offset
     code = bytearray(moved.body[:rec.tc_size])
-    after_load = paths[0].after_load
-    shift = len(code) - after_load
+    start = paths[0].after_load
+    shift, cold_end = append_cold_suffix(code, tail, paths, start)
+    bind_live_lookup(code, tc, tail.off, wrapper[0])
+    return finish_return(unit, rec, last, tail, paths, start, shift, cold_end, code, limit, reasons, multiple=multiple)
 
-    # The existing TLB branches select the route. Keep each original helper
-    # and fault address. After its result move, resume from that exact load
-    # in a shared copy, even if a returning MMIO access changed the CPU key.
-    code.extend(code[after_load:tail.off])
+
+def lookup_call(tail, offset):
+    return tail.raw[:3] + b"\xff\x15" + pack("<i", tail.pool_slot_off - offset - 9) + b"\xff\xe0"
+
+
+def bind_live_lookup(code, tc, offset, wrapper):
+    code.extend(bytes(-(tc + len(code)) % 8))
+    slot = len(code)
+    code.extend(pack("<Q", wrapper))
+    code[offset + 5:offset + 9] = pack("<i", slot - offset - 9)
+
+
+def append_cold_suffix(code, tail, paths, start):
+    """Preserve every original scalar slow helper and its explicit fault address."""
+    shift = len(code) - start
+    code.extend(code[start:tail.off])
     for path in paths:
+        # After the original result move, resume from this load in the copy.
         ret = path.return_field
         code[ret:ret + 4] = pack("<i", path.after_load + shift - ret - 4)
         for field in path.branch_fields:
-            if field >= after_load:
+            if field >= start:
                 copied = field + shift
                 code[copied:copied + 4] = pack("<i", path.slow_start - copied - 4)
-    cold = len(code)
-    code.extend(tail.raw[:3] + b"\xff\x15" + pack("<i", tail.pool_slot_off - cold - 9) + b"\xff\xe0")
-    cold_end = len(code)
-    code.extend(bytes(-(tc + cold_end) % 8))
-    wrapper_slot = len(code)
-    code.extend(pack("<Q", wrapper[0]))
-    code[tail.off + 5:tail.off + 9] = pack("<i", wrapper_slot - tail.off - 9)
+    code.extend(lookup_call(tail, len(code)))
+    return shift, len(code)
 
+
+def finish_return(unit, rec, last, tail, paths, start, shift, cold_end, code, limit, reasons, *, multiple):
     # The copied suffix belongs entirely to the final guest instruction. Its
     # generic lookup returns inside this TB; the original rows and original
     # data fault/restore address keep their mappings.
     pcrel = is_pcrel(rec.cflags)
     rows = decode_search(unit.search, rec.icount, pcrel, pc=rec.pc)
-    if (rows[-1].host_end < tail.end or unit.insns[-1].host_start > after_load
+    if (rows[-1].host_end < tail.end or unit.insns[-1].host_start > start
             or any(unit.search[rows.nbytes:])):
         reasons["unmatched_guest_restore_range"] += 1
         return None
@@ -87,7 +99,7 @@ def emit_ram_return(unit, tail, binding, last, limit, reasons, *, new_tb=None, m
         if (pcrel or rows[-1].words != unit.insns[-1].words or rows[-1].words[0] != last.vaddr
                 or any(unwind(rows, p.after_load) != expected for p in paths)
                 or any(unwind(extended, p.after_load + shift) != expected for p in paths)
-                or unwind(extended, cold + 9) != expected):
+                or unwind(extended, cold_end - 2) != expected):
             reasons["unmatched_guest_restore_range"] += 1
             return None
     search = encode_search(extended, pcrel, pc=rec.pc)
