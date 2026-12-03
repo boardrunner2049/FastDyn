@@ -150,6 +150,9 @@ class UnitLink:
     native_unit: TBUnit | None = field(default=None, repr=False)  # enlarged, before relocation
     retired_exit_chunk: S.TbChunk | None = field(default=None, repr=False)
 
+    # Source-proved constant-pool updates from earlier public linker passes.
+    rebound_helper_slots: tuple[tuple[int, int, int], ...] = ()  # slot, original target, final target
+
     @property
     def in_slot(self) -> int:
         return self.slot if self.input_slot is None else self.input_slot
@@ -1582,6 +1585,7 @@ class LinkResultV2(LinkResult):
     firmware_table_size: int = 0
     rebound_lookup_slots: int = 0
     folded_helper_slots: int = 0
+    relaxed_helper_calls: int = 0
     multi_bl_slots: int = 0
     ram_bl_slots: int = 0
     ram_return_lookup_slots: int = 0

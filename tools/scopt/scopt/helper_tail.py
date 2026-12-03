@@ -77,11 +77,12 @@ def _resolve(image, binary, module, maps, masks):
     return targets
 
 
-def prepare_helper_tails(snapshot, qemu=None):
+def captured_helper_elf(snapshot, qemu=None):
+    """Authenticate one x86-64 QEMU executable and the captures that supplied its helper addresses."""
     runtime = snapshot.runtime or {}
     module = (runtime.get("qemu_exe_stat") or {}).get("path")
     if not module:
-        raise ValueError("helper tail calls need the capturing QEMU identity")
+        raise ValueError("public helper calls need the capturing QEMU identity")
     exe = Path(qemu or module)
     binary = exe.read_bytes()
     if sha256_id(binary) != runtime.get("qemu_sha256"):
@@ -93,10 +94,14 @@ def prepare_helper_tails(snapshot, qemu=None):
     directory = Path(snapshot.path)
     meta = json.loads((directory / "snapshot.json").read_bytes())
     if meta["snapshot_id"] != snapshot.snapshot_id:
-        raise ValueError("helper tail calls need the original capture")
+        raise ValueError("public helper calls need the original capture")
     masks, maps = signatures(directory, meta, runtime, image)
-    return HelperTailBindings(snapshot, Path(module).name,
-                              _resolve(image, binary, module, maps, masks))
+    return image, binary, module, masks, maps
+
+
+def prepare_helper_tails(snapshot, qemu=None):
+    image, binary, module, masks, maps = captured_helper_elf(snapshot, qemu)
+    return HelperTailBindings(snapshot, Path(module).name, _resolve(image, binary, module, maps, masks))
 
 
 def _slot_edits(unit, bindings, refusals):
@@ -194,7 +199,9 @@ def fold_helper_tails(link, bindings):
                 callees[target.wrapper] += len(calls)
                 sites += len(calls)
                 changed.append((linked.uid, slot, calls, target.wrapper, target.destination, target.address))
-            linked = replace(linked, body=bytes(body))
+            linked = replace(linked, body=bytes(body), rebound_helper_slots=tuple(
+                (slot, int.from_bytes(unit.code[slot:slot + 8], "little"), target.address)
+                for slot, _, target in edits))
             affected.append(linked.uid)
         output.append(linked)
     link.units = tuple(output)

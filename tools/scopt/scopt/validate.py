@@ -3256,7 +3256,7 @@ def write_b3_files(stage: str | os.PathLike, snapshot: Any, link: Any) -> None:
     parts = [(u.record, u.body) for u in link.units]
     has_extension = getattr(link, "ext", None) is not None
     rewritten = has_extension and bool(link.grown or link.rewritten or link.rebound_lookup_slots
-                                       or link.folded_helper_slots or link.multi_bl_slots or link.ram_bl_slots or link.memory_bl_slots
+                                       or link.folded_helper_slots or link.relaxed_helper_calls or link.multi_bl_slots or link.ram_bl_slots or link.memory_bl_slots
                                        or link.ram_return_lookup_slots or link.multi_ram_return_lookup_slots or link.grouped_stack_load_sites
                                        or link.direct_b_slots or link.fallthrough_slots or link.conditional_b_slots or link.fp_bl_slots or link.spill_bl_slots or link.icount_entry_sites)
     if getattr(link, "firmware_regions", ()) and has_extension:
@@ -3297,6 +3297,7 @@ class B3PackageResult:
     publish_status: str | None = None  # created | exists (published only)
     lookup_state_reuse: dict | None = None
     fold_helper_tails: dict | None = None
+    relax_helper_calls: dict | None = None
     icount_entry_sfb: dict | None = None
     chain_multi_bl: dict | None = None
     chain_ram_bl: dict | None = None
@@ -3483,7 +3484,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                ledger_rows: Iterable[LedgerRow] = (),
                sidecar_extra: Mapping[str, Any] | None = None,
                placement: Any = None, compile_only: bool = True, lookup_bindings=None, multi_bl=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
-               memory_bl=None, helper_tails=None, **vkw: Any) -> B3PackageResult:
+               memory_bl=None, helper_tails=None, helper_calls=None, **vkw: Any) -> B3PackageResult:
     """Link ``plan`` (NativeLinker v2), check compiler/linker invariants and
     publish into ``store`` or write ``store/rejections/<candidate>.json``.
 
@@ -3549,9 +3550,10 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         led.emit("artifact", candidate_id, "compiled", "fail", f.reason, f.uid)
         return _reject_b3(store, candidate_id, f"failed:{f.reason}", led, link, None)
     public_rows = {}
-    if any(binding is not None for binding in (lookup_bindings, multi_bl, ram_bl, memory_bl, helper_tails, ram_returns, multi_ram_returns, grouped_loads, icount_entries)):
+    if any(binding is not None for binding in (lookup_bindings, multi_bl, ram_bl, memory_bl, helper_tails, helper_calls, ram_returns, multi_ram_returns, grouped_loads, icount_entries)):
         from .o4_icount import rewrite_public_icount
         from .helper_tail import fold_helper_tails
+        from .helper_relax import relax_helper_calls
         from .lookup_state_reuse import rebind_public
         from .multi_bl import chain_public
         from .ram_bl import chain_ram_public
@@ -3582,7 +3584,8 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                        ("lookup-multi-ram-returns", multi_ram_returns, rebind_multi_ram_returns),
                        ("lookup-state-reuse", lookup_bindings, rebind_public),
                        ("fold-helper-tails", helper_tails, fold_helper_tails),
-                       ("icount-entry-sfb", icount_entries, rewrite_public_icount)))
+                       ("icount-entry-sfb", icount_entries, rewrite_public_icount),
+                       ("relax-helper-calls", helper_calls, relax_helper_calls)))
         for name, binding, apply in passes:
             if binding is None:
                 continue

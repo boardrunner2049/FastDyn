@@ -209,7 +209,8 @@ def rebind_public(link, bindings):
             body[slot:slot + 8] = address.to_bytes(8, "little")
             symbols_used[symbol] += 1
             rows.append((unit.uid, call, slot, symbol))
-        outputs.append(replace(linked, body=bytes(body)))
+        outputs.append(replace(linked, body=bytes(body), rebound_helper_slots=tuple(
+            (slot, bindings.helper, target[0]) for slot, _, target in edits)))
     link.units = tuple(outputs)
     link.rebound_lookup_slots = len(rows)
     if rows and link.ext is not None:
