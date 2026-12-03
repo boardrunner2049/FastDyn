@@ -3298,6 +3298,7 @@ class B3PackageResult:
     lookup_state_reuse: dict | None = None
     fold_helper_tails: dict | None = None
     relax_helper_calls: dict | None = None
+    relax_region_helper_calls: dict | None = None
     icount_entry_sfb: dict | None = None
     chain_multi_bl: dict | None = None
     chain_ram_bl: dict | None = None
@@ -3484,7 +3485,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                ledger_rows: Iterable[LedgerRow] = (),
                sidecar_extra: Mapping[str, Any] | None = None,
                placement: Any = None, compile_only: bool = True, lookup_bindings=None, multi_bl=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
-               memory_bl=None, helper_tails=None, helper_calls=None, **vkw: Any) -> B3PackageResult:
+               memory_bl=None, helper_tails=None, helper_calls=None, region_calls=None, **vkw: Any) -> B3PackageResult:
     """Link ``plan`` (NativeLinker v2), check compiler/linker invariants and
     publish into ``store`` or write ``store/rejections/<candidate>.json``.
 
@@ -3549,11 +3550,14 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         f = link.failures[0]
         led.emit("artifact", candidate_id, "compiled", "fail", f.reason, f.uid)
         return _reject_b3(store, candidate_id, f"failed:{f.reason}", led, link, None)
+    if region_calls is not None and region_calls is not helper_calls:
+        raise ValueError("private helper calls require the active public helper-call binding")
     public_rows = {}
     if any(binding is not None for binding in (lookup_bindings, multi_bl, ram_bl, memory_bl, helper_tails, helper_calls, ram_returns, multi_ram_returns, grouped_loads, icount_entries)):
         from .o4_icount import rewrite_public_icount
         from .helper_tail import fold_helper_tails
         from .helper_relax import relax_helper_calls
+        from .region_helper_relax import relax_region_helper_calls
         from .lookup_state_reuse import rebind_public
         from .multi_bl import chain_public
         from .ram_bl import chain_ram_public
@@ -3585,7 +3589,8 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                        ("lookup-state-reuse", lookup_bindings, rebind_public),
                        ("fold-helper-tails", helper_tails, fold_helper_tails),
                        ("icount-entry-sfb", icount_entries, rewrite_public_icount),
-                       ("relax-helper-calls", helper_calls, relax_helper_calls)))
+                       ("relax-helper-calls", helper_calls, relax_helper_calls),
+                       ("relax-region-helper-calls", region_calls, relax_region_helper_calls)))
         for name, binding, apply in passes:
             if binding is None:
                 continue
@@ -3602,12 +3607,14 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
             stats.update(params)
             kind = {"icount-entry-sfb": "entries", "lookup-ram-returns": "returns", "lookup-multi-ram-returns": "returns", "group-stack-loads": "returns", "chain-direct-b": "branches", "chain-page-fallthrough": "fallthroughs",
                     "chain-conditional-b": "conditional_branches"}.get(name, "calls")
-            reason = f"proved_public_{kind}" if stats["public_sites"] else f"no_proved_public_{kind}"
+            scope = "private" if name == "relax-region-helper-calls" else "public"
+            count = stats[scope + "_sites"]
+            reason = f"proved_{scope}_{kind}" if count else f"no_proved_{scope}_{kind}"
             row = {"pass": name, "version": 1, "params_sha256": sha256_id(canonical_json(params)),
-                   "outcome": "candidate" if stats["public_sites"] else "no_change",
+                   "outcome": "candidate" if count else "no_change",
                    "reason": reason,
                    "affected": stats.pop("affected"), "edit_digest": digest,
-                   "n_edits": stats["public_sites"], "duration_s": time.monotonic() - started,
+                   "n_edits": count, "duration_s": time.monotonic() - started,
                    "stats": stats}
             public_rows[name.replace("-", "_")] = row
             led.emit("artifact", candidate_id, "compiled", row["outcome"], row["reason"], digest)
@@ -3669,10 +3676,18 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         if link.ext is not None:
             sidecar["x_ext_artifact_id8"] = bytes(link.ext.artifact_id8).hex()
         if link.firmware_regions:
-            from .formats.supercache import read_region_directory
+            from .formats.supercache import build_directory, read_region_directory
 
-            sidecar["x_firmware_artifact_id8"] = \
-                read_region_directory(stage / "cache.sc").artifact_id8.hex()
+            directory = read_region_directory(stage / "cache.sc")
+            if region_calls is not None:
+                # Check the emitted member code and search hashes, edge fields
+                # and SC7 identity even on the compile-only publication path.
+                offsets = {unit.uid: unit.new_tb_offset for unit in link.units}
+                expected = replace(build_directory(link, offsets), composed=link.ext is not None)
+                if directory != expected:
+                    return _reject_b3(store, candidate_id, "failed:private_member_readback",
+                                      led, link, None)
+            sidecar["x_firmware_artifact_id8"] = directory.artifact_id8.hex()
         for k, x in (sidecar_extra or {}).items():
             if not k.startswith("x_"):
                 raise ValueError(f"sidecar_extra key {k!r} must start with 'x_'")
