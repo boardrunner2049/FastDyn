@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import lru_cache
+from threading import local
 
 import capstone
 from capstone import arm as A
@@ -47,10 +47,17 @@ _ALIASES = {"sb": "r9", "sl": "r10", "fp": "r11", "ip": "r12", "r13": "sp", "r14
 RETURN_CLASSES = ("bx_lr", "pop_pc", "ldm_sp_pc", "ldr_pc_sp")
 
 
-@lru_cache(maxsize=1)
+_decoders = local()
+
+
 def _md() -> capstone.Cs:
-    md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB | capstone.CS_MODE_MCLASS)
-    md.detail = True
+    # Capstone tracks Thumb IT conditions on the native decoder handle during
+    # disassembly. Parallel WHOPR workers must each own their active handle.
+    md = getattr(_decoders, "thumb", None)
+    if md is None:
+        md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB | capstone.CS_MODE_MCLASS)
+        md.detail = True
+        _decoders.thumb = md
     return md
 
 
