@@ -1,6 +1,6 @@
 # Limit NVIC scans to external interrupt lines that could be active
 
-Kernbench with full O4 ran **29.60% faster** on the FastDyn Cortex-M4 board configured with 240 external IRQs when QEMU limited how many interrupt vectors it examined. The paired 95% interval was **+25.01% to +34.36%**. On the 32-line board used for the stock-QEMU comparison, the same experiment measured **+1.81% [−1.94%, +5.70%]**. Both percentages compare the option on and off in the same FastDyn executable. The option is off by default. [QEMU implementation](https://github.com/boardrunner2049/qemu/commit/51ae96fed4afb2bfb05538c27c509d3d98c1c34f)
+Kernbench with full O4 ran **29.60% faster** on the FastDyn Cortex-M3 board configured with 240 external IRQs when QEMU limited how many interrupt vectors it examined. The paired 95% interval was **+25.01% to +34.36%**. On the 32-line board used for the stock-QEMU comparison, the same experiment measured **+1.81% [−1.94%, +5.70%]**. An independent quiet-core confirmation on the 32-line board gave **+4.37% [+3.77%, +4.98%]**. All percentages compare the option on and off in the same FastDyn executable. The option is off by default. [QEMU implementation](https://github.com/boardrunner2049/qemu/commit/51ae96fed4afb2bfb05538c27c509d3d98c1c34f)
 
 ## Kernbench throughput
 
@@ -16,6 +16,12 @@ Each arm sent and checked 90,000 records between two FreeRTOS tasks. The timer m
 The O4 arms used the same FirmBOLT guest, four WHOPR partitions, maximal native helper inlining, LLVM helper specialization, near cache placement and post-link public helper-call relaxation. Each geometry had its own training, profile and sealed O4 publication. The on/off arms for a given geometry restored the identical cache. All 12 final-input checks activated 39 regions, incurred zero guest hash checks and translated zero additional TBs. The board clock was 25 MHz throughout.
 
 The worker and observer ran on CPUs 25 and 11. The secondary selection required zero major faults, mean host memory pressure at most 1%, both physical siblings at most 20% busy, and at most five percentage points of within-pair difference on each sibling. Only the 240-line plain configuration had a full qualifying three-input block, which gave +26.91%. In 32-line O4 block 2, input 3, the worker's physical sibling went from 35.8% busy with the option off to 100% with it on. The guest work window grew from 1,201 to 1,982 ms. This host variability limits the precision of the smaller-board estimate. The timed workload is Kernbench; ArduCopter task throughput requires its own flight comparison.
+
+## Independent confirmation on the 32-line board
+
+A separate full-O4 run measured **+4.37% [+3.77%, +4.98%]** on the 32-line board across eight qualified blocks. It used the identical Kernbench ELF, sealed cache, QEMU and three final inputs on a different physical core. The first attempt from every block and input gave **+2.87% [−0.68%, +6.54%]**.
+
+We registered this comparison after the initial 32-line result. QEMU ran on CPU 17 and the marker observer on its physical sibling CPU 1. Each matched pair waited for a quiet sibling and low memory pressure before starting. A failed pair repeated in its original order, up to eight attempts. Both arms needed zero major faults, at most 1% mean memory pressure and at most 20% busy time on the physical sibling, with a maximum five-point difference between arms. All 24 required pairs qualified within 32 attempts. [Every original and repeated pair](2026-12-03-kernbench-nvic-32-confirmation.csv)
 
 ## Why the board size changes the gain
 
@@ -45,6 +51,6 @@ Pass `-global armv7m_nvic.bounded-scan=on` to QEMU. A FastDyn TOML configuration
 "armv7m_nvic.bounded-scan" = "on"
 ```
 
-The guest fixture checks disabled pending interrupt lines, byte enables across register-word boundaries, and nested preemption while a high interrupt remains active after software disables it. Twelve cases passed on the original executable and both option settings. Four real migrations passed, including original to enabled and enabled to original. Before resuming the destination, qtest observed exception 255 active with its enable bit clear. Removing the enable-update code or omitting disabled-active vectors from migration caused the relevant guest assertion to fail. Two Cortex-M33 boards retained all 140 configured vector slots in both modes. [Reproduce the interrupt and migration checks](../experiments/nvic_scan/fixture.py)
+The separate Cortex-M4 guest fixture checks disabled pending interrupt lines, byte enables across register-word boundaries, and nested preemption while a high interrupt remains active after software disables it. Twelve cases passed on the original executable and both option settings. Four real migrations passed, including original to enabled and enabled to original. Before resuming the destination, qtest observed exception 255 active with its enable bit clear. Removing the enable-update code or omitting disabled-active vectors from migration caused the relevant guest assertion to fail. Two Cortex-M33 boards retained all 140 configured vector slots in both modes. [Reproduce the interrupt and migration checks](../experiments/nvic_scan/fixture.py)
 
 The matched QEMU SHA-256 was `f66507d7f1feacda7d06b658e6b9c462d20b2853460a9b0b73bf5303ca7e758c`. Before substituting the NVIC object, relinking reproduced the previous FreeRTOS release executable byte for byte (`3c8cbe39…`). The NVIC device size and existing member offsets matched. The original study design digest was `e91d08a86796b26e40736025be0d7f0558e8139e8c899cadfbb3d31bcdfe497d`.

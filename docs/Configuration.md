@@ -148,6 +148,19 @@ That gives the firmware a 1 ms board tick. With `icount.sleep = false`, QEMU is
 advanced by instruction-counted simulation time rather than wall time, which is
 the path used for faster-than-realtime campaigns.
 
+On Cortex-M boards without the security extension, QEMU can limit its NVIC priority
+and return-to-base scans to interrupt lines that could be active. The setting
+defaults to off. It helps most when a board exposes many external lines and
+the firmware uses only a few. Set the QEMU device property in the run configuration.
+
+```toml
+[Machine.globals]
+"armv7m_nvic.bounded-scan" = "on"
+```
+
+The controller keeps disabled pending lines visible to the guest and restores
+active lines across migration. [Kernbench measurements and regression fixture](../tools/trebuchet/results/2026-12-03-kernbench-nvic-scan.md)
+
 ## Memory
 
 Memory banks map to QEMU `memory-backend-*` objects. Swarm runs override the RAM
