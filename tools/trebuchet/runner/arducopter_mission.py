@@ -64,6 +64,12 @@ def flight(config, repo, work, output, timeout=440, at_landing=None, on_mark=Non
     if machine["icount"].get("sleep") or machine["icount"].get("align"):
         raise ValueError("the Courbet timing comparison runs without host-clock pacing")
     marks, samples, items, altitudes = {}, [(0.0, 0.0)], [], []
+    helper_shutdown = cfg["Run"]["processes"]["mission"].get("terminate_run_on_exit", False)
+    required_marks = set(MARKERS.values())
+    if cfg.get("FMU", {}).get("auto_build") is False:
+        # The frontend emits this marker only when preparing/building an FMU.
+        # Prebuilt models must still load and advance on simulator ticks.
+        required_marks.remove("fmu")
     with (work.parent / (work.name + ".lock")).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         for bank in cfg["Memory"].values():
@@ -105,7 +111,11 @@ def flight(config, repo, work, output, timeout=440, at_landing=None, on_mark=Non
                         items.append(int(m[1]))
                     if m := re.search(r"FMU timing: sim=([\d.]+)s wall_since_init=([\d.]+)s", s):
                         samples.append((float(m[1]), float(m[2])))
-                    if "helper.mission.exited exit_code=0" in s and "landing" in marks:
+                    # A helper that does not terminate the emulator has no
+                    # supervisor exit event. Its landing message is flushed.
+                    completed = ("helper.mission.exited exit_code=0" in s if helper_shutdown else
+                                 "[mission] final landing confirmed near ground" in s)
+                    if completed and "landing" in marks:
                         if at_landing:
                             at_landing(proc.pid, Path(machine["qmp_socket"]))
                         qmp(machine["qmp_socket"], "quit")
@@ -117,7 +127,7 @@ def flight(config, repo, work, output, timeout=440, at_landing=None, on_mark=Non
                     stop(signal.SIGKILL)
                     proc.wait()
     timed = all(t1 > t0 and w1 > w0 for (t0, w0), (t1, w1) in zip(samples, samples[1:]))
-    valid = (status == 0 and marks.keys() >= set(MARKERS.values())
+    valid = (status == 0 and marks.keys() >= required_marks
              and max(altitudes, default=0) >= 10 and set(range(1, 6)).issubset(items)
              and timed and samples[-1][0] >= 140
              and marks["upload"] < marks["armed"] < marks["mission_start"] < marks["landing"])

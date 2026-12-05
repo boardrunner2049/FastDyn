@@ -4,14 +4,21 @@
 Virtual addresses are read from the ELF so the configuration always matches the image.
 Environment: TREBUCHET_FASTDYN (the FastDyn checkout), ARM_PREFIX (default arm-none-eabi-).
 """
-import os, re, subprocess, sys
+import argparse, json, os, re, subprocess
 from freertos_board import CPU, EXTERNAL_IRQS, FASTDYN_MACHINE, INPUT_ADDRESS, SYSCLK_HZ
 
 TC = os.environ.get("ARM_PREFIX", "arm-none-eabi-")
 F = os.environ["TREBUCHET_FASTDYN"]
 Q = os.environ.get("TREBUCHET_QEMU", f"{F}/third_party/common/qemu/build/qemu-system-arm")
-elf, out, name = sys.argv[1:4]
-cache = "--no-cache" not in sys.argv
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('elf')
+parser.add_argument('out')
+parser.add_argument('name')
+parser.add_argument('--no-cache', action='store_true')
+parser.add_argument('--plugin', default=f'{F}/build/libfastdyn.so')
+args = parser.parse_args()
+elf, out, name = args.elf, args.out, args.name
+cache = not args.no_cache
 
 def nm():
     r = {}
@@ -58,7 +65,7 @@ L += ["icount = { shift = 0, sleep = false, align = false }", 'display = "none"'
       "monitor_port = 0", 'qmp_socket = "qmp.sock"', 'log_file = "qemu.log"', 'log_options = "none"',
       "coverage = false", "finline = 'None'", "", "[Device]", "[Device.Models]", "", "[CPU]", "[[CPU.cpu0]]",
       'arch = "arm"', f'machine = "{FASTDYN_MACHINE}"', f'cpu = "{CPU}"', f'binary = "{elf}"',
-      f'plugin_library = "{F}/build/libfastdyn.so"', 'init_nsvtor = "0x0"', "",
+     f'plugin_library = {json.dumps(args.plugin)}', 'init_nsvtor = "0x0"', "",
       "[CPU.cpu0.plugins.introspection]", "enabled = false"]
 for addr, instr, args in v:
     L += ["", "[[CPU.cpu0.virtuals]]", f'at = "0x{addr:08x}"', f'instruction = "{instr}"']

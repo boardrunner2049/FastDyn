@@ -68,14 +68,16 @@ def build(args):
     if args.library_dir:
         flags += ",-L," + str(args.library_dir.resolve(strict=True))
     hwdef = work / "copter-o0.hwdef"
-    hwdef.write_text(f"env OPTIMIZE -O0\nenv LINKFLAGS {flags}\n")
+    # Waf also regenerates ldscript.ld during the build. Set the linkable
+    # capacity at its source and retain the CubeBlack physical-board flags.
+    hwdef.write_text(f"env OPTIMIZE -O0\nenv LINKFLAGS {flags}\nFLASH_USE_MAX_KB 4096\n")
     run(source, "./waf", "configure", "--board", "CubeBlack", "--debug-symbols",
         "--no-submodule-update", "--extra-hwdef", str(hwdef))
     board = source / "build/CubeBlack"
     # The simulated board maps ROM across this range. Leave physical-board
     # feature flags, boot address and RAM layout at their upstream values.
-    replace_once(board / "ldscript.ld", "org = 0x08004000, len = 2032K",
-                 "org = 0x08004000, len = 4080K")
+    if "org = 0x08004000, len = 4080K" not in (board / "ldscript.ld").read_text():
+        raise ValueError("unexpected Courbet simulated flash origin or capacity")
     run(source, "./waf", f"-j{args.jobs}", "--targets=bin/arducopter")
     elf = board / "bin/arducopter"
     verify(elf)
