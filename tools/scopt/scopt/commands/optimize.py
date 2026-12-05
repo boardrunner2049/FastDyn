@@ -117,6 +117,7 @@ def _splice_generation(snap, stage, store, views, params):
     res = optimize(snap, stage, intermediate, profiles=views, params=params)
     doc = res.to_json()
     doc["passes"] = [p.to_json() for p in res.candidate.passes]
+    doc["convergence"] = dict(res.candidate.convergence)
     if not res.published or any(p["outcome"] == "failed" for p in doc["passes"]):
         raise PipelineError(f"native prefix rejected: {res.reason or doc['passes']}")
     if res.output_snapshot is None:
@@ -126,7 +127,8 @@ def _splice_generation(snap, stage, store, views, params):
                       "output_snapshot": compiled.snapshot_id,
                       "artifact_dir": str(res.artifact_dir), "artifact_id": res.artifact_id,
                       "assurance": "compiler-produced/user-vouched", "audited": False,
-                      "passes": doc["passes"], "validation": doc["validation"]}
+                      "passes": doc["passes"], "validation": doc["validation"],
+                      "convergence": doc["convergence"]}
 
 
 def _helper_prefix_profiles(views, source, compiled):
@@ -270,7 +272,7 @@ def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, helpers, t
 
 #: Frozen revisions, the current alias and the layout comparison all require the
 #: packaged pipeline, the sealed runtime preflight and the complete stage gate.
-O4_PIPELINE_NAME = re.compile(r"O4(?:-r\d+|-layout|-irq)?")
+O4_PIPELINE_NAME = re.compile(r"O4(?:-r\d+|-layout|-irq|-public)?")
 #: capability -> (flag, environment variable) of its explicit allowlist.
 _O4_ALLOWLISTS = {"semantic": ("--semantic-exe", "SCOPT_SEMANTIC_EXES"),
                   "trusted_v7": ("--v7-trusted-exe", "SCOPT_V7_TRUSTED_EXES"),
@@ -374,7 +376,7 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
     if pl.name == "O4-irq":
         if run_info is None or not icount:
             problems.append("O4-irq requires a capture with instruction counting enabled")
-    elif icount or ordinary:
+    elif icount or (ordinary and not pl.fixed_point):
         problems.append(
             ("the snapshot was captured with icount on (or has no run info)" if icount else
              "the snapshot is not a sealed whole-firmware capture (CF_PCREL entry keys)")
@@ -501,8 +503,11 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
               help="Keep otherwise relocated --chain-memory-bl callers in place when their local literal pool permits.")
 @click.option("--icount-entry-sfb", is_flag=True,
               help="Rewrite eligible public icount entries after O4-irq linking using the split budget and IRQ checks.")
+@click.option("--chain-private-memory-bl", is_flag=True,
+              help="Route proved residual private memory callers through recoverable, chainable public TBs.")
 @click.option("--chain-memory-bl", is_flag=True,
-              help="Chain direct calls after verified guest memory operations on supported Cortex-M4 runtimes.")
+              help="Chain calls after guest memory operations under one cache-wide Cortex-M3/M4 specialization. "
+                   "Requires a complete cold capture with no MPU/debug/unsupported-mode history.")
 @click.option("--chain-spill-bl", is_flag=True,
               help="Extend memory or FP call chaining across proved x86-64 TCG spill/reload pairs.")
 @click.option("--chain-fp-bl", is_flag=True,
@@ -598,7 +603,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                  helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None,
                  o4_runtime=None, helper_site_profile=None, helper_spec=None, lookup_state_reuse=False,
                  lookup_ram_returns=False, lookup_multi_ram_returns=False, group_stack_loads=False, fold_helper_tails=False, relax_helper_calls=False, relax_region_helper_calls=False, icount_entry_sfb=False,
-                 chain_multi_bl=False, chain_ram_bl=False, chain_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False,
+                 chain_multi_bl=False, chain_ram_bl=False, chain_memory_bl=False, chain_private_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False,
                  chain_direct_b=False, chain_page_fallthrough=False, chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False):
     """Run PIPELINE on SNAPSHOT, link, check loadability, and publish the artifact.
 
@@ -617,6 +622,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     chain_multi_bl = chain_multi_bl or relocate_packed_bl
     if chain_spill_bl and not (chain_memory_bl or chain_fp_bl):
         raise click.UsageError("--chain-spill-bl requires --chain-memory-bl or --chain-fp-bl")
+    if chain_private_memory_bl and not chain_memory_bl:
+        raise click.UsageError("--chain-private-memory-bl requires --chain-memory-bl")
     if preserve_memory_bl_layout and not chain_memory_bl:
         raise click.UsageError("--preserve-memory-bl-layout requires --chain-memory-bl")
     public_calls = any((chain_multi_bl, chain_ram_bl, chain_memory_bl, chain_direct_b,
@@ -728,8 +735,9 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                 if chain_memory_bl or chain_direct_b or chain_page_fallthrough or chain_conditional_b or chain_fp_bl:
                     from ..memory_bl import prepare_memory_bl
 
-                    memory_bl = replace(prepare_memory_bl(call_bindings, qemu=qemu, fp=chain_fp_bl, spills=chain_spill_bl),
+                    memory_bl = replace(prepare_memory_bl(call_bindings, qemu=qemu, fp=chain_fp_bl, spills=chain_spill_bl, prep=prep),
                                         chain_spills=chain_spill_bl,
+                                        private_frontier=chain_private_memory_bl,
                                         preserve_layout=preserve_memory_bl_layout,
                                         chain_calls=chain_memory_bl, chain_branches=chain_direct_b,
                                         chain_fallthroughs=chain_page_fallthrough,
@@ -873,7 +881,12 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                 else:
                     views, stage_notes = _profiles(profiles, snap)
                     notes.extend(stage_notes)
-            pl = replace(pl, passes=tuple(rest),
+            limits = dict(pl.fixed_point)
+            if limits and native_stage:
+                limits["max_growth_bytes"] -= native_stage["convergence"]["growth_bytes"]
+                if limits["max_growth_bytes"] <= 0:
+                    raise click.UsageError("native prefix exhausted the pipeline growth budget")
+            pl = replace(pl, fixed_point=limits, passes=tuple(rest),
                          allowed_capabilities=pl.allowed_capabilities - {EditKind.INLINE_CALL})
             disable = tuple(name for name in disable if name != splice.name)
             enable = tuple(name for name in enable if name != splice.name)
@@ -902,6 +915,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         raise click.UsageError(str(e)) from e
     doc = res.to_json()
     doc["passes"] = [p.to_json() for p in res.candidate.passes]
+    doc["convergence"] = dict(res.candidate.convergence)
     doc["notes"] = notes
     doc["training_phase"] = training_phase
     if res.published:
@@ -968,6 +982,7 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
            "publish_status": getattr(pk, "publish_status", None),
            "rejection_path": getattr(pk, "rejection_path", None),
            "passes": [p.to_json() for p in c.passes], "notes": notes,
+           "convergence": dict(c.convergence),
            "training_phase": training_phase,
            "downgraded": None if m is None else m.downgraded,
            "pass_byte_delta": None if m is None else m.pass_bytes,

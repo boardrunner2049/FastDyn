@@ -14,6 +14,7 @@ from scopt.link import B3Plan, LinkResultV2, UnitLink, lookup_tails
 from scopt.memory_bl import (_bind_memory_layout, _refusal, chain_branch_public, chain_conditional_public,
                              chain_fallthrough_public, chain_fp_public, chain_memory_public, chain_spill_public)
 from scopt.memory_bl_contract import reviewed_elf_helpers, reviewed_fp_helpers
+from scopt.memory_specialization import specialize_cache
 from scopt.multi_bl import _guest_transfer
 
 from multi_bl import captured_fixture, debug_replay, interrupt_state, run, setup_guest
@@ -87,7 +88,9 @@ def publish(capture, scm, control, candidate, syms, elf, exe, *, transfer="call"
     # setup_guest owns the launch: a literal Cortex-M4 machine with no plugin.
     # Its ELF and CPU layout still go through the production build binding.
     fp = reviewed_fp_helpers(exe, multi.lookup) if transfer.startswith('fp') else None
-    binding = _bind_memory_layout(multi, exe, reviewed_elf_helpers(exe, multi.lookup), fp_helpers=fp)
+    specialization = specialize_cache(multi.source, multi.lookup.cpu_model, multi.lookup.layout)
+    binding = _bind_memory_layout(multi, exe, reviewed_elf_helpers(exe, multi.lookup), fp_helpers=fp,
+                                  specialization=specialization)
     fp_entry = None
     if transfer == 'fp-specialized':
         variant = 'scopt_spec_helper_vfp_divs_a0_i32_3f800000'
@@ -341,6 +344,21 @@ def main():
             env['QEMU_TCG_HELPER_SPECIALIZE'] = 'on'
         capture, scm = root / 'capture.sc', root / 'capture.scm'
         run(command(capture), env | {'QEMU_SC_CAPTURE': str(scm)})
+        # This legacy fixture deliberately activates the MPU. The new
+        # SuperCache specialization must refuse it before examining sites.
+        from scopt.importer.import_cache import import_snapshot
+
+        snapshot = import_snapshot(sc=str(capture), scms=[str(scm)], firmware=elf).snapshot
+        history = snapshot.execution_history or {}
+        if history.get('status') == 'complete' and history.get('observed', 0) & 1:
+            try:
+                specialize_cache(snapshot, 'cortex-m4', None)
+            except ValueError as error:
+                assert 'mpu' in str(error), error
+            else:
+                raise AssertionError('cache with MPU history was admitted')
+            print('Passed global MPU-history rejection; use memory_specialization.py for clean-cache replay')
+            return
         control, candidate = root / 'control.sc', root / 'candidate.sc'
         transfers = publish(capture, scm, control, candidate, syms, elf, exe,
                             transfer=args.transfer, preserve_layout=args.preserve_layout)

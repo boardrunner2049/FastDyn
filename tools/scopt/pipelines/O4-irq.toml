@@ -1,6 +1,6 @@
 # O4 for a live IRQ-driven Cortex-M rehost. Keep each member's instruction
 # counter, exit request, interrupt polling and ISB boundary in private regions.
-# The helper and TB-chaining passes use the same settings as O4-r3.
+# The helper and TB-chaining passes use the same settings as O4-r5.
 schema = "scopt.pipeline"
 version = 1
 name = "O4-irq"
@@ -10,7 +10,7 @@ allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIREC
 [[pass]]
 name = "host-inline"
 version = 1
-params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, hot_loop_only = true, min_site_calls = 1000 }
+params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, trusted_inline_growth_budget = 65536, hot_loop_only = true, hot_site_policy = "trace-or-firmlooper", min_site_calls = 1000 }
 
 [[pass]]
 name = "specialize-returns"

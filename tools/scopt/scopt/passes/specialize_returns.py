@@ -123,7 +123,11 @@ class SpecializeReturns:
             if not cands:
                 refused["target_not_profiled"] += 1
                 continue
+            existing = st.exit_plan(row.uid, row.tail_off)
+            represented = {slot.c_uid for slot in existing.slots} if existing else set()
             for c in cands:
+                if c.dst in represented:
+                    continue
                 if not slots:
                     refused["slot_budget"] += 1
                     break

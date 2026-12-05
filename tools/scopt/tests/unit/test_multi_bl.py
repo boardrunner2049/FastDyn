@@ -246,7 +246,10 @@ def test_public_branch_preserves_live_lr_without_promoting_an_immediate_call(tmp
     # nop; b.w #0x2006. The native body stores PC and can_do_io; LR remains live.
     u, b = candidate("c6 45 fc 01 c7 45 3c 06 20 00 00", guest=bytes.fromhex("00 bf 01 f0 00 b8"))
     assert not chain_public(linked(b), b)["affected"]
+    from scopt.memory_specialization import MemorySpecialization
+
     binding = MemoryBL(b.lookup, b.image, b.pc_modifiers, b.witness, b.tb_ret, helpers={},
+                       specialization=MemorySpecialization(b.source.snapshot_id, b.source.header.runtime_signature, "synthetic"),
                        entry_bits=5, read_tag=0, write_tag=8, addend=24, chain_calls=False, chain_branches=True)
     result = package_b3(b.source, B3Plan(force_semantic_table=True), tmp_path, candidate_id=sha256_id(b"branch"),
                         memory_bl=binding)
@@ -268,7 +271,10 @@ def test_public_page_fallthrough_publishes_independently(tmp_path):
     # A nop and adds finish at the last halfword before the next 1 KiB page.
     u, b = candidate("c6 45 fc 01 c7 45 3c 00 14 00 00", guest=bytes.fromhex("00 bf 01 31"),
                      pc=0x13fc, target=0x1400)
+    from scopt.memory_specialization import MemorySpecialization
+
     binding = MemoryBL(b.lookup, b.image, b.pc_modifiers, b.witness, b.tb_ret, helpers={},
+                       specialization=MemorySpecialization(b.source.snapshot_id, b.source.header.runtime_signature, "synthetic"),
                        entry_bits=5, read_tag=0, write_tag=8, addend=24, chain_calls=False, chain_fallthroughs=True)
     result = package_b3(b.source, B3Plan(force_semantic_table=True), tmp_path, candidate_id=sha256_id(b"fallthrough"),
                         memory_bl=binding)

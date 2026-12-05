@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from dataclasses import replace
 
 from ..decode.x86 import sweep
 from ..model.native import HelperCallLowering, NativeFrameBody
@@ -15,9 +16,12 @@ def selected_frame_chain(call, captured):
     from .native_helper_graph import _uses_scalar_tail
 
     root = NativeFrameBody(call.elf_address, call.callee_code)
-    _, used, _ = lower_selected_root(root, direct_children(root, tuple(captured)),
+    children = tuple(captured) if call.splice.fixed_point_budget else direct_children(root, tuple(captured))
+    _, used, _ = lower_selected_root(root, children,
                                      call.target_abs, len(call.call_bytes),
-                                     scalar_tail=call.symbol in SCALAR_HELPERS and _uses_scalar_tail(call.splice))
+                                     scalar_tail=call.symbol in SCALAR_HELPERS and _uses_scalar_tail(call.splice),
+                                     fixed_point_budget=call.splice.fixed_point_budget,
+                                     preserve_root_frame=call.splice.preserve_root_frame)
     return used
 
 
@@ -32,10 +36,44 @@ def direct_children(root: NativeFrameBody, captured: tuple[NativeFrameBody, ...]
 
 @lru_cache(maxsize=256)
 def lower_selected_root(root: NativeFrameBody, children: tuple[NativeFrameBody, ...],
-                        target_abs: int, call_size: int, *, scalar_tail: bool = False):
+                        target_abs: int, call_size: int, *, scalar_tail: bool = False,
+                        fixed_point_budget: int = 0, preserve_root_frame: bool = False):
     from .native_helper_graph import (_absolute_rip, _closed_fallthrough_code,
                                       _root_wrapper_fallthrough_code, _root_wrapper_plan)
     from .native_splice import _PADDING
+
+    if fixed_point_budget:
+        from .helper_fixed_point import optimize_helpers
+
+        result = optimize_helpers((root, *children), fixed_point_budget)
+        # Reuse the same closed-body proof on the final freshly decoded graph.
+        try:
+            code, _, lowering = lower_selected_root(result.bodies[0],
+                                                    () if result.stop_reason == "growth_budget" else result.bodies[1:],
+                                                    target_abs, call_size, scalar_tail=scalar_tail)
+        except NativeInlineError as error:
+            if not preserve_root_frame or error.reason != "selected_root_unsupported":
+                raise
+            # Rendering preserves shared CALL targets separately from local
+            # branch destinations. Emit the optimized root even when it grows
+            # across an original callee address; never discard convergence.
+            body = result.bodies[0]
+            code, lowering = _preserve_frame(body, target_abs, call_size,
+                                             shared_references=body.code != root.code)
+        final_growth = max(0, len(code) - len(result.bodies[0].code))
+        if result.growth_bytes + final_growth > fixed_point_budget:
+            raise NativeInlineError("helper_growth_budget", "final lowering exceeds the cumulative growth budget")
+        # Frame mode copies only this root. Optimizations of other captured
+        # functions do not remove calls or branches from the emitted root.
+        root_only = lowering.root_transfer == "selected-frame"
+        inlined = result.root_inlined_calls if root_only else result.inlined_calls
+        folded = result.root_folded_branches if root_only else result.folded_branches
+        lowering = replace(lowering, optimization_rounds=result.rounds,
+                           nested_calls_eliminated=lowering.nested_calls_eliminated + inlined,
+                           folded_branches=folded, growth_bytes=result.growth_bytes + final_growth,
+                           stop_reason=result.stop_reason)
+        # Keep ORIGINAL authenticated bodies, never optimized bytes as evidence.
+        return code, children, lowering
 
     calls = [i for i in sweep(root.code, root.address) if i.is_call]
     substitutions = {}
@@ -74,6 +112,27 @@ def lower_selected_root(root: NativeFrameBody, children: tuple[NativeFrameBody, 
     if code is not None:
         is_tail = _root_wrapper_plan(root.address, root.code)[0] == "tail"
         return code, (), HelperCallLowering("shared-wrapper", 1, 0, len(calls), int(is_tail))
+    if preserve_root_frame:
+        code, lowering = _preserve_frame(root, target_abs, call_size)
+        return code, (), lowering
     raise NativeInlineError("selected_root_unsupported",
                             "root requires an observable return frame, open control flow, "
                             "or unsupported relocation")
+
+
+def _preserve_frame(root: NativeFrameBody, target_abs: int, call_size: int, *,
+                    shared_references: bool = False):
+    """Copy a root CFG with the existing trusted graph return-stack contract.
+
+    The root CALL becomes LEA/PUSH plus fallthrough into the copied prologue.
+    Its arbitrary frame instructions, nested calls, tail exits and RETs are
+    retained. Only this root is copied; shared callees remain external. This
+    preserves the actual relocated continuation, not the numeric source PC.
+    CET, asynchronous unwinding and live source-PC fault recovery remain
+    excluded by the trusted graph contract.
+    """
+    from .native_helper_graph import _compile_graph
+
+    code, lowering = _compile_graph(root.address, target_abs, call_size, (root,),
+                                     shared_references=shared_references)
+    return code, replace(lowering, root_transfer="selected-frame")

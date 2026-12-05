@@ -63,11 +63,14 @@ start:
 .else
     movs r1, #127
 .endif
+ .ifdef NO_ICOUNT
+    ldr r1, =1000000          /* Wall-clock run: avoid a timer interrupt storm. */
+ .endif
     str r1, [r0, #4]
     str r1, [r0, #8]
     movs r1, #7
     str r1, [r0]
-    b source
+    b .Lmemory_entry
 
 .thumb_func
 systick:
@@ -81,6 +84,17 @@ systick:
 .balign 1024
 .ifdef PAGE_FALLTHROUGH
     .space 1024 - 12            /* Four instructions end exactly at the next guest page. */
+.endif
+.ifdef PRIVATE_FRONTIER
+.thumb_func
+frontier_leaf:
+    bx lr
+.thumb_func
+frontier_gate:
+.Lmemory_entry:
+    bl frontier_leaf
+.else
+.Lmemory_entry:
 .endif
 .thumb_func
 source:
@@ -169,13 +183,15 @@ returned:
     cmp r0, #42
     bne fail
     subs r4, #1
-    bne source
+    bne .Lmemory_entry
     cmp r5, #128
     bne fail
     cmp r7, r5
     bne fail
+ .ifndef NO_ICOUNT
     cmp r8, #2
     blo fail
+ .endif
     ldr r0, =0xe000e010
     movs r1, #0
     str r1, [r0]
@@ -197,7 +213,7 @@ wait_again:
 after_debug:
     movs r0, #1
     mov r10, r0
-    b source
+    b .Lmemory_entry
 
 dual_cold:
     /* The same hot caller must return from two soft-MMU helpers this time. */
@@ -212,7 +228,7 @@ dual_cold:
     nop
     .endr
 .endif
-    b source
+    b .Lmemory_entry
 write_device:
     ldr r0, =0x35792468
     cmp r1, r0
@@ -228,8 +244,26 @@ write_device:
     ldr r2, =0xabcde
     movs r0, #3
     mov r10, r0
-    b source
+    b .Lmemory_entry
 revoke:
+.ifdef MEMORY_SPECIALIZED
+    /* Replay can request MPU activation after the same chain has warmed. */
+    ldr r0, =0x20000004
+    ldr r0, [r0]
+    cmp r0, #2
+    bne check_activation
+    ldr r0, =0xe000ed94
+    movs r1, #5                /* Enable privileged background mapping, then disable. */
+    str r1, [r0]
+    movs r1, #0
+    str r1, [r0]
+    movs r0, #0
+check_activation:
+    cbnz r0, activate_mpu
+    adr r1, pass_msg
+    b report
+activate_mpu:
+.endif
     ldr r0, [r6]                /* SysTick reload register readback. */
     cmp r0, r2
     bne fail
@@ -247,7 +281,7 @@ revoke:
     str r1, [r0, #-4]
     dsb
     isb
-    b source
+    b .Lmemory_entry
 
 .thumb_func
 memfault:

@@ -17,7 +17,8 @@ from .decode.search import decode_search, is_pcrel
 from .decode.x86 import decoder
 from .formats.enums import OpMarkKind, SiteKind
 from .formats.sc_records import ScRecord
-from .link import relocate_unit
+from .link import CF_USE_ICOUNT, relocate_unit
+from .memory_specialization import MemorySpecialization, specialize_cache
 from .multi_bl import NO_JUMP, MultiBL, _chain_public, _cold_exit, _emit_proved_call, _literal_exit_values
 from .ram_bl import _fast_load_op, _pool_call
 
@@ -29,6 +30,8 @@ class MemoryBL(MultiBL):
     read_tag: int
     write_tag: int
     addend: int
+    specialization: MemorySpecialization | None = None
+    private_frontier: bool = False
     preserve_layout: bool = False
     chain_spills: bool = False
     chain_calls: bool = True
@@ -38,7 +41,7 @@ class MemoryBL(MultiBL):
     fp_helpers: dict[int, str] | None = None
 
 
-def prepare_memory_bl(multi_bl, qemu=None, *, fp=False, spills=False):
+def prepare_memory_bl(multi_bl, qemu=None, *, fp=False, spills=False, prep=None):
     from .memory_bl_contract import reviewed_fp_helpers, verified_memory_helpers
 
     if spills:
@@ -46,16 +49,18 @@ def prepare_memory_bl(multi_bl, qemu=None, *, fp=False, spills=False):
 
         check_spill_frame(multi_bl.lookup)
     capture = multi_bl.source
+    specialization = specialize_cache(capture, multi_bl.lookup.cpu_model, multi_bl.lookup.layout)
     path = qemu or ((capture.runtime or {}).get("qemu_exe_stat") or {}).get("path")
     if not path:
         raise ValueError("--chain-memory-bl requires the hash-matched QEMU executable")
     exe = Path(path)
-    helpers = verified_memory_helpers(exe, multi_bl.lookup)
+    helpers = verified_memory_helpers(exe, multi_bl.lookup, prep=prep)
     fp_helpers = reviewed_fp_helpers(exe, multi_bl.lookup) if fp else None
-    return _bind_memory_layout(multi_bl, exe, helpers, fp_helpers=fp_helpers)
+    return _bind_memory_layout(multi_bl, exe, helpers, fp_helpers=fp_helpers,
+                               specialization=specialization)
 
 
-def _bind_memory_layout(multi_bl, exe, helpers, *, fp_helpers=None):
+def _bind_memory_layout(multi_bl, exe, helpers, *, fp_helpers=None, specialization=None):
     size, read, write, addend = _print_ints(
         exe,
         [
@@ -80,6 +85,7 @@ def _bind_memory_layout(multi_bl, exe, helpers, *, fp_helpers=None):
         multi_bl.tb_ret,
         multi_bl.append_packed,
         helpers=helpers,
+        specialization=specialization,
         fp_helpers=fp_helpers,
         entry_bits=size.bit_length() - 1,
         read_tag=read,
@@ -312,10 +318,24 @@ def _conditional_split(unit, tail, binding, last, ops, index):
     return None
 
 
+def _io_entry(unit, layout):
+    """Find the entry I/O state store, including already-closed ordinary prefixes.
+
+    Keeping I/O closed in a chained memory TB makes MMIO re-execute through
+    QEMU's existing recovery path. This is per-TB state, not an access check.
+    """
+    field = layout.field("neg.can_do_io")
+    if field.size != 1 or not -128 <= field.off <= 127:
+        return None
+    pattern = b"\xc6\x45" + bytes((field.off & 255,))
+    matches = [op.address for op in decoder().disasm(unit.code[:unit.insn0_start], 0)
+               if bytes(op.bytes) in (pattern + b"\x00", pattern + b"\x01")]
+    return matches[0] if len(matches) == 1 else None
+
+
 def _refusal(unit, tail, binding, last, *, link_register=True, conditional=False, fp=False, spills=False):
     if (
-        binding.lookup.cpu_model != "cortex-m4"
-        or (not conditional and not fp and not unit.ldst)
+        (not conditional and not fp and not unit.ldst)
         or not unit.reloc.relocatable
         or unit.native_fragments
         or unit.splice_applied
@@ -327,8 +347,11 @@ def _refusal(unit, tail, binding, last, *, link_register=True, conditional=False
     ):
         return "unsupported_public_memory_body"
     layout = binding.lookup.layout
-    if not all(layout.has_field(n) for n in ("neg.can_do_io", "regs[15]", "regs[14]")):
-        return "missing_cpu_layout"
+    no_icount = not unit.key.cflags & CF_USE_ICOUNT
+    entry_io = _io_entry(unit, layout) if no_icount else None
+    rewrite_io = no_icount and entry_io is not None and unit.code[entry_io + 3] == 1
+    if no_icount and (entry_io is None or (conditional and rewrite_io)):
+        return "unsupported_no_icount_io_boundary"
     ops = list(decoder().disasm(unit.code[: unit.ldst_end], 0))
     index = {op.address: i for i, op in enumerate(ops)}
     if not ops or ops[-1].address + ops[-1].size != unit.ldst_end:
@@ -408,7 +431,8 @@ def _refusal(unit, tail, binding, last, *, link_register=True, conditional=False
             or not _dispatcher_return(unit.code, expired, tc, descriptor + 3, binding.tb_ret)):
         return "unknown_dispatcher_exit"
     # Normal returns of each attested helper preserve core fields and can_do_io.
-    # Every fault, device replay, data breakpoint and forced retranslation retains
+    # The cache-wide contract excludes MPU/debug modes. Faults, device replay
+    # and forced retranslation still retain
     # the original return PC, slow stub, instruction count and exception mapping.
     io = layout.field("neg.can_do_io")
     closed = False
@@ -473,7 +497,7 @@ def _refusal(unit, tail, binding, last, *, link_register=True, conditional=False
                     and op.operands[1].type == X.X86_OP_IMM
                 ):
                     return "unknown_can_do_io"
-                closed = op.operands[1].imm == 0
+                closed = op.operands[1].imm == 0 or op.address == entry_io
         _written_registers(op, known)
         i += 1
     if frame is not None and not frame.paired():
@@ -487,10 +511,18 @@ def _refusal(unit, tail, binding, last, *, link_register=True, conditional=False
         "regs[15]": unit.static_exits[0].dest_vaddr,
         "neg.can_do_io": 1,
     }
+    if rewrite_io:
+        # The emitter restores this internal field in the retired lookup tail.
+        del fields["neg.can_do_io"]
     if link_register:
         fields["regs[14]"] = (last.vaddr + last.size) | 1
     if not _literal_exit_values(suffix, tail, layout, fields):
-        return "unproved_call_exit"
+        from .analysis.exit_constants import proves_exit_constants
+        if (conditional or len(unit.vaddrs) != 1 or not proves_exit_constants(
+                [op for op in ops if op.address < tail.off], layout, fields,
+                entry_pc=unit.vaddrs[0],
+                memory_helper_joins={data.raddr_off for data in unit.ldst})):
+            return "unproved_call_exit"
     return None
 
 
@@ -518,13 +550,25 @@ def emit_memory_bl(unit, tail, binding, last, limit, reasons, *, new_tb=None, li
         return None
     reset = rec.tc_size
     cold = _cold_exit(tc, descriptor, binding.tb_ret, reset)
-    pad = -(tc + tail.off + 1) % 4
-    field = tail.off + pad + 1
+    no_icount = not unit.key.cflags & CF_USE_ICOUNT
+    entry_io = _io_entry(unit, binding.lookup.layout) if no_icount else None
+    rewrite_io = no_icount and unit.code[entry_io + 3] == 1
+    restore_io = (b"\xc6\x45" + bytes((binding.lookup.layout.field("neg.can_do_io").off & 255, 1))
+                  if rewrite_io else b"")
+    pad = -(tc + tail.off + len(restore_io) + 1) % 4
+    if len(restore_io) + pad + 5 > len(tail.raw):
+        reasons["io_restore_space"] += 1
+        return None
+    field = tail.off + len(restore_io) + pad + 1
     if cold is None or max(reset, field) >= NO_JUMP:
         reasons["slot_or_space_unavailable"] += 1
         return None
     code = bytearray(moved.body[:reset])
-    code[tail.off : tail.end] = b"\x90" * pad + b"\xe9" + pack("<i", reset - field - 4) + b"\xcc" * (6 - pad)
+    if rewrite_io:
+        code[entry_io + 3] = 0
+    code[tail.off : tail.end] = (restore_io + b"\x90" * pad + b"\xe9" +
+                               pack("<i", reset - field - 4) +
+                               b"\xcc" * (6 - pad - len(restore_io)))
     code.extend(cold)
     search = unit.search
     if rec.tc_offset + len(code) + len(search) > limit:
@@ -533,7 +577,7 @@ def emit_memory_bl(unit, tail, binding, last, limit, reasons, *, new_tb=None, li
             search = search[: parsed.nbytes]
     end = rec.tc_offset + len(code) + len(search)
     if end > limit:
-        if layout_counts is not None and new_tb is None:
+        if layout_counts is not None and new_tb is None and not rewrite_io:
             from .memory_bl_layout import preserve_local_layout
 
             local = preserve_local_layout(unit, tail, binding, rec, search, limit, field)
@@ -555,11 +599,29 @@ def emit_memory_bl(unit, tail, binding, last, limit, reasons, *, new_tb=None, li
 
 
 def chain_memory_public(link, binding):
+    return _memory_calls(link, binding)
+
+
+def _memory_calls(link, binding, *, preflight_frontier=frozenset()):
     counts = Counter() if binding.preserve_layout else None
     emit = partial(emit_memory_bl, layout_counts=counts) if counts is not None else emit_memory_bl
-    stats = _chain_public(link, binding, emit, slot_attr="memory_bl_slots", with_memory=True)
+    stats = _chain_specialized(link, binding, emit, slot_attr="memory_bl_slots",
+                               preflight_frontier=preflight_frontier)
     if counts is not None:
         stats["preserved_layouts"] = dict(sorted(counts.items()))
+    return stats
+
+
+def _chain_specialized(link, binding, emit, *, slot_attr, kind="call", preflight_frontier=frozenset()):
+    """Consume the shared contract; never re-inspect global modes per site."""
+    contract = binding.specialization
+    if (contract is None or contract.snapshot_id != binding.source.snapshot_id
+            or contract.runtime_signature != binding.source.header.runtime_signature):
+        raise ValueError("memory chaining requires a specialization for this SuperCache")
+    stats = _chain_public(link, binding, emit, slot_attr=slot_attr, with_memory=True, kind=kind,
+                          preflight_frontier=preflight_frontier)
+    if stats["public_sites"]:
+        link.memory_specialization = contract.receipt()
     return stats
 
 
@@ -570,18 +632,18 @@ def _emit_branch(unit, tail, binding, last, limit, reasons, *, new_tb=None):
 
 def chain_branch_public(link, binding):
     """Chain a verified off-page immediate B using the same full destination entry."""
-    return _chain_public(link, binding, _emit_branch, slot_attr="direct_b_slots", with_memory=True, kind="branch")
+    return _chain_specialized(link, binding, _emit_branch, slot_attr="direct_b_slots", kind="branch")
 
 
 def chain_fallthrough_public(link, binding):
     """Chain a sequential guest instruction to the full entry on the next page."""
-    return _chain_public(link, binding, _emit_branch, slot_attr="fallthrough_slots", with_memory=True, kind="fallthrough")
+    return _chain_specialized(link, binding, _emit_branch, slot_attr="fallthrough_slots", kind="fallthrough")
 
 
 def chain_conditional_public(link, binding):
     """Replace only the verified taken lookup of an existing two-way guest branch."""
     emit = partial(emit_memory_bl, link_register=False, conditional=True)
-    return _chain_public(link, binding, emit, slot_attr="conditional_b_slots", with_memory=True, kind="conditional")
+    return _chain_specialized(link, binding, emit, slot_attr="conditional_b_slots", kind="conditional")
 
 
 def chain_spill_public(link, binding):
@@ -594,9 +656,9 @@ def chain_spill_public(link, binding):
         fp = any(h.func in (binding.fp_helpers or {}) for h in unit.bindings.helpers)
         return emit_memory_bl(unit, tail, binding, last, limit, reasons, new_tb=new_tb, fp=fp, spills=True)
 
-    return _chain_public(link, binding, emit, slot_attr="spill_bl_slots", with_memory=True, kind="spill_call")
+    return _chain_specialized(link, binding, emit, slot_attr="spill_bl_slots", kind="spill_call")
 
 
 def chain_fp_public(link, binding):
     emit = partial(emit_memory_bl, fp=True)
-    return _chain_public(link, binding, emit, slot_attr="fp_bl_slots", with_memory=True, kind="fp_call")
+    return _chain_specialized(link, binding, emit, slot_attr="fp_bl_slots", kind="fp_call")

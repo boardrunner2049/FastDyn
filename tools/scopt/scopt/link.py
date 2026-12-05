@@ -1590,6 +1590,7 @@ class LinkResultV2(LinkResult):
     ram_bl_slots: int = 0
     ram_return_lookup_slots: int = 0
     memory_bl_slots: int = 0
+    memory_specialization: dict | None = None
     direct_b_slots: int = 0
     fallthrough_slots: int = 0
     conditional_b_slots: int = 0

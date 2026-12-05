@@ -85,6 +85,7 @@ def write_compiler_ir(path: str | Path, snapshot: CacheSnapshot) -> None:
     doc = {"magic": MAGIC, "snapshot_id": snapshot.snapshot_id,
            "header": snapshot.header_bytes, "capture_level": snapshot.capture_level,
            "run_info": run_info, "units": tuple(_unit(unit) for unit in snapshot.units()),
+           "execution_history": dict(snapshot.execution_history) if snapshot.execution_history else None,
            "firmware_regions": tuple(dict(row) for row in snapshot.firmware_regions)}
     data = marshal.dumps(doc, 4)
     target = Path(path)
@@ -113,5 +114,5 @@ def read_compiler_ir(path: str | Path) -> CacheSnapshot:
         snapshot_id=doc["snapshot_id"], header=ScHeader.from_bytes(header_bytes),
         header_bytes=header_bytes, _units=tuple(_restore_unit(row) for row in doc["units"]),
         runtime=runtime, bundle=bundle, capture_level=doc["capture_level"],
-        run_info=run_info, regions={}, details={},
+        run_info=run_info, regions={}, details={}, execution_history=doc.get("execution_history"),
         firmware_regions=tuple(doc.get("firmware_regions", ())), path=str(directory))

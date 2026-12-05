@@ -327,7 +327,13 @@ def _launch(launch, rd, cache, *, qprof=None, trusted=False, phases=None):
         raise ValueError("compiled launch resets files outside declared RAM banks")
     env = {k: v for k, v in (os.environ | launch["env_set"]).items()
            if not k.startswith("QEMU_SC_PROFILE")}
-    env.update({"QEMU_SC_SEALED": "1", "FASTDYN_TIMING_FILE": str(rd / "timing.jsonl"),
+    mode = launch.get("helper_pgo_runtime", "sealed")
+    if mode not in ("sealed", "ordinary"):
+        raise ValueError("helper_pgo_runtime must be sealed or ordinary")
+    env.pop("QEMU_SC_SEALED", None)
+    if mode == "sealed":
+        env["QEMU_SC_SEALED"] = "1"
+    env.update({"FASTDYN_TIMING_FILE": str(rd / "timing.jsonl"),
                 "FASTDYN_WORK_DIR": str(rd)})
     if trusted:
         env["QEMU_SC_TRUSTED"] = "1"

@@ -56,10 +56,12 @@ from __future__ import annotations
 import dataclasses
 import enum
 import hashlib
+import inspect
 import json
 import logging
 import pickle
 import sqlite3
+import types
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -82,7 +84,10 @@ __all__ = [
 
 log = logging.getLogger("scopt.analysis.store")
 
-SQLITE_SCHEMA_VERSION = 1
+# Native-call facts now separate helper IDs from slow-path ordinals and carry
+# provenance diagnostics. Discard pickled facts with the previous class shape
+# and binding interpretation, including dependent native-callee results.
+SQLITE_SCHEMA_VERSION = 2
 
 
 class UndeclaredInput(RuntimeError):
@@ -101,13 +106,92 @@ class AnalysisSchemaError(TypeError):
 # Stable value digest
 # ---------------------------------------------------------------------------
 
-def _enc(v: Any) -> Any:
+# Both caches are local to one digest. Their references keep identity keys live;
+# no result can survive a mutation between digest invocations.
+_ENCODING_MEMO_LIMIT = 8192
+_HASH_CHUNK_BYTES = 65536
+_MISSING_ATTRIBUTE = object()
+
+
+class _EncodingMemo:
+    """Share normalized immutable subtrees without memoizing mutable state."""
+
+    def __init__(self) -> None:
+        self.immutable: dict[int, tuple[Any, bool]] = {}
+        self.encoded: dict[int, tuple[Any, Any]] = {}
+
+    def is_immutable(self, value: Any) -> bool:
+        if type(value) in (type(None), bool, int, float, str, bytes):
+            return True
+        key = id(value)
+        known = self.immutable.get(key)
+        if known is not None:
+            return known[1]
+        if type(value) in (tuple, frozenset):
+            immutable = all(self.is_immutable(v) for v in value)
+        elif (type(type(value)) is type
+              and dataclasses.is_dataclass(value) and not isinstance(value, type)
+              and type(value).__dataclass_params__.frozen
+              and inspect.getattr_static(type(value), "__getattribute__")
+              is object.__getattribute__
+              and inspect.getattr_static(type(value), "__getattr__", _MISSING_ATTRIBUTE)
+              is _MISSING_ATTRIBUTE):
+            # Inspect descriptors without invoking them. Even a frozen record
+            # can expose a field through a stateful custom descriptor. Only
+            # ordinary instance fields and built-in slot members qualify.
+            immutable = True
+            for field in dataclasses.fields(value):
+                descriptor = inspect.getattr_static(type(value), field.name,
+                                                     _MISSING_ATTRIBUTE)
+                if (descriptor is not _MISSING_ATTRIBUTE
+                        and type(descriptor) is not types.MemberDescriptorType
+                        and inspect.getattr_static(type(descriptor), "__get__", None)
+                        is not None):
+                    immutable = False
+                    break
+                if not self.is_immutable(getattr(value, field.name)):
+                    immutable = False
+                    break
+        else:
+            # Enum values, mutable containers, content_digest methods and
+            # arbitrary __dict__/__slots__ objects retain their old evaluation.
+            immutable = False
+        if len(self.immutable) < _ENCODING_MEMO_LIMIT:
+            self.immutable[key] = (value, immutable)
+        return immutable
+
+    def encode(self, value: Any) -> Any:
+        # Scalar tagged lists are small; only bytes and compound values can
+        # profitably share the expanded helper-graph representation.
+        candidate = type(value) in (bytes, tuple, frozenset) or (
+            type(type(value)) is type
+            and inspect.getattr_static(type(value), "__dataclass_fields__", None) is not None)
+        if not candidate:
+            return _enc_value(value, self)
+        key = id(value)
+        known = self.encoded.get(key)
+        if known is not None:
+            return known[1]
+        immutable = self.is_immutable(value)
+        encoded = _enc_value(value, self)
+        if immutable and len(self.encoded) < _ENCODING_MEMO_LIMIT:
+            self.encoded[key] = (value, encoded)
+        return encoded
+
+
+def _enc(v: Any, memo: _EncodingMemo | None = None) -> Any:
+    # With no memo this is the original expanded encoding, retained as a
+    # compatibility oracle. Shared subtrees do not change its serialized bytes.
+    return _enc_value(v, None) if memo is None else memo.encode(v)
+
+
+def _enc_value(v: Any, memo: _EncodingMemo | None) -> Any:
     if v is None:
         return ["n"]
     if isinstance(v, bool):
         return ["b", v]
     if isinstance(v, enum.Enum):
-        return ["e", f"{type(v).__module__}.{type(v).__qualname__}", _enc(v.value)]
+        return ["e", f"{type(v).__module__}.{type(v).__qualname__}", _enc(v.value, memo)]
     if isinstance(v, int):
         return ["i", str(v)]
     if isinstance(v, float):
@@ -118,17 +202,17 @@ def _enc(v: Any) -> Any:
         return ["y", bytes(v).hex()]
     if dataclasses.is_dataclass(v) and not isinstance(v, type):
         return ["d", f"{type(v).__module__}.{type(v).__qualname__}",
-                [[f.name, _enc(getattr(v, f.name))] for f in dataclasses.fields(v)]]
+                [[f.name, _enc(getattr(v, f.name), memo)] for f in dataclasses.fields(v)]]
     if isinstance(v, Mapping):
-        items = [[_enc(k), _enc(x)] for k, x in v.items()]
+        items = [[_enc(k, memo), _enc(x, memo)] for k, x in v.items()]
         items.sort(key=lambda kv: json.dumps(kv[0], sort_keys=True))
         return ["m", items]
     if isinstance(v, (set, frozenset)):
-        items = [_enc(x) for x in v]
+        items = [_enc(x, memo) for x in v]
         items.sort(key=lambda x: json.dumps(x, sort_keys=True))
         return ["S", items]
     if isinstance(v, (list, tuple)):
-        return ["l", [_enc(x) for x in v]]
+        return ["l", [_enc(x, memo) for x in v]]
     name = f"{type(v).__module__}.{type(v).__qualname__}"
     f = getattr(v, "content_digest", None)
     if callable(f):
@@ -140,7 +224,7 @@ def _enc(v: Any) -> Any:
         if slots:
             state = {s: getattr(v, s) for s in slots if hasattr(v, s)}
     if isinstance(state, Mapping):
-        return ["o", name, _enc(dict(state))]
+        return ["o", name, _enc(dict(state), memo)]
     raise TypeError(f"cannot digest value of type {type(v).__name__}")
 
 
@@ -153,8 +237,17 @@ def value_digest(value: Any) -> str:
     one, otherwise through their ``__dict__``/``__slots__`` state (type name
     included); anything else (e.g. a bare ``object()``) raises TypeError.
     """
-    data = json.dumps(_enc(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return SHA256_PREFIX + hashlib.sha256(data.encode("utf-8")).hexdigest()
+    normalized = _enc(value, _EncodingMemo())
+    encoder = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256()
+    pending = bytearray()
+    for piece in encoder.iterencode(normalized):
+        pending.extend(piece.encode("utf-8"))
+        if len(pending) >= _HASH_CHUNK_BYTES:
+            digest.update(pending)
+            pending.clear()
+    digest.update(pending)
+    return SHA256_PREFIX + digest.hexdigest()
 
 
 def _result_hash(name: str, version: int, scope: ScopeRef, value: Any) -> str:

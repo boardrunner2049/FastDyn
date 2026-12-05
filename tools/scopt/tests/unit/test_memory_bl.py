@@ -278,3 +278,30 @@ def test_preserving_layout_refuses_a_second_reader_of_the_dead_lookup_or_a_missi
     js = replace(js, code=b"\x0f\x88" + js.code[2:])
     assert emit_memory_bl(js, tail, binding, last, unit.end_offset+8, Counter(), layout_counts=counts) is None
     assert not counts
+
+
+@pytest.mark.parametrize('entry_value', [0, 1])
+def test_no_icount_accepts_existing_or_specialized_io_boundary(entry_value):
+    from scopt.link import CF_USE_ICOUNT
+    u, binding, last, forms = compiled((True, False))
+    code = bytearray(u.code)
+    io = u.insn0_start
+    code[io + 3] = entry_value
+    key = replace(u.key, cflags=u.key.cflags & ~CF_USE_ICOUNT)
+    record = ScRecord.from_bytes(u.record).replace(cflags=key.cflags)
+    u = replace(u, key=key, record=record.to_bytes(), code=bytes(code), insn0_start=io + 4)
+    tail, = lookup_tails(u)
+    assert _refusal(u, tail, binding, last) is None
+    reasons = Counter()
+    emitted = emit_memory_bl(u, tail, binding, last, 0x20000, reasons)
+    if emitted is None:
+        assert entry_value == 1 and reasons == Counter({"io_restore_space": 1})
+        return
+    _, body = emitted
+    assert body[io + 3] == 0
+    if entry_value == 0:
+        assert body[:tail.off] == u.code[:tail.off]
+    else:
+        assert body[tail.off:tail.off + 4] == bytes.fromhex('c6 45 fc 01')
+    for access in forms:
+        assert body[access.fast:access.raddr] == u.code[access.fast:access.raddr]

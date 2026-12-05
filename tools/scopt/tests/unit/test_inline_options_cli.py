@@ -15,7 +15,7 @@ def optimize(tmp_path, monkeypatch):
 
     def run(snapshot, pipeline, store, **kwargs):
         observed.update(pipeline=pipeline, **kwargs)
-        return SimpleNamespace(candidate=SimpleNamespace(passes=[]), to_json=lambda: {},
+        return SimpleNamespace(candidate=SimpleNamespace(passes=[], convergence={}), to_json=lambda: {},
                                published=True)
 
     monkeypatch.setattr(validate, "optimize", run)

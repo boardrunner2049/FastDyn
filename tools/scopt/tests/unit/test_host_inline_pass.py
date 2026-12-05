@@ -279,9 +279,15 @@ def hot_world(tmp_path, monkeypatch):
     site_profile = {"site_profile_path": str(counts),
                     "site_profile_sha256": sha256_id(counts.read_bytes())}
 
-    def run(params):
+    def run(params, *, measured=None):
+        if measured is not None:
+            doc = json.loads(counts.read_text())
+            for row in doc["counts"]:
+                row["count"] = measured.get(row["unit"][3:], row["count"])
+            counts.write_text(json.dumps(doc))
+            site_profile["site_profile_sha256"] = sha256_id(counts.read_bytes())
         ctx = SimpleNamespace(params={**params, **site_profile}, deadline=None,
-                              runtime={"supercache_flat": False}, snapshot_id=snapshot.snapshot_id,
+                              runtime={"supercache_flat": False}, bundle={}, snapshot_id=snapshot.snapshot_id,
                               analysis=analysis, store=SimpleNamespace(set_input=lambda *a: None),
                               profile=lambda phase: profile)
         result = host_inline.HostInline().run(view, ctx, SimpleNamespace())
@@ -290,6 +296,50 @@ def hot_world(tmp_path, monkeypatch):
                     if isinstance(detail, dict) else None)
         return result, detail, outcomes
     return run
+
+
+def test_trace_and_firmlooper_union_admits_hot_noncycle_and_cold_inferred_sites(hot_world, monkeypatch):
+    from scopt.analysis import b3_inputs, task_loops
+
+    image = SimpleNamespace(sha256="bound-image")
+    monkeypatch.setattr(b3_inputs, "guest_image_for", lambda snapshot, bundle: image)
+
+    def discover(got, **options):
+        assert got is image
+        assert options == dict(include_terminal=True, revision=2, task_end=True)
+        return SimpleNamespace(instruction_pcs=frozenset({0x1004, 0x1010}),
+                               report=lambda: {"analysis_revision": 2})
+
+    monkeypatch.setattr(task_loops, "discover_task_loops", discover)
+    params = {**_PGO7_HOST_PARAMS, "hot_site_policy": "trace-or-firmlooper",
+              "trusted_inline_growth_budget": 65536}
+    result, detail, outcomes = hot_world(params, measured={"b": 0, "c": 1})
+    # a: trace-hot outside a reconstructed loop; b: inferred-only, measured
+    # zero remains zero; d: both sources, nominated once. c: neither source.
+    assert outcomes["a"] == outcomes["b"] == outcomes["d"] == "reached_lowering"
+    assert outcomes["c"] == "outside_hot_site_union"
+    sites = {row["unit"]: row for row in detail["sites"]}
+    assert sites["tb:a"]["nomination"] == ["trace_hot"]
+    assert sites["tb:b"]["nomination"] == ["firmlooper_task_loop"]
+    assert sites["tb:b"]["site_calls"] == 0
+    assert sites["tb:d"]["nomination"] == ["trace_hot", "firmlooper_task_loop"]
+    assert len(sites) == len(detail["sites"]) == 6
+    assert dict(result.stats)["sites:reached_lowering"] == 5
+    assert detail["firmlooper"]["image_sha256"] == "bound-image"
+
+
+def test_hot_site_union_requires_bound_firmware(hot_world, monkeypatch):
+    from scopt.analysis import b3_inputs
+
+    monkeypatch.setattr(b3_inputs, "guest_image_for", lambda snapshot, bundle: None)
+    result, _, _ = hot_world({**_PGO7_HOST_PARAMS, "hot_site_policy": "trace-or-firmlooper"})
+    assert result.reason == "guest_image_missing"
+
+
+@pytest.mark.parametrize("value", ["unknown", "firmgraal", "", None])
+def test_invalid_hot_site_policy_is_rejected(hot_world, value):
+    result, _, _ = hot_world({**_PGO7_HOST_PARAMS, "hot_site_policy": value})
+    assert result.reason == "invalid_params"
 
 
 def test_hot_loop_units_firmware_kinds_follow_thread_mode_exit_null():

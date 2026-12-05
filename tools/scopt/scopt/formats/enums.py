@@ -83,6 +83,7 @@ class ChunkType(IntEnum):
     RAMBLOCKS = 8
     VARIANT = 9  # Python-only (derived captures of B3 artifacts, WP18); QEMU never writes it
     END = 10
+    EXECUTION_MODES = 11  # Sticky whole-execution observations, emitted before END.
 
 
 CHUNK_TYPE_RESERVED = frozenset({2})

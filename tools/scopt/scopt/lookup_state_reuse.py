@@ -45,8 +45,8 @@ def prepare_bindings(snapshot, qemu=None, *, require_wrappers=True):
     """Authenticate the executable, its mappings and the original lookup ABI."""
     runtime = snapshot.runtime or {}
     model = (runtime.get("admission") or {}).get("cpu_model")
-    if model != "cortex-m4" or ((snapshot.bundle or {}).get("target") or {}).get("cpu") != model:
-        raise ValueError("public lookup optimization requires a Cortex-M4 capture and matching runtime")
+    if model not in ("cortex-m3", "cortex-m4") or ((snapshot.bundle or {}).get("target") or {}).get("cpu") != model:
+        raise ValueError("public lookup optimization requires a Cortex-M3/M4 capture and matching runtime")
     bound = envlayout_for_runtime(runtime)
     if not bound["bound"]:
         raise ValueError(f"public lookup optimization needs a bound CPU layout ({bound['reason']})")

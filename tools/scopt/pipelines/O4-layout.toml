@@ -1,13 +1,13 @@
 schema = "scopt.pipeline"
 version = 1
 name = "O4-layout"
-description = "O4-r3 with uncapped static chaining and profile-guided public layout composed with private firmware regions."
+description = "O4-r5 with uncapped static chaining and profile-guided public layout composed with private firmware regions."
 allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIRECT_EXIT", "ADD_ENTRY", "ATTACH_FACT", "PURE_REWRITE", "ANNOTATE", "PIN", "LAYOUT_ORDER"]
 
 [[pass]]
 name = "host-inline"
 version = 1
-params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, hot_loop_only = true, min_site_calls = 1000 }
+params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, trusted_inline_growth_budget = 65536, hot_loop_only = true, hot_site_policy = "trace-or-firmlooper", min_site_calls = 1000 }
 
 [[pass]]
 name = "specialize-returns"

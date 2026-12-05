@@ -67,7 +67,8 @@ class _Env:
                             lambda view, phase, units=None: (True, True, self.match))
         monkeypatch.setattr(command, "_automatic_loop_pgo", lambda *a, **k: None)
         monkeypatch.setattr(command, "_helper_prefix_profiles", lambda views, src, snap: views)
-        native = {"passes": [_receipt("host-inline", "no_change", "no_eligible_native_calls", 0)]}
+        native = {"passes": [_receipt("host-inline", "no_change", "no_eligible_native_calls", 0)],
+                  "convergence": {"growth_bytes": 0}}
         monkeypatch.setattr(command, "_splice_generation",
                             lambda snap, stage, store, views, params: (snap, native))
 
@@ -283,7 +284,7 @@ def test_an_inexact_or_unreached_profile_is_refused(o4):
     assert not o4.calls
 
 
-def test_icount_on_and_ordinary_snapshots_are_refused(o4):
+def test_current_o4_admits_ordinary_icount_off_and_frozen_r5_requires_sealed(o4):
     from scopt.decode.search import is_pcrel
     from scopt.formats.enums import RunInfoFlag
 
@@ -291,7 +292,9 @@ def test_icount_on_and_ordinary_snapshots_are_refused(o4):
     _refused(o4.invoke("-O4"), "captured with icount on", "SFB+B3 recipe")
     o4.flags = 0
     o4.cflags = next(bit for bit in (1 << n for n in range(32)) if is_pcrel(bit))
-    _refused(o4.invoke("-O4"), "not a sealed whole-firmware capture", "SFB+B3 recipe")
+    _refused(o4.invoke("--pipeline", "O4-r5"), "not a sealed whole-firmware capture", "SFB+B3 recipe")
+    assert o4.invoke("-O4").exit_code == 0
+    assert not o4.calls.pop().o4["snapshot"]["sealed"]
     o4.unit.key.cflags = 0
     o4.snap.run_info = None
     result = CliRunner().invoke(command.optimize_cmd, o4.args("-O4"))
@@ -472,7 +475,7 @@ def _stub_manager(monkeypatch, records, packaged):
     import scopt.manager_b3 as MB
     import scopt.validate as V
 
-    cand = SimpleNamespace(passes=records, b3_state=SimpleNamespace(empty=False), ledger=[],
+    cand = SimpleNamespace(passes=records, b3_state=SimpleNamespace(empty=False), ledger=[], convergence={},
                            candidate_id="sha256:" + "7" * 64)
 
     class PM:
@@ -551,7 +554,7 @@ def test_o4_cli_gates_the_native_prefix_and_publishes_an_all_good_build(monkeypa
         pk = SimpleNamespace(status="published", reason=None, artifact_id="sha256:" + "8" * 64,
                              artifact_dir=str(tmp_path / "store" / "artifacts" / "a"),
                              publish_status="new", rejection_path=None, validation=None)
-        return {"candidate": SimpleNamespace(passes=records), "package": pk,
+        return {"candidate": SimpleNamespace(passes=records, convergence={}), "package": pk,
                 "materialized": None, "path": "b3", "outcome": "published"}
 
     monkeypatch.setattr(MB, "optimize_b3", optimize_b3)

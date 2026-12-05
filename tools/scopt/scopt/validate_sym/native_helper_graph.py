@@ -343,8 +343,14 @@ def _build_code(elf_address: int, callee_code: bytes, target_abs: int,
 
 @lru_cache(maxsize=64)
 def _compile_graph(elf_address: int, target_abs: int,
-                   call_size: int, graph: tuple[NativeFrameBody, ...]):
-    wrapper = _root_wrapper_fallthrough_code(elf_address, target_abs, call_size, graph)
+                   call_size: int, graph: tuple[NativeFrameBody, ...], *,
+                   shared_references: bool = False):
+    # Fixed-point rendering rebases local branches but retains original shared
+    # CALL targets. Growth may place those addresses inside the synthetic body.
+    _require(not shared_references or len(graph) == 1,
+             "helper_graph_origin", "external-call rendering requires one root")
+    wrapper = (None if shared_references else
+               _root_wrapper_fallthrough_code(elf_address, target_abs, call_size, graph))
     if wrapper is not None:
         tail = _root_wrapper_plan(elf_address, graph[0].code)[0] == "tail"
         return wrapper, HelperCallLowering("shared-wrapper", 1, 0, int(not tail), int(tail))
@@ -386,11 +392,12 @@ def _compile_graph(elf_address: int, target_abs: int,
     for body in ordered:
         for insn in decoded[body.address]:
             if insn.branch_target is not None:
-                plans[insn.address] = ("direct", _direct_template(insn), insn.branch_target)
-                if source_range(insn.branch_target) is None:
+                kind = "external-call" if shared_references and insn.is_call else "direct"
+                plans[insn.address] = (kind, _direct_template(insn), insn.branch_target)
+                if kind == "external-call" or source_range(insn.branch_target) is None:
                     external_direct.add(insn.branch_target)
             elif insn.rip_target is not None:
-                if source_range(insn.rip_target) is not None:
+                if not shared_references and source_range(insn.rip_target) is not None:
                     plans[insn.address] = ("rip-internal", insn.raw, insn.rip_target)
                 else:
                     plans[insn.address] = ("bytes", _absolute_rip(insn, bias + insn.rip_target), None)
@@ -423,8 +430,9 @@ def _compile_graph(elf_address: int, target_abs: int,
         for insn in decoded[body.address]:
             kind, _, target = plans[insn.address]
             off = source_to_output[insn.address]
-            if kind == "direct":
-                destination = source_to_output.get(target, stubs.get(target))
+            if kind in ("direct", "external-call"):
+                destination = (stubs.get(target) if kind == "external-call" else
+                               source_to_output.get(target, stubs.get(target)))
                 _require(destination is not None, "helper_graph_control_target",
                          f"missing copied target {target:#x}")
                 field = off + (1 if code[off] in (0xe8, 0xe9) else 2)
@@ -450,12 +458,15 @@ def _compile_graph(elf_address: int, target_abs: int,
 
 
 def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
-           selected_root: bool = False, scalar_tail: bool = False) -> NativeSplice:
+           selected_root: bool = False, scalar_tail: bool = False, fixed_point_budget: int = 0,
+           preserve_root_frame: bool = False) -> NativeSplice:
     _require(bool(graph) and graph[0] == NativeFrameBody(request.elf_address,
                                                         request.callee_code),
              "helper_graph_origin", "graph root differs from the captured helper")
     _require(len({body.address for body in graph}) == len(graph),
              "helper_graph_origin", "helper graph contains duplicate function entries")
+    _require(not preserve_root_frame or selected_root,
+             "helper_graph_origin", "frame preservation requires selected-root mode")
     _require(request.continuation_off == request.call_off + len(request.call_bytes)
              and len(request.call_bytes) in (5, 6),
              "helper_graph_origin", "expected one captured x86-64 helper CALL")
@@ -464,7 +475,9 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
 
         code, children, lowering = lower_selected_root(graph[0], graph[1:], request.target_abs,
                                                        len(request.call_bytes),
-                                                       scalar_tail=scalar_tail and request.symbol in SCALAR_HELPERS)
+                                                       scalar_tail=scalar_tail and request.symbol in SCALAR_HELPERS,
+                                                       fixed_point_budget=fixed_point_budget,
+                                                       preserve_root_frame=preserve_root_frame)
     else:
         code, lowering = _compile_graph(request.elf_address, request.target_abs,
                                         len(request.call_bytes), graph)
@@ -472,19 +485,23 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
 
     return NativeSplice(request.call_off, b"", code, HELPER_GRAPH_KIND,
                         depth=0, frame_chain=children, selected_root=selected_root,
-                        call_lowering=lowering)
+                        call_lowering=lowering, fixed_point_budget=fixed_point_budget,
+                        preserve_root_frame=preserve_root_frame)
 
 
 def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address: int,
                                 graph: tuple[NativeFrameBody, ...], *,
-                                selected_root: bool = False, scalar_tail: bool = False) -> NativeSplice:
+                                selected_root: bool = False, scalar_tail: bool = False,
+                                fixed_point_budget: int = 0,
+                                preserve_root_frame: bool = False) -> NativeSplice:
     _verify_bound_site(unit, request, code_address, required_flags=None, allow_ldst=True)
     base = code_address + unit.tc_offset
     from ..decode.x86 import sweep
 
     code_end = unit.pool_start if unit.pool_start is not None else unit.ldst_end
     callers = sweep(unit.code[:code_end], base)
-    splice = _build(request, graph, selected_root=selected_root, scalar_tail=scalar_tail)
+    splice = _build(request, graph, selected_root=selected_root, scalar_tail=scalar_tail,
+                    fixed_point_budget=fixed_point_budget, preserve_root_frame=preserve_root_frame)
     _verify_span(unit, request, splice, base, callers, allow_ldst=True)
     return splice
 
@@ -499,7 +516,8 @@ def verify_helper_graph_splice_body(request: InlineCall) -> None:
              "helper_graph_correspondence", "trusted helper graph record required")
     expected = _build(request, (NativeFrameBody(request.elf_address, request.callee_code),
                                 *splice.frame_chain), selected_root=splice.selected_root,
-                      scalar_tail=_uses_scalar_tail(splice))
+                      scalar_tail=_uses_scalar_tail(splice), fixed_point_budget=splice.fixed_point_budget,
+                      preserve_root_frame=splice.preserve_root_frame)
     _require(expected == replace(splice, branches=()), "helper_graph_correspondence",
              "helper graph bytes, source bodies, or relocations differ")
 
@@ -511,6 +529,8 @@ def verify_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address: 
     expected = prepare_helper_graph_splice(
         unit, request, code_address,
         (NativeFrameBody(request.elf_address, request.callee_code), *splice.frame_chain),
-        selected_root=splice.selected_root, scalar_tail=_uses_scalar_tail(splice))
+        selected_root=splice.selected_root, scalar_tail=_uses_scalar_tail(splice),
+        fixed_point_budget=splice.fixed_point_budget,
+        preserve_root_frame=splice.preserve_root_frame)
     _require(expected == replace(splice, branches=()), "helper_graph_correspondence",
              "helper graph differs from the frozen source and original call site")

@@ -38,6 +38,7 @@ from typing import Any, Iterable, Mapping, Sequence
 from ..canon import canonical_json, fnv1a64
 from .layouts import SC_CODE_OFFSET, SC_VERSION
 from .sc_records import ScFile, ScFormatError, ScHeader, ScRecord, read_sc, write_sc
+from .sc_semantic import FEAT_MEMORY_SPECIALIZATION
 
 __all__ = ["SC7_VERSION", "SC7_MAGIC", "SC7_DIRECTORY_VERSION",
            "SC7_TRUSTED_DIRECTORY_VERSION", "SC7_REGION_COMPOSITE",
@@ -349,6 +350,8 @@ def write_region_cache(path: str | os.PathLike, header: ScHeader, units: Iterabl
     directory = build_directory(link, source_tb)
     payload, spans = _firmware_payload(link, header, directory)
     extra = [(SC7_OFFSET, directory.header), *payload]
+    if header.reserved & FEAT_MEMORY_SPECIALIZATION:
+        raise ScFormatError("memory specialization requires a semantic extension")
     hdr = header.replace(reserved=SC7_FEATURE_FIRMWARE_REGIONS)
     if check:
         _check_arena(parts, spans, hdr.code_size)
@@ -404,7 +407,7 @@ def write_composed_cache(path: str | os.PathLike, header: ScHeader, units: Itera
         extra.append((SC_CODE_OFFSET + variant.tc_offset, bytes(body)))
         spans.append((variant.tb_offset, variant.end_offset,
                       f"variant {variant.variant_id}"))
-    features = ext.features(rewritten=rewritten)
+    features = ext.features(rewritten=rewritten) | (header.reserved & FEAT_MEMORY_SPECIALIZATION)
     if features & ~KNOWN_FEATURES:
         raise ScFormatError(f"unknown semantic extension features 0x{features:x}")
     hdr = header.replace(reserved=SC7_SEMANTIC_MARKER | SC7_FEATURE_SC6_REGIONS | features)
@@ -426,6 +429,8 @@ def write_composed_cache(path: str | os.PathLike, header: ScHeader, units: Itera
 def write_public_cache(path: str | os.PathLike, header: ScHeader, units: Iterable, *,
                      check: bool = True, fsync: bool = True) -> ScHeader:
     """Write a canonical public-only scopt artifact (top-level v7, no payload)."""
+    if header.reserved & FEAT_MEMORY_SPECIALIZATION:
+        raise ScFormatError("cannot discard the SuperCache memory specialization")
     hdr = header.replace(reserved=0)
     return write_sc(path, hdr, units, check=check, fsync=fsync)
 
@@ -457,6 +462,7 @@ def write_semantic_cache(path: str | os.PathLike, header: ScHeader, units: Itera
         extra.append((SC_CODE_OFFSET + variant.tc_offset, bytes(body)))
     if features is None:
         features = ext.features(rewritten=rewritten)
+    features |= header.reserved & FEAT_MEMORY_SPECIALIZATION
     if check and features & ~KNOWN_FEATURES:
         raise ScFormatError(f"unknown semantic extension features 0x{features:x}")
     hdr = header.replace(reserved=SC7_SEMANTIC_MARKER | features)

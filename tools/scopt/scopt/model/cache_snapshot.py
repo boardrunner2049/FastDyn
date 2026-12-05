@@ -61,6 +61,7 @@ class CacheSnapshot:
     details: Mapping[str, Any] = field(default_factory=dict)  # uid -> UnitCheck (importer)
     firmware_regions: tuple[Mapping[str, Any], ...] = ()
     path: str | None = None  # store directory, when loaded from / written to a store
+    execution_history: Mapping[str, Any] | None = None
     _by_uid: Mapping[str, TBUnit] = field(default_factory=dict, repr=False)
     _by_key: Mapping[TBKey, tuple[TBUnit, ...]] = field(default_factory=dict, repr=False)
 
@@ -76,6 +77,8 @@ class CacheSnapshot:
                            MappingProxyType({k: tuple(v) for k, v in by_key.items()}))
         object.__setattr__(self, "regions", MappingProxyType(dict(self.regions)))
         object.__setattr__(self, "details", MappingProxyType(dict(self.details)))
+        if self.execution_history is not None:
+            object.__setattr__(self, "execution_history", MappingProxyType(dict(self.execution_history)))
         object.__setattr__(self, "firmware_regions",
                            tuple(MappingProxyType(dict(x)) for x in self.firmware_regions))
 

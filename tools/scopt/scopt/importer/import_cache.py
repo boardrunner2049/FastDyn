@@ -570,12 +570,15 @@ class ImportCache:
                  "edges": directory["edges"][row["first_edge"]:
                                                 row["first_edge"] + row["n_edges"]]}
                 for row in directory["regions"]]
+        from ..memory_specialization import capture_history
+
         snap = CacheSnapshot(
             snapshot_id=sid, header=sc.header, header_bytes=sc.header_bytes, _units=tuple(units),
             runtime=self.runtime_identity, bundle=self.bundle,
             capture_level=None if not j.captures else min(f.header.capture_level
                                                           for f in j.captures),
             run_info=first_ri,
+            execution_history=capture_history(j.captures, sc.header, sc.records),
             regions={r_["members"][0]["unit"]: r_ for r_ in regions},
             details={u.uid: checks[u.slot] for u in units if u.slot in checks},
             firmware_regions=tuple(firmware_regions))
@@ -803,6 +806,7 @@ def _summary(res: ImportResult, firmware: str | None, plugin: str | None) -> dic
             "loaded_max_end": hexaddr(ri.loaded_max_end), "cpuinfo": hexaddr(ri.cpuinfo),
             "flags": ri.flags, "prologue_sha256": sha256_id(ri.prologue)},
         "identity_checks": res.identity_checks,
+        "execution_history": dict(snap.execution_history) if snap.execution_history else None,
         # ``--strict`` is not recorded: a strict import that succeeds is identical
         # to a non-strict one, so both must give the same store directory.
         "options": {"firmware": firmware, "plugin": plugin},

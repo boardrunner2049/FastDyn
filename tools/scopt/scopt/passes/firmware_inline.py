@@ -274,6 +274,8 @@ class FirmwareInline:
                     "native_bytes": sum(by_uid[uid].native_bytes for uid in uids),
                     "calls": sum(call.source_uid in uid_set for call in planned_calls),
                 })
+        overlay = getattr(ctx, "b3_state", None)
+        existing_regions = overlay.firmware_regions if overlay is not None else ()
         refused: Counter[str] = Counter()
         affected: list[str] = []
         embedded: list[dict[str, Any]] = []
@@ -523,6 +525,8 @@ class FirmwareInline:
                 for member, flow in zip(plan.members, est.member_flow):
                     captured[member.source_uid] += flow
             max_depth = max(max_depth, depth(plan))
+            if plan.region_id in existing_regions:
+                continue  # Already present in the current evolving overlay.
             edits.emit_firmware_region(plan)
             embedded.append({**selection.site_evidence.get(call.callsite_id, {}),
                              "callsite_id": call.callsite_id,

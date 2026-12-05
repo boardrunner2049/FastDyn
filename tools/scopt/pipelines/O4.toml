@@ -1,16 +1,21 @@
-# scopt O4: the moving alias of the newest frozen revision, now O4-r3.toml.
+# Moving O4 alias: revision 6. Frozen revisions retain their configurations.
+# Frozen revision 6: iterate TB specialization, cleanup and chaining to convergence.
 # tests/unit/test_o4_manifest.py asserts that its passes and capabilities equal
 # that revision's.  See docs/O4.md and scopt/o4.py.
 schema = "scopt.pipeline"
 version = 1
 name = "O4"
-description = "scopt O4 (currently revision 3, O4-r3): every scopt optimization, applied recursively, for trusted sealed v7 captures."
+description = "scopt O4 (currently revision 6, O4-r6): iterative host inlining/specialization and profile-priced firmware regions, with convergent TB specialization/cleanup and trusted v7 regions."
 allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIRECT_EXIT", "ADD_ENTRY", "ATTACH_FACT", "PURE_REWRITE"]
+
+[fixed_point]
+max_rounds = 32
+max_growth_bytes = 16777216
 
 [[pass]]
 name = "host-inline"
 version = 1
-params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, hot_loop_only = true, min_site_calls = 1000 }
+params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, trusted_inline_growth_budget = 65536, hot_loop_only = true, hot_site_policy = "trace-or-firmlooper", min_site_calls = 1000 }
 
 [[pass]]
 name = "specialize-returns"

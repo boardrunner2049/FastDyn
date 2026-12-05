@@ -55,7 +55,7 @@ def _guest_transfer(unit, image, page_bits, *, single, kind):
     if (unit.origin != "elf_verified" or unit.meta_status != "ok" or not unit.key.cs_base & THUMB_BIT
             or len(unit.vaddrs) != 1 or unit.key.page_addr1 is not None
             or unit.key.cs_base >> CONDEXEC_SHIFT & 0xff or len(unit.insns) != unit.icount
-            or (unit.key.cflags & ~(0xff000000 | CF_PCREL)) != CF_USE_ICOUNT
+            or (unit.key.cflags & ~(0xff000000 | CF_PCREL)) not in (0, CF_USE_ICOUNT)
             or not unit.icount or unit.insns[-1].words[1] != 0
             or (is_call and (unit.icount == 1) != single)):
         return None
@@ -304,12 +304,13 @@ def chain_public(link, binding):
     return _chain_public(link, binding, _emit_proved_call, slot_attr="multi_bl_slots", with_memory=False)
 
 
-def _chain_public(link, binding, emit, *, slot_attr, with_memory, kind="call"):
+def _chain_public(link, binding, emit, *, slot_attr, with_memory, kind="call",
+                  preflight_frontier=frozenset()):
     """Check source and destination ownership in the final public layout before applying an exit rewrite."""
     src = binding.source
     ca = src.header.code_address
     reasons = Counter()
-    private = _private_sources(link)
+    private = _private_sources(link) - preflight_frontier
     is_return = kind in ("ram_return", "multi_ram_return")
     destinations = {} if is_return else firmware_compatibility_index(src.units())
     published = {}

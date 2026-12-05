@@ -31,7 +31,7 @@ def test_site_kinds_and_encodings_numbering():
     # VARIANT (9) is Python-only (derived B3 captures, design §9.1 V19, WP18)
     assert {c.name: int(c) for c in enums.ChunkType} == {
         "RUN_INFO": 1, "HELPER": 3, "TB": 4, "OPS": 5, "PLUGIN_CBS": 6, "MAPS": 7,
-        "RAMBLOCKS": 8, "VARIANT": 9, "END": 10}
+        "RAMBLOCKS": 8, "VARIANT": 9, "END": 10, "EXECUTION_MODES": 11}
     assert 2 in enums.CHUNK_TYPE_RESERVED
 
 

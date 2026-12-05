@@ -1,36 +1,120 @@
-# Cortex-M4 scalar memory helpers before a direct Thumb call
+# SuperCache memory-aware TB chaining
 
-`--chain-memory-bl` can replace the final `helper_lookup_tb_ptr` in an icount TB that performs several guest reads and writes before a direct Thumb BL. The memory operations, miss handlers, exception return PCs and guest effects keep their original machine code. Both TLB hits and returning misses reach the same QEMU direct-link slot. A warmed slot executes one unconditional host jump into the full destination entry.
+`--chain-memory-bl` can replace the final `helper_lookup_tb_ptr` in a supported TB that performs several guest reads and writes before a direct Thumb BL. The memory operations, miss handlers, exception return PCs and guest effects keep their original machine code. Both TLB hits and returning misses reach the same QEMU direct-link slot. A warmed slot executes one unconditional host jump into the full destination entry.
 
-## Scope and admission
+## SuperCache-level specialization
 
-The release compiler authenticates the x86-64 QEMU ELF by SHA-256, the captured Cortex-M4 environment layout, and the original lookup helper's ELF load bias. It resolves only the eleven scalar TCG soft-MMU load and store entry points listed in `memory_bl_contract.py`. It also binds the captured ArduCopter machine configuration, memory map, device model, plugin and instrumentation. The reviewed configurations differ only in the QEMU path and monitor port. A build, board or plugin change requires a fresh review. Normal packaged `scopt deploy` recomputes the bundle and runtime identity before copying the cache. The ArduCopter task runner verifies its replay config, native plugin and bundle before selecting a broad-chain artifact.
+`--chain-memory-bl` prepares one immutable `MemorySpecialization` for the entire
+input cache. It admits a **complete cold capture** only when the producer's
+sticky execution history says that the MPU, watchpoints, breakpoints, guest GDB
+server, single stepping and one-instruction mode were never active. Only a
+single Cortex-M3/M4 vCPU with no record/replay mode is supported. Instruction
+counting may be on or off; it is not a chaining requirement. Unsupported compilation flags anywhere in the cache reject the
+optimization, including flags on TBs that would not otherwise be selected.
 
-The VM fixture launches its own single-core, plugin-free Cortex-M4. It uses the reviewed ELF helper bindings and the same native proof and emitter as production. The earlier QEMU with ELF digest beginning `b90a3615` is admitted only in this controlled test. Release compilation requires the build beginning `5829863d`, whose cold linker scans the memory dispatch actually used by the vCPU. The QEMU loader binds executable mappings and the direct-link mode in the cache signature.
+The `.scm` `EXECUTION_MODES` chunk (type 11) contains four little-endian u32s:
+version 1, covered-feature mask, observed-feature mask and CPU-entry evidence.
+Bits 0 through 6 mean MPU, watchpoint, breakpoint, GDB server, single step,
+one-instruction mode and unsupported CPU/execution mode respectively. The
+producer records activation events; disabling a feature does not clear its
+history. CPU entry also checks initial/restored architectural state. A clean
+END, zero capture/write errors, a cold RUN_INFO, and exact correspondence with
+every public record are required. Missing, partial, merged, warm or legacy
+history means **unknown**, never absent. Recapture those inputs.
 
-## Native caller obligations
+Import stores the evidence in `snapshot.json` and the trusted compiler IR.
+Preparation binds it to the cache's records, SnapshotId and runtime signature.
+The global CPU model, layout, execution modes, ELF helper identities and board
+compatibility are checked here, once. The existing plugin/device/memory-map
+admission restrictions remain; this change does not authorize arbitrary boards
+or callbacks. ELF binding authenticates the producer's read-only
+`qemu_sc_memory_contract_v1` capability against the captured executable. It
+does not compile, replace or inline a helper.
 
-For each load/store, scopt matches the captured icount store that closes I/O, tagged x86 read or write TLB lookup, width, alignment, context and host addend, miss branch, captured call target, SysV arguments, return address and return jump. This check covers every memory operation up to the BL. An unrecognized operation, helper, callback, PC-writing virtual, unsupported call suffix or incomplete capture makes the site ineligible. A direct jump can only target a public entry with the appropriate guest state. The guest icount prelude and the PC/LR writes for the BL remain present.
+Published caches carry semantic feature bit `0x10` plus a single
+`memory-specialization.json` receipt. The feature bit participates in cache
+identity and is preserved by semantic and composed-cache writers. Writers
+refuse conversions that would discard it. Older loaders reject the unknown
+feature; the new loader makes its absence assumptions an execution contract.
+Attempting activation stops with `supercache memory specialization violated`
+before execution can continue under an incompatible assumption. Merely
+observing a clean training run would not justify this assumption on replay.
+Ordinary caches continue to support those features.
 
-## Return effects in QEMU
+The QEMU dependency is separately reviewable in
+[`qemu-memory-specialization.patch`](../patches/qemu-memory-specialization.patch).
+It changes capture, loader admission and mode-transition hooks. It does not
+change TCG helper implementations, translated memory accesses, their fault
+return addresses or the normal direct-link invalidation paths. Interrupts,
+MMIO/deadline replay and self-modifying-code invalidation remain enabled.
+Host debuggers that modify QEMU internals are outside the contract.
 
-The following source paths are relative to the pinned QEMU submodule.
+## Local caller obligations
 
-| Path | What a successful scalar helper can do |
-| --- | --- |
-| `accel/tcg/translator.c`, `accel/tcg/ldst_common.c.inc` | Icount translation sets `can_do_io` to zero before non-final instructions and opens it for the last instruction. The TCG scalar helper entry points use the base soft-MMU access functions. Other CPU access wrappers can invoke plugin memory callbacks and are outside the admitted ABI. |
-| `target/arm/tcg/tlb_helper.c`, `target/arm/ptw.c`, `accel/tcg/cputlb.c` | Cortex-M4's PMSA checks access permissions against the MPU. An ordinary RAM/ROM read or write can fill or update the TLB, transfer data, handle page splits and clear dirty-page bookkeeping. The host data transfer and successful MPU walk preserve the non-PC ARM translation key and `can_do_io=0`. An MPU or alignment fault restores the guest instruction state and exits. Writes to a discard-write mapping have no guest write effect. |
-| `system/physmem.c`, `accel/tcg/cpu-exec.c` | A system address-space translation can call an IOMMU before the usual MMIO gate. Direct BL installation requires a single Cortex-M4, a unique ROM and an IOMMU-free FlatView. The corrected linker obtains that view from the active vCPU dispatch. A published AddressSpace can already reference a different map while `tcg_commit_cpu` is queued. Installing the new CPU dispatch flushes the TLB and retires live firmware links before guest execution resumes. This check runs when establishing the mapping. |
-| `accel/tcg/cputlb.c`, `accel/tcg/translate-all.c` | An access delegated to a device goes through `io_prepare`. With I/O closed, `cpu_io_recompile` rewinds to the guest instruction, records the one-shot `CF_MEMI_ONLY\|CF_NOIRQ` translation and exits before calling the device. The retranslated access can perform the MMIO effect. Its exceptional path never reaches the original caller's direct slot. |
-| `accel/tcg/watchpoint.c`, `target/arm/debug_helper.c` | Missed data watchpoints and rejected ARM debug predicates leave the translation key intact. A matching watchpoint exits or requests a one-instruction replacement before the effect. The re-entered watchpoint path can raise a debug interrupt and return, but that path is in a one-shot TB and cannot be this captured multi-instruction caller. |
-| `accel/tcg/cputlb.c`, `accel/tcg/tb-maint.c` | A dirty-code write invalidates affected translations and their incoming links. An invalidation requiring replay of the current instruction restores guest state and exits. A store that invalidates unrelated code can return normally. The fixture uses this case to prove that the old RAM translation is discarded before the guest next executes it. |
-| `target/arm/tcg/hflags.c`, `accel/tcg/cpu-exec.c` | The ordinary scalar-return paths do not change the non-PC ARM state used by `arm_get_tb_cpu_state` or initiate a one-shot translation override. Faults, retranslation and watchpoint paths that request overrides return to the CPU loop. The full destination icount prelude observes asynchronously requested exits and deadlines. Mapping/debug changes unlink tracked direct slots. The cold dispatcher checks interrupts, then derives the destination key, consumes `cflags_next_tb` if present, and checks breakpoints. An interrupt that changes control flow clears `last_tb`. Installation then checks the current source and destination keys before patching. |
+The site proof treats the excluded global features as unavailable. It checks
+only the actual captured caller: which load/store executes, its width,
+alignment, MMU index, address/addend and read/write tag; whether its helper can
+return with I/O closed; the real call arguments, return address and rejoin;
+and whether reaching the final BL establishes the expected PC, LR, execution
+key and I/O state. Unknown callbacks, helpers or effects still reject a site.
+A memory operation that faults or requests replay retains its original exit
+and never reaches the new chain. Normal helper returns preserve the non-PC
+key fields. The final jump enters the full successor entry, including its
+instruction-budget and interrupt check.
 
-## Runtime evidence
+This preserves the instruction bytes of memory accesses and their slow paths.
+The global contract does **not** justify deleting site-specific checks for a
+wrong store tag, truncated address, mismatched helper argument, altered fault
+return PC, enabled I/O, or incorrect BL successor state.
 
-Run `python tools/scopt/tests/qemu/memory_bl.py /path/to/qemu-system-arm` with the scopt package and ARM assembler available. The fixture verifies a guest store-watchpoint at the precise store PC, an MPU write fault with its address, the preceding load's committed value, a real SysTick register write/readback and guest RAM code modification. It compares the number and order-sensitive stacked-PC checksum of SysTick interrupts with the original cache. Host hardware breakpoints independently observe the unarmed dispatcher path and a warm iteration that actually returns from both soft-MMU helpers before taking its patched direct exit.
+## Reproduction and validation
 
-A separate stopped-vCPU probe substitutes the I/O address space's ROM-free dispatch while leaving the published firmware FlatView intact. The earlier binary accepts this mismatched snapshot. The corrected runtime rejects it. The probe restores the original dispatch before the guest resumes.
+The dependency was built and tested on this branch's pinned QEMU revision
+`51ae96fed4afb2bfb05538c27c509d3d98c1c34f` in a separate worktree. The existing
+submodule checkout was left intact. To reproduce from the FastDyn repository
+root, using an isolated QEMU checkout and a fresh output directory:
+
+```sh
+git clone https://github.com/boardrunner2049/qemu.git ../qemu-memory-contract
+git -C ../qemu-memory-contract checkout 51ae96fed4afb2bfb05538c27c509d3d98c1c34f
+git -C ../qemu-memory-contract apply "$PWD/tools/scopt/patches/qemu-memory-specialization.patch"
+mkdir ../qemu-memory-contract/build
+(cd ../qemu-memory-contract/build && ../configure --target-list=arm-softmmu --enable-plugins --disable-docs && ninja qemu-system-arm)
+python3 -m venv scopt-env
+scopt-env/bin/pip install -e tools/hostsym -e 'tools/scopt[test]'
+# Also install arm-none-eabi-binutils and GDB; QEMU must retain DWARF.
+scopt-env/bin/python tools/scopt/tests/qemu/memory_specialization.py ../qemu-memory-contract/build/qemu-system-arm --out /tmp/memory-contract-test
+(cd tools/scopt && ../../scopt-env/bin/python -m pytest tests/unit/test_memory_specialization.py tests/unit/test_memory_bl.py tests/unit/test_memory_bl_contract.py tests/unit/test_multi_bl.py tests/unit/test_scm_v1.py -q)
+```
+
+The regenerable Cortex-M4 fixture exercises a clean capture, publication and
+warm replay, returning memory helpers, MMIO, RAM-code invalidation and SysTick.
+It requests MPU activation only after warming the same chain; replay must
+reject it. A separate cold run enables then disables the MPU and demonstrates
+that its history still rejects specialization. GDB startup is also rejected.
+Unit tests cover every history bit, missing/partial/warm/merged evidence,
+foreign records, unsupported modes in an unselected TB, compiler-IR round trips
+and preservation of the published requirement. Existing local corruption tests
+continue to reject invalid memory templates and BL state.
+
+These are correctness measurements. No new throughput or compiler-speed claim
+is made. The prior `memory_bl.py` MPU/watchpoint fixture and the FP/spill results
+below describe the older general return contract; they are not evidence that
+those excluded modes are supported by this specialization. FP/spill build
+identities retain their separate review requirements.
+
+Validation on FastDyn `601989898efd412e3cc5994419598083e8ae3245` plus this change:
+121 focused tests and 373 repository unit tests passed; `fastdyn run -c
+configs/minimal.toml` completed normally. The new VM fixture published two
+memory-call sites (one relocated), observed the specific memory caller's warm
+link, and passed ordinary replay, sticky MPU-history rejection, late MPU
+activation rejection and GDB rejection. Its output directory contains the
+receipt, replay trace, rejection logs and `result.json`; these generated files
+are not source deliverables. The older MPU fixture now verifies global
+rejection. The broader scopt unit suite is not green: 31 unrelated failures
+also reproduce on the unchanged branch, including stale producer-pin and
+coverage-overlay tests. No real-firmware speed comparison was run for this
+proof refactor.
 
 ## Preserving packed caller addresses
 
@@ -147,3 +231,41 @@ The `--fp-spills` mode of `tests/qemu/memory_bl.py` captures a genuine
 spill across a returning guest store. It checks the FP and memory values,
 warmed public jump, dispatcher reset, MMIO, precise MPU fault, IRQ state,
 guest write watchpoint and invalidation under the reviewed executable.
+
+## Ordinary FreeRTOS captures without instruction counting
+
+The reviewed scalar backend also admits the flat, single-vCPU Cortex-M3
+Compute and Kernbench corpus profiles. Their complete configuration, plugin,
+memory-map and empty-device-model identity tuples are bound in
+`memory_bl_contract.py`. This does not admit an arbitrary FreeRTOS board.
+The target's no-MPU behavior is the configured ground-truth assumption; clean
+SuperCache history corroborates it and runtime activation remains guarded.
+No guest debugger is configured. These are separate absence conditions.
+
+Ordinary multi-instruction captures already close `can_do_io` before the first
+guest instruction and reopen it before the last. Those bytes are preserved.
+A tested exact-PC capture variant that opens I/O at entry can specialize that
+entry store and restore it in the retired lookup tail when space permits.
+Neither changes ordinary RAM access instructions. MMIO must retain QEMU's
+normal I/O-recompile path; loading the memory contract in legacy sealed replay
+is rejected. A closed-I/O non-returning access is not assumed to return.
+
+PC-relative captures compute PC/LR from the known entry PC rather than always
+storing literals. After the local memory/control-effect proof, a conservative
+integer constant analysis verifies the actual final PC and LR. Unknown loads,
+partial writes and calls invalidate the relevant constants. The analysis does
+not assume that arbitrary guest RAM contains constants. Conditional paths
+that need this fallback remain unsupported.
+
+Regenerate the additional integration fixture with:
+
+```sh
+fastdyn-env/bin/python tools/scopt/tests/qemu/memory_specialization.py "$QEMU" \
+  --out /tmp/scopt-memory-ordinary --cpu cortex-m3 --no-icount --ordinary
+```
+
+It verifies the emitted source TB's warm link, data results, sticky MPU history,
+late MPU activation, and guest-debugger rejection. Firmware performance uses
+the separately built FreeRTOS corpus, not this fixture.
+
+Trusted v7 regions can route a terminal memory caller to its recoverable public implementation with `--chain-private-memory-bl`. The placement proof, FreeRTOS coverage audit and Cortex-M3 replay are documented in [Private memory-call chaining](private-memory-frontier.md).

@@ -67,7 +67,7 @@ __all__ = [
     "SNAPSHOT_MERGE_CONFLICT", "NONE_U16",
     "ScmFileHeader", "RunInfo", "HelperInfo", "ScmInsn", "ScmSite", "ScmPool", "ScmLdst",
     "ScmOpMark", "ScmStaticExit", "TbChunk", "MapsChunk", "RamBlock", "RamblocksChunk",
-    "EndChunk", "RawChunkBody", "ChunkSource", "ScmChunk", "RejectedChunk", "ScmFile",
+    "EndChunk", "ExecutionModes", "RawChunkBody", "ChunkSource", "ScmChunk", "RejectedChunk", "ScmFile",
     "VariantChunk", "VariantPatch", "parse_scm", "read_scm", "encode_scm", "write_scm", "make_scm", "frame_chunk",
     "encode_body", "body_type", "replace_body", "slice_scm", "merge_scm", "merge_scm_sources", "scm_to_jsonl_rows", "chunk_to_json",
 ]
@@ -869,6 +869,28 @@ class RamblocksChunk:
 
 
 @dataclass(frozen=True, slots=True)
+class ExecutionModes:
+    """Cache-wide execution history; absent in captures from older runtimes."""
+
+    version: int
+    covered: int
+    observed: int
+    cpu_entered: int
+
+    TYPE = ChunkType.EXECUTION_MODES
+    FORMAT = struct.Struct("<4I")
+
+    def encode(self) -> bytes:
+        return self.FORMAT.pack(self.version, self.covered, self.observed, self.cpu_entered)
+
+    @classmethod
+    def decode(cls, p: bytes) -> tuple["ExecutionModes", int]:
+        _need(p, cls.FORMAT.size, "execution_modes")
+        pad = _check_len(p, cls.FORMAT.size, "execution_modes")
+        return cls(*cls.FORMAT.unpack_from(p)), pad
+
+
+@dataclass(frozen=True, slots=True)
 class EndChunk:
     """END (§2.5.6): counters written by ``scc_finish`` at exit."""
 
@@ -903,10 +925,11 @@ class RawChunkBody:
         return bytes(self.payload)
 
 
-Body = Union[RunInfo, HelperInfo, TbChunk, MapsChunk, RamblocksChunk, EndChunk, VariantChunk,
+Body = Union[RunInfo, HelperInfo, TbChunk, MapsChunk, RamblocksChunk, EndChunk, ExecutionModes, VariantChunk,
              RawChunkBody]
 
 _DECODERS = {
+    int(ChunkType.EXECUTION_MODES): ExecutionModes.decode,
     int(ChunkType.RUN_INFO): RunInfo.decode,
     int(ChunkType.HELPER): HelperInfo.decode,
     int(ChunkType.MAPS): MapsChunk.decode,
@@ -1416,6 +1439,8 @@ def chunk_to_json(ch: ScmChunk, *, arrays: bool = True) -> dict[str, Any]:
                             for r in b.rows]
     elif isinstance(b, EndChunk):
         out["end"] = {f.name: getattr(b, f.name) for f in fields(EndChunk)}
+    elif isinstance(b, ExecutionModes):
+        out["execution_modes"] = {f.name: getattr(b, f.name) for f in fields(ExecutionModes)}
     elif isinstance(b, VariantChunk):
         out["variant"] = {
             "variant_index": b.variant_index, "general_slot": b.general_slot,

@@ -39,7 +39,7 @@ def test_native_program_routes_stages_and_ablation(tmp_path, monkeypatch, flags,
         assert [p.name for p in pipeline.passes] == ["host-inline"]
         assert pipeline.allowed_capabilities == {EditKind.INLINE_CALL}
         observed.append("standalone")
-        return SimpleNamespace(candidate=SimpleNamespace(passes=[]), to_json=lambda: {},
+        return SimpleNamespace(candidate=SimpleNamespace(passes=[], convergence={}), to_json=lambda: {},
                                published=True)
 
     monkeypatch.setattr(command, "_splice_generation", prefix)

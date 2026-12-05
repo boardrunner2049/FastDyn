@@ -208,7 +208,7 @@ def _compute(ctx: Any, scope: ScopeRef, host_version: int = 2
     input_id = None if prepared is None else prepared.input_id
     out = []
     for call in calls:
-        callee, reason, detail = None, call.reason, ""
+        callee, reason, detail = None, call.reason, call.binding_detail
         trusted_slow = (isinstance(manifest, NativeImageManifest) and manifest.trust_files
                         and reason == "unsupported_recovery")
         # Trusted whole-cache compilation deliberately admits captured slow

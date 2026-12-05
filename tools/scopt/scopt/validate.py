@@ -422,7 +422,7 @@ def _native_projection(snapshot: Any, link: LinkResult, validation: Validation
                     verify_udiv_variant(original, call, code_address)
                 elif not framed and not helper_graph:
                     verify_site(original, call, code_address)
-                immediate = bool(helper_graph and call.splice.selected_root)
+                immediate = bool(helper_graph and call.splice.selected_root and not call.splice.fixed_point_budget)
                 store_key = (call.bridge_sha256, helper_graph, immediate)
                 if store_key not in stores:
                     from .passes.host_inline import (BACKEND_REVISION, BRIDGE_VERSION,
@@ -3254,6 +3254,13 @@ def write_b3_files(stage: str | os.PathLike, snapshot: Any, link: Any) -> None:
     st = Path(stage)
     st.mkdir(parents=True, exist_ok=True)
     parts = [(u.record, u.body) for u in link.units]
+    from .formats.sc_semantic import FEAT_MEMORY_SPECIALIZATION
+
+    specialization = getattr(link, "memory_specialization", None)
+    header = snapshot.header
+    if specialization is not None:
+        header = header.replace(reserved=header.reserved | FEAT_MEMORY_SPECIALIZATION)
+        A.write_json_file(st / "memory-specialization.json", specialization)
     has_extension = getattr(link, "ext", None) is not None
     rewritten = has_extension and bool(link.grown or link.rewritten or link.rebound_lookup_slots
                                        or link.folded_helper_slots or link.relaxed_helper_calls or link.multi_bl_slots or link.ram_bl_slots or link.memory_bl_slots
@@ -3262,19 +3269,26 @@ def write_b3_files(stage: str | os.PathLike, snapshot: Any, link: Any) -> None:
     if getattr(link, "firmware_regions", ()) and has_extension:
         from .formats.supercache import write_composed_cache
 
-        write_composed_cache(st / "cache.sc", snapshot.header, parts, link,
+        write_composed_cache(st / "cache.sc", header, parts, link,
                            [x.body for x in link.variants],
                            rewritten=rewritten)
     elif getattr(link, "firmware_regions", ()):
         from .formats.supercache import write_region_cache
 
-        write_region_cache(st / "cache.sc", snapshot.header, parts, link)
+        write_region_cache(st / "cache.sc", header, parts, link)
     elif has_extension:
-        write_semantic_cache(st / "cache.sc", snapshot.header, parts, link.ext,
+        write_semantic_cache(st / "cache.sc", header, parts, link.ext,
                            [x.body for x in link.variants],
                            rewritten=rewritten)
     else:
-        write_public_cache(st / "cache.sc", snapshot.header, parts)
+        if specialization is not None:
+            from .formats.sc_semantic import ExtTable
+
+            identity = sha256_id(canonical_json(specialization)).split(":")[1]
+            write_semantic_cache(st / "cache.sc", header, parts,
+                                 ExtTable(artifact_id8=bytes.fromhex(identity)[:8]))
+        else:
+            write_public_cache(st / "cache.sc", header, parts)
     for name, data in link.derived_scms:
         (st / name).write_bytes(data)
     if snapshot.bundle is not None:
@@ -3550,6 +3564,16 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         f = link.failures[0]
         led.emit("artifact", candidate_id, "compiled", "fail", f.reason, f.uid)
         return _reject_b3(store, candidate_id, f"failed:{f.reason}", led, link, None)
+    private_frontier = None
+    if memory_bl is not None and memory_bl.private_frontier:
+        from .private_memory_bl import link_private_frontier
+
+        if not compile_only or snapshot.runtime != memory_bl.source.runtime or ri != memory_bl.source.runtime:
+            raise ValueError("private memory chaining requires capture-matched compiler output")
+        def relink(candidate):
+            return NativeLinkerV2(snapshot, candidate, offsets=off, placement=placement,
+                                  derive_captures=False).link()
+        plan, link, private_frontier = link_private_frontier(plan, link, memory_bl, relink, multi_bl)
     if region_calls is not None and region_calls is not helper_calls:
         raise ValueError("private helper calls require the active public helper-call binding")
     public_rows = {}
@@ -3598,6 +3622,10 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                 raise ValueError(f"{name} requires capture-matched compiler output")
             started = time.monotonic()
             stats = apply(link, binding)
+            if name == "chain-memory-bl" and private_frontier is not None:
+                if not {s["uid"] for s in private_frontier["sites"]} <= set(stats["affected"]):
+                    raise ValueError("private frontier lost a proved public slot")
+                stats["private_frontier"] = private_frontier
             digest = stats.pop("edit_digest")
             params = {"relocate_packed_bl": True} if name == "chain-multi-bl" and binding.append_packed else {}
             if name == "chain-memory-bl" and binding.preserve_layout:

@@ -15,9 +15,10 @@ from .host_inline import HostInlineSplice
 class HostInlineGraph(HostInlineSplice):
     """Transplant every captured QEMU helper and its finite direct-call graph.
 
-    There is deliberately no profitability, site, byte, instruction, wall-time,
-    or expansion-depth policy here.  The graph reaches a fixed point by source
-    identity, so recursive SCCs are copied once and remain recursive.
+    The full-graph mode copies recursive SCCs once by source identity.
+    Selected-root mode can instead alternate inlining and simplification under
+    an explicit cumulative growth budget; that is a separate compiler fixed
+    point, not merely graph discovery or an expansion-depth policy.
     """
 
     consider_cold = True
@@ -35,6 +36,10 @@ class HostInlineGraph(HostInlineSplice):
 
     def _policy_refusal(self, binding: NativeCallBinding,
                         params: Mapping[str, Any]) -> tuple[str, str] | None:
+        if params.get("trusted_selected_root") and binding.call.call_class == "ldst_slow":
+            return ("unsupported_recovery",
+                    "memory slow helpers require the original fault-PC recovery mapping; "
+                    "selected-root copies do not provide it")
         if params.get("trusted_root_wrapper_only", False):
             from ..validate_sym.native_helper_graph import root_wrapper_refusal
 
@@ -52,7 +57,7 @@ class HostInlineGraph(HostInlineSplice):
 
     def _source_graph_bytes(self, binding: NativeCallBinding,
                             params: Mapping[str, Any]) -> int:
-        if params.get("trusted_selected_root", False):
+        if params.get("trusted_selected_root", False) and not params.get("trusted_inline_growth_budget", 0):
             from ..validate_sym.selected_helper import direct_children
 
             root = NativeFrameBody(binding.callee.elf_address, binding.callee.code)
@@ -71,7 +76,7 @@ class HostInlineGraph(HostInlineSplice):
         callee = binding.callee
         graph = (NativeFrameBody(callee.elf_address, callee.code),)
         selected_root = params.get("trusted_selected_root", False)
-        if selected_root:
+        if selected_root and not params.get("trusted_inline_growth_budget", 0):
             from ..validate_sym.selected_helper import direct_children
 
             graph += direct_children(graph[0], tuple(callee.frame_chain))
@@ -81,7 +86,9 @@ class HostInlineGraph(HostInlineSplice):
                           tcg_typemask=callee.tcg_typemask)
         body = prepare_helper_graph_splice(unit, request, code_address, graph,
                                            selected_root=selected_root,
-                                           scalar_tail=params.get("inline_scalar_fp_paths", False))
+                                           scalar_tail=params.get("inline_scalar_fp_paths", False),
+                                           fixed_point_budget=params.get("trusted_inline_growth_budget", 0),
+                                           preserve_root_frame=params.get("trusted_preserve_root_frame", False))
         if (params.get("hot_loop_only") and not params.get("include_hot_shared_wrappers")
                 and body.call_lowering.root_transfer == "shared-wrapper"):
             raise NativeInlineError("shared_wrapper_retains_call",

@@ -123,6 +123,10 @@ class HelperCallLowering:
     nested_calls_eliminated: int
     nested_calls_retained: int
     wrapper_calls_introduced: int = 0
+    optimization_rounds: int = 0
+    folded_branches: int = 0
+    growth_bytes: int = 0
+    stop_reason: str = "one_shot"
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +145,8 @@ class NativeSplice:
     # Explicit for deterministic emission, round trips and independent audit.
     selected_root: bool = False
     call_lowering: HelperCallLowering | None = field(default=None, compare=False)
+    fixed_point_budget: int = 0
+    preserve_root_frame: bool = False
 
     @property
     def physical_start(self) -> int:
@@ -178,6 +184,10 @@ class NativeSplice:
             doc["frame_chain"] = [body.to_json() for body in self.frame_chain]
         if self.selected_root:
             doc["selected_root"] = True
+        if self.preserve_root_frame:
+            doc["preserve_root_frame"] = True
+        if self.fixed_point_budget:
+            doc["fixed_point_budget"] = self.fixed_point_budget
         return doc
 
 
@@ -250,7 +260,16 @@ class InlineCall:
                   for row in splice_doc.get("branches", ())),
             tuple(NativeFrameBody(row["address"], bytes.fromhex(row["code"]))
                   for row in splice_doc.get("frame_chain", ())),
-            splice_doc.get("selected_root", False))
+            splice_doc.get("selected_root", False),
+            fixed_point_budget=splice_doc.get("fixed_point_budget", 0),
+            preserve_root_frame=splice_doc.get("preserve_root_frame", False))
+        if splice is not None and (type(splice.preserve_root_frame) is not bool
+                or splice.preserve_root_frame and not splice.selected_root):
+            raise ValueError("invalid preserved root frame")
+        if splice is not None and (type(splice.fixed_point_budget) is not int
+                or splice.fixed_point_budget < 0
+                or splice.fixed_point_budget and not splice.selected_root):
+            raise ValueError("invalid fixed-point budget")
         if splice is not None and (type(splice.selected_root) is not bool
                                    or splice.selected_root and splice.kind != HELPER_GRAPH_KIND):
             raise ValueError("invalid selected_root lowering")

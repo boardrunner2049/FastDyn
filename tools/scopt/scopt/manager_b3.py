@@ -1075,6 +1075,8 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                 cid = sha256_id(canonical_json([cid, name, 1]))
         if memory_bl is not None and memory_bl.chain_calls:
             cid = sha256_id(canonical_json([cid, "chain-memory-bl", 1]))
+            if memory_bl.private_frontier:
+                cid = sha256_id(canonical_json([cid, "chain-private-memory-bl", 1]))
             if memory_bl.preserve_layout:
                 cid = sha256_id(canonical_json([cid, "preserve-memory-bl-layout", 1]))
         if multi_bl is not None and multi_bl.append_packed:

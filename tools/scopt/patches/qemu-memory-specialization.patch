@@ -1,0 +1,364 @@
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+index 9d38b5f..f2d0e8c 100644
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "exec/sc-memory-contract.h"
+ #include "exec/fw-direct-bl.h"
+ #include "qemu/cutils.h"
+ #include "qemu/qemu-print.h"
+@@ -133,7 +134,8 @@ static bool fw_bl_check_alias(Int128 start128, Int128 len128,
+ static bool fw_bl_rom(CPUState *cpu)
+ {
+     if (!cpu || first_cpu != cpu || CPU_NEXT(cpu) ||
+-        strcmp(object_get_typename(OBJECT(cpu)), "cortex-m4-arm-cpu") ||
++        (strcmp(object_get_typename(OBJECT(cpu)), "cortex-m4-arm-cpu") &&
++         strcmp(object_get_typename(OBJECT(cpu)), "cortex-m3-arm-cpu")) ||
+         !cpu->tb_jmp_cache || !cpu->tb_jmp_cache->fw_span ||
+         MACHINE(qdev_get_machine())->smp.max_cpus != 1) {
+         return false;
+@@ -215,6 +217,7 @@ void tcg_fw_bl_debug_changed(CPUState *cpu)
+ 
+ static void fw_bl_breakpoint_changed(Notifier *notifier, void *data)
+ {
++    tcg_sc_memory_observe(SC_MEMORY_BREAKPOINT);
+     tcg_fw_bl_debug_changed(data);
+ }
+ static Notifier fw_bl_breakpoint_notifier = { .notify = fw_bl_breakpoint_changed };
+@@ -893,8 +896,42 @@ cpu_tb_exec(CPUState *cpu, TranslationBlock *itb, int *tb_exit)
+ }
+ 
+ 
++#ifndef CONFIG_USER_ONLY
++void tcg_sc_memory_cpu_enter(CPUState *cpu)
++{
++    uint32_t modes = 0;
++    CPUState *other;
++    unsigned count = 0;
++    CPU_FOREACH(other) {
++        count++;
++    }
++    if (count != 1 || replay_mode != REPLAY_MODE_NONE ||
++        (strcmp(object_get_typename(OBJECT(cpu)), "cortex-m4-arm-cpu") &&
++         strcmp(object_get_typename(OBJECT(cpu)), "cortex-m3-arm-cpu"))) {
++        modes |= SC_MEMORY_UNSUPPORTED;
++    }
++    if (!QTAILQ_EMPTY(&cpu->watchpoints)) {
++        modes |= SC_MEMORY_WATCHPOINT;
++    }
++    if (!QTAILQ_EMPTY(&cpu->breakpoints)) {
++        modes |= SC_MEMORY_BREAKPOINT;
++    }
++    if (cpu->singlestep_enabled) {
++        modes |= SC_MEMORY_SINGLESTEP;
++    }
++    if (qatomic_read(&one_insn_per_tb)) {
++        modes |= SC_MEMORY_ONE_INSN;
++    }
++    tcg_sc_memory_observe(modes);
++    tcg_sc_memory_mark_entered();
++}
++#endif
++
+ static void cpu_exec_enter(CPUState *cpu)
+ {
++#ifndef CONFIG_USER_ONLY
++    tcg_sc_memory_cpu_enter(cpu);
++#endif
+     const TCGCPUOps *tcg_ops = cpu->cc->tcg_ops;
+ 
+     if (tcg_ops->cpu_exec_enter) {
+@@ -1817,9 +1854,7 @@ bool tcg_exec_realizefn(CPUState *cpu, Error **errp)
+         /* Check mandatory TCGCPUOps handlers */
+         const TCGCPUOps *tcg_ops = cpu->cc->tcg_ops;
+ #ifndef CONFIG_USER_ONLY
+-        if (tcg_fw_bl_enabled()) {
+-            cpu_add_breakpoint_notifier(&fw_bl_breakpoint_notifier);
+-        }
++        cpu_add_breakpoint_notifier(&fw_bl_breakpoint_notifier);
+         assert(tcg_ops->cpu_exec_halt);
+         assert(tcg_ops->cpu_exec_interrupt);
+         assert(tcg_ops->cpu_exec_reset);
+diff --git a/cpu-target.c b/cpu-target.c
+index 4e30c8d..672964f 100644
+--- a/cpu-target.c
++++ b/cpu-target.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "exec/sc-memory-contract.h"
+ #include "exec/fw-direct-bl.h"
+ #include "cpu.h"
+ #include "system/accel-ops.h"
+@@ -37,6 +38,9 @@ QEMU_BUILD_BUG_ON(offsetof(ArchCPU, env) != sizeof(CPUState));
+    CPU loop after each instruction */
+ void cpu_single_step(CPUState *cpu, int enabled)
+ {
++    if (enabled) {
++        tcg_sc_memory_observe(SC_MEMORY_SINGLESTEP);
++    }
+     if (cpu->singlestep_enabled != enabled) {
+         cpu->singlestep_enabled = enabled;
+         if (enabled) {
+diff --git a/gdbstub/system.c b/gdbstub/system.c
+index 8a32d8e..8534f74 100644
+--- a/gdbstub/system.c
++++ b/gdbstub/system.c
+@@ -11,6 +11,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "exec/sc-memory-contract.h"
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+ #include "qemu/cutils.h"
+@@ -360,6 +361,7 @@ bool gdbserver_start(const char *device, Error **errp)
+     trace_gdbstub_op_start(cs->str);
+ 
+     if (g_strcmp0(cs->str, "none") != 0) {
++        tcg_sc_memory_observe(SC_MEMORY_DEBUGGER);
+         if (g_str_has_prefix(cs->str, "tcp:")) {
+             /* enforce required TCP attributes */
+             g_string_append_printf(cs, ",wait=off,nodelay=on,server=on");
+diff --git a/hw/intc/armv7m_nvic.c b/hw/intc/armv7m_nvic.c
+index d0b5e45..5f31f31 100644
+--- a/hw/intc/armv7m_nvic.c
++++ b/hw/intc/armv7m_nvic.c
+@@ -11,6 +11,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "exec/sc-memory-contract.h"
+ #include "qapi/error.h"
+ #include "hw/sysbus.h"
+ #include "migration/vmstate.h"
+@@ -1829,6 +1830,9 @@ static void nvic_writel(NVICState *s, uint32_t offset, uint32_t value,
+     case 0xd90: /* MPU_TYPE */
+         return; /* RO */
+     case 0xd94: /* MPU_CTRL */
++        if (value & R_V7M_MPU_CTRL_ENABLE_MASK) {
++            tcg_sc_memory_observe(SC_MEMORY_MPU);
++        }
+         if ((value &
+              (R_V7M_MPU_CTRL_HFNMIENA_MASK | R_V7M_MPU_CTRL_ENABLE_MASK))
+             == R_V7M_MPU_CTRL_HFNMIENA_MASK) {
+diff --git a/include/exec/sc-memory-contract.h b/include/exec/sc-memory-contract.h
+new file mode 100644
+index 0000000..aa4d733
+--- /dev/null
++++ b/include/exec/sc-memory-contract.h
+@@ -0,0 +1,27 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#ifndef EXEC_SC_MEMORY_CONTRACT_H
++#define EXEC_SC_MEMORY_CONTRACT_H
++
++#include "qemu/typedefs.h"
++
++/* Sticky execution history, not a sample of the state at translation time. */
++#define SC_MEMORY_MPU          (1u << 0)
++#define SC_MEMORY_WATCHPOINT   (1u << 1)
++#define SC_MEMORY_BREAKPOINT   (1u << 2)
++#define SC_MEMORY_DEBUGGER     (1u << 3)
++#define SC_MEMORY_SINGLESTEP   (1u << 4)
++#define SC_MEMORY_ONE_INSN     (1u << 5)
++#define SC_MEMORY_UNSUPPORTED  (1u << 6)
++#define SC_MEMORY_ALL          0x7fu
++#define SC_MEMORY_CONTRACT_FEATURE (1u << 4)
++
++#if defined(CONFIG_TCG) && !defined(CONFIG_USER_ONLY)
++void tcg_sc_memory_observe(uint32_t features);
++void tcg_sc_memory_cpu_enter(CPUState *cpu);
++uint32_t tcg_sc_memory_observed(void);
++bool tcg_sc_memory_entered(void);
++void tcg_sc_memory_mark_entered(void);
++#else
++static inline void tcg_sc_memory_observe(uint32_t features) { }
++#endif
++#endif
+diff --git a/system/watchpoint.c b/system/watchpoint.c
+index 21d0bb3..7245282 100644
+--- a/system/watchpoint.c
++++ b/system/watchpoint.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "exec/sc-memory-contract.h"
+ #include "qemu/error-report.h"
+ #include "exec/cputlb.h"
+ #include "exec/target_page.h"
+@@ -37,6 +38,7 @@ int cpu_watchpoint_insert(CPUState *cpu, vaddr addr, vaddr len,
+                      VADDR_PRIx ", len=%" VADDR_PRIu, addr, len);
+         return -EINVAL;
+     }
++    tcg_sc_memory_observe(SC_MEMORY_WATCHPOINT);
+     wp = g_malloc(sizeof(*wp));
+ 
+     wp->vaddr = addr;
+diff --git a/target/arm/tcg/cpu-v7m.c b/target/arm/tcg/cpu-v7m.c
+index 8e1a083..8b83d0b 100644
+--- a/target/arm/tcg/cpu-v7m.c
++++ b/target/arm/tcg/cpu-v7m.c
+@@ -9,6 +9,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "exec/sc-memory-contract.h"
+ #include "cpu.h"
+ #include "accel/tcg/cpu-ops.h"
+ #include "internals.h"
+@@ -231,7 +232,16 @@ static void cortex_m55_initfn(Object *obj)
+     cpu->ctr = 0x8303c003;
+ }
+ 
++static void arm_v7m_memory_contract_enter(CPUState *cs)
++{
++    CPUARMState *env = cpu_env(cs);
++    if (env->v7m.mpu_ctrl[0] || env->v7m.mpu_ctrl[1]) {
++        tcg_sc_memory_observe(SC_MEMORY_MPU);
++    }
++}
++
+ static const TCGCPUOps arm_v7m_tcg_ops = {
++    .cpu_exec_enter = arm_v7m_memory_contract_enter,
+     /* ARM processors have a weak memory model */
+     .guest_default_memory_order = 0,
+     .mttcg_supported = true,
+diff --git a/target/arm/tcg/translate.c b/target/arm/tcg/translate.c
+index 841c83d..f8b4e52 100644
+--- a/target/arm/tcg/translate.c
++++ b/target/arm/tcg/translate.c
+@@ -3055,7 +3055,7 @@ static void gen_goto_tb(DisasContext *s, int n, target_long diff, bool direct_bl
+          * and single-step use different exits in gen_jmp_tb. */
+         if (direct_bl && n == 0 && s->base.num_insns == 1 &&
+             !s->condexec_mask && !s->eci &&
+-            (tb_cflags(s->base.tb) & ~(CF_CLUSTER_MASK | CF_PCREL)) == CF_USE_ICOUNT &&
++            (tb_cflags(s->base.tb) & ~(CF_CLUSTER_MASK | CF_PCREL | CF_USE_ICOUNT)) == 0 &&
+             tcg_last_op()->opc == INDEX_op_goto_ptr &&
+             tcg_fw_bl_translation(current_cpu, s->base.pc_first, s->pc_curr + diff)) {
+             tcg_fw_bl_mark(tcg_last_op(), s->pc_curr + diff, s->base.num_insns - 1);
+diff --git a/tcg/sc-capture.c b/tcg/sc-capture.c
+index af60d85..4a09286 100644
+--- a/tcg/sc-capture.c
++++ b/tcg/sc-capture.c
+@@ -20,6 +20,7 @@
+  *  - the .sc file is never touched.
+  */
+ #include "qemu/osdep.h"
++#include "exec/sc-memory-contract.h"
+ #include "tcg/helper-specialize.h"
+ #include "qemu/error-report.h"
+ #include "tcg/sc-capture.h"
+@@ -548,6 +549,12 @@ static void scc_finish(void)
+     c[3] = scc_run.capture_error;
+     c[4] = scc_run.write_errors;
+     c[5] = scc_run.n_helpers;
++    /* Version, covered features, sticky observations, CPU-enter evidence. */
++    uint32_t modes[4] = { 1, SC_MEMORY_ALL, tcg_sc_memory_observed(),
++                          tcg_sc_memory_entered() };
++    chunk_begin(11); /* EXECUTION_MODES */
++    out_put(modes, sizeof(modes));
++    chunk_end();
+     chunk_begin(SCC_CHUNK_END);
+     out_put(c, sizeof(c));
+     out_put(&clean, 4);
+diff --git a/tcg/supercache.c b/tcg/supercache.c
+index 1b8c529..3c759b2 100644
+--- a/tcg/supercache.c
++++ b/tcg/supercache.c
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "exec/sc-memory-contract.h"
+ #include "tcg/helper-specialize.h"
+ #include "exec/fw-direct-bl.h"
+ #include "qemu/error-report.h"
+@@ -137,6 +138,40 @@ static struct {
+     .fd = -1,
+ };
+ 
++static uint32_t memory_modes;
++static bool memory_contract_required;
++static bool memory_cpu_entered;
++
++/* Read-only capability marker authenticated by scopt against the QEMU ELF. */
++const char qemu_sc_memory_contract_v1[] = "scopt.memory-contract/1:7f";
++
++void tcg_sc_memory_observe(uint32_t features)
++{
++    if (features) {
++        qatomic_or(&memory_modes, features);
++    }
++    if (qatomic_read(&memory_contract_required) && qatomic_read(&memory_modes)) {
++        error_report("supercache memory specialization violated: features=0x%x",
++                     qatomic_read(&memory_modes));
++        exit(EXIT_FAILURE);
++    }
++}
++
++uint32_t tcg_sc_memory_observed(void)
++{
++    return qatomic_read(&memory_modes);
++}
++
++bool tcg_sc_memory_entered(void)
++{
++    return qatomic_read(&memory_cpu_entered);
++}
++
++void tcg_sc_memory_mark_entered(void)
++{
++    qatomic_set(&memory_cpu_entered, true);
++}
++
+ static uint64_t hash_bytes(uint64_t hash, const void *data, size_t len)
+ {
+     const uint8_t *p = data;
+@@ -721,7 +756,7 @@ static bool pwrite_full(int fd, const void *buffer, size_t size, off_t offset)
+ #define SC6_FEAT_VARIANTS        (1u << 1)
+ #define SC6_FEAT_GUARDED_SLOTS   (1u << 2)
+ #define SC6_FEAT_REWRITTEN       (1u << 3)
+-#define SC6_KNOWN_FEATURES       0xfu
++#define SC6_KNOWN_FEATURES       0x1fu
+ #define SC6_VARIANT_FACTS        (1u << 0)
+ #define SC6_SLOT_GENERAL         1
+ #define SC6_SLOT_SPEC            2
+@@ -2163,6 +2198,13 @@ static void sc6_load_ext(uint32_t features, uint64_t arrays_limit)
+         sc6_die("unknown feature bits 0x%" PRIx32,
+                 features & ~SC6_KNOWN_FEATURES);
+     }
++    if (features & SC_MEMORY_CONTRACT_FEATURE) {
++        if (supercache.sealed && !supercache.sealed_icount) {
++            sc6_die("memory specialization requires normal I/O recovery, not legacy sealed mode");
++        }
++        memory_contract_required = true;
++        tcg_sc_memory_observe(0);
++    }
+     if (!(features & SC6_FEAT_EXT_TABLE)) {
+         sc6_die("feature EXT_TABLE clear");
+     }
+@@ -2796,6 +2838,7 @@ static void sc6_disarm_all_work(CPUState *cpu, run_on_cpu_data data)
+  */
+ void tcg_supercache_v6_one_insn_per_tb(void)
+ {
++    tcg_sc_memory_observe(SC_MEMORY_ONE_INSN);
+     tcg_fw_bl_debug_changed(first_cpu);
+     sc6.st.forbid_requests++;
+     sc6_forbid(SC6_FORBID_ONE_INSN);
+@@ -4810,6 +4853,11 @@ bool tcg_supercache_get_info(TCGSupercacheInfo *info)
+ 
+ #else /* CONFIG_LINUX && HOST_X86_64 */
+ 
++void tcg_sc_memory_observe(uint32_t features) { }
++uint32_t tcg_sc_memory_observed(void) { return SC_MEMORY_ALL; }
++bool tcg_sc_memory_entered(void) { return false; }
++void tcg_sc_memory_mark_entered(void) { }
++
+ void tcg_supercache_restore_window(bool started)
+ {
+ }

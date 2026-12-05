@@ -8,7 +8,7 @@ import subprocess
 import time
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -55,8 +55,16 @@ _DEFAULTS = {
     # require callers to opt into that weaker evidence.
     "trusted_allow_tb_entry_proxy": False,
     "trusted_selected_root": False,
+    "trusted_preserve_root_frame": False,
+    # Keep exact dispatcher tails visible to the subsequent B3 stage.
+    "preserve_chaining": False,
+    "trusted_inline_growth_budget": 0,
     "inline_scalar_fp_paths": False,
     "hot_loop_only": False,
+    # Legacy observed-loop filtering or the union of measured hot sites and
+    # FirmLooper v3 task-loop instructions. Inference is nomination, not a
+    # fabricated execution count or a helper correctness certificate.
+    "hot_site_policy": "observed-loops",
     # Which observed transfers close a hot_loop_only cycle.  transfer: chained
     # and looked-up transfers (sealed-pgo-7).  firmware: also unflagged
     # thread-mode exit_null transfers (FreeRTOS critical sections end their
@@ -283,6 +291,16 @@ class HostInline:
         if params.get("inline_scalar_fp_paths") and not selected_root:
             return PassResult(Outcome.FAILED, "invalid_params",
                               "inline_scalar_fp_paths requires trusted_selected_root")
+        preserve_frame = params.get("trusted_preserve_root_frame", False)
+        if type(preserve_frame) is not bool or preserve_frame and not selected_root:
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "trusted_preserve_root_frame requires trusted_selected_root")
+        hot_policy = params.get("hot_site_policy", "observed-loops")
+        if hot_policy not in ("observed-loops", "trace-or-firmlooper"):
+            return PassResult(Outcome.FAILED, "invalid_params", "invalid hot_site_policy")
+        if hot_policy != "observed-loops" and not params.get("hot_loop_only"):
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "hot_site_policy requires hot_loop_only")
         # A hot-loop policy may lower selected roots or (bounded with
         # trusted_max_source_graph_bytes) complete helper graphs.
         if params.get("hot_loop_only") and not (
@@ -300,6 +318,10 @@ class HostInline:
                               "hot_loop_kinds requires hot_loop_only")
         if type(params.get("min_site_calls", 2)) is not int or params.get("min_site_calls", 2) < 1:
             return PassResult(Outcome.FAILED, "invalid_params", "min_site_calls must be positive")
+        budget = params.get("trusted_inline_growth_budget", 0)
+        if type(budget) is not int or budget < 0 or budget and not selected_root:
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "trusted_inline_growth_budget requires selected-root mode and a nonnegative integer")
         trusted_graph_limit = params.get("trusted_max_source_graph_bytes", 0)
         if type(trusted_graph_limit) is not int or trusted_graph_limit < 0:
             return PassResult(Outcome.FAILED, "invalid_params",
@@ -426,7 +448,8 @@ class HostInline:
             view.working_set.base, backend_revision=BACKEND_REVISION,
             bridge_version=BRIDGE_VERSION, policy_version=POLICY_VERSION,
             bridge_sha256=bridge_id, trust_files=trusted_all,
-            immediate_helpers=params.get("trusted_selected_root", False))
+            immediate_helpers=params.get("trusted_selected_root", False)
+                              and not params.get("trusted_inline_growth_budget", 0))
         ctx.store.set_input(NATIVE_IMAGES, prepared)
 
         profile = ctx.profile(params["phase"])
@@ -436,6 +459,9 @@ class HostInline:
                                   or params.get("trusted_min_tb_entries", 0) > 0)
         site_counts = None
         loop_units = set()
+        union_policy = params.get("hot_site_policy") == "trace-or-firmlooper"
+        inferred_pcs = frozenset()
+        inference = None
         if params.get("hot_loop_only"):
             from ..analysis.helper_hot_loop import exact_loop_profile, load_site_counts
 
@@ -456,6 +482,18 @@ class HostInline:
                     return None
             loop_units = hot_loop_units(profile.edges(params["phase"]),
                                         params.get("hot_loop_kinds", "transfer"), unit_of)
+            if union_policy:
+                from ..analysis.b3_inputs import guest_image_for
+                from ..analysis.task_loops import discover_task_loops
+
+                image = guest_image_for(base, ctx.bundle)
+                if image is None:
+                    return PassResult(Outcome.FAILED, "guest_image_missing",
+                                      "trace-or-firmlooper requires the hash-bound firmware ELF")
+                loops = discover_task_loops(image, include_terminal=True,
+                                            revision=2, task_end=True)
+                inferred_pcs = loops.instruction_pcs
+                inference = {"image_sha256": image.sha256, **loops.report()}
         if trusted_runtime_policy and profile is None:
             return PassResult(Outcome.SKIPPED_UNSUPPORTED, "profile_required",
                               "trusted runtime ranking requires the requested profile phase")
@@ -469,6 +507,7 @@ class HostInline:
         elif params.get("trusted_max_total_growth", 0):
             stats["trusted_growth_budget_bytes"] = params["trusted_max_total_growth"]
         diagnostics = []
+        nominations = {}
 
         def report(binding, reason, detail="", entries=None):
             call = binding.call
@@ -477,6 +516,11 @@ class HostInline:
                                 "symbol": call.symbol, "outcome": reason,
                                 "detail": detail,
                                 ("site_calls" if site_counts is not None else "tb_entries_proxy"): entries})
+            if union_policy:
+                diagnostics[-1]["nomination"] = nominations.get((call.uid, call.host_off), [])
+                diagnostics[-1]["guest_pcs"] = list(call.guest_pcs)
+                diagnostics[-1]["call_role"] = call.call_role
+                diagnostics[-1]["ldst_index"] = call.ldst_index
 
         for unit in view.units():
             _remaining(deadline)
@@ -495,7 +539,18 @@ class HostInline:
                 entries = tb_entries
                 if site_counts is not None:
                     entries = site_counts.get((unit.uid, call.host_off))
-                    if unit.uid not in loop_units or entries is None or entries < params["min_site_calls"]:
+                    if union_policy:
+                        evidence = []
+                        if entries is not None and entries >= params["min_site_calls"]:
+                            evidence.append("trace_hot")
+                        if inferred_pcs.intersection(call.guest_pcs):
+                            evidence.append("firmlooper_task_loop")
+                        nominations[(unit.uid, call.host_off)] = evidence
+                        if not evidence:
+                            report(binding, "outside_hot_site_union", entries=entries)
+                            continue
+                        stats["nominated:" + "+".join(evidence)] += 1
+                    elif unit.uid not in loop_units or entries is None or entries < params["min_site_calls"]:
                         reason = ("outside_observed_loop" if unit.uid not in loop_units else
                                   "unknown_site_count" if entries is None else "below_min_site_calls")
                         report(binding, reason, entries=entries)
@@ -587,6 +642,13 @@ class HostInline:
                         params["max_growth_per_unit"] - growth[call.uid],
                         params["max_total_growth"] - stats["emitted_growth_bytes"]))
                 req = self._prepare_request(unit, req, view.header.code_address, binding, params, growth_room)
+                if params["preserve_chaining"] and req.splice is not None and req.splice.kind != "integer":
+                    from ..link import lookup_tails
+
+                    if lookup_tails(unit):
+                        report(binding, "preserve_chaining",
+                               "native graph would obscure this TB's verified dispatcher tail", entries)
+                        continue
                 requests = (req,)
                 if req.splice is not None and (earlier := selected.get(call.uid)):
                     from ..splice_layout import prepare_splices_layout
@@ -609,18 +671,29 @@ class HostInline:
             stats["selected_site_calls" if site_counts is not None
                   else "selected_tb_entries_proxy"] += entries or 0
             report(binding, "applied", req.certificate_id, entries)
+            if req.splice is not None and req.splice.call_lowering is not None:
+                lowering = req.splice.call_lowering
+                diagnostics[-1]["lowering"] = asdict(lowering)
+                stats["optimizer_rounds"] += lowering.optimization_rounds
+                stats["nested_calls_eliminated"] += lowering.nested_calls_eliminated
+                stats["folded_branches"] += lowering.folded_branches
+                stats["optimizer_stop:" + lowering.stop_reason] += 1
 
         ranking = "static"
         if has_profile:
             ranking = ("tb_entry_proxy" if params.get("trusted_allow_tb_entry_proxy", False)
                        or not trusted_runtime_policy else "exact_call_count")
         if site_counts is not None:
-            ranking = "measured_site_calls_in_observed_loops"
+            ranking = ("measured_site_calls_trace_or_firmlooper" if union_policy
+                       else "measured_site_calls_in_observed_loops")
             stats["loop_units"] = len(loop_units)
         receipt = {"native_images_id": prepared.input_id,
                    "site_profile_sha256": params.get("site_profile_sha256") or None,
                    "ranking": ranking,
                    "sites": diagnostics}
+        if union_policy:
+            receipt["hot_site_policy"] = "trace-or-firmlooper"
+            receipt["firmlooper"] = inference
         if site_counts is not None and params.get("hot_loop_kinds", "transfer") != "transfer":
             receipt["hot_loop_kinds"] = params["hot_loop_kinds"]  # absent for the default
         detail = json.dumps(receipt, sort_keys=True)

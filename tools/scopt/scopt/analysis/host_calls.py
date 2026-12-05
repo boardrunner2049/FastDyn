@@ -35,6 +35,9 @@ class HostCallSite:
     call_class: str
     recovery_return_off: int | None
     reason: str | None
+    call_role: str = "unknown"
+    ldst_index: int | None = None
+    binding_detail: str = ""
 
     @property
     def resolved(self) -> bool:
@@ -88,9 +91,10 @@ def build_host_calls(unit: TBUnit, hostops: UnitHostOps,
         at_off = sites.get(off, ())
         site = at_off[0] if len(at_off) == 1 else None
         op = ops.get(off)
-        helper_id = (site.aux if site is not None and
-                     site.kind in (SiteKind.HELPER_CALL, SiteKind.LDST_HELPER_CALL)
-                     else None)
+        slow_path = site is not None and site.kind is SiteKind.LDST_HELPER_CALL
+        # The SCM aux namespaces differ: HELPER_CALL uses an interned helper
+        # ID; LDST_HELPER_CALL uses a slow-path index, never a helper ID.
+        helper_id = site.aux if site is not None and site.kind is SiteKind.HELPER_CALL else None
         binding = helpers.get(helper_id)
         guest_index = site.insn_idx if site is not None else (op.insn if op else None)
         mark = max((m for m in marks if m.host_off <= off), key=lambda m: m.host_off, default=None)
@@ -103,7 +107,6 @@ def build_host_calls(unit: TBUnit, hostops: UnitHostOps,
         name = binding.name if binding is not None else None
         flags = binding.flags if binding is not None else None
         target = site.value if site is not None else None
-        slow_path = site is not None and site.kind is SiteKind.LDST_HELPER_CALL
         classification = ("ldst_slow" if slow_path else "unknown" if binding is None
                           else call_class(name, flags, effects))
         window = unit.code[off:min(off + 15, unit.ldst_end)] if 0 <= off < unit.ldst_end else b""
@@ -112,19 +115,40 @@ def build_host_calls(unit: TBUnit, hostops: UnitHostOps,
         continuation = off + len(raw) if raw else None
         agrees, slot = _crosscheck(unit, site, base, decoded) if site and raw else (False, None)
 
+        mismatches = []
+        if len(at_off) > 1:
+            mismatches.append("duplicate_native_call_sites")
+        if site and not agrees:
+            mismatches.append("native_encoding_or_relocation_mismatch")
+        if site and op is not None:
+            for label, got, expected in (("size", op.size, len(raw)),
+                                          ("target", op.target_abs, target),
+                                          ("helper_id", op.helper_id, helper_id)):
+                if got != expected:
+                    mismatches.append(f"hostop_{label}_mismatch: {got!r} != {expected!r}")
+            if binding is not None:
+                for label, got, expected in (("helper_name", op.helper_name, name),
+                                              ("helper_flags", op.helper_flags, flags)):
+                    if got != expected:
+                        mismatches.append(f"hostop_{label}_mismatch: {got!r} != {expected!r}")
         reason = None
-        if len(at_off) > 1 or (site and (not agrees or op is not None and (
-                op.size != len(raw) or op.target_abs != target or op.helper_id != helper_id
-                or binding is not None and (op.helper_name != name or op.helper_flags != flags)))):
+        if mismatches:
             reason = "call_target_mismatch"
         elif unit.meta_status != "ok" or site is None:
             reason = "call_binding_unknown"
         elif slow_path:
-            reason = "unsupported_recovery"
+            if (not 0 <= site.aux < len(unit.ldst)
+                    or not unit.ldst[site.aux].slow_start <= off
+                    or off + len(raw) > unit.ldst[site.aux].slow_end):
+                reason = "call_binding_unknown"
+                mismatches.append("invalid_ldst_index_or_slow_path_bounds")
+            else:
+                reason = "unsupported_recovery"
         elif binding is None or binding.func is None:
             reason = "call_binding_unknown"
         elif binding.func != target:
             reason = "call_target_mismatch"
+            mismatches.append(f"helper_target_mismatch: {binding.func!r} != {target!r}")
         elif guest_index is not None and (mark is None or not guest_pcs):
             reason = "call_origin_unverified"
         rows.append(HostCallSite(
@@ -135,6 +159,10 @@ def build_host_calls(unit: TBUnit, hostops: UnitHostOps,
             pool_slot_off=slot, module=binding.module if binding else None,
             symbol=binding.symbol if binding else None, call_class=classification,
             recovery_return_off=continuation if continuation in recovery else None, reason=reason,
+            call_role=("memory_slow_path" if slow_path else "dispatcher" if name == "lookup_tb_ptr"
+                       else "tcg_helper" if helper_id is not None else "unknown"),
+            ldst_index=site.aux if slow_path else None,
+            binding_detail="; ".join(mismatches),
         ))
     return tuple(rows)
 

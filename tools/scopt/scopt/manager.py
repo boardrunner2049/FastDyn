@@ -258,12 +258,16 @@ class Pipeline:
     version: int = 1
     description: str = ""
     source: str | None = field(default=None, compare=False)
+    fixed_point: Mapping[str, int] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
-        return {"schema": "scopt.pipeline", "version": self.version, "name": self.name,
+        row = {"schema": "scopt.pipeline", "version": self.version, "name": self.name,
                 "description": self.description,
                 "allowed_capabilities": sorted(k.name for k in self.allowed_capabilities),
                 "pass": [p.to_json() for p in self.passes]}
+        if self.fixed_point:
+            row["fixed_point"] = dict(self.fixed_point)
+        return row
 
     @property
     def pipeline_id(self) -> str:
@@ -310,7 +314,7 @@ class Pipeline:
             raise PipelineError(f"--only {only!r} is not in pipeline {self.name}")
 
 
-_PIPELINE_KEYS = {"schema", "version", "name", "description", "allowed_capabilities", "pass"}
+_PIPELINE_KEYS = {"schema", "version", "name", "description", "allowed_capabilities", "pass", "fixed_point"}
 _ENTRY_KEYS = {"name", "version", "params", "enabled"}
 
 
@@ -363,8 +367,17 @@ def pipeline_from_mapping(doc: Mapping[str, Any], source: str | None = None) -> 
                 f"{where}: pass[{i}] ({pn}) runs by default; 'enabled' applies only to "
                 f"default-disabled passes ({', '.join(sorted(DEFAULT_DISABLED_PASSES))})")
         entries.append(PipelineEntry(pn, pv, MappingProxyType(dict(params)), enabled))
+    fixed_point = doc.get("fixed_point", {})
+    if not isinstance(fixed_point, Mapping):
+        raise PipelineError(f"{where}: fixed_point must be a table")
+    _strict_keys(fixed_point, {"max_rounds", "max_growth_bytes"}, f"{where}: fixed_point")
+    if fixed_point:
+        fixed_point = {"max_rounds": 32, "max_growth_bytes": 1048576, **fixed_point}
+        if any(type(v) is not int or v < 1 for v in fixed_point.values()):
+            raise PipelineError(f"{where}: fixed_point limits must be positive integers")
     return Pipeline(name=name, passes=tuple(entries), allowed_capabilities=frozenset(caps),
-                    version=1, description=str(doc.get("description", "")), source=source)
+                    version=1, description=str(doc.get("description", "")), source=source,
+                    fixed_point=MappingProxyType(dict(fixed_point)))
 
 
 def split_host_inline_selector(name: str | None, options: set[str]) -> str | None:
@@ -582,6 +595,7 @@ class Candidate:
     profile_verdicts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     ablation: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     b3_state: Any = None  # scopt.manager_b3.B3State (B3 mode), else None
+    convergence: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def has_b3_edits(self) -> bool:
@@ -770,22 +784,61 @@ class PassManager:
         applied: list[Edit] = []
         profiles_used: set[str] = set()
         ledger_start = len(self.ledger)
-        for i, entry in enumerate(self.pipeline.passes):
-            rec, edits, ws = self._one(i, entry, ws)
-            records.append(rec)
-            applied.extend(edits)
-            profiles_used.update(rec.profiles_used)
-            evidence = rec.edit_digest if rec.edit_digest else (
-                sha256_id(rec.traceback.encode("utf-8")) if rec.traceback else None)
-            counts = None
-            if self.b3env is not None or self.pipeline.allowed_capabilities & NATIVE_EDIT_KINDS:
-                counts = {k: int(v) for k, v in rec.stats.items()
-                          if isinstance(v, (int, float)) and not isinstance(v, bool)
-                          and float(v).is_integer()}
-            self.ledger.emit("pass", f"{rec.name}@{rec.version}", LEDGER_STAGE,
-                             rec.outcome.value, rec.reason, evidence, counts=counts or None)
-            log.info("pass %s@%d: %s (%s)%s", rec.name, rec.version, rec.outcome.value,
-                     rec.reason, f" {rec.detail}" if rec.detail else "")
+        from .pipeline_fixed_point import state_digest, code_bytes
+        limits = self.pipeline.fixed_point
+        initial_bytes = code_bytes(ws, self.b3_state)
+        growth = 0
+        previous = state_digest(ws, self.b3_state) if limits else None
+        seen = {previous}
+        rounds = []
+        status = "single_pass"
+        for round_index in range(limits.get("max_rounds", 1)):
+            start = previous
+            changed = False
+            for entry in self.pipeline.passes:
+                before_bytes = code_bytes(ws, self.b3_state) if limits else 0
+                rec, edits, ws = self._one(len(records), entry, ws)
+                records.append(rec)
+                applied.extend(edits)
+                profiles_used.update(rec.profiles_used)
+                evidence = rec.edit_digest if rec.edit_digest else (
+                    sha256_id(rec.traceback.encode("utf-8")) if rec.traceback else None)
+                counts = None
+                if self.b3env is not None or self.pipeline.allowed_capabilities & NATIVE_EDIT_KINDS:
+                    counts = {k: int(v) for k, v in rec.stats.items()
+                              if isinstance(v, (int, float)) and not isinstance(v, bool)
+                              and float(v).is_integer()}
+                self.ledger.emit("pass", f"{rec.name}@{rec.version}", LEDGER_STAGE,
+                                 rec.outcome.value, rec.reason, evidence, counts=counts or None)
+                log.info("pass %s@%d: %s (%s)%s", rec.name, rec.version, rec.outcome.value,
+                         rec.reason, f" {rec.detail}" if rec.detail else "")
+                if limits:
+                    current = state_digest(ws, self.b3_state)
+                    changed |= current != previous
+                    previous = current
+                    growth += max(0, code_bytes(ws, self.b3_state) - before_bytes)
+                    from .run.pass_policy import EDITED, NO_CHANGE, POLICY_DISABLED, gate_status
+                    if gate_status(rec.to_json()) not in (EDITED, NO_CHANGE, POLICY_DISABLED):
+                        raise PipelineError(
+                            f"fixed-point pass {entry.name} did not complete: "
+                            f"{rec.reason}: {rec.detail[:300]}")
+                    if growth > limits["max_growth_bytes"]:
+                        raise PipelineError(f"fixed-point growth budget exhausted after {entry.name} in round {round_index + 1}: {growth} > {limits['max_growth_bytes']}; no converged artifact published")
+            if not limits:
+                break
+            rounds.append({"round": round_index + 1, "input": start, "output": previous,
+                           "changed": changed, "growth_bytes": growth})
+            if not changed:
+                status = "fixed_point"
+                break
+            if previous in seen:
+                raise PipelineError("fixed-point transformation cycle; no converged artifact published")
+            seen.add(previous)
+        else:
+            if limits:
+                raise PipelineError("fixed-point round budget exhausted; no converged artifact published")
+        convergence = {"status": status, "rounds": rounds, "initial_code_bytes": initial_bytes,
+                       "growth_bytes": growth}
         ablation = {"disable": sorted(self.disable | self.disabled_by_default), "only": self.only}
         pids = tuple(dict.fromkeys(p for p in (profile_id_of(v) for v in self.profiles) if p))
         verdicts = {p: ("used" if p in profiles_used else "unused") for p in pids}
@@ -794,7 +847,8 @@ class PassManager:
                          pipeline=self.pipeline, working_set=ws, edits=tuple(applied),
                          passes=tuple(records), ledger=self.ledger.rows[ledger_start:],
                          profile_ids=pids, profile_verdicts=MappingProxyType(verdicts),
-                         ablation=MappingProxyType(ablation), b3_state=self.b3_state)
+                         ablation=MappingProxyType(ablation), b3_state=self.b3_state,
+                         convergence=MappingProxyType(convergence))
 
     # ------------------------------------------------------------------
     def _one(self, i: int, entry: PipelineEntry, ws: WorkingSet
