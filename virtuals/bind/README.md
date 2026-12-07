@@ -43,6 +43,25 @@ involved.
 | `iteration_budget` | `0` | End the collection after this many runs instead of after 2.5 s. |
 | `time_limit_seconds` | `5` | Stop QEMU when there is no result by then; 0 for no limit. |
 
+## Unmapped memory
+
+A pointer candidate is sampled with an address as its value. When it is really an index
+or a count, the function can reach an address where the machine has nothing. The plugin
+expects that access to fault: the call then does not return, the plugin turns the
+candidates into small integers and runs the function again.
+
+The generic Cortex-M machine answers such an access instead (a read gives 0), through a
+catch-all device under the whole address space. Narrow that device to the peripheral
+region, so that the access faults:
+
+```toml
+[Machine.globals]
+cortexm-soc.io_baseaddr = "0x40000000"
+cortexm-soc.io_size = "0x1FFFFFFF"
+```
+
+Without these lines a collection still runs, but such a call goes on with the 0 it read.
+
 ## Input files
 
 Written by BIND's analysis for one function.

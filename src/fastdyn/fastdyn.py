@@ -148,6 +148,8 @@ class QemuTargetOpts:
         self.reset_memory_files: bool = False
         self.print_command = False
         self.savestate_extra_ranges: list[tuple[int, int]] = []
+        # Extra QEMU `-global <driver>.<property>=<value>` options, from [Machine.globals].
+        self.globals: Dict[str, str] = {}
 
 class Machine:
     def __init__(self, machine_name, platform_name):

@@ -86,6 +86,35 @@ class ConfigError(ValueError):
     """The configuration is missing a required setting."""
 
 
+def _machine_globals(value):
+    """[Machine.globals] as QEMU `-global` options, {"<driver>.<property>": "<value>"}.
+
+    TOML reads the dotted key `cortexm-soc.io_size` as a table inside a table, and the
+    quoted key "cortexm-soc.io_size" as one key. Both spellings are accepted.
+    """
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise TypeError("[Machine.globals] must be a table")
+
+    options = {}
+    for key, entry in value.items():
+        entries = {key: entry}
+        if isinstance(entry, dict):
+            entries = {f"{key}.{name}": item for name, item in entry.items()}
+        for option, item in entries.items():
+            if isinstance(item, bool):
+                item = "on" if item else "off"
+            if not isinstance(item, (str, int, float)) or "." not in option \
+                    or "," in f"{option}{item}":
+                raise ValueError(
+                    f"[Machine.globals].{option} must be <driver>.<property> = value, "
+                    "without commas"
+                )
+            options[option] = str(item)
+    return options
+
+
 def _required(table, key, where):
     """Return ``table[key]``, or fail with the table and key named."""
     if key not in table:
@@ -293,6 +322,7 @@ def parser(out_dir, machine_name, toml_config, svd_path, fmu_name=None, load_fmu
 
     q.config_path        = str(Path(toml_config).expanduser().resolve())
     q.qemu_path          = toml_parser.machine_info.get("qemu_path", "")  # optional; see qemu_target.resolve_qemu_binary
+    q.globals            = _machine_globals(toml_parser.machine_info.get("globals"))
     q.supercache         = _config_output_path(
         toml_config,
         toml_parser.machine_info.get("supercache"),

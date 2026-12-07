@@ -107,6 +107,21 @@ BoardRunner ending a timed run), QEMU gets SIGINT and exits normally, so
 plugins write their results (e.g. `bbl.txt`); it is killed only if it is still
 running after `exit_timeout_ms` (default 5000).
 
+`[Machine.globals]` passes options to QEMU devices that FastDyn has no setting
+of its own for. Each entry `<driver>.<property> = <value>` becomes one
+`-global <driver>.<property>=<value>` on QEMU's command line:
+
+```toml
+[Machine.globals]
+cortexm-soc.io_baseaddr = "0x40000000"
+cortexm-soc.io_size = "0x1FFFFFFF"
+```
+
+This example narrows the catch-all device of the generic Cortex-M machine to
+the peripheral region. By default that device lies under the whole address
+space and answers every access that reaches no memory and no other device;
+outside its range such an access raises a bus fault in the firmware instead.
+
 To see valid architecture presets and the SVD-backed values accepted by
 `[Machine].platform`, use the CLI catalog:
 
