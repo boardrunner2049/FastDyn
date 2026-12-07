@@ -14,6 +14,10 @@
 
 /* How far after a float load to look for the conversion that shows its real type. */
 #define CONVERSION_LOOKAHEAD 8
+/* The same for an integer load. Longer: a compiler interleaves the shifts and the move to a
+ * float register with other work. The analysis that cuts a path into stages uses the same
+ * number, so that no stage ends between such a load and its conversion. */
+#define INTEGER_CONVERSION_LOOKAHEAD 16
 
 static csh disassembler;
 
@@ -167,6 +171,104 @@ static bool float_load_reads_integer(struct qemu_plugin_tb *tb, size_t index, co
     return false;
 }
 
+static bool starts_with(const char *text, const char *prefix) {
+    return strncmp(text, prefix, strlen(prefix)) == 0;
+}
+
+static bool starts_with_one_of(const char *text, const char *const *prefixes, size_t count) {
+    for (size_t index = 0; index < count; index++) {
+        if (starts_with(text, prefixes[index])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The register operand at `position` of the instruction, or 0 when there is none. */
+static unsigned register_operand(const cs_insn *insn, int position) {
+    const cs_arm *arm = &insn->detail->arm;
+
+    if (position < 0 || position >= arm->op_count || arm->operands[position].type != ARM_OP_REG) {
+        return 0;
+    }
+    return arm->operands[position].reg;
+}
+
+/*
+ * Does this integer load read a number that the code converts to float? For example
+ *
+ *     ldrh          r1, [r0, #16]
+ *     lsls          r1, r1, #8
+ *     vmov          s2, r1
+ *     vcvt.f32.u32  s2, s2
+ *
+ * Such an integer is data, like a float, and unlike an index or a count. Shifts and
+ * extensions of the register in place may come between. The search ends when the core
+ * register, or the float register it was moved to, gets another value, and at a branch,
+ * a call or a return. The instructions that follow are read from guest memory, since the
+ * translated block may end right after the load.
+ */
+static bool integer_load_is_converted_to_float(const cs_insn *load) {
+    static const char *const no_destination[] = {"str", "vstr", "cmp", "cmn", "tst", "vcmp",
+                                                 "push", "vmrs"};
+    static const char *const in_place[] = {"lsl", "lsr", "asr", "uxt", "sxt"};
+    uint64_t address = load->address + load->size;
+    unsigned core = register_operand(load, 0);
+    unsigned float_register = 0; /* the register the value was moved to, once it was */
+
+    if (!starts_with(load->mnemonic, "ldr") || starts_with(load->mnemonic, "ldrd")
+        || starts_with(load->mnemonic, "ldrex") || load->detail->arm.op_count < 2
+        || load->detail->arm.operands[0].type != ARM_OP_REG) {
+        return false;
+    }
+
+    for (int step = 0; step < INTEGER_CONVERSION_LOOKAHEAD; step++) {
+        cs_insn *insn = NULL;
+        uint8_t bytes[4];
+        unsigned first, last;
+        bool writes_first, modifies_in_place;
+        bool is_decided = false, is_converted = false;
+
+        if (virtual_read_memory(bind_context, address, sizeof(bytes), bytes) != 0
+            || cs_disasm(disassembler, bytes, sizeof(bytes), address, 1, &insn) == 0) {
+            break;
+        }
+        first = register_operand(insn, 0);
+        last = register_operand(insn, insn->detail->arm.op_count - 1);
+        writes_first = !starts_with_one_of(insn->mnemonic, no_destination,
+                                           sizeof(no_destination) / sizeof(no_destination[0]));
+        modifies_in_place = starts_with_one_of(insn->mnemonic, in_place,
+                                               sizeof(in_place) / sizeof(in_place[0]));
+
+        if (cs_insn_group(disassembler, insn, CS_GRP_JUMP)
+            || cs_insn_group(disassembler, insn, CS_GRP_CALL)
+            || cs_insn_group(disassembler, insn, CS_GRP_RET)) {
+            is_decided = true;
+        } else if (!float_register) {
+            if (starts_with(insn->mnemonic, "vmov") && insn->detail->arm.op_count == 2
+                && last == core) {
+                float_register = first;
+            } else if (writes_first && first == core) {
+                /* Anything but a shift or an extension of the register itself gives it
+                 * another value. */
+                is_decided = !(modifies_in_place && insn->detail->arm.op_count >= 2
+                               && register_operand(insn, 1) == core);
+            }
+        } else if (converts_integer_to_float(insn) && last == float_register) {
+            is_decided = is_converted = true;
+        } else if (writes_first && first == float_register) {
+            is_decided = true;
+        }
+
+        address += insn->size;
+        cs_free(insn, 1);
+        if (is_decided) {
+            return is_converted;
+        }
+    }
+    return false;
+}
+
 BindMemoryAccess bind_memory_access_of_instruction(struct qemu_plugin_tb *tb, size_t index) {
     cs_insn *insn = disassemble(tb, index);
     BindMemoryAccess access = BIND_NO_MEMORY_ACCESS;
@@ -179,12 +281,20 @@ BindMemoryAccess bind_memory_access_of_instruction(struct qemu_plugin_tb *tb, si
     if (accesses_float_memory(insn)) {
         access = float_load_reads_integer(tb, index, insn) ? BIND_INTEGER_MEMORY_ACCESS
                                                            : BIND_FLOAT_MEMORY_ACCESS;
+    } else if (bind_settings.stage_mode && integer_load_is_converted_to_float(insn)) {
+        access = BIND_CONVERTED_INTEGER_MEMORY_ACCESS;
     } else if (accesses_memory(insn)) {
         access = BIND_INTEGER_MEMORY_ACCESS;
     }
     if (access != BIND_NO_MEMORY_ACCESS) {
+        static const char *const names[] = {
+            [BIND_INTEGER_MEMORY_ACCESS] = "integer",
+            [BIND_FLOAT_MEMORY_ACCESS] = "float",
+            [BIND_CONVERTED_INTEGER_MEMORY_ACCESS] = "converted integer",
+        };
+
         BIND_LOG_DEBUG("0x%" PRIx64 ": %s %s accesses %s memory", insn->address, insn->mnemonic,
-                       insn->op_str, access == BIND_FLOAT_MEMORY_ACCESS ? "float" : "integer");
+                       insn->op_str, names[access]);
     }
     cs_free(insn, 1);
     return access;

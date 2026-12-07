@@ -639,7 +639,7 @@ static void handle_integer_word_access(uint64_t address, unsigned size, bool is_
 }
 
 void bind_function_mode_handle_integer_access(unsigned int cpu_index, qemu_plugin_meminfo_t info,
-                                          uint64_t address, void *userdata) {
+                                              uint64_t address, void *userdata) {
     unsigned size = 1u << qemu_plugin_mem_size_shift(info);
     bool is_store = qemu_plugin_mem_is_store(info);
 
@@ -667,7 +667,7 @@ void bind_function_mode_handle_integer_access(unsigned int cpu_index, qemu_plugi
 
 /* An access of 4 or 8 bytes by a floating-point instruction. */
 void bind_function_mode_handle_float_access(unsigned int cpu_index, qemu_plugin_meminfo_t info,
-                                        uint64_t address, void *userdata) {
+                                            uint64_t address, void *userdata) {
     unsigned size = 1u << qemu_plugin_mem_size_shift(info);
     bool is_store = qemu_plugin_mem_is_store(info);
     bool is_known = false;

@@ -54,12 +54,34 @@ void bind_init_arg_setting(BindArgSetting *setting) {
     setting->is_pointer = BIND_POINTER_UNKNOWN;
     setting->vtype = BIND_TYPE_UNKNOWN;
     setting->read_iter = -1;
+    setting->defined_stage = -1;
 }
 
 void bind_init_ret_setting(BindRetSetting *setting) {
     memset(setting, 0, sizeof(*setting));
     setting->location_type = BIND_LOCATION_REGISTER;
     setting->vtype = BIND_TYPE_UNKNOWN;
+    setting->defined_stage = -1;
+}
+
+void bind_copy_arg_setting(BindArgSetting *to, const BindArgSetting *from) {
+    char name[BIND_MAX_NAME];
+    int read_iter = to->read_iter;
+
+    memcpy(name, to->name, sizeof(name));
+    *to = *from;
+    memcpy(to->name, name, sizeof(name));
+    to->read_iter = read_iter;
+}
+
+uint32_t bind_integer_output_value(const BindRetSetting *setting, BindValue value) {
+    if (setting->sz == 1 || setting->vtype == BIND_TYPE_UINT8) {
+        return value.u32 & 0xFFu;
+    }
+    if (setting->sz == 2 || setting->vtype == BIND_TYPE_UINT16) {
+        return value.u32 & 0xFFFFu;
+    }
+    return value.u32;
 }
 
 bool bind_is_memory_input_at(const BindArgSetting *setting, uint64_t address, size_t size) {
@@ -305,26 +327,27 @@ static void write_json_file(const char *path, cJSON *root) {
 }
 
 void bind_write_arg_settings(const char *path, const BindArgSetting *settings, size_t count,
-                             bool with_values) {
+                             bool with_values, BindArgFilter include) {
     cJSON *root = cJSON_CreateObject();
 
     for (size_t index = 0; index < count; index++) {
-        cJSON_AddItemToObject(root, settings[index].name,
-                              arg_setting_to_json(&settings[index], with_values));
+        if (!include || include(&settings[index])) {
+            cJSON_AddItemToObject(root, settings[index].name,
+                                  arg_setting_to_json(&settings[index], with_values));
+        }
     }
     write_json_file(path, root);
 }
 
-void bind_write_ret_settings(const char *path, const BindRetSetting *settings, size_t count) {
+void bind_write_ret_settings(const char *path, const BindRetSetting *settings, size_t count,
+                             BindRetFilter include) {
     cJSON *root = cJSON_CreateObject();
 
     for (size_t index = 0; index < count; index++) {
         const BindRetSetting *setting = &settings[index];
         cJSON *object;
 
-        /* Memory outputs have a file of their own: a reader of this one takes every entry
-         * for a register output. */
-        if (setting->is_mirror) {
+        if (include && !include(setting)) {
             continue;
         }
         object = cJSON_CreateObject();

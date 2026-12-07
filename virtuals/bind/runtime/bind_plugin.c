@@ -121,8 +121,38 @@ static qemu_plugin_vcpu_udata_cb_t callback_of_action(BindAction action) {
         return bind_function_mode_start_run;
     case BIND_ACTION_CAPTURE_OUTPUTS:
         return bind_function_mode_capture_outputs;
+    case BIND_ACTION_REPLAY_PATH_INPUTS:
+        return bind_stage_mode_replay_path_inputs;
+    case BIND_ACTION_START_STAGE_RUN:
+        return bind_stage_mode_start_run;
+    case BIND_ACTION_END_STAGE_RUN:
+        return bind_stage_mode_end_run;
     }
     bind_fail("unknown trigger action %d", action);
+}
+
+/* The type of a memory input or output comes from the instruction that accesses it. */
+static void install_memory_callback(struct qemu_plugin_tb *tb, size_t index,
+                                    struct qemu_plugin_insn *insn, uint64_t address) {
+    bool stage_mode = bind_settings.stage_mode;
+
+    switch (bind_memory_access_of_instruction(tb, index)) {
+    case BIND_INTEGER_MEMORY_ACCESS:
+        call_after_memory_access(insn, stage_mode ? bind_stage_mode_handle_integer_access
+                                                  : bind_function_mode_handle_integer_access,
+                                 address);
+        break;
+    case BIND_FLOAT_MEMORY_ACCESS:
+        call_after_memory_access(insn, stage_mode ? bind_stage_mode_handle_float_access
+                                                  : bind_function_mode_handle_float_access,
+                                 address);
+        break;
+    case BIND_CONVERTED_INTEGER_MEMORY_ACCESS:
+        call_after_memory_access(insn, bind_stage_mode_handle_converted_integer_access, address);
+        break;
+    case BIND_NO_MEMORY_ACCESS:
+        break;
+    }
 }
 
 /* Called for every block of the firmware QEMU translates. The callbacks of one
@@ -147,38 +177,41 @@ static void instrument_translated_block(qemu_plugin_id_t id, struct qemu_plugin_
             }
         }
 
-        /* On every instruction of the firmware, not only the function's: a call that
-         * never comes back runs outside it. */
-        call_before_instruction(insn, bind_function_mode_count_instruction, 0);
-        for (int block = 0; block < s->callee_block_count; block++) {
-            if (s->callee_blocks[block] == address) {
-                call_before_instruction(insn, bind_function_mode_record_callee_block_entry, block);
+        if (!s->stage_mode) {
+            /* On every instruction of the firmware, not only the function's: a call that
+             * never comes back runs outside it. */
+            call_before_instruction(insn, bind_function_mode_count_instruction, 0);
+            for (int block = 0; block < s->callee_block_count; block++) {
+                if (s->callee_blocks[block] == address) {
+                    call_before_instruction(insn, bind_function_mode_record_callee_block_entry,
+                                            block);
+                }
             }
         }
 
         if (address < s->function_start || address > s->function_end) {
             continue;
         }
-        for (size_t trigger = 0; trigger < s->trigger_count; trigger++) {
-            if (s->triggers[trigger].address == address) {
-                call_before_instruction(insn, callback_of_action(s->triggers[trigger].action), 0);
+        for (size_t number = 0; number < s->trigger_count; number++) {
+            const BindTrigger *trigger = &s->triggers[number];
+
+            if (trigger->address == address) {
+                call_before_instruction(insn, callback_of_action(trigger->action), trigger->visit);
             }
+        }
+        if (s->stage_mode) {
+            /* Only the stage's own instructions say what the stage reads and writes. */
+            if (address >= s->stage_start && address < s->stage_end) {
+                install_memory_callback(tb, index, insn, address);
+            }
+            continue;
         }
         for (int block = 0; block < s->basic_block_count; block++) {
             if (s->basic_blocks[block] == address) {
                 call_before_instruction(insn, bind_function_mode_record_block_entry, block);
             }
         }
-        switch (bind_memory_access_of_instruction(tb, index)) {
-        case BIND_INTEGER_MEMORY_ACCESS:
-            call_after_memory_access(insn, bind_function_mode_handle_integer_access, address);
-            break;
-        case BIND_FLOAT_MEMORY_ACCESS:
-            call_after_memory_access(insn, bind_function_mode_handle_float_access, address);
-            break;
-        case BIND_NO_MEMORY_ACCESS:
-            break;
-        }
+        install_memory_callback(tb, index, insn, address);
     }
 }
 
@@ -229,7 +262,11 @@ static int bind_initialize(const VirtualContext *ctx) {
     bind_load_arg_settings("rand_setting.json", bind_arg_settings, &bind_arg_count);
     bind_load_ret_settings("out_setting.json", bind_ret_settings, &bind_ret_count);
     bind_add_object_blocks_of_preset_inputs();
-    bind_function_mode_add_memory_outputs();
+    if (bind_settings.stage_mode) {
+        bind_stage_mode_load_inputs();
+    } else {
+        bind_function_mode_add_memory_outputs();
+    }
     bind_log_arg_settings();
 
     bind_open_disassembler();
@@ -245,10 +282,17 @@ static int bind_initialize(const VirtualContext *ctx) {
     virtual_register_tb_translation_hook(ctx, instrument_translated_block);
     start_time_limit();
 
-    BIND_LOG_INFO("function 0x%x-0x%x: %zu inputs, %zu outputs, %d blocks, %d edges, %d callee "
-                  "blocks", bind_settings.function_start, bind_settings.function_end,
-                  bind_arg_count, bind_ret_count, bind_settings.basic_block_count,
-                  bind_settings.edge_count, bind_settings.callee_block_count);
+    if (bind_settings.stage_mode) {
+        BIND_LOG_INFO("stage %u (0x%x-0x%x) of function 0x%x: %zu declared inputs, %zu declared "
+                      "outputs", bind_settings.stage_number, bind_settings.stage_start,
+                      bind_settings.stage_end, bind_settings.function_start, bind_arg_count,
+                      bind_ret_count);
+    } else {
+        BIND_LOG_INFO("function 0x%x-0x%x: %zu inputs, %zu outputs, %d blocks, %d edges, %d "
+                      "callee blocks", bind_settings.function_start, bind_settings.function_end,
+                      bind_arg_count, bind_ret_count, bind_settings.basic_block_count,
+                      bind_settings.edge_count, bind_settings.callee_block_count);
+    }
     return 0;
 }
 

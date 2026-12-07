@@ -183,10 +183,7 @@ bool bind_every_path_is_full(void) {
 
 /* -------------------------------------------------------------------------- the files */
 
-static void output_path(char *path, size_t size, const char *format, ...)
-    __attribute__((format(printf, 3, 4)));
-
-static void output_path(char *path, size_t size, const char *format, ...) {
+void bind_output_path(char *path, size_t size, const char *format, ...) {
     char relative[512];
     va_list arguments;
     int length;
@@ -200,7 +197,7 @@ static void output_path(char *path, size_t size, const char *format, ...) {
     }
 }
 
-static FILE *open_output_file(const char *path) {
+FILE *bind_open_output_file(const char *path) {
     FILE *file = fopen(path, "w");
 
     if (!file) {
@@ -209,25 +206,13 @@ static FILE *open_output_file(const char *path) {
     return file;
 }
 
-/* The integer columns of in_outs.txt: an integer output, cut to its size (an output in
- * memory is read as 4 bytes). */
-static uint32_t integer_output_value(const BindRetSetting *setting, BindValue value) {
-    if (setting->sz == 1 || setting->vtype == BIND_TYPE_UINT8) {
-        return value.u32 & 0xFFu;
-    }
-    if (setting->sz == 2 || setting->vtype == BIND_TYPE_UINT16) {
-        return value.u32 & 0xFFFFu;
-    }
-    return value.u32;
-}
-
 /* in_outs.txt: one line per input and per output, with the value of every sample. */
 static void write_samples(const PathLog *log, const char *directory) {
     char path[4096];
     FILE *file;
 
     snprintf(path, sizeof(path), "%s/in_outs.txt", directory);
-    file = open_output_file(path);
+    file = bind_open_output_file(path);
     for (size_t index = 0; index < bind_arg_count; index++) {
         const BindArgSetting *setting = &bind_arg_settings[index];
         const ValueLog *values = &log->args[index];
@@ -265,7 +250,7 @@ static void write_samples(const PathLog *log, const char *directory) {
             } else if (setting->vtype == BIND_TYPE_DOUBLE) {
                 fprintf(file, "%.10g ", values->data[sample].d);
             } else {
-                fprintf(file, "%u ", integer_output_value(setting, values->data[sample]));
+                fprintf(file, "%u ", bind_integer_output_value(setting, values->data[sample]));
             }
         }
         fprintf(file, "\n");
@@ -285,7 +270,7 @@ static void write_block_sequence(const PathLog *log, const char *directory) {
     FILE *file;
 
     snprintf(path, sizeof(path), "%s/bb_seqs.txt", directory);
-    file = open_output_file(path);
+    file = bind_open_output_file(path);
     for (size_t index = 0; index < log->length; index++) {
         if (bind_settings.callee_block_count == 0
             || bind_basic_block_index_of((uint32_t)log->blocks[index]) >= 0) {
@@ -298,11 +283,17 @@ static void write_block_sequence(const PathLog *log, const char *directory) {
     }
 
     snprintf(path, sizeof(path), "%s/bb_seqs_full.txt", directory);
-    file = open_output_file(path);
+    file = bind_open_output_file(path);
     for (size_t index = 0; index < log->length; index++) {
         fprintf(file, "0x%08" PRIx64 "\n", log->blocks[index]);
     }
     fclose(file);
+}
+
+/* Memory outputs have a file of their own: a reader of calling_interface_output.json
+ * takes every entry there for a register output. */
+static bool is_not_memory_output(const BindRetSetting *setting) {
+    return !setting->is_mirror;
 }
 
 /* calling_interface_memory_output.json: every memory output, the input field it re-reads
@@ -333,9 +324,9 @@ static void write_memory_outputs(void) {
         }
     }
     if (cJSON_GetArraySize(root) > 0) {
-        output_path(path, sizeof(path), "collected_data/calling_interface_memory_output.json");
+        bind_output_path(path, sizeof(path), "collected_data/calling_interface_memory_output.json");
         text = cJSON_Print(root);
-        file = open_output_file(path);
+        file = bind_open_output_file(path);
         fprintf(file, "%s\n", text ? text : "{}");
         fclose(file);
         cJSON_free(text);
@@ -354,8 +345,8 @@ void bind_write_paths(size_t min_samples) {
         if (min_samples > 0 && !path_has_samples(log, min_samples)) {
             continue;
         }
-        output_path(directory, sizeof(directory), "collected_data/path_id_%d_len_%zu", path_id,
-                    log->length);
+        bind_output_path(directory, sizeof(directory), "collected_data/path_id_%d_len_%zu",
+                         path_id, log->length);
         if (mkdir(directory, 0755) != 0 && errno != EEXIST) {
             bind_fail("cannot create %s: %s", directory, strerror(errno));
         }
@@ -365,16 +356,17 @@ void bind_write_paths(size_t min_samples) {
         for (size_t input = 0; input < bind_arg_count; input++) {
             bind_arg_settings[input].concrete_value = log->concrete_inputs[input];
         }
-        output_path(path, sizeof(path), "collected_data/path_id_%d_len_%zu/concrete_inputs.json",
-                    path_id, log->length);
-        bind_write_arg_settings(path, bind_arg_settings, bind_arg_count, true);
+        bind_output_path(path, sizeof(path),
+                         "collected_data/path_id_%d_len_%zu/concrete_inputs.json", path_id,
+                         log->length);
+        bind_write_arg_settings(path, bind_arg_settings, bind_arg_count, true, NULL);
         path_id++;
     }
 
-    output_path(path, sizeof(path), "collected_data/calling_interface_input.json");
-    bind_write_arg_settings(path, bind_arg_settings, bind_arg_count, false);
-    output_path(path, sizeof(path), "collected_data/calling_interface_output.json");
-    bind_write_ret_settings(path, bind_ret_settings, bind_ret_count);
+    bind_output_path(path, sizeof(path), "collected_data/calling_interface_input.json");
+    bind_write_arg_settings(path, bind_arg_settings, bind_arg_count, false, NULL);
+    bind_output_path(path, sizeof(path), "collected_data/calling_interface_output.json");
+    bind_write_ret_settings(path, bind_ret_settings, bind_ret_count, is_not_memory_output);
     write_memory_outputs();
 }
 
@@ -434,8 +426,8 @@ void bind_write_coverage(void) {
         }
     }
 
-    output_path(path, sizeof(path), "collected_data/coverage.json");
-    file = open_output_file(path);
+    bind_output_path(path, sizeof(path), "collected_data/coverage.json");
+    file = bind_open_output_file(path);
     fprintf(file, "{\n  \"blocks_total\": %d,\n  \"blocks_hit\": %d,\n"
             "  \"edges_total\": %d,\n  \"edges_executed\": %d,\n"
             "  \"edges_recorded\": %d,\n  \"uncovered_edges\": [",

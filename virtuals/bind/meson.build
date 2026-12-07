@@ -18,6 +18,7 @@ if bind_capstone.found()
     'runtime/bind_instruction_class.c',
     'runtime/bind_path_log.c',
     'runtime/bind_function_mode.c',
+    'runtime/bind_stage_mode.c',
   )
   message('bind plugin: enabled')
 else

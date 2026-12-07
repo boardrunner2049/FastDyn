@@ -3,7 +3,9 @@
  *
  * The module runs one function of the firmware again and again with sampled inputs. It
  * finds out at run time which memory the function reads, groups the runs by the path they
- * execute, and writes the inputs and outputs of every path, for formula recovery.
+ * execute, and writes the inputs and outputs of every path, for formula recovery
+ * (function mode). In stage mode it replays one known path and samples one stretch of it,
+ * a stage, in the same way.
  *
  * One section per source file.
  */
@@ -13,6 +15,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include <fastdyn_runtime.h>
 
@@ -42,13 +45,21 @@ uint64_t bind_now_ms(void);
 
 /* What the module does when the function reaches a trigger address. */
 typedef enum {
+    /* function mode */
     BIND_ACTION_START_FUNCTION_RUN, /* "randargs": at the function's entry */
     BIND_ACTION_CAPTURE_OUTPUTS,    /* "logrets": at a return of the function */
+    /* stage mode */
+    BIND_ACTION_REPLAY_PATH_INPUTS, /* "setargs": at the function's entry */
+    BIND_ACTION_START_STAGE_RUN,    /* "randargs_sub_semantics": at the stage's start */
+    BIND_ACTION_END_STAGE_RUN,      /* "logrets_sub_semantics": at an end of the stage */
 } BindAction;
 
 typedef struct {
     uint32_t address;
     BindAction action;
+    /* Stage triggers: act only the visit-th time the address is reached within one call
+     * (a stage inside a loop is one iteration of it); 0 means every time. */
+    int visit;
 } BindTrigger;
 
 /* A register that gets a fixed value whenever an address is reached. */
@@ -66,8 +77,15 @@ typedef struct {
 } BindStartupStep;
 
 typedef struct {
+    bool stage_mode;
     uint32_t function_start;
     uint32_t function_end; /* the function's last address; nothing after it is instrumented */
+    /* stage mode: the stage's instructions are those in [stage_start, stage_end), and only
+     * their memory accesses are looked at. stage_number is the stage's number on its path;
+     * it names the inputs and outputs found in memory. */
+    uint32_t stage_start;
+    uint32_t stage_end;
+    unsigned stage_number;
 
     BindTrigger triggers[BIND_MAX_TRIGGERS]; /* in the order they run at a shared address */
     size_t trigger_count;
@@ -189,6 +207,11 @@ typedef struct {
     int base_ptr_offset;
 
     int read_iter; /* the last run that read this memory input */
+
+    /* stage mode */
+    int defined_stage; /* of a definition: the stage that made it; -1 for a function input */
+    int is_redefined;  /* of a definition: a later store replaced it */
+    int numeric;       /* an integer the code converts to float: data, sampled like a float */
 } BindArgSetting;
 
 /* One output of the function. */
@@ -206,6 +229,10 @@ typedef struct {
     /* A memory output re-reads the input field arg_settings[mirror_idx] at return. */
     bool is_mirror;
     size_t mirror_idx;
+
+    /* stage mode */
+    unsigned long written_time; /* order of the last store to the output within the stage */
+    int defined_stage;          /* the stage that found the output; -1 when it was declared */
 } BindRetSetting;
 
 extern BindArgSetting bind_arg_settings[BIND_MAX_ARGS];
@@ -220,14 +247,21 @@ void bind_init_ret_setting(BindRetSetting *setting);
 /* Read input or output settings from a JSON file of the module's artifact folder. */
 void bind_load_arg_settings(const char *artifact, BindArgSetting *settings, size_t *count);
 void bind_load_ret_settings(const char *artifact, BindRetSetting *settings, size_t *count);
-/* Write input settings; `with_values` adds each input's value range and current value. */
+/* Write the settings `include` accepts (all of them when it is NULL). `with_values` adds
+ * each input's value range and current value. */
+typedef bool (*BindArgFilter)(const BindArgSetting *setting);
+typedef bool (*BindRetFilter)(const BindRetSetting *setting);
 void bind_write_arg_settings(const char *path, const BindArgSetting *settings, size_t count,
-                             bool with_values);
-/* Write the outputs that are not memory outputs. */
-void bind_write_ret_settings(const char *path, const BindRetSetting *settings, size_t count);
+                             bool with_values, BindArgFilter include);
+void bind_write_ret_settings(const char *path, const BindRetSetting *settings, size_t count,
+                             BindRetFilter include);
 void bind_log_arg_settings(void);
+/* Copy everything but the name. */
+void bind_copy_arg_setting(BindArgSetting *to, const BindArgSetting *from);
 
 bool bind_is_integer_type(BindValueType type);
+/* The value of an integer output, cut to its size: an output in memory is read as 4 bytes. */
+uint32_t bind_integer_output_value(const BindRetSetting *setting, BindValue value);
 /* Is `setting` the memory input at exactly this address and size? */
 bool bind_is_memory_input_at(const BindArgSetting *setting, uint64_t address, size_t size);
 /* Index of the pointer input whose value is `block_base`, or -1. */
@@ -267,6 +301,12 @@ bool bind_is_flash_address(uint64_t address, size_t size);
 #define BIND_MAX_PATH_LENGTH 1024
 #define BIND_MAX_SAMPLES_PER_PATH 100
 
+/* The path of a result file, given relative to the module's artifact folder, and the file
+ * opened for writing. Both end QEMU with an error when they fail. */
+void bind_output_path(char *path, size_t size, const char *format, ...)
+    __attribute__((format(printf, 3, 4)));
+FILE *bind_open_output_file(const char *path);
+
 void bind_forget_all_paths(void);
 size_t bind_path_count(void);
 /* Add the current run's inputs and outputs to the samples of the path it executed. */
@@ -287,6 +327,8 @@ typedef enum {
     BIND_NO_MEMORY_ACCESS,
     BIND_INTEGER_MEMORY_ACCESS,
     BIND_FLOAT_MEMORY_ACCESS,
+    /* stage mode only: a load of an integer that the code then converts to float */
+    BIND_CONVERTED_INTEGER_MEMORY_ACCESS,
 } BindMemoryAccess;
 
 void bind_open_disassembler(void);
@@ -302,8 +344,23 @@ void bind_function_mode_count_instruction(unsigned int cpu_index, void *userdata
 void bind_function_mode_record_block_entry(unsigned int cpu_index, void *userdata);
 void bind_function_mode_record_callee_block_entry(unsigned int cpu_index, void *userdata);
 void bind_function_mode_handle_integer_access(unsigned int cpu_index, qemu_plugin_meminfo_t info,
-                                          uint64_t address, void *userdata);
+                                              uint64_t address, void *userdata);
 void bind_function_mode_handle_float_access(unsigned int cpu_index, qemu_plugin_meminfo_t info,
-                                        uint64_t address, void *userdata);
+                                            uint64_t address, void *userdata);
+
+/* --------------------------------------------------------------------- bind_stage_mode.c */
+
+void bind_stage_mode_load_inputs(void);
+void bind_stage_mode_replay_path_inputs(unsigned int cpu_index, void *userdata);
+/* `userdata` of the next two is the trigger's visit number. */
+void bind_stage_mode_start_run(unsigned int cpu_index, void *userdata);
+void bind_stage_mode_end_run(unsigned int cpu_index, void *userdata);
+void bind_stage_mode_handle_integer_access(unsigned int cpu_index, qemu_plugin_meminfo_t info,
+                                           uint64_t address, void *userdata);
+void bind_stage_mode_handle_float_access(unsigned int cpu_index, qemu_plugin_meminfo_t info,
+                                         uint64_t address, void *userdata);
+void bind_stage_mode_handle_converted_integer_access(unsigned int cpu_index,
+                                                     qemu_plugin_meminfo_t info,
+                                                     uint64_t address, void *userdata);
 
 #endif

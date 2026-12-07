@@ -1,21 +1,38 @@
 """Host side of the BIND collection plugin: one collection's inputs become run artifacts.
 
 BIND recovers formulas from firmware functions. For that it runs a function many times
-with sampled inputs and records the inputs and outputs of every executed path. Its
-analysis writes the description of one such collection into a folder, the workspace:
+with sampled inputs and records the inputs and outputs of every executed path (function
+mode). It then replays each path and samples it stretch by stretch (stage mode). Its
+analysis writes the description of one such collection into a folder, the workspace.
+
+Both modes:
 
     function_start.txt   the function's entry address
     function_ends.txt    the function's last address (several lines: the largest counts)
-    virtuals.txt         "<address> randargs" at the entry, "<address> logrets" at each return
-    modifier.txt         "<return address> r15 <entry>": run the function again after a return
+    virtuals.txt         what happens at which address, see below
+    modifier.txt         "<address> r<N> <value>": a register set at an address
     rand_setting.json    the inputs: where each lives, its type and its value range
     out_setting.json     the outputs
+
+Function mode:
+
+    virtuals.txt         "<address> randargs" at the entry, "<address> logrets" at each return
+    modifier.txt         "<return address> r15 <entry>": run the function again after a return
     bb.txt               the function's block starts
     edge.txt             its control-flow edges, "<source>, <target>" (optional)
     callee_bb.txt        block starts of callees that count in a path (optional)
 
+Stage mode:
+
+    virtuals.txt         "<entry> setargs", "<start> randargs_sub_semantics <visit>" and
+                         "<end> logrets_sub_semantics <visit>" for every end of the stage;
+                         a visit of k means the k-th time the address is reached in a call
+    fstart_rand_setting.json   the inputs that take the path, with their values
+    sub_semantic_start.txt, sub_semantic_end.txt   the stage's address range
+    active_var_defs.json       the definitions that reach the stage (optional)
+
 This module checks the workspace, turns the address lists into settings.json for the
-runtime side, and copies the two JSON files beside it. The runtime side writes its results
+runtime side, and copies the JSON files beside it. The runtime side writes its results
 to collected_data/ in the plugin's artifact folder.
 """
 
@@ -50,12 +67,15 @@ DEFAULT_STARTUP_STACK_POINTER = 0x20000600
 # A collection that produces nothing is stopped after this long.
 DEFAULT_TIME_LIMIT_SECONDS = 5.0
 
-TRIGGER_ACTIONS = ("randargs", "logrets")
+TRIGGER_ACTIONS = {
+    "function": ("randargs", "logrets"),
+    "stage": ("setargs", "randargs_sub_semantics", "logrets_sub_semantics"),
+}
 PROGRAM_COUNTER = 15
 KNOWN_SETTINGS = frozenset({
-    "enabled", "workspace", "mode", "startup_end", "startup_skip", "startup_stack_pointer",
-    "int_range", "demote_range", "float_range", "special_values", "special_pass",
-    "memory_outputs", "seed", "iteration_budget", "time_limit_seconds",
+    "enabled", "workspace", "mode", "stage_number", "startup_end", "startup_skip",
+    "startup_stack_pointer", "int_range", "demote_range", "float_range", "special_values",
+    "special_pass", "memory_outputs", "seed", "iteration_budget", "time_limit_seconds",
 })
 
 
@@ -142,19 +162,36 @@ def _read_edges(path: Path) -> list[list[int]]:
     return edges
 
 
-def _read_triggers(path: Path) -> list[dict[str, object]]:
-    """virtuals.txt: what the runtime side does when the function reaches an address."""
+def _read_triggers(path: Path, mode: str) -> list[dict[str, object]]:
+    """virtuals.txt: what the runtime side does when the function reaches an address.
+
+    A third field is the visit number of a stage trigger; without it the trigger acts
+    every time its address is reached.
+    """
+    actions = TRIGGER_ACTIONS[mode]
     triggers = []
     for number, line in _lines(path):
         fields = line.split()
-        if len(fields) < 2 or fields[1] not in TRIGGER_ACTIONS:
+        if len(fields) < 2 or fields[1] not in actions \
+                or (len(fields) > 2 and not fields[2].isdigit()):
             raise _workspace_error(
-                f"{path}, line {number}: expected '<address> <action>' with an action of "
-                f"{', '.join(TRIGGER_ACTIONS)}")
-        triggers.append({"address": _file_address(fields[0], path, number), "action": fields[1]})
+                f"{path}, line {number}: expected '<address> <action> [<visit>]' with an "
+                f"action of {', '.join(actions)}")
+        triggers.append({
+            "address": _file_address(fields[0], path, number),
+            "action": fields[1],
+            "visit": int(fields[2]) if len(fields) > 2 else 0,
+        })
     if len(triggers) > MAX_TRIGGERS:
         raise _workspace_error(f"{path} has more than {MAX_TRIGGERS} lines")
     return triggers
+
+
+def _single_address(path: Path) -> int:
+    addresses = _read_addresses(path, 1)
+    if not addresses:
+        raise _workspace_error(f"{path} is empty")
+    return addresses[0]
 
 
 def _read_register_updates(path: Path) -> list[dict[str, int]]:
@@ -237,20 +274,23 @@ class BindRunPreprocessor:
             raise VirtualPreparationError(f"{TABLE} needs an ARM Cortex-M machine")
 
         mode = settings.get("mode", "function")
-        if mode != "function":
-            raise _setting_error("mode", f'must be "function", not {mode!r}')
+        if mode not in TRIGGER_ACTIONS:
+            raise _setting_error("mode", f'must be "function" or "stage", not {mode!r}')
+        stage_number = _count(settings, "stage_number", 2**31 - 1)
+        if (mode == "stage") != (stage_number is not None):
+            raise _setting_error(
+                "stage_number", "is the stage's number on its path: required in stage mode, "
+                "and only there")
         if not isinstance(settings.get("workspace"), str) or not settings["workspace"]:
             raise _setting_error("workspace", "must name the folder with the collection's inputs")
         workspace = Path(settings["workspace"]).expanduser().resolve()
         if not workspace.is_dir():
             raise _setting_error("workspace", f"is not a folder: {workspace}")
 
-        function_starts = _read_addresses(workspace / "function_start.txt", 1)
+        function_start = _single_address(workspace / "function_start.txt")
         function_ends = _read_addresses(workspace / "function_ends.txt", MAX_BASIC_BLOCKS)
-        if not function_starts or not function_ends:
-            raise _workspace_error(
-                f"{workspace}: function_start.txt or function_ends.txt is empty")
-        function_start = function_starts[0]
+        if not function_ends:
+            raise _workspace_error(f"{workspace / 'function_ends.txt'} is empty")
 
         time_limit = settings.get("time_limit_seconds", DEFAULT_TIME_LIMIT_SECONDS)
         if isinstance(time_limit, bool) or not isinstance(time_limit, (int, float)) \
@@ -261,7 +301,7 @@ class BindRunPreprocessor:
             "mode": mode,
             "function_start": function_start,
             "function_end": max(function_ends),
-            "triggers": _read_triggers(workspace / "virtuals.txt"),
+            "triggers": _read_triggers(workspace / "virtuals.txt", mode),
             "register_updates": _read_register_updates(workspace / "modifier.txt"),
             "startup": {
                 "stack_pointer": _address(
@@ -269,11 +309,9 @@ class BindRunPreprocessor:
                     "startup_stack_pointer"),
                 "steps": _startup_steps(settings, function_start),
             },
-            "basic_blocks": _read_addresses(workspace / "bb.txt", MAX_BASIC_BLOCKS),
-            "edges": _read_edges(workspace / "edge.txt")
-            if (workspace / "edge.txt").is_file() else [],
-            "callee_basic_blocks": _read_addresses(workspace / "callee_bb.txt", MAX_BASIC_BLOCKS)
-            if (workspace / "callee_bb.txt").is_file() else [],
+            "basic_blocks": [],
+            "edges": [],
+            "callee_basic_blocks": [],
             "int_range": _range(settings, "int_range", int),
             "demote_range": _range(settings, "demote_range", int),
             "float_range": _range(settings, "float_range", float),
@@ -285,19 +323,42 @@ class BindRunPreprocessor:
             "time_limit_seconds": float(time_limit),
         }
 
+        copied = ["rand_setting.json", "out_setting.json"]
+        if mode == "stage":
+            runtime_settings["stage_number"] = stage_number
+            runtime_settings["stage_start"] = _single_address(workspace / "sub_semantic_start.txt")
+            runtime_settings["stage_end"] = _single_address(workspace / "sub_semantic_end.txt")
+            copied.append("fstart_rand_setting.json")
+        else:
+            runtime_settings["basic_blocks"] = _read_addresses(
+                workspace / "bb.txt", MAX_BASIC_BLOCKS)
+            if (workspace / "edge.txt").is_file():
+                runtime_settings["edges"] = _read_edges(workspace / "edge.txt")
+            if (workspace / "callee_bb.txt").is_file():
+                runtime_settings["callee_basic_blocks"] = _read_addresses(
+                    workspace / "callee_bb.txt", MAX_BASIC_BLOCKS)
+
         artifacts = [ctx.plugin_artifact_path("settings.json")]
         artifacts[0].write_text(json.dumps(runtime_settings, indent=2) + "\n", encoding="utf-8")
-        for name in ("rand_setting.json", "out_setting.json"):
+        for name in copied:
             if not (workspace / name).is_file():
                 raise _workspace_error(f"{workspace} has no {name}")
             artifacts.append(ctx.plugin_artifact_path(name))
             shutil.copyfile(workspace / name, artifacts[-1])
+        if mode == "stage":
+            # Without the file no definition reaches the stage: every memory input it finds
+            # is then a new input, tied to nothing before the stage.
+            definitions = workspace / "active_var_defs.json"
+            artifacts.append(ctx.plugin_artifact_path("active_var_defs.json"))
+            artifacts[-1].write_text(
+                definitions.read_text(encoding="utf-8") if definitions.is_file() else "{}\n",
+                encoding="utf-8")
         # The folder the runtime side writes the collection's results to.
         (artifacts[0].parent / "collected_data").mkdir(exist_ok=True)
 
         ctx.logger.info(
-            "bind: function 0x%x of %s, %d triggers, %d blocks", function_start, workspace,
-            len(runtime_settings["triggers"]), len(runtime_settings["basic_blocks"]))
+            "bind: %s mode, function 0x%x of %s, %d triggers", mode, function_start, workspace,
+            len(runtime_settings["triggers"]))
         return RunPrepareResult(artifacts=artifacts)
 
 

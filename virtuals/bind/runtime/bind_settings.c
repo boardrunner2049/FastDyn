@@ -54,21 +54,38 @@ static bool required_flag(const cJSON *object, const char *key) {
 }
 
 static void read_triggers(const cJSON *root) {
+    /* The names the collection's input files use for the actions. */
+    static const struct {
+        const char *name;
+        BindAction action;
+        bool stage_mode;
+    } actions[] = {
+        {"randargs", BIND_ACTION_START_FUNCTION_RUN, false},
+        {"logrets", BIND_ACTION_CAPTURE_OUTPUTS, false},
+        {"setargs", BIND_ACTION_REPLAY_PATH_INPUTS, true},
+        {"randargs_sub_semantics", BIND_ACTION_START_STAGE_RUN, true},
+        {"logrets_sub_semantics", BIND_ACTION_END_STAGE_RUN, true},
+    };
     const cJSON *list = required_array(root, "triggers", BIND_MAX_TRIGGERS);
     const cJSON *entry;
 
     cJSON_ArrayForEach(entry, list) {
         BindTrigger *trigger = &bind_settings.triggers[bind_settings.trigger_count++];
-        const cJSON *action = required_item(entry, "action");
+        const cJSON *name = required_item(entry, "action");
+        size_t known = 0;
 
         trigger->address = (uint32_t)required_number(entry, "address");
-        if (cJSON_IsString(action) && strcmp(action->valuestring, "randargs") == 0) {
-            trigger->action = BIND_ACTION_START_FUNCTION_RUN;
-        } else if (cJSON_IsString(action) && strcmp(action->valuestring, "logrets") == 0) {
-            trigger->action = BIND_ACTION_CAPTURE_OUTPUTS;
-        } else {
-            bind_fail("settings.json: unknown trigger action at 0x%x", trigger->address);
+        trigger->visit = (int)required_number(entry, "visit");
+        while (known < sizeof(actions) / sizeof(actions[0])
+               && !(cJSON_IsString(name) && strcmp(name->valuestring, actions[known].name) == 0
+                    && actions[known].stage_mode == bind_settings.stage_mode)) {
+            known++;
         }
+        if (known == sizeof(actions) / sizeof(actions[0])) {
+            bind_fail("settings.json: the trigger action at 0x%x does not exist in this mode",
+                      trigger->address);
+        }
+        trigger->action = actions[known].action;
     }
 }
 
@@ -233,7 +250,12 @@ bool bind_load_settings(void) {
     }
 
     mode = required_item(root, "mode");
-    if (!cJSON_IsString(mode) || strcmp(mode->valuestring, "function") != 0) {
+    if (cJSON_IsString(mode) && strcmp(mode->valuestring, "stage") == 0) {
+        bind_settings.stage_mode = true;
+        bind_settings.stage_start = (uint32_t)required_number(root, "stage_start");
+        bind_settings.stage_end = (uint32_t)required_number(root, "stage_end");
+        bind_settings.stage_number = (unsigned)required_number(root, "stage_number");
+    } else if (!cJSON_IsString(mode) || strcmp(mode->valuestring, "function") != 0) {
         bind_fail("settings.json: unknown mode");
     }
     bind_settings.function_start = (uint32_t)required_number(root, "function_start");
