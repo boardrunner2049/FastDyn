@@ -7,6 +7,7 @@ subdir('function_tracer')
 subdir('object_sanitizer')
 subdir('variable_watch')
 subdir('world')
+subdir('bind')
 
 if get_option('device_models')
     subdir('mmio_opt')

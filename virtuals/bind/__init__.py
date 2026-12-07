@@ -1,0 +1,1 @@
+"""BIND collection plugin."""
