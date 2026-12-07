@@ -73,6 +73,12 @@ use libafl::executors::{Executor, WithObservers};
 use libafl::state::{HasCorpus, HasExecutions};
 use std::marker::PhantomData;
 
+use serde::Deserialize;
+#[derive(Deserialize)]
+struct ParamsFile {
+    param_input: Vec<ParamInput>,
+}
+
 /**
  * Given a CPExpInput, automatically create a search space for the optimizer.
  */
@@ -159,6 +165,7 @@ const MAP_SIZE: usize = 65536; // same as AFL, make sure the definition of this 
 pub static mut CVG: [u8; MAP_SIZE] = [0; MAP_SIZE];
 
 pub(crate) const TRACE_LOG_PATH: &str = "./trace_logs";
+const EXPLORATION_PARAMS_PATH: &str = "./exploration_params";
 const ROBUSTNESS_LOG_PATH: &str = "./robustness_logs";
 const CRASH_LOG_PATH: &str = "./crashes";
 const CORPUS_LOG_PATH: &str = "./corpus";
@@ -262,6 +269,13 @@ pub fn main() {
         env::set_var("FASTDYN_OPTIFUZZ_BACKEND", "fmuv3");
     }
 
+    let exp_params_file = env::var_os("EXPLORATION_PARAMS_FILE")
+        .map(PathBuf::from)
+        .expect("EXPLORATION_PARAMS_FILE must be set to a JSON filename");
+    let exp_params_dir = PathBuf::from(EXPLORATION_PARAMS_PATH);
+    let exp_params_path = exp_params_dir
+        .join(exp_params_file);
+
     /**
      * This code translates English descriptions of parameters into actual parameters using LLM.
      * For March NSWCPD Demonstration purposes, we omit this feature as it requires internet.
@@ -321,56 +335,21 @@ pub fn main() {
      * https://ardupilot.org/rover/docs/parameters-Rover-stable-V4.6.2.html
      * https://ardupilot.org/plane/docs/parameters-Plane-stable-V4.6.2.html
      */
-    // We have included the parameters we fuzzed during the ArduPlane campaign here as an example.
-    let param_info_vec: Vec<ParamInput> = vec![
-        //ParamInput::new_float("ATC_RAT_YAW_P", (0.05, 0.5), 0.005),
-        //ParamInput::new_float("ATC_RAT_YAW_I", (0.0, 0.2), 0.005),
-        //ParamInput::new_float("ATC_RAT_YAW_D", (0.0, 0.03), 0.001),
-        //ParamInput::new_float("ATC_RAT_YAW_FF", (0.0, 0.2), 0.005),
-        ParamInput::new_float("TUNE_MIN", (300.0, 10000.0), 0.5),
-        ParamInput::new_float("TUNE_MAX", (500.0, 10000.0), 0.5),
+    let contents = std::fs::read_to_string(&exp_params_path).unwrap_or_else(|err| {
+        panic!(
+            "failed to read exploration params file '{}': {err}",
+            exp_params_path.display()
+        )
+    });
 
-        // Group 1 — Roll Control Loop
-        // ParamInput::new_float("RLL_RATE_P", (0.08, 0.35), 0.005),
-        // ParamInput::new_float("RLL_RATE_I", (0.01, 0.6), 0.01),
-        // ParamInput::new_float("RLL_RATE_D", (0.01, 0.6), 0.01),
-        // ParamInput::new_float("RLL_RATE_SMAX", (0.0, 200.0), 0.5),
-        // ParamInput::new_float("RLL2SRV_RMAX", (0.0, 180.0), 1.0),
+    let config: ParamsFile = toml::from_str(&contents).unwrap_or_else(|err| {
+        panic!(
+            "failed to parse exploration TOML file '{}': {err}",
+            exp_params_path.display()
+        )
+    });
 
-        // Group 2 — Pitch Control Loop
-        // ParamInput::new_float("PTCH_RATE_P", (0.08, 0.35), 0.005),
-        // ParamInput::new_float("PTCH_RATE_I", (0.01, 0.6), 0.01),
-        // ParamInput::new_float("PTCH_RATE_D", (0.001, 0.03), 0.001),
-        // ParamInput::new_float("PTCH_RATE_SMAX", (0.0, 200.0), 0.5),
-        // ParamInput::new_float("PTCH2SRV_RMAX_UP", (0.0, 100.0), 1.0),
-        // ParamInput::new_float("PTCH2SRV_RMAX_DN", (0.0, 100.0), 1.0),
-
-        // Group 3 — Energy/Throttle Management
-        // ParamInput::new_float("THR_MAX", (0.0, 100.0), 1.00),
-        // ParamInput::new_float("THR_MIN", (-100.0, 100.0), 1.00),
-        // ParamInput::new_float("THR_SLEWRATE", (0.0, 127.0), 1.00),
-        // ParamInput::new_float("KFF_THR2PTCH", (-5.0, 5.0), 0.01),
-
-        // Group 4 — Flight Envelope Limits
-        // ParamInput::new_float("LEVEL_ROLL_LIMIT", (0.0, 45.0), 1.0),
-        // ParamInput::new_float("PTCH_LIM_MAX_DEG", (0.0, 90.0), 1.0),
-        // ParamInput::new_float("PTCH_LIM_MIN_DEG", (-90.0, 0.0), 1.0),
-
-        // Group 5 — Navigation / Path Following
-        // ParamInput::new_float("WP_LOITER_RAD", (-32767.0, 32767.0), 1.0),
-        // ParamInput::new_float("WP_MAX_RADIUS", (0.0, 32767.0), 1.0),
-        // ParamInput::new_float("FBWB_CLIMB_RATE", (1.0, 10.0), 0.1),
-
-        // Group 6 — Sensor / Estimation Perturbation
-        // ParamInput::new_float("GPS1_MB_OFS_X", (-5.0, 5.0), 0.01),
-        // ParamInput::new_float("GPS1_MB_OFS_Y", (-5.0, 5.0), 0.01),
-        // ParamInput::new_float("GPS1_MB_OFS_Z", (-5.0, 5.0), 0.01),
-        // ParamInput::new_float("INS_POS1_X", (-5.0, 5.0), 0.01),
-        // ParamInput::new_float("INS_POS1_Y", (-5.0, 5.0), 0.01),
-        // ParamInput::new_float("INS_POS1_Z", (-5.0, 5.0), 0.01),
-    ];
-    //dbg!(&param_info_vec);
-    //println!("Vector length: {}", param_info_vec.len());
+    let param_info_vec = config.param_input;
 
     let env_info_vec: Vec<EnvInput> = vec![
         // Group 1 - IMU gyroscope noise
