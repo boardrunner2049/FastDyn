@@ -635,7 +635,9 @@ pub fn fuzzer_thread_main() {
     }
 
     let mut state = StdState::new(
-        StdRand::with_seed(current_nanos()),
+        StdRand::with_seed(std::env::var("FASTDYN_FUZZ_SEED")
+            .map(|value| value.parse::<u64>().expect("FASTDYN_FUZZ_SEED must be a u64"))
+            .unwrap_or_else(|_| current_nanos())),
         corpus,
         crash_corpus,
         &mut feedback,

@@ -67,3 +67,19 @@ following arguments are register numbers or addresses to fuzz.
 
 When execution reaches that address, FastDyn logs a crash to the fuzzer and sets
 the PC to the argument, which must start with `*`.
+
+## External execution drivers
+
+The shared library exports `fuzz_libAFL_init`, `fuzz_libafl_wait_next`,
+`fuzz_libafl_complete`, and the 65,536-byte `CVG` feedback map. An external
+driver can consume an input using the existing epoch handshake, execute its
+target, fill `CVG` while the fuzzer waits for completion, and acknowledge the
+epoch. The driver must supply the coverage-dump callback and isolate the library
+in a process: initialization is once per process, and the engine owns its worker
+thread and corpus under `fastdyn_work/` in the current directory.
+
+Set `FASTDYN_FUZZ_SEED` to an unsigned 64-bit integer for a declared RNG seed;
+if absent, the existing time-based seed remains the default. Invalid values
+fail initialization. Timing-dependent behavior can still vary.
+`FASTDYN_INPUT_WAIT_TIMEOUT_SECONDS` bounds the epoch handshake wait.
+Build the library with `cargo build --release --locked`.
