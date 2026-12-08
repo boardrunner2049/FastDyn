@@ -441,6 +441,8 @@ def test_runtime_sdk_keeps_guest_state_and_instrumentation_operations_public():
         "virtual_read_register",
         "virtual_write_register",
         "virtual_read_register_bytes",
+        "virtual_register_count",
+        "virtual_register_info",
         "virtual_write_register_bytes",
         "virtual_pc",
         "virtual_sp",

@@ -62,7 +62,9 @@ static int load_manifest(const VirtualContext *ctx) {
         char *tab = strchr(line, '\t');
         char *name;
         unsigned long long address;
-        if (!tab || sscanf(line, "%llx", &address) != 1) {
+        int consumed = 0;
+        if (!tab || sscanf(line, "%llx%n", &address, &consumed) != 1 ||
+            line + consumed != tab) {
             continue; /* Header or malformed input. */
         }
         name = tab + 1;

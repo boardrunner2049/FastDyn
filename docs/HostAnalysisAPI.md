@@ -131,3 +131,20 @@ Plugin examples in the repository include Function Counter using
 function ranges, ObjectSan using decoded instructions while retaining its own
 propagation and allocator policies, and Automatic MMIO classifying the cached
 known-effective-address results for configured device ranges.
+
+### Entry-reachable Thumb control flow
+
+`build_function_cfg(analysis.decoder, start, size, max_instructions=100000)`
+returns a `FunctionCFG` with reachable decoded instructions, basic blocks,
+instruction-level `FlowEdge` records, and IT-predicated instruction addresses.
+Use normalized code addresses and the declared function range. Conditional
+branches retain both successors; unconditional branches and returns stop linear
+traversal. Calls retain their potential returning continuation. External branches
+are reported separately so consumers can identify known tail-call targets.
+
+This is conservative syntactic reachability, not path-feasibility proof. Computed
+jumps, indirect calls, malformed boundaries, traps and exhausted budgets remain
+explicit unresolved edges. The helper does not infer jump tables or invent
+function boundaries. Callers must preserve those limitations in downstream
+coverage and scheduling. Basic-block boundaries are not by themselves safe
+intervention points; respect the recorded IT sequence membership.

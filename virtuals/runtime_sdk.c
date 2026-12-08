@@ -161,14 +161,106 @@ int virtual_read_register_bytes(const VirtualContext *ctx,
     return 0;
 }
 
+int virtual_register_count(const VirtualContext *ctx, size_t *count) {
+    GArray *descriptors;
+
+    (void)ctx;
+    if (!count) {
+        return -1;
+    }
+    descriptors = qemu_plugin_get_registers();
+    if (!descriptors) {
+        return -1;
+    }
+    *count = descriptors->len;
+    g_array_free(descriptors, TRUE);
+    return 0;
+}
+
+int virtual_register_info(const VirtualContext *ctx, int reg,
+                          char *name, size_t name_size,
+                          size_t *value_size) {
+    GArray *descriptors;
+    qemu_plugin_reg_descriptor *descriptor;
+    GByteArray *value;
+    int result;
+
+    (void)ctx;
+    if (!name || name_size == 0 || !value_size || reg < 0) {
+        return -1;
+    }
+    descriptors = qemu_plugin_get_registers();
+    if (!descriptors || (guint)reg >= descriptors->len) {
+        if (descriptors) {
+            g_array_free(descriptors, TRUE);
+        }
+        return -1;
+    }
+    descriptor = &g_array_index(descriptors, qemu_plugin_reg_descriptor, reg);
+    if (snprintf(name, name_size, "%s", descriptor->name) >= (int)name_size) {
+        g_array_free(descriptors, TRUE);
+        return -1;
+    }
+    value = g_byte_array_new();
+    result = qemu_plugin_read_register(descriptor->handle, value);
+    if (result <= 0) {
+        g_byte_array_free(value, TRUE);
+        g_array_free(descriptors, TRUE);
+        return -1;
+    }
+    *value_size = (size_t)result;
+    g_byte_array_free(value, TRUE);
+    g_array_free(descriptors, TRUE);
+    return 0;
+}
+
 int virtual_write_register_bytes(const VirtualContext *ctx,
                                          int reg, const void *buffer,
                                          size_t size) {
+    GArray *descriptors;
+    qemu_plugin_reg_descriptor *descriptor;
+    GByteArray *value;
+    int result;
+
     (void)ctx;
     if (!buffer || reg < 0 || size == 0) {
         return -1;
     }
-    qemu_plugin_set_register((uint8_t *)buffer, reg);
+    descriptors = qemu_plugin_get_registers();
+    if (!descriptors || (guint)reg >= descriptors->len) {
+        if (descriptors) {
+            g_array_free(descriptors, TRUE);
+        }
+        return -1;
+    }
+    descriptor = &g_array_index(descriptors, qemu_plugin_reg_descriptor, reg);
+    value = g_byte_array_new();
+    result = qemu_plugin_read_register(descriptor->handle, value);
+    if (result <= 0 || (size_t)result != size) {
+        g_byte_array_free(value, TRUE);
+        g_array_free(descriptors, TRUE);
+        return -1;
+    }
+    if (memcmp(value->data, buffer, size) == 0) {
+        g_byte_array_free(value, TRUE);
+        g_array_free(descriptors, TRUE);
+        return 0;
+    }
+    result = qemu_plugin_write_register(descriptor->handle, buffer, size);
+    if (result != (int)size) {
+        g_byte_array_free(value, TRUE);
+        g_array_free(descriptors, TRUE);
+        return -1;
+    }
+    g_byte_array_set_size(value, 0);
+    result = qemu_plugin_read_register(descriptor->handle, value);
+    if (result != (int)size || memcmp(value->data, buffer, size) != 0) {
+        g_byte_array_free(value, TRUE);
+        g_array_free(descriptors, TRUE);
+        return -1;
+    }
+    g_byte_array_free(value, TRUE);
+    g_array_free(descriptors, TRUE);
     return 0;
 }
 
@@ -430,4 +522,9 @@ int virtual_load_external_plugins(const char *paths) {
     }
     free(list);
     return status;
+}
+
+void virtual_request_tb_exit(const VirtualContext *ctx) {
+    (void)ctx;
+    qemu_plugin_request_tb_exit();
 }

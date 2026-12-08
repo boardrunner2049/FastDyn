@@ -72,7 +72,9 @@ static int load_functions(const VirtualContext *ctx) {
     while (fgets(line, sizeof(line), stream)) {
         char *tab = strchr(line, '\t'), *name;
         unsigned long long address;
-        if (!tab || sscanf(line, "%llx", &address) != 1) continue;
+        int consumed = 0;
+        if (!tab || sscanf(line, "%llx%n", &address, &consumed) != 1 ||
+            line + consumed != tab) continue;
         name = tab + 1;
         name[strcspn(name, "\r\n")] = '\0';
         if (add_function((uint64_t)address, name) != 0) { fclose(stream); return -1; }
@@ -124,12 +126,15 @@ static int load_arguments(const VirtualContext *ctx) {
     stream = fopen(path, "r");
     if (!stream) return -1;
     while (fgets(line, sizeof(line), stream)) {
-        char *parts[8] = {0}, *token;
-        size_t index = 0;
+        char *parts[8] = {line}, *separator;
+        size_t index = 1;
         TraceFunction *function;
         TraceArgument *argument;
-        for (token = strtok(line, "\t\r\n"); token && index < 8; token = strtok(NULL, "\t\r\n"))
-            parts[index++] = token;
+        line[strcspn(line, "\r\n")] = '\0';
+        while (index < 8 && (separator = strchr(parts[index - 1], '\t')) != NULL) {
+            *separator = '\0';
+            parts[index++] = separator + 1;
+        }
         if (index != 8 || strcmp(parts[0], "function") == 0) continue;
         function = find_function(parts[0]);
         if (!function || function->argument_count >= TRACE_MAX_ARGUMENTS) continue;

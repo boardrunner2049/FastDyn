@@ -24,6 +24,8 @@ STUBS = r"""
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
+#include <glib.h>
 
 typedef void (*exit_fn)(void);
 exit_fn exit_hooks[8];
@@ -47,12 +49,28 @@ int core_register_gated_modifier(void) { return 0; }
 int qemu_plugin_register_fastdyn_mmio_replacement(void) { return 1; }
 uint32_t qemu_get_register(int r) { (void)r; return 0; }
 void qemu_set_register(void) {}
-void *qemu_plugin_get_registers(void) { return NULL; }
-int qemu_plugin_read_register(void) { return -1; }
-void qemu_plugin_set_register(void) {}
+typedef struct { void *handle; const char *name; const char *feature; } StubRegDescriptor;
+static uint8_t register_value[4] = {1, 2, 3, 4};
+void *qemu_plugin_get_registers(void) {
+    GArray *items = g_array_new(0, 0, sizeof(StubRegDescriptor));
+    StubRegDescriptor descriptor = {(void *)1, "r0", "core"};
+    g_array_append_val(items, descriptor);
+    return items;
+}
+int qemu_plugin_read_register(void *handle, GByteArray *value) {
+    if (handle != (void *)1) return -1;
+    g_byte_array_append(value, register_value, sizeof(register_value));
+    return sizeof(register_value);
+}
+int qemu_plugin_write_register(void *handle, const void *value, size_t size) {
+    if (handle != (void *)1 || size != sizeof(register_value)) return -1;
+    memcpy(register_value, value, sizeof(register_value));
+    return sizeof(register_value);
+}
 int qemu_plugin_read_memory(void) { return -1; }
 int qemu_plugin_write_memory(void) { return -1; }
 void qemu_plugin_raise_irq(void) {}
+void qemu_plugin_request_tb_exit(void) {}
 int64_t qemu_plugin_get_virtual_timer(void) { return 0; }
 int virtual_register(void) { return 0; }
 """
@@ -61,6 +79,7 @@ HARNESS = r"""
 #include <fastdyn_runtime.h>
 #include <virtuals/mmio_observer.h>
 #include <stdio.h>
+#include <string.h>
 
 extern VirtualExitCallback exit_hooks[8];
 extern int exit_hook_count;
@@ -76,7 +95,20 @@ static int builtin_initialize(const VirtualContext *ctx) {
 VIRTUAL_PLUGIN("builtin", builtin_initialize);
 
 int main(int argc, char **argv) {
+    VirtualContext context = {.plugin_name = "harness"};
+    size_t register_count = 0, register_size = 0, read_size = 0;
+    char register_name[8];
+    uint8_t value[4] = {9, 8, 7, 6}, readback[4] = {0};
     artifact_root = argv[1];
+    if (virtual_register_count(&context, &register_count) != 0 || register_count != 1) return 6;
+    if (virtual_register_info(&context, 0, register_name, sizeof(register_name),
+                              &register_size) != 0 || register_size != 4 ||
+        strcmp(register_name, "r0") != 0) return 7;
+    if (virtual_write_register_bytes(&context, 0, value, 3) == 0) return 8;
+    if (virtual_write_register_bytes(&context, 0, value, 4) != 0) return 9;
+    if (virtual_read_register_bytes(&context, 0, readback, sizeof(readback),
+                                    &read_size) != 0 || read_size != 4 ||
+        memcmp(value, readback, 4) != 0) return 10;
     virtual_initialize_plugins();
     if (virtual_run_post_device_init() != 0) return 4;
     if (post_device_calls != 1) return 5;

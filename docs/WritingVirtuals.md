@@ -413,3 +413,16 @@ introspector. Split coverage by cost:
 An RTOS is only supported when all three layers exist: a detection signature,
 a Python introspector that emits a schema and hooks, and native callbacks that
 consume that schema. Detection alone must remain explicitly unsupported.
+
+### Conditional control-flow changes
+
+A prepared PC callback with a leading `?` argument uses the generic requested-exit
+contract. It runs before the instruction and can read/write registers through the
+runtime SDK. If it changes control flow, it must call `virtual_request_tb_exit(ctx)`;
+QEMU then leaves the translated block before executing the original instruction.
+If it does not request an exit, the original instruction runs normally. The request
+is scoped to that callback on that vCPU thread and is cleared before and after it.
+The leading `*` convention retains its unconditional block-exit behavior. Register
+writes alone do not imply an exit: architectural PC values can be stale inside a
+translated block, so comparing pre/post PC values is not a valid request mechanism.
+This interface requires the matching QEMU `QEMU_PLUGIN_CB_RW_CFI_REQUEST` extension.

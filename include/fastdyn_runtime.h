@@ -82,14 +82,23 @@ uint64_t virtual_sp(const VirtualContext *ctx);
 uint64_t virtual_icount(const VirtualContext *ctx);
 uint64_t virtual_guest_time_ns(const VirtualContext *ctx);
 /*
- * Read/write the complete target-register representation.  Register indices
- * come from an include/fastdyn/arch header. Values are in QEMU target byte
- * order; value_size receives the actual register width.
+ * Read/write the complete target-register representation. Register indices
+ * are positions in the list reported by virtual_register_count/info and are
+ * deliberately separate from the architecture constants used by the
+ * convenience operations below. Values are in QEMU target byte order;
+ * value_size receives the actual register width.
  */
 int virtual_read_register_bytes(const VirtualContext *ctx,
                                         int reg, void *buffer,
                                         size_t buffer_size,
                                         size_t *value_size);
+/* Enumerate the complete public target-register set. The register name is
+ * copied into `name`; `value_size` is the exact representation width accepted
+ * by virtual_write_register_bytes(). */
+int virtual_register_count(const VirtualContext *ctx, size_t *count);
+int virtual_register_info(const VirtualContext *ctx, int reg,
+                          char *name, size_t name_size,
+                          size_t *value_size);
 int virtual_write_register_bytes(const VirtualContext *ctx,
                                          int reg, const void *buffer,
                                          size_t size);
@@ -193,5 +202,9 @@ int virtual_load_external_plugins(const char *paths);
 #else
 #error "FastDyn runtime plugin registration currently requires GCC-compatible linker sections"
 #endif
+
+/* In a leading-? PC callback, request a TB exit after changing guest control flow.
+ * Without this call the hooked instruction executes normally. */
+void virtual_request_tb_exit(const VirtualContext *ctx);
 
 #endif

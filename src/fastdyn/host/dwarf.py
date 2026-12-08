@@ -78,11 +78,54 @@ class DwarfQueries:
         self._dies = None
         self._globals = None
         self._sources = None
+        self._dies_by_offset = None
 
     def dies(self):
         if self._dies is None:
             self._dies = tuple(die for cu in self._dwarf.iter_CUs() for die in cu.iter_DIEs())
         return self._dies
+
+    def die_at(self, offset: int):
+        """Resolve a stable .debug_info DIE offset within this analysis session."""
+        if self._dies_by_offset is None:
+            self._dies_by_offset = {die.offset: die for die in self.dies()}
+        try:
+            return self._dies_by_offset[offset]
+        except KeyError as exc:
+            raise DwarfQueryError(f"no DWARF DIE at offset {offset:#x}") from exc
+
+    @staticmethod
+    def origins(die):
+        """Yield a DIE and its origin/specification graph, once per offset."""
+        pending = [die]
+        seen = set()
+        while pending:
+            current = pending.pop()
+            if current is None or current.offset in seen:
+                continue
+            seen.add(current.offset)
+            yield current
+            for key in ("DW_AT_specification", "DW_AT_abstract_origin"):
+                if key in current.attributes:
+                    pending.append(current.get_DIE_from_attribute(key))
+
+    @staticmethod
+    def inherited_attribute(die, name):
+        """Return (owning DIE, attribute), following origin/specification links."""
+        for owner in DwarfQueries.origins(die):
+            if name in owner.attributes:
+                return owner, owner.attributes[name]
+        return None, None
+
+    @staticmethod
+    def formal_parameters(die):
+        """Use the nearest declaration containing formal parameter children."""
+        for owner in DwarfQueries.origins(die):
+            children = tuple(child for child in owner.iter_children()
+                             if child.tag == "DW_TAG_formal_parameter")
+            if children:
+                return children
+        return ()
 
     @staticmethod
     def type_die(die):

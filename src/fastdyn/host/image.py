@@ -72,3 +72,25 @@ class ImageAccess:
 
     def read_bytes(self, address: int, size: int) -> bytes:
         return self.read(address, size).data
+
+    def read_only_bytes(self, address: int, size: int) -> bytes:
+        """Read file-backed bytes covered only by non-writable load segments.
+
+        This describes ELF permissions, not a promise that a runtime device or
+        hook cannot alter them. Consumers must still compare observed bytes.
+        """
+        if address < 0 or size <= 0:
+            raise ImageAddressError("read-only image query requires a positive mapped range")
+        cursor, end = address, address + size
+        segments = [s for s in self._elf.iter_segments() if s["p_type"] == "PT_LOAD"]
+        while cursor < end:
+            covering = [s for s in segments if int(s["p_vaddr"]) <= cursor
+                        < int(s["p_vaddr"]) + int(s["p_memsz"])]
+            if not covering or any(int(s["p_flags"]) & 2 for s in covering):
+                raise ImageAddressError(f"range is unmapped or writable at {cursor:#x}")
+            file_ends = [int(s["p_vaddr"]) + int(s["p_filesz"]) for s in covering]
+            if any(limit <= cursor for limit in file_ends):
+                raise ImageAddressError(f"read-only range is not file-backed at {cursor:#x}")
+            starts = [int(s["p_vaddr"]) for s in segments if int(s["p_vaddr"]) > cursor]
+            cursor = min([end, *file_ends, *starts])
+        return self.read_bytes(address, size)

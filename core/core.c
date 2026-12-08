@@ -1015,7 +1015,10 @@ static void vcpu_tb_trans(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
 		//Second Highest prioirity is Virtual instructions
 		rule_t  *rule;
         if (check_rules && find_rule_by_address(insn_pc, &rule)) {
-				if (rule->args[0] == '*') {
+				if (rule->args[0] == '?') {
+                    qemu_plugin_register_vcpu_insn_exec_cb(
+                        insn, rule->func, QEMU_PLUGIN_CB_RW_REGS | QEMU_PLUGIN_CB_RW_CFI_REQUEST, rule->args);
+                } else if (rule->args[0] == '*') {
 					qemu_plugin_register_vcpu_insn_exec_cb(
                         insn, rule->func, QEMU_PLUGIN_CB_RW_REGS | QEMU_PLUGIN_CB_RW_CFI, rule->args);
 				} else {

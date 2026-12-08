@@ -1,6 +1,7 @@
 """Small public API for reusable host-side firmware analysis."""
 from .constants import (ConstantPropagation, KnownMemoryAccess,
                         find_known_memory_accesses)
+from .control_flow import BasicBlock, FlowEdge, FunctionCFG, build_function_cfg
 from .decode import DecodedInstruction, Decoder
 from .dwarf import (DwarfQueries, GlobalResult, MemberResult, SourceLocation, TypeResult,
                     constant_member_offset)
@@ -13,6 +14,7 @@ from .session import AnalysisSession, AnalysisSessionPool
 from .symbols import FunctionRange, Symbol, SymbolIndex
 
 __all__ = [
+    "BasicBlock", "FlowEdge", "FunctionCFG", "build_function_cfg",
     "AnalysisSession", "AnalysisSessionPool", "ImageAccess", "ImageChunk", "ImageRead",
     "Symbol", "SymbolIndex", "FunctionRange", "DwarfQueries", "TypeResult",
     "MemberResult", "GlobalResult", "SourceLocation", "constant_member_offset",

@@ -87,7 +87,7 @@ def _setting_int(settings: dict[str, object], key: str, default: int,
 
 def _name(die: DIE) -> str | None:
     for attribute_name in ("DW_AT_linkage_name", "DW_AT_MIPS_linkage_name", "DW_AT_name"):
-        attribute = die.attributes.get(attribute_name)
+        _owner, attribute = DwarfQueries.inherited_attribute(die, attribute_name)
         if attribute:
             value = attribute.value
             return value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value)
@@ -100,8 +100,8 @@ def _address(die: DIE) -> int | None:
 
 
 def _type_die(die: DIE) -> DIE | None:
-    attribute = die.attributes.get("DW_AT_type")
-    return die.get_DIE_from_attribute("DW_AT_type") if attribute else None
+    owner, attribute = DwarfQueries.inherited_attribute(die, "DW_AT_type")
+    return owner.get_DIE_from_attribute("DW_AT_type") if attribute else None
 
 
 def _byte_size(die: DIE | None, default: int = 0) -> int:
@@ -178,7 +178,7 @@ def _dwarf_subprograms(elf: ELFFile, architecture: str,
                 address &= ~1
             types: list[TypeInfo] = []
             names: list[str] = []
-            for child in die.iter_children():
+            for child in queries.formal_parameters(die):
                 if child.tag != "DW_TAG_formal_parameter" or len(types) >= MAX_ARGUMENTS:
                     continue
                 types.append(_type_info(_type_die(child), pointer_size, queries))

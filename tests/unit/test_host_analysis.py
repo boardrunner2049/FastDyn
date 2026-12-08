@@ -17,6 +17,53 @@ VARIABLE_ELF = Path("tests/binaries/variable_watch/variable_watch.elf")
 FREERTOS_ELF = Path("tests/binaries/freertos_stm32f429i_discovery/freertos_stm32f429i_discovery.elf")
 
 
+def test_read_only_image_query_rejects_writable_overlap_and_zero_fill():
+    from fastdyn.host.image import ImageAccess
+
+    class Segment(dict):
+        def data(self):
+            return b"abcd"
+
+    segments = [Segment(p_type="PT_LOAD", p_vaddr=100, p_memsz=8, p_filesz=4, p_flags=4)]
+    image = ImageAccess(SimpleNamespace(iter_segments=lambda: iter(segments)))
+    assert image.read_only_bytes(100, 4) == b"abcd"
+    with pytest.raises(ImageAddressError, match="file-backed"):
+        image.read_only_bytes(100, 5)
+    segments.append(Segment(p_type="PT_LOAD", p_vaddr=102, p_memsz=2, p_filesz=2, p_flags=6))
+    with pytest.raises(ImageAddressError, match="writable"):
+        image.read_only_bytes(100, 4)
+    with pytest.raises(ImageAddressError, match="unmapped"):
+        image.read_only_bytes(99, 1)
+
+
+def test_dwarf_inherited_parameters_keep_reference_owner_and_bound_cycles():
+    from fastdyn.host import DwarfQueries
+
+    class Die:
+        def __init__(self, offset, tag="DW_TAG_subprogram"):
+            self.offset, self.tag = offset, tag
+            self.attributes, self.links, self.children = {}, {}, []
+
+        def get_DIE_from_attribute(self, name):
+            return self.links[name]
+
+        def iter_children(self):
+            return iter(self.children)
+
+    concrete, declaration, parameter = Die(1), Die(2), Die(3, "DW_TAG_formal_parameter")
+    concrete.attributes["DW_AT_specification"] = object()
+    concrete.links["DW_AT_specification"] = declaration
+    declaration.attributes["DW_AT_abstract_origin"] = object()
+    declaration.links["DW_AT_abstract_origin"] = concrete
+    declaration.attributes["DW_AT_type"] = object()
+    declaration.children = [parameter]
+    assert tuple(DwarfQueries.origins(concrete)) == (concrete, declaration)
+    owner, attribute = DwarfQueries.inherited_attribute(concrete, "DW_AT_type")
+    assert owner is declaration and attribute is declaration.attributes["DW_AT_type"]
+    assert DwarfQueries.formal_parameters(concrete) == (parameter,)
+    assert DwarfQueries.inherited_attribute(concrete, "absent") == (None, None)
+
+
 def arm_session(path):
     return AnalysisSession.open(path, architecture="arm", instruction_mode="thumb-mclass")
 
@@ -116,6 +163,24 @@ def test_decoder_return_forms_and_unsupported_mode():
     unsupported = AnalysisSession.open(VARIABLE_ELF, architecture="arm")
     with pytest.raises(UnsupportedTargetError):
         _ = unsupported.decoder
+
+
+def test_decoder_reports_vfp_register_dependencies():
+    from fastdyn.host.decode import Decoder
+    # Thumb VMUL.F32 s0,s0,s0 followed by BX lr.
+    native = tuple(Decoder._new_capstone().disasm(bytes.fromhex("20ee000a7047"), 0x100))
+    multiply = Decoder._facts(native[0])
+    assert multiply.register_reads == ("s0",)
+    assert multiply.register_writes == ("s0",)
+    returned = Decoder._facts(native[1])
+    assert returned.register_reads == ("lr",)
+    assert returned.register_writes == ("pc",)
+
+
+def test_shared_dwarf_offset_lookup_preserves_die_identity():
+    session = arm_session(VARIABLE_ELF)
+    original = session.dwarf.dies()[0]
+    assert session.dwarf.die_at(original.offset) is original
 
 
 def test_constant_propagation_is_shared_cached_and_address_class_agnostic():
@@ -219,3 +284,45 @@ def test_symbol_index_preserves_odd_data_and_rejects_ambiguity(monkeypatch):
     assert odd.address == odd.code_address == 0x101
     with pytest.raises(AmbiguousSymbolError):
         index.lookup("same")
+
+
+@pytest.mark.parametrize("raw,reads,writes", [
+    ("e2ec017a", {"r2", "s15"}, {"r2"}),
+    ("f2ec017a", {"r2"}, {"r2", "s15"}),
+    ("2ded108b", {"sp", *(f"d{i}" for i in range(8, 16))}, {"sp"}),
+    ("bdec108b", {"sp"}, {"sp", *(f"d{i}" for i in range(8, 16))}),
+])
+def test_vfp_register_list_transfer_dependencies(raw, reads, writes):
+    from fastdyn.host.decode import Decoder
+
+    native, = Decoder._new_capstone().disasm(bytes.fromhex(raw), 0x1000)
+    facts = Decoder._facts(native)
+    assert facts.memory_transfer
+    assert set(facts.register_reads) == reads
+    assert set(facts.register_writes) == writes
+
+
+def test_stack_loaded_pc_is_a_return_but_other_loads_are_not():
+    from fastdyn.host.decode import Decoder
+
+    returned, = Decoder._new_capstone().disasm(bytes.fromhex('5df804fb'), 0x1000)
+    facts = Decoder._facts(returned)
+    assert facts.return_site and facts.memory_transfer
+    assert 'sp' in facts.register_reads and 'pc' in facts.register_writes
+    ordinary, = Decoder._new_capstone().disasm(bytes.fromhex('5df8040b'), 0x1000)
+    assert not Decoder._facts(ordinary).return_site
+
+
+@pytest.mark.parametrize("raw,target", [
+    ("00d0", 0x1004),  # conditional B
+    ("00e0", 0x1004),  # unconditional B
+    ("00b1", 0x1004),  # CBZ
+    ("00b9", 0x1004),  # CBNZ
+    ("00f000b8", 0x1004),  # wide B
+    ("7047", None),  # indirect BX LR
+])
+def test_direct_branch_targets_include_conditional_and_compare_branches(raw, target):
+    from fastdyn.host.decode import Decoder
+
+    native, = Decoder._new_capstone().disasm(bytes.fromhex(raw), 0x1000)
+    assert Decoder._facts(native).direct_target == target

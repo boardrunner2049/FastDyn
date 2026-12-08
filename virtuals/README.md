@@ -96,7 +96,8 @@ hook executing in QEMU's runtime context.
 | `virtual_icount(ctx)` | FastDyn guest instruction count. |
 | `virtual_guest_time_ns(ctx)` | QEMU virtual time in nanoseconds. |
 | `virtual_read_register_bytes(ctx, reg, buffer, size, value_size)` | Read the complete target register in target byte order. `*value_size` receives its actual width. |
-| `virtual_write_register_bytes(ctx, reg, buffer, size)` | Write the complete target-register representation in target byte order. |
+| `virtual_register_count(ctx, count)` / `virtual_register_info(ctx, reg, name, name_size, value_size)` | Enumerate every public target register and obtain the exact representation width needed for complete CPU/FP/control snapshots. |
+| `virtual_write_register_bytes(ctx, reg, buffer, size)` | Restore the complete target-register representation in target byte order. The size must exactly match the enumerated register width. An already-equal value succeeds without a write; changed values are written and read back before success, so a changed read-only register fails explicitly. |
 | `virtual_read_register(ctx, reg)` | Read a 32-bit register, or the low 32 bits of a wider register. |
 | `virtual_write_register(ctx, reg, value)` | Write a 32-bit register or low 32-bit value. |
 | `virtual_read_memory(ctx, address, size, buffer)` | Copy guest RAM into `buffer`; returns `0` on success. |
