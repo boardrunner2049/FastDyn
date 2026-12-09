@@ -1,3 +1,3 @@
 #include <stdint.h>
 
-bool gcs_receiver_get_rc6_pwm(uint16_t *pwm);
+bool gcs_receiver_get_rc(uint16_t rc_values[]);

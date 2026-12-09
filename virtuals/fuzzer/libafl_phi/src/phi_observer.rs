@@ -199,13 +199,13 @@ fn create_contest_trace2(mut csv_reader: csv::Reader<std::fs::File>, param_mappi
             row_map.insert("DER_ground_speed".to_string(), vel_ground);
         }
 
-        if let (Some(&tune_max), Some(&tune_min), Some(&pwm)) = (row_map.get("TUNE_MAX"), row_map.get("TUNE_MIN"), row_map.get("pwm")) {
+        if let (Some(&tune_max), Some(&tune_min), Some(&rc_chan6)) = (row_map.get("TUNE_MAX"), row_map.get("TUNE_MIN"), row_map.get("rc_chan6")) {
             let mut max_speed = f64::INFINITY;
-            let slope = ((tune_max * 0.01 - tune_min * 0.01) / (2000.0 - 1000.0)); // Assuming pwm range is 1000 to 2000
+            let slope = ((tune_max * 0.01 - tune_min * 0.01) / (2000.0 - 1000.0)); // Assuming rc6 pwm range is 1000 to 2000
             let intercept = tune_min * 0.01 - (slope * 1000.0);
             if (tune_max > tune_min) 
             {
-                max_speed = slope * pwm + intercept;
+                max_speed = slope * rc_chan6 + intercept;
             }
             row_map.insert("DER_max_speed".to_string(), max_speed);
 

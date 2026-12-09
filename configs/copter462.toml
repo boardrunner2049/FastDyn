@@ -158,6 +158,7 @@ ready_message = "MAVCesium web viewer: open http://127.0.0.1:${FASTDYN_MAVCESIUM
 enabled = true
 start_delay_sec = 0
 terminate_run_on_exit = true
+env = { FASTDYN_RC6_OVERRIDE = "1500" }
 command = [
     "python3",
     "virtuals/physics/flight_controllers/courbet/mavlink/mav_command_and_control.py",

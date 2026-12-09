@@ -75,7 +75,7 @@ typedef struct {
     gps_data_t gps;
     imu_batch_t imu_batch;
     vector3d_t vel_ned;
-    uint16_t rc6_pwm;
+    uint16_t rc_channels[18];
 } trace_t;
 
 

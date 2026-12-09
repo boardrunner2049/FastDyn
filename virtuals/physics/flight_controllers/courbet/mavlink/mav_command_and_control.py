@@ -558,12 +558,18 @@ def ensure_armed_and_started(
     )
     print("[mission] mission start requested", flush=True)
     timing.mark("mission.start_requested", echo=True)
-    print("[mission] writing 1000 to RC6", flush=True)
 
-    mav.mav.rc_channels_override_send(
-        mav.target_system, mav.target_component,
-        65535, 65535, 65535, 65535, 65535, 1500, 65535, 65535
-    )
+
+    channels = []
+    default = "65535"
+    for channel in range(1, 19):
+        channels.append(int(os.environ.get(f"FASTDYN_RC{channel}_OVERRIDE", default)))
+
+    if not (len(set(channels)) == 1 and channels[0] == 65535): # only override if at least one channel is not 65535
+        print(f"[mission] RC channel overrides: {channels}", flush=True)
+        mav.mav.rc_channels_override_send(
+            mav.target_system, mav.target_component, *channels
+        )
 
 
 def wait_for_gps_fusion(mav: mavutil.mavfile, count: int, timeout: float) -> None:

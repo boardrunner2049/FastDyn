@@ -67,7 +67,7 @@ int phy_get_trace(trace_t *trace)
         return 0;
     }
 
-    gcs_receiver_get_rc6_pwm(&(trace->rc6_pwm));
+    gcs_receiver_get_rc(trace->rc_channels);
 
 
     return 1;

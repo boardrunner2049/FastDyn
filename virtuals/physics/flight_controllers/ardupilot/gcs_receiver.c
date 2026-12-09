@@ -22,20 +22,18 @@
 #define MAX_PACKET_SIZE 1024
 #define RED   "\033[31m"
 #define RESET "\033[0m"
-#define RC6_PWM_VALID (1u << 16)
+#define RC_CHANNELS_SIZE 18
 
-static atomic_uint_least32_t rc6_override_state = 0;
-bool gcs_receiver_get_rc6_pwm(uint16_t *pwm)
+static atomic_uint_least32_t rc_override_states[RC_CHANNELS_SIZE] = {UINT16_MAX, UINT16_MAX, 
+    UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, 
+    UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX};
+
+bool gcs_receiver_get_rc(uint16_t rc_values [])
 {
-    uint32_t state = atomic_load_explicit(
-        &rc6_override_state, memory_order_acquire);
-
-    if (pwm == NULL || (state & RC6_PWM_VALID) == 0) {
-        *pwm = UINT16_MAX; // Return UINT16_MAX if no valid PWM is available
-        return false;
+    for (int i = 0; i < RC_CHANNELS_SIZE; i++) { 
+        rc_values[i] = atomic_load_explicit(&rc_override_states[i], memory_order_acquire);
     }
 
-    *pwm = (uint16_t)(state & UINT16_MAX);
     return true;
 }
 
@@ -197,13 +195,19 @@ void translate_and_forward(const mavlink_message_t* msg) {
     if (msg->msgid == MAVLINK_MSG_ID_RC_CHANNELS_OVERRIDE) {
         mavlink_rc_channels_override_t override;
         mavlink_msg_rc_channels_override_decode(msg, &override);
-        // RC6 command is override.chan6_raw
-        uint16_t pwm = override.chan6_raw;
-        if (pwm == 0) {
-            atomic_store_explicit(&rc6_override_state, 0, memory_order_release);
-        } else if (pwm != UINT16_MAX) {
-            atomic_store_explicit(
-                &rc6_override_state, RC6_PWM_VALID | pwm, memory_order_release);
+
+        // potentially an issue if one sender sends chan 1 updates and another sends chan 2 updates
+        uint16_t rc_channels_override[RC_CHANNELS_SIZE] = {
+            override.chan1_raw, override.chan2_raw, override.chan3_raw,
+            override.chan4_raw, override.chan5_raw, override.chan6_raw,
+            override.chan7_raw, override.chan8_raw, override.chan9_raw,
+            override.chan10_raw, override.chan11_raw, override.chan12_raw,
+            override.chan13_raw, override.chan14_raw, override.chan15_raw,
+            override.chan16_raw, override.chan17_raw, override.chan18_raw
+        };
+
+        for (int i = 0; i < RC_CHANNELS_SIZE; i++) {
+            atomic_store_explicit(&rc_override_states[i], rc_channels_override[i], memory_order_release);
         }
     }
 
