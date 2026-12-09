@@ -261,9 +261,8 @@ fn run_optifuzz_smoke(input_library: &CPExpInput) {
 }
 
 pub fn main() {
-    println!("Hello from baby_fuzzer");
+    println!("Optifuzz starting...");
     env_logger::init();
-    println!("Hello from baby_fuzzer2");
 
     if env::var("FASTDYN_OPTIFUZZ_BACKEND").is_err() {
         env::set_var("FASTDYN_OPTIFUZZ_BACKEND", "fmuv3");
