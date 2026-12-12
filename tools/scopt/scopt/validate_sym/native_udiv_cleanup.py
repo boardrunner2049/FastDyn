@@ -153,6 +153,10 @@ def original_continuation_safe(unit: TBUnit, request: InlineCall, code_address: 
 
 def prepare_udiv_cleanup(unit: TBUnit, request: InlineCall, code_address: int, *, partial=False) -> NativeSplice:
     ordinary = prepare_udiv_splice(unit, request, code_address)
+    from .native_udiv import has_register_clear_tail
+
+    if not has_register_clear_tail(request):
+        return ordinary
     if original_continuation_safe(unit, request, code_address):
         return _compact(request, ordinary)
     if partial:
@@ -165,6 +169,9 @@ def prepare_udiv_cleanup(unit: TBUnit, request: InlineCall, code_address: int, *
 
 def _checked_removals(request: InlineCall, ordinary: NativeSplice) -> frozenset[str]:
     """Read the four optional XORs in source order and reconstruct the complete body."""
+    from .native_udiv import has_register_clear_tail
+
+    _require(has_register_clear_tail(request), "splice_callee_shape", "no register-clear tail to remove")
     splice = request.splice
     _require(splice is not None and splice.kind == KIND, "splice_correspondence",
              "expected a guarded UDIV cleanup")

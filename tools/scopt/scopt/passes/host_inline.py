@@ -430,7 +430,11 @@ class HostInline:
         trusted_all = params.get("trusted_all_helpers", False)
         bridge = None
         bridge_id = None
-        if not trusted_all:
+        # UDIV-only uses the checked native splice, with no LLVM fragment to compile.
+        from ..validate_sym.native_udiv import is_udiv_binding
+
+        native_udiv_only = bool(params.get("udiv_only")) and not trusted_all
+        if not trusted_all and not native_udiv_only:
             bridge_path = params["bridge"] or os.environ.get("SCOPT_HOST_INLINE_BRIDGE")
             if not bridge_path:
                 return PassResult(Outcome.SKIPPED_UNSUPPORTED, "native_bridge_unavailable",
@@ -564,6 +568,8 @@ class HostInline:
                     report(binding, "grown_unit_unsupported", entries=entries)
                 elif view.working_set.is_pinned(unit.uid):
                     report(binding, "pinned_unit", entries=entries)
+                elif native_udiv_only and not is_udiv_binding(binding):
+                    report(binding, "unsupported_recovery", "UDIV helper signature mismatch", entries)
                 elif refusal := self._binding_refusal(binding):
                     report(binding, *refusal, entries=entries)
                 elif refusal := self._policy_refusal(binding, params):

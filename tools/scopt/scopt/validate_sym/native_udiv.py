@@ -25,6 +25,11 @@ def is_udiv_binding(binding) -> bool:
             and callee.tcg_typemask == UDIV_TYPEMASK and call.helper_flags == 1)
 
 
+def has_register_clear_tail(request: InlineCall) -> bool:
+    source = request.callee_code.removeprefix(_ENDBR64)
+    return source[4:].startswith(_NONZERO + b"\xc3")
+
+
 def _body(request: InlineCall) -> NativeSplice:
     _require(request.symbol == "helper_udiv" and type(request.tcg_typemask) is int
              and request.tcg_typemask == UDIV_TYPEMASK and request.fragment == NativeFragment(b"", (), ()),
@@ -37,9 +42,10 @@ def _body(request: InlineCall) -> NativeSplice:
              "splice_origin", "UDIV needs a forward pool-indirect CALL with an exact return PC")
     source = request.callee_code.removeprefix(_ENDBR64)
     arm = 4
-    ret = arm + len(_NONZERO)
+    hot = _NONZERO if has_register_clear_tail(request) else _NONZERO[:8]
+    ret = arm + len(hot)
     _require(len(source) > ret and source[:3] == _TEST_EDX + b"\x74"
-             and source[arm:ret] == _NONZERO and source[ret] == 0xc3
+             and source[arm:ret] == hot and source[ret] == 0xc3
              and ret < arm + int.from_bytes(source[3:4], "little", signed=True) < len(source),
              "splice_callee_shape", "the bound native nonzero UDIV arm does not match")
 
@@ -73,6 +79,8 @@ def _emit_guarded(request: InlineCall, hot: bytes, *, guard=_TEST_EDX, fallback_
 
 def _reciprocal29_body(request: InlineCall, *, inline_miss=False) -> NativeSplice:
     _body(request)  # Reprove the captured helper entry, ABI and complete register/flag tail.
+    _require(has_register_clear_tail(request), "splice_callee_shape",
+             "reciprocal UDIV requires the register-clearing source implementation")
     # M = ceil(2**36 / 29), 29*M - 2**36 = 5. For n < 2**32,
     # 5*n / (29*2**36) < 1/29. Even remainder 28 cannot round
     # into the next quotient. The unsigned 32x32 product fits 64 bits.

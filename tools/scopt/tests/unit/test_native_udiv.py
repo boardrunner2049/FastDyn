@@ -30,6 +30,11 @@ _NATIVE = bytes.fromhex(
 )
 
 
+# Captured aacca05 QEMU helper_udiv. The cold arm calls handle_possible_div0_trap.
+_COMPACT = bytes.fromhex("f30f1efa 85d2 7410 89d1 89f0 31d2 f7f1 c3 0f1f8000000000 "
+                         "4883ec08 488b742408 e84afeffff 31c0 4883c408 c3")
+
+
 def _fixture(*, slot=32):
     snapshot = fake_snapshot(1)
     unit, = snapshot.units()
@@ -115,8 +120,10 @@ def test_udiv_cannot_bypass_generic_purity_or_remove_unknown_arm():
 
 @pytest.mark.skipif(platform.system() != "Linux" or platform.machine() != "x86_64",
                     reason="executes emitted x86-64 Linux SysV instructions")
-def test_native_nonzero_bypasses_call_and_zero_observes_precise_return_address():
+@pytest.mark.parametrize("source", [_NATIVE, _COMPACT])
+def test_native_nonzero_bypasses_call_and_zero_observes_precise_return_address(source):
     unit, req, base = _fixture()
+    req = replace(req, callee_code=source)
     splice = prepare_udiv_splice(unit, req, base)
     cont = len(splice.code)
     slot = req.pool_slot_off - req.call_off + cont - len(req.call_bytes)
@@ -172,3 +179,14 @@ def test_reciprocal29_native_quotient_and_fallback_return_pc():
             observed.value = 0
             assert call(ctypes.byref(observed), 0xffffffff, d) == 0
             assert observed.value == addr + cont
+
+def test_compact_udiv_preserves_div_clobbers_and_disallows_reciprocal_tail():
+    from scopt.validate_sym.native_udiv_cleanup import prepare_udiv_cleanup
+
+    unit, req, base = _fixture()
+    req = replace(req, callee_code=_COMPACT)
+    normal = prepare_udiv_splice(unit, req, base)
+    assert prepare_udiv_cleanup(unit, req, base) == normal
+    assert normal.code[4:13] == bytes.fromhex("89d1 89f0 31d2 f7f1 eb")
+    with pytest.raises(NativeInlineError, match="register-clearing"):
+        prepare_reciprocal29(unit, req, base)

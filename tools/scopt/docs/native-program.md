@@ -92,6 +92,16 @@ On the audited x86-64 QEMU image, `udiv_mode="auto"` copies **all paths** of the
 
 After splicing, the optimizer follows the caller's native control flow to test whether RDX, RCX, RSI and RDI are read before being redefined or reaching a verified TCG exit. If all four are dead, it removes four XORs from the nonzero arm and keeps the last XOR to reproduce the flags. This drops eight executed instruction bytes. The original QEMU binary uses `-fzero-call-used-regs=used-gpr`. A cleaned splice can leave previous values in those four physical host registers after the former helper boundary. Use `full` or `guarded` to retain the explicit clearing.
 
+The guarded lowering also accepts the compact QEMU implementation ending directly
+in `div ecx; ret`. It copies that exact nonzero arm. Zero still calls the original
+helper with the remapped return PC. The reciprocal-29 and register-clear rewrites
+require the register-clearing source shape.
+
+To isolate UDIV, use a host-inline pipeline with
+`params = { mode = "faulting", allow_faulting = true, udiv_only = true }`.
+This native-only path needs the matching QEMU image and EnvLayout. It runs
+without an LLVM fragment bridge. The O4 selected-root helper policy is separate.
+
 | `udiv_mode` | Exception path | Post-inline register cleanup |
 | --- | --- | --- |
 | `auto` (default) | Full body on the audited QEMU image, guarded splice on other supported builds | Applied when the caller proof succeeds |

@@ -305,3 +305,13 @@ def test_canonical_faulting_is_opt_in_for_ordinary_and_extreme_modes(run_udiv_pa
     else:
         assert not result.edits
         assert record.stats["sites:faulting_disabled"] == 1
+
+
+def test_compact_native_udiv_only_needs_no_external_bridge(run_udiv_pass, monkeypatch):
+    from tests.unit.test_native_udiv import _COMPACT
+    from scopt.model.native import UDIV_KIND
+
+    monkeypatch.delenv("SCOPT_HOST_INLINE_BRIDGE", raising=False)
+    unit, request, _ = _case()
+    result = run_udiv_pass(unit, replace(request, callee_code=_COMPACT), udiv_only=True)
+    assert [e.payload.splice.kind for e in result.edits] == [UDIV_KIND]
