@@ -102,6 +102,18 @@ To isolate UDIV, use a host-inline pipeline with
 This native-only path needs the matching QEMU image and EnvLayout. It runs
 without an LLVM fragment bridge. The O4 selected-root helper policy is separate.
 
+On the FreeRTOS Packet capture, the isolated pass spliced seven UDIV sites
+and added 112 bytes of host code. Training counted 96,852 calls to those
+sites and zero to the other 16 captured UDIV sites. A separate breakpoint
+replay for each site confirmed all seven copied nonzero paths ran inside
+the measurement window. A matched sealed replay used the same
+firmware, input and runtime for both arms. Across 12 randomized paired blocks,
+median native execution was 1,084.3 ms with the pass disabled and 1,078.9 ms
+with it enabled. The median paired speed ratio was 1.0064× (bootstrap 95%
+interval 0.9908–1.0155×). Running the disabled artifact against itself gave
+1.0057×. This comparison supports keeping the compact lowering available as
+an option. It does not establish a Packet throughput improvement.
+
 | `udiv_mode` | Exception path | Post-inline register cleanup |
 | --- | --- | --- |
 | `auto` (default) | Full body on the audited QEMU image, guarded splice on other supported builds | Applied when the caller proof succeeds |

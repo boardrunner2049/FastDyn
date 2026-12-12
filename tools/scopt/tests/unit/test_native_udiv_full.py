@@ -261,7 +261,7 @@ def test_auto_retries_smaller_udiv_when_growth_is_limited(run_udiv_pass):
     assert forms(run_udiv_pass(unit, req, udiv_mode="guarded", max_growth_per_unit=64)) == ["guarded-udiv"]
 
 
-def test_auto_retries_smaller_udiv_when_a_short_branch_cannot_reach(run_udiv_pass):
+def test_auto_widens_a_captured_short_branch_or_retries_smaller_udiv(run_udiv_pass):
     from scopt.formats.enums import Encoding, SiteKind
     from scopt.model.native import UDIV_CLEANUP_KIND
     from scopt.model.unit import Site
@@ -276,6 +276,13 @@ def test_auto_retries_smaller_udiv_when_a_short_branch_cannot_reach(run_udiv_pas
     digest = sha256_id(unit.record + code + unit.search)
     unit = replace(unit, code=code, sites=(branch, *unit.sites), content_hash=digest)
     req = replace(req, unit_hash=digest)
+    full = run_udiv_pass(unit, req)
+    expanded, = full.edits
+    assert expanded.payload.splice.kind == FULL_UDIV_CLEANUP_KIND
+    assert len(expanded.payload.splice.branches) == 1
+    # Without the captured branch site the linker cannot widen it. The
+    # guarded form still fits the original short displacement.
+    unit = replace(unit, sites=unit.sites[1:])
     auto = run_udiv_pass(unit, req)
     assert [e.payload.splice.kind for e in auto.edits] == [UDIV_CLEANUP_KIND]
     forced = run_udiv_pass(unit, req, udiv_mode="full")
