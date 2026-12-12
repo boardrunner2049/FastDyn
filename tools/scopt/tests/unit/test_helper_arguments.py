@@ -1,0 +1,84 @@
+"""Call-site facts for the native selected-root compiler."""
+
+from dataclasses import replace
+
+import pytest
+
+from scopt.analysis.helper_arguments import caller_argument_facts
+from scopt.formats.enums import Encoding, SiteKind
+from scopt.model.unit import Fixup, Insn, Site
+from tests.unit.test_native_udiv import _fixture
+
+
+def _caller(setup, tail="", *, fixups=()):
+    unit, _, base = _fixture(slot=128)
+    prefix = bytes.fromhex(setup)
+    call = bytes.fromhex("ff1500000000")
+    body = prefix + call + bytes.fromhex(tail)
+    off = len(prefix)
+    guest = Insn(0, unit.insns[0].words, 0, len(body))
+    site = replace(unit.sites[0], insn_off=off, field_off=off + 2)
+    return replace(unit, code=body, sites=(site,), tc_size=len(body), body_end=len(body),
+                   ldst_end=len(body), pool_start=None, insns=(guest,), recovery=(), opmarks=(),
+                   reloc=replace(unit.reloc, fixups=fixups)), off, base
+
+
+@pytest.mark.parametrize("setup,expected", [
+    ("befeffffff 4889f2", (("rdx", 0xfffffffe), ("rsi", 0xfffffffe))),
+    ("48c7c6ffffffff 89f2", (("rdx", 0xffffffff), ("rsi", 0xffffffffffffffff))),
+    ("4531c0 4889ef", (("r8", 0),)),
+    ("be20000000 66be3300", ()),
+    ("be20000000 8b7500", ()),
+    ("be20000000 e800000000", ()),
+    ("be20000000 89d6", ()),
+    ("be20000000 89d7", (("rsi", 32),)),
+    ("be20000000 897500", (("rsi", 32),)),
+    ("be20000000 01ce", ()),
+    ("be20000000 31d2 80f601", (("rsi", 32),)),
+    # The taken edge can bypass MOV ESI. The definition of EDX is common.
+    ("7405 be20000000 ba05000000", (("rdx", 5),)),
+    ("be20000000 ba05000000", (("rdx", 5), ("rsi", 32))),
+])
+def test_constant_argument_setup(setup, expected):
+    assert caller_argument_facts(*_caller(setup)) == expected
+
+
+def test_later_branches_and_indirect_entries_are_accounted_for():
+    assert caller_argument_facts(*_caller("be20000000", "ebf8")) == ()
+    assert caller_argument_facts(*_caller("be20000000", "ffe0")) == ()
+    assert caller_argument_facts(*_caller("be20000000", "ffd0")) == ()
+    assert caller_argument_facts(*_caller("eb01 be20000000")) == ()
+    unit, off, base = _caller("be20000000")
+    guest = replace(unit.insns[0], host_start=off)
+    assert caller_argument_facts(replace(unit, insns=(guest,)), off, base) == ()
+
+
+def test_relocated_immediate_and_address_taken_entry_are_not_argument_facts():
+    fx = Fixup(2, 2, "abs_plus_delta", int(SiteKind.MOVI_CONST), "arena.abs", None)
+    assert caller_argument_facts(*_caller("be20000000", fixups=(fx,))) == ()
+    unit, off, base = _caller("be20000000")
+    site = Site(1, 0, 4, Encoding.IMM32_ZX, SiteKind.MOVI_CONST, 0, 32, 0, 32)
+    assert caller_argument_facts(replace(unit, sites=(*unit.sites, site)), off, base) == ()
+    fx = replace(fx, field_off=off + 1, target_abs=base + unit.tc_offset + off)
+    assert caller_argument_facts(replace(unit, reloc=replace(unit.reloc, fixups=(fx,))), off, base) == ()
+
+
+def test_classified_dispatch_exits_do_not_invalidate_a_setup():
+    unit, off, base = _caller("41b909000000", "ffe0")
+    dispatch = Site(off + 6, off + 6, 0, Encoding.NONE, SiteKind.GOTO_PTR, 0, 0, 0, 0)
+    assert caller_argument_facts(replace(unit, sites=(*unit.sites, dispatch)), off, base) == (("r9", 9),)
+
+
+def test_trusted_alternate_entry_and_false_const_after_guest_boundary():
+    unit, off, base = _caller("90" * 10 + "be20000000 ba05000000")
+    # The trusted copy can enter at +15, bypassing the ESI definition.
+    assert caller_argument_facts(unit, off, base) == (("rdx", 5),)
+    late = replace(unit.insns[0], host_start=off)
+    assert caller_argument_facts(replace(unit, insns=(*unit.insns, late)), off, base) == ()
+
+
+def test_address_taken_inside_instruction_refuses_entire_setup():
+    unit, off, base = _caller("be20000000 ba05000000")
+    target = base + unit.tc_offset + 1
+    fx = Fixup(0, 4, "abs_plus_delta", int(SiteKind.MOVI_CONST), "arena.abs", target)
+    assert caller_argument_facts(replace(unit, reloc=replace(unit.reloc, fixups=(fx,))), off, base) == ()

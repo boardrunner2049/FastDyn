@@ -19,6 +19,7 @@ FULL_UDIV_KINDS = frozenset((FULL_UDIV_KIND, FULL_UDIV_CLEANUP_KIND))
 GUARDED_UDIV_KINDS = frozenset((UDIV_KIND, UDIV_CLEANUP_KIND, UDIV_29_KIND, UDIV_29_INLINE_KIND))
 UDIV_KINDS = GUARDED_UDIV_KINDS | FULL_UDIV_KINDS
 HELPER_GRAPH_KIND = "trusted-helper-graph"
+SYSV_INTEGER_ARGUMENTS = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
 # QEMU TCG u32 (env, u32, u32) on the admitted x86-64 SysV host.
 UDIV_TYPEMASK = 2 | (6 << 3) | (2 << 6) | (2 << 9)
 
@@ -147,6 +148,7 @@ class NativeSplice:
     call_lowering: HelperCallLowering | None = field(default=None, compare=False)
     fixed_point_budget: int = 0
     preserve_root_frame: bool = False
+    caller_arguments: tuple[tuple[str, int], ...] = ()
 
     @property
     def physical_start(self) -> int:
@@ -186,6 +188,8 @@ class NativeSplice:
             doc["selected_root"] = True
         if self.preserve_root_frame:
             doc["preserve_root_frame"] = True
+        if self.caller_arguments:
+            doc["caller_arguments"] = [list(item) for item in self.caller_arguments]
         if self.fixed_point_budget:
             doc["fixed_point_budget"] = self.fixed_point_budget
         return doc
@@ -262,7 +266,15 @@ class InlineCall:
                   for row in splice_doc.get("frame_chain", ())),
             splice_doc.get("selected_root", False),
             fixed_point_budget=splice_doc.get("fixed_point_budget", 0),
-            preserve_root_frame=splice_doc.get("preserve_root_frame", False))
+            preserve_root_frame=splice_doc.get("preserve_root_frame", False),
+            caller_arguments=tuple(tuple(item) for item in splice_doc.get("caller_arguments", ())))
+        if splice is not None and splice.caller_arguments:
+            facts = splice.caller_arguments
+            if (not splice.fixed_point_budget
+                    or any(len(item) != 2 or item[0] not in SYSV_INTEGER_ARGUMENTS
+                           or type(item[1]) is not int or not 0 <= item[1] < 2**64 for item in facts)
+                    or tuple(sorted(dict(facts).items())) != facts):
+                raise ValueError("invalid helper caller arguments")
         if splice is not None and (type(splice.preserve_root_frame) is not bool
                 or splice.preserve_root_frame and not splice.selected_root):
             raise ValueError("invalid preserved root frame")

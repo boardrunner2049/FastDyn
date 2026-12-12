@@ -88,7 +88,8 @@ class HostInlineGraph(HostInlineSplice):
                                            selected_root=selected_root,
                                            scalar_tail=params.get("inline_scalar_fp_paths", False),
                                            fixed_point_budget=params.get("trusted_inline_growth_budget", 0),
-                                           preserve_root_frame=params.get("trusted_preserve_root_frame", False))
+                                           preserve_root_frame=params.get("trusted_preserve_root_frame", False),
+                                           specialize_arguments=params.get("trusted_caller_arguments", False))
         if (params.get("hot_loop_only") and not params.get("include_hot_shared_wrappers")
                 and body.call_lowering.root_transfer == "shared-wrapper"):
             raise NativeInlineError("shared_wrapper_retains_call",

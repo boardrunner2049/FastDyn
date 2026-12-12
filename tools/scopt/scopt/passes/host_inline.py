@@ -56,6 +56,7 @@ _DEFAULTS = {
     "trusted_allow_tb_entry_proxy": False,
     "trusted_selected_root": False,
     "trusted_preserve_root_frame": False,
+    "trusted_caller_arguments": False,
     # Keep exact dispatcher tails visible to the subsequent B3 stage.
     "preserve_chaining": False,
     "trusted_inline_growth_budget": 0,
@@ -322,6 +323,10 @@ class HostInline:
         if type(budget) is not int or budget < 0 or budget and not selected_root:
             return PassResult(Outcome.FAILED, "invalid_params",
                               "trusted_inline_growth_budget requires selected-root mode and a nonnegative integer")
+        caller_arguments = params.get("trusted_caller_arguments", False)
+        if type(caller_arguments) is not bool or caller_arguments and not budget:
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "trusted_caller_arguments requires selected-root fixed-point lowering")
         trusted_graph_limit = params.get("trusted_max_source_graph_bytes", 0)
         if type(trusted_graph_limit) is not int or trusted_graph_limit < 0:
             return PassResult(Outcome.FAILED, "invalid_params",
@@ -680,6 +685,10 @@ class HostInline:
             if req.splice is not None and req.splice.call_lowering is not None:
                 lowering = req.splice.call_lowering
                 diagnostics[-1]["lowering"] = asdict(lowering)
+                if params.get("trusted_caller_arguments"):
+                    diagnostics[-1]["caller_arguments"] = dict(req.splice.caller_arguments)
+                    if req.splice.caller_arguments:
+                        stats["sites_with_caller_arguments"] += 1
                 stats["optimizer_rounds"] += lowering.optimization_rounds
                 stats["nested_calls_eliminated"] += lowering.nested_calls_eliminated
                 stats["folded_branches"] += lowering.folded_branches

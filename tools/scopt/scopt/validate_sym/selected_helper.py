@@ -21,7 +21,8 @@ def selected_frame_chain(call, captured):
                                      call.target_abs, len(call.call_bytes),
                                      scalar_tail=call.symbol in SCALAR_HELPERS and _uses_scalar_tail(call.splice),
                                      fixed_point_budget=call.splice.fixed_point_budget,
-                                     preserve_root_frame=call.splice.preserve_root_frame)
+                                     preserve_root_frame=call.splice.preserve_root_frame,
+                                     caller_arguments=call.splice.caller_arguments)
     return used
 
 
@@ -37,7 +38,8 @@ def direct_children(root: NativeFrameBody, captured: tuple[NativeFrameBody, ...]
 @lru_cache(maxsize=256)
 def lower_selected_root(root: NativeFrameBody, children: tuple[NativeFrameBody, ...],
                         target_abs: int, call_size: int, *, scalar_tail: bool = False,
-                        fixed_point_budget: int = 0, preserve_root_frame: bool = False):
+                        fixed_point_budget: int = 0, preserve_root_frame: bool = False,
+                        caller_arguments: tuple[tuple[str, int], ...] = ()):
     from .native_helper_graph import (_absolute_rip, _closed_fallthrough_code,
                                       _root_wrapper_fallthrough_code, _root_wrapper_plan)
     from .native_splice import _PADDING
@@ -45,7 +47,7 @@ def lower_selected_root(root: NativeFrameBody, children: tuple[NativeFrameBody, 
     if fixed_point_budget:
         from .helper_fixed_point import optimize_helpers
 
-        result = optimize_helpers((root, *children), fixed_point_budget)
+        result = optimize_helpers((root, *children), fixed_point_budget, caller_arguments)
         # Reuse the same closed-body proof on the final freshly decoded graph.
         try:
             code, _, lowering = lower_selected_root(result.bodies[0],

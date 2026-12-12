@@ -269,6 +269,9 @@ def _knobs():
         k[(hi, name)] = _inc("reference", f"{_CAND}: sealed-pgo-7's host-inline policy (H1), "
                              "as c7b3; ablation X1, alternatives A4 and A6",
                              params={name: value}, arm="o4_nohi")
+    k[(hi, "trusted_caller_arguments")] = _inc(
+        "default", "O4.md#caller-argument-specialization: opt-in specialization of a private helper root",
+        params={"trusted_caller_arguments": False})
     k[(hi, "trusted_preserve_root_frame")] = _inc(
         "default", "O4.md#frame-preserving-helper-inlining: opt-in O4-frames candidate; "
         "downstream B3 does not yet model framed fragments", params={"trusted_preserve_root_frame": False})

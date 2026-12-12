@@ -510,6 +510,12 @@ counts, the TB-edge profile and the optimized artifact.
 scopt optimize "$SNAP" --pipeline hot-loop-inline --pgo-launch "$BASE/launch.json" --store "$OUT"
 ```
 
+Selected-root fixed-point inlining accepts `trusted_caller_arguments = true`.
+At each eligible helper CALL, scopt uses constants proven by the local SysV
+argument setup to fold conditional branches in that private invocation.
+`--pipeline O4-arguments` enables this policy. The site receipt includes
+`caller_arguments`. [Configuration and example](O4.md#caller-argument-specialization)
+
 The experimental policy requires 1,000 actual calls per training run
 (`host-inline.min_site_calls` in the params JSON). This threshold is tunable.
 The compiler folds eligible roots and immediate leaf callees. Set
