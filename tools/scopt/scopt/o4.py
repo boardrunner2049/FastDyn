@@ -269,6 +269,9 @@ def _knobs():
         k[(hi, name)] = _inc("reference", f"{_CAND}: sealed-pgo-7's host-inline policy (H1), "
                              "as c7b3; ablation X1, alternatives A4 and A6",
                              params={name: value}, arm="o4_nohi")
+    k[(hi, "trusted_helper_switches")] = _inc(
+        "default", "O4.md#helper-switch-resolution: opt-in ELF jump table resolution",
+        params={"trusted_helper_switches": False})
     k[(hi, "trusted_caller_arguments")] = _inc(
         "default", "O4.md#caller-argument-specialization: opt-in specialization of a private helper root",
         params={"trusted_caller_arguments": False})

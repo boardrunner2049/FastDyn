@@ -57,6 +57,7 @@ _DEFAULTS = {
     "trusted_selected_root": False,
     "trusted_preserve_root_frame": False,
     "trusted_caller_arguments": False,
+    "trusted_helper_switches": False,
     # Keep exact dispatcher tails visible to the subsequent B3 stage.
     "preserve_chaining": False,
     "trusted_inline_growth_budget": 0,
@@ -327,6 +328,10 @@ class HostInline:
         if type(caller_arguments) is not bool or caller_arguments and not budget:
             return PassResult(Outcome.FAILED, "invalid_params",
                               "trusted_caller_arguments requires selected-root fixed-point lowering")
+        switches = params.get("trusted_helper_switches", False)
+        if type(switches) is not bool or switches and not caller_arguments:
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "trusted_helper_switches requires trusted_caller_arguments")
         trusted_graph_limit = params.get("trusted_max_source_graph_bytes", 0)
         if type(trusted_graph_limit) is not int or trusted_graph_limit < 0:
             return PassResult(Outcome.FAILED, "invalid_params",
@@ -685,6 +690,11 @@ class HostInline:
             if req.splice is not None and req.splice.call_lowering is not None:
                 lowering = req.splice.call_lowering
                 diagnostics[-1]["lowering"] = asdict(lowering)
+                if lowering.switch_refusal:
+                    stats["switch_fallback:" + lowering.switch_refusal] += 1
+                if lowering.resolved_switches:
+                    stats["sites_with_resolved_switches"] += 1
+                    stats["resolved_switches"] += lowering.resolved_switches
                 if params.get("trusted_caller_arguments"):
                     diagnostics[-1]["caller_arguments"] = dict(req.splice.caller_arguments)
                     if req.splice.caller_arguments:

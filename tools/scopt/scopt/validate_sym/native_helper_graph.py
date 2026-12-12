@@ -460,7 +460,7 @@ def _compile_graph(elf_address: int, target_abs: int,
 def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
            selected_root: bool = False, scalar_tail: bool = False, fixed_point_budget: int = 0,
            preserve_root_frame: bool = False,
-           caller_arguments: tuple[tuple[str, int], ...] = ()) -> NativeSplice:
+           caller_arguments: tuple[tuple[str, int], ...] = (), helper_tables=()) -> NativeSplice:
     _require(bool(graph) and graph[0] == NativeFrameBody(request.elf_address,
                                                         request.callee_code),
              "helper_graph_origin", "graph root differs from the captured helper")
@@ -473,7 +473,22 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
     _require(request.continuation_off == request.call_off + len(request.call_bytes)
              and len(request.call_bytes) in (5, 6),
              "helper_graph_origin", "expected one captured x86-64 helper CALL")
-    if selected_root:
+    if helper_tables:
+        from .helper_switch import specialize_helper_switch
+
+        _require(bool(caller_arguments), "helper_switch_context", "switch resolution requires caller arguments")
+        result = specialize_helper_switch(graph[0], caller_arguments, helper_tables)
+        # Calls left in the sliced CFG still target shared QEMU functions.
+        bias = request.target_abs - request.elf_address
+        code, lowering = _compile_graph(result.body.address, bias + result.body.address, len(request.call_bytes),
+                                        (result.body,), shared_references=True)
+        growth = max(0, len(code) - len(request.call_bytes))
+        _require(growth <= fixed_point_budget, "helper_growth_budget", "specialized switch exceeds site budget")
+        lowering = replace(lowering, resolved_switches=result.resolved_tables,
+                           folded_branches=result.folded_branches, shared_exits=result.shared_exits, growth_bytes=growth,
+                           stop_reason="switch_fixed_point")
+        children = ()
+    elif selected_root:
         from .selected_helper import SCALAR_HELPERS, lower_selected_root
 
         code, children, lowering = lower_selected_root(graph[0], graph[1:], request.target_abs,
@@ -490,7 +505,8 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
     return NativeSplice(request.call_off, b"", code, HELPER_GRAPH_KIND,
                         depth=0, frame_chain=children, selected_root=selected_root,
                         call_lowering=lowering, fixed_point_budget=fixed_point_budget,
-                        preserve_root_frame=preserve_root_frame, caller_arguments=caller_arguments)
+                        preserve_root_frame=preserve_root_frame, caller_arguments=caller_arguments,
+                        helper_tables=helper_tables)
 
 
 def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address: int,
@@ -498,7 +514,8 @@ def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address:
                                 selected_root: bool = False, scalar_tail: bool = False,
                                 fixed_point_budget: int = 0,
                                 preserve_root_frame: bool = False,
-                                specialize_arguments: bool = False) -> NativeSplice:
+                                specialize_arguments: bool = False, switch_source=None,
+                                helper_tables=()) -> NativeSplice:
     _verify_bound_site(unit, request, code_address, required_flags=None, allow_ldst=True)
     base = code_address + unit.tc_offset
     from ..decode.x86 import sweep
@@ -512,13 +529,32 @@ def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address:
         from ..analysis.helper_arguments import caller_argument_facts
 
         facts = caller_argument_facts(unit, request.call_off, code_address)
-    if facts:
+    if facts and switch_source is not None:
+        from ..analysis.helper_jump_table import read_helper_tables
+
+        helper_tables = read_helper_tables(switch_source)
+    switch_refusal = None
+    if facts and helper_tables:
         try:
-            splice = _build(request, graph, **options, caller_arguments=facts)
-        except NativeInlineError:
+            splice = _build(request, graph, **options, caller_arguments=facts, helper_tables=helper_tables)
+            _verify_span(unit, request, splice, base, callers, allow_ldst=True)
+            return splice
+        except NativeInlineError as error:
+            switch_refusal = error
+    try:
+        splice = _build(request, graph, **options, caller_arguments=facts)
+    except NativeInlineError:
+        if not facts:
+            raise
+        try:
             splice = _build(request, graph, **options)
-    else:
-        splice = _build(request, graph, **options)
+        except NativeInlineError as error:
+            if switch_refusal is not None:
+                raise NativeInlineError(switch_refusal.reason,
+                                        f"{switch_refusal}; ordinary fallback: {error}") from error
+            raise
+    if switch_refusal is not None:
+        splice = replace(splice, call_lowering=replace(splice.call_lowering, switch_refusal=switch_refusal.reason))
     _verify_span(unit, request, splice, base, callers, allow_ldst=True)
     return splice
 
@@ -531,10 +567,16 @@ def verify_helper_graph_splice_body(request: InlineCall) -> None:
     splice = request.splice
     _require(splice is not None and splice.kind == HELPER_GRAPH_KIND,
              "helper_graph_correspondence", "trusted helper graph record required")
+    if splice.helper_tables:
+        from ..analysis.helper_jump_table import matches_helper_instructions
+
+        _require(matches_helper_instructions(request.callee_code, request.elf_address, splice.helper_tables),
+                 "helper_switch_evidence", "table descriptor differs from the original dispatch instructions")
     expected = _build(request, (NativeFrameBody(request.elf_address, request.callee_code),
                                 *splice.frame_chain), selected_root=splice.selected_root,
                       scalar_tail=_uses_scalar_tail(splice), fixed_point_budget=splice.fixed_point_budget,
-                      preserve_root_frame=splice.preserve_root_frame, caller_arguments=splice.caller_arguments)
+                      preserve_root_frame=splice.preserve_root_frame, caller_arguments=splice.caller_arguments,
+                      helper_tables=splice.helper_tables)
     _require(expected == replace(splice, branches=()), "helper_graph_correspondence",
              "helper graph bytes, source bodies, or relocations differ")
 
@@ -548,6 +590,7 @@ def verify_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address: 
         (NativeFrameBody(request.elf_address, request.callee_code), *splice.frame_chain),
         selected_root=splice.selected_root, scalar_tail=_uses_scalar_tail(splice),
         fixed_point_budget=splice.fixed_point_budget,
-        preserve_root_frame=splice.preserve_root_frame, specialize_arguments=bool(splice.caller_arguments))
+        preserve_root_frame=splice.preserve_root_frame, specialize_arguments=bool(splice.caller_arguments),
+        helper_tables=splice.helper_tables)
     _require(expected == replace(splice, branches=()), "helper_graph_correspondence",
              "helper graph differs from the frozen source and original call site")

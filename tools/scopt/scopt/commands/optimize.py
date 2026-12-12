@@ -272,7 +272,7 @@ def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, helpers, t
 
 #: Frozen revisions, the current alias and the layout comparison all require the
 #: packaged pipeline, the sealed runtime preflight and the complete stage gate.
-O4_PIPELINE_NAME = re.compile(r"O4(?:-r\d+|-layout|-irq|-public|-arguments)?")
+O4_PIPELINE_NAME = re.compile(r"O4(?:-r\d+|-layout|-irq|-public|-arguments|-switches)?")
 #: capability -> (flag, environment variable) of its explicit allowlist.
 _O4_ALLOWLISTS = {"semantic": ("--semantic-exe", "SCOPT_SEMANTIC_EXES"),
                   "trusted_v7": ("--v7-trusted-exe", "SCOPT_V7_TRUSTED_EXES"),

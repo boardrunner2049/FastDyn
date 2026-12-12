@@ -84,8 +84,9 @@ class HostInlineGraph(HostInlineSplice):
             graph += tuple(callee.frame_chain)
         request = replace(request, fragment=NativeFragment(b"", (), ()),
                           tcg_typemask=callee.tcg_typemask)
+        switch_source = callee if params.get("trusted_helper_switches") else None
         body = prepare_helper_graph_splice(unit, request, code_address, graph,
-                                           selected_root=selected_root,
+                                           selected_root=selected_root, switch_source=switch_source,
                                            scalar_tail=params.get("inline_scalar_fp_paths", False),
                                            fixed_point_budget=params.get("trusted_inline_growth_budget", 0),
                                            preserve_root_frame=params.get("trusted_preserve_root_frame", False),

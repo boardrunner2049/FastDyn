@@ -388,7 +388,13 @@ def _native_binding_problem(binding: Any, context: HostContext, runtime: Mapping
         expected_role = "plugin" if framed else "qemu"
         if framed or helper_graph:
             expected_chain = function.frame_chain
-            if helper_graph and req.splice.selected_root:
+            if helper_graph and req.splice.helper_tables:
+                from ..analysis.helper_jump_table import read_helper_tables
+
+                if req.splice.helper_tables != read_helper_tables(function):
+                    return "specialized helper switch differs from the captured ELF"
+                expected_chain = ()
+            elif helper_graph and req.splice.selected_root:
                 from ..validate_sym.selected_helper import selected_frame_chain
                 try:
                     expected_chain = selected_frame_chain(req, expected_chain)

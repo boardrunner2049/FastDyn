@@ -466,7 +466,13 @@ def _native_projection(snapshot: Any, link: LinkResult, validation: Validation
 
                     verify_helper_graph_splice(original, call, code_address)
                     expected_chain = certified.callee.frame_chain
-                    if immediate:
+                    if call.splice.helper_tables:
+                        from .analysis.helper_jump_table import read_helper_tables
+
+                        if call.splice.helper_tables != read_helper_tables(certified.callee):
+                            raise ValueError("specialized helper switch differs from the captured ELF")
+                        expected_chain = ()
+                    elif immediate:
                         from .validate_sym.selected_helper import selected_frame_chain
                         expected_chain = selected_frame_chain(call, expected_chain)
                     if (call.splice.frame_chain != expected_chain

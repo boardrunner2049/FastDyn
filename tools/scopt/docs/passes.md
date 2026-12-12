@@ -837,3 +837,8 @@ The principal checked-in evidence summarized here is:
 - `docs/compiled-launch-benchmark/README.md` for direct-QEMU frontend and cache isolation; and
 - `../trebuchet/experiments/px4_memset_layout/host-experiment-manifest.json` for PX4
   activation and the appended-translation timing blocker.
+
+The selected-root host inliner can also resolve a bounded native jump table
+using a caller-proven selector. Enable `trusted_helper_switches` together with
+`trusted_caller_arguments` or select `--pipeline O4-switches`. The receipt
+counts resolved transfers and shared exits. [Scope and controls](O4.md#helper-switch-resolution)

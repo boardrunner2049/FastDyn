@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ..analysis.helper_jump_table import HelperJumpTable
 
 from ..canon import canonical_json, sha256_id
 
@@ -128,6 +131,9 @@ class HelperCallLowering:
     folded_branches: int = 0
     growth_bytes: int = 0
     stop_reason: str = "one_shot"
+    resolved_switches: int = 0
+    shared_exits: int = 0
+    switch_refusal: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +155,7 @@ class NativeSplice:
     fixed_point_budget: int = 0
     preserve_root_frame: bool = False
     caller_arguments: tuple[tuple[str, int], ...] = ()
+    helper_tables: tuple[HelperJumpTable, ...] = ()
 
     @property
     def physical_start(self) -> int:
@@ -188,6 +195,8 @@ class NativeSplice:
             doc["selected_root"] = True
         if self.preserve_root_frame:
             doc["preserve_root_frame"] = True
+        if self.helper_tables:
+            doc["helper_tables"] = [table.to_json() for table in self.helper_tables]
         if self.caller_arguments:
             doc["caller_arguments"] = [list(item) for item in self.caller_arguments]
         if self.fixed_point_budget:
@@ -255,6 +264,13 @@ class InlineCall:
                                   tuple(NativeOrigin(**row) for row in body["origins"]),
                                   tuple(body["continuation_fields"]))
         splice_doc = data.get("splice")
+        tables = ()
+        if splice_doc and splice_doc.get("helper_tables"):
+            from ..analysis.helper_jump_table import HelperJumpTable
+
+            tables = tuple(HelperJumpTable.from_json(row) for row in splice_doc["helper_tables"])
+            if not splice_doc.get("caller_arguments"):
+                raise ValueError("helper switch tables require caller facts")
         splice = None if splice_doc is None else NativeSplice(
             splice_doc["start_off"], bytes.fromhex(splice_doc["prefix"]),
             bytes.fromhex(splice_doc["code"]), splice_doc.get("kind", "integer"),
@@ -267,6 +283,7 @@ class InlineCall:
             splice_doc.get("selected_root", False),
             fixed_point_budget=splice_doc.get("fixed_point_budget", 0),
             preserve_root_frame=splice_doc.get("preserve_root_frame", False),
+            helper_tables=tables,
             caller_arguments=tuple(tuple(item) for item in splice_doc.get("caller_arguments", ())))
         if splice is not None and splice.caller_arguments:
             facts = splice.caller_arguments
