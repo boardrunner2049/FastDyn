@@ -82,6 +82,7 @@ from .model.snapshot import LAYOUT_SECTIONS, WorkingSet
 from .model.unit import Fixup, Site, TBUnit
 
 if TYPE_CHECKING:
+    from .model.firmware_region import FirmwareMemberPatch
     from .model.native import InlineCall
 
 __all__ = [
@@ -1393,6 +1394,37 @@ def _protected(u: TBUnit) -> list[tuple[int, int]]:
     return out
 
 
+def firmware_patch_problem(u: TBUnit, patch: Any) -> str | None:
+    """Check a private patch at captured offsets, before guard growth or relocation."""
+    a, b = patch.host_off, patch.host_off + len(patch.old_bytes)
+    if u.meta_status != "ok" or u.native_fragments or u.splice_applied:
+        return "unsupported_member_source"
+    if a < u.insn0_start or b > u.body_end or not any(
+            insn.host_start <= a < b <= insn.host_end for insn in u.insns):
+        return "outside_guest_instruction"
+    if u.code[a:b] != patch.old_bytes:
+        return "source_bytes_mismatch"
+    if any(_overlaps(a, b, lo, hi) for lo, hi in _protected(u)):
+        return "relocation_or_lookup_tail"
+    for site in u.sites:
+        if (_overlaps(a, b, site.insn_off, max(site.insn_off + 1, site.field_off + site.width))
+                and not (site.kind == SiteKind.LABEL_JCC and a == site.insn_off
+                         and patch.template_id in ("bf_jcc_to_jmp", "bf_jcc_to_nop"))):
+            return "captured_reference_site"
+    marks = sorted((m for m in u.opmarks if m.kind in (OpMarkKind.QEMU_LD, OpMarkKind.QEMU_ST)),
+                   key=lambda m: m.host_off)
+    for access in u.ldst:
+        if (not 0 <= access.op_ordinal < len(marks)
+                or _overlaps(a, b, marks[access.op_ordinal].host_off, access.raddr_off)
+                or _overlaps(a, b, access.slow_start, access.slow_end)):
+            return "guest_memory_access"
+    if any(a <= mark.host_off < b for mark in u.opmarks):
+        return "captured_operation_boundary"
+    if any(a < point.host_return_offset < b for point in u.recovery):
+        return "recovery_boundary"
+    return None
+
+
 def rewrite_unit(u: TBUnit, patches: Sequence[Any]) -> TBUnit:
     """``u`` with same-length patches applied in place (offsets unchanged)."""
     if u.native_fragments or u.splice_applied:
@@ -1544,6 +1576,7 @@ class FirmwareMemberLink:
     #: Member flags (QEMU SC7_MEMBER_SKIP_SLOT bits): source-record goto_tb
     #: slots that B3 registered and this pre-B3 copy does not have.
     skip_slots: int = 0
+    patches: tuple[FirmwareMemberPatch, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1705,6 +1738,15 @@ class NativeLinkerV2:
                 by_source.setdefault(edge.source_member, []).append(edge)
         for i, member in enumerate(region.members):
             source = by_uid[member.source_uid]
+            if member.patches:
+                if not region.trusted:
+                    raise LinkError("firmware_member_patch", "requires a trusted region", source.uid)
+                for patch in member.patches:
+                    problem = firmware_patch_problem(source, patch)
+                    if problem:
+                        raise LinkError("firmware_member_patch", f"+{patch.host_off:#x}: {problem}",
+                                        source.uid)
+                source = rewrite_unit(source, member.patches)
             if i not in by_source:
                 out.append(source)
                 continue
@@ -1905,7 +1947,7 @@ class NativeLinkerV2:
                 b"\0" * self.header.tb_size, bytes(code),
                 b"" if plan.trusted else source.search,
                 member.source_hash, source.vaddrs[0],
-                tuple(patched), source))
+                tuple(patched), source, patches=member.patches))
         return tuple(member_links), at
 
     def effective_units(self, units: Iterable[TBUnit]) -> tuple[dict[str, TBUnit],

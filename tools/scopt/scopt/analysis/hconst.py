@@ -549,11 +549,13 @@ def _alu(ci: Any, m: str, ops: Any, ev: _Eval) -> bool:
 # ---------------------------------------------------------------------------
 
 def build_hconst(h: UnitHostOps, g: HCfg, facts: Mapping[str, int] | None = None, *,
-                 code: bytes | None = None, max_rounds: int = 64, effects: Any = None
+                 code: bytes | None = None, max_rounds: int = 64, effects: Any = None,
+                 entry_offset: int = 0, barriers: frozenset[int] = frozenset()
                  ) -> HConst:
     """The lattice of unit ``h`` (bytes ``code``, default the unit's) under ``facts``
     (``{"r0": 0, ...}``) at its entry. ``effects`` (a bound helper effect table) defaults
-    to the one bound to ``h``'s EnvLayout."""
+    to the one bound to ``h``'s EnvLayout. Private copies can select their exact
+    native entry offset and additional operations which kill all state."""
     from .helper_effects import effects_for_hostops
 
     fx = effects if effects is not None else effects_for_hostops(h)
@@ -571,9 +573,12 @@ def build_hconst(h: UnitHostOps, g: HCfg, facts: Mapping[str, int] | None = None
     ins: list[_State | None] = [None] * n
     if n == 0:
         return HConst(h.uid, True, (), ftuple)
-    ins[0] = _State.of(facts, {}, {})
+    entry = next((i for i, op in enumerate(h.ops) if op.off == entry_offset), None)
+    if entry is None:
+        return HConst(h.uid, False, ("unknown_entry_offset",), ftuple)
+    ins[entry] = _State.of(facts, {}, {})
     notes: dict[int, dict[str, Any]] = {}
-    work = [0]
+    work = [entry]
     rounds = 0
     seen_count = [0] * n
     while work:
@@ -585,7 +590,10 @@ def build_hconst(h: UnitHostOps, g: HCfg, facts: Mapping[str, int] | None = None
         seen_count[i] += 1
         if seen_count[i] > max_rounds:
             return HConst(h.uid, False, ("hconst_did_not_converge",), ftuple)
-        out, note = _step(h, i, code, st, tracked, fx)
+        if i in barriers:
+            out, note = _State(), {}
+        else:
+            out, note = _step(h, i, code, st, tracked, fx)
         notes[i] = note
         succ = g.successors(i, atomic=True)
         o = h.ops[i]

@@ -284,6 +284,7 @@ def test_b3_semantic_edits_still_require_trusted_regions():
 @pytest.mark.parametrize("trusted", [False, True])
 def test_layout_preserves_private_descriptors_and_recovery_contract(tmp_path, trusted):
     from scopt.decode.search import SearchRow, encode_search
+    from scopt.model.firmware_region import FirmwareMemberPatch
     from scopt.model.snapshot import WorkingSet
     from scopt.model.unit import Fixup, RecoveryPoint
     from scopt.validate import validate_firmware_v7, write_b3_files
@@ -294,6 +295,10 @@ def test_layout_preserves_private_descriptors_and_recovery_contract(tmp_path, tr
     descriptor_site = unit.sites[1]
     descriptor = fx.header.code_address + unit.tb_offset
     code = bytearray(unit.code)
+    private_off = len(_TRUSTED_PREFIX)
+    private_patch = FirmwareMemberPatch(private_off, b"\x89\xc0", b"\x90\x90", "dho_nop")
+    if trusted:
+        code[private_off:private_off + 2] = private_patch.old_bytes
     struct.pack_into("<Q", code, descriptor_site.field_off, descriptor)
     fixup = Fixup(descriptor_site.field_off, 8, "abs_plus_delta", int(descriptor_site.kind),
                   "own_struct", descriptor)
@@ -301,7 +306,8 @@ def test_layout_preserves_private_descriptors_and_recovery_contract(tmp_path, tr
     search = encode_search([SearchRow(words, len(code))])
     end = unit.tc_offset + len(code) + len(search)
     record = ScRecord.from_bytes(unit.record).replace(end_offset=end)
-    unit = replace(unit, code=bytes(code), search=search, end_offset=end,
+    unit = replace(unit, code=bytes(code), search=search, end_offset=end, body_end=len(code),
+                   insns=(replace(unit.insns[0], host_start=private_off, host_end=len(code)),),
                    record=record.to_bytes(fix_checksum=True),
                    recovery=(RecoveryPoint("r0", 20, 0, words, "raddr"),),
                    reloc=replace(unit.reloc, fixups=(fixup,)))
@@ -309,6 +315,9 @@ def test_layout_preserves_private_descriptors_and_recovery_contract(tmp_path, tr
     snap.run_info = SimpleNamespace(flags=0, tb_ret_off=0, code_address=fx.header.code_address)
     region = SimpleNamespace(**dict(vars(fx.region), trusted=trusted,
                                     trusted_entry_offset=15 if trusted else 0))
+    if trusted:
+        first, second = region.members
+        region.members = (first, replace(second, patches=(private_patch,)))
     plan = B3Plan(firmware_regions=(region,))
     placement = WorkingSet(snap, placements={fx.unit.uid: 0x4000})
     link = NativeLinkerV2(snap, plan, placement=placement, derive_captures=False).link()
@@ -336,6 +345,77 @@ def test_layout_preserves_private_descriptors_and_recovery_contract(tmp_path, tr
         runtime={"qemu_sha256": _NEW_QEMU}, v7_exes=(_NEW_QEMU,), trusted_v7_exes=(_NEW_QEMU,))
     assert audit.accepted, audit.fails()
     assert imported.snapshot.firmware_regions[0]["source_tb_offset"] == 0x4000
+    assert any(row["check"] == "private_rewrites" for row in audit.rows) == trusted
+    if trusted:
+        # Keep the exported artifact valid, but misreport the compiler's edit.
+        linked_region, = link.firmware_regions
+        first, second = linked_region.members
+        wrong = replace(private_patch, new_bytes=b"\x87\xc0")
+        claimed = replace(linked_region, members=(first, replace(second, patches=(wrong,))))
+        audit, _ = validate_firmware_v7(
+            snap, replace(link, firmware_regions=(claimed,)), tmp_path,
+            sidecar={"loader_requirement": loader_requirement(directory)},
+            runtime={"qemu_sha256": _NEW_QEMU}, v7_exes=(_NEW_QEMU,),
+            trusted_v7_exes=(_NEW_QEMU,))
+        assert any(row["check"] == "private_rewrites" for row in audit.fails())
+
+
+def test_private_member_rewrite_is_context_specific_after_export(tmp_path):
+    from scopt.model.firmware_region import FirmwareMemberPatch, FirmwareRegionPlan
+
+    fx = _fixture()
+    source = fx.unit
+    # One dead register move between the trusted prefix and the retained exit.
+    off = len(_TRUSTED_PREFIX)
+    code = source.code[:off] + b"\x89\xc0" + source.code[off + 2:]
+    source = replace(source, code=code, body_end=len(code),
+                     insns=(replace(source.insns[0], host_start=off, host_end=len(code)),))
+    patch = FirmwareMemberPatch(off, b"\x89\xc0", b"\x90\x90", "dho_nop")
+    public_copy, nested = fx.region.members
+    region = FirmwareRegionPlan(fx.region.callsite, (public_copy, nested), (), 0,
+                                trusted=True, trusted_entry_offset=off)
+    changed = replace(region, members=(public_copy, replace(nested, patches=(patch,))))
+    assert changed.region_id != region.region_id
+    assert "patches" not in changed.members[0].to_json()
+    assert changed.members[1].to_json()["patches"] == [patch.to_json()]
+    linked, end = _link_trusted(fx.snapshot, changed, source)
+    public = relocate_unit(source, source.tb_offset)
+    link = SimpleNamespace(units=(public,), firmware_regions=(linked,),
+                           firmware_table_offset=round_up(end, 8),
+                           firmware_table_size=directory_size((linked,)))
+    path = tmp_path / "private.sc"
+    write_region_cache(path, fx.header, [(public.record, public.body)], link, fsync=False)
+    directory = decode_directory(read_region_directory(path))
+    with path.open("rb") as stream:
+        for tc, want in ((source.tc_offset, patch.old_bytes),
+                         (directory["members"][0]["tc_offset"], patch.old_bytes),
+                         (directory["members"][1]["tc_offset"], patch.new_bytes)):
+            stream.seek(SC_CODE_OFFSET + tc + off)
+            assert stream.read(2) == want
+
+
+def test_private_rewrite_rejects_metadata_preimage_and_overlap():
+    from scopt.link import LinkError
+    from scopt.model.firmware_region import FirmwareMemberPatch
+
+    fx = _fixture()
+    u = fx.unit
+    off = len(_TRUSTED_PREFIX)
+    u = replace(u, body_end=len(u.code),
+                insns=(replace(u.insns[0], host_start=off, host_end=len(u.code)),))
+    def patch(start, n):
+        return FirmwareMemberPatch(start, u.code[start:start + n], b"\x90" * n, "dho_nop")
+
+    good = patch(off, 1)
+    first, second = fx.region.members
+    for patches, reason in (((patch(1, 1),), "outside_guest_instruction"),
+                            ((patch(u.sites[0].insn_off, 5),), "captured_reference_site"),
+                            ((replace(good, old_bytes=b"\x00"),), "source_bytes_mismatch"),
+                            ((good, good), "patch_overlap")):
+        changed = SimpleNamespace(**{**vars(fx.region), "members":
+                                      (first, replace(second, patches=patches))})
+        with pytest.raises(LinkError, match=reason):
+            _link_trusted(fx.snapshot, changed, u)
 
 
 def test_b3_grown_regions_are_priced_unchainable(monkeypatch):

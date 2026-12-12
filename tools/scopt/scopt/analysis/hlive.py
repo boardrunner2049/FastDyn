@@ -29,6 +29,7 @@ dead right after it — the DHO criterion together with "no memory operand".
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -92,10 +93,14 @@ def _uses_defs(h: UnitHostOps, i: int, exit_kind: str | None) -> tuple[frozenset
     return frozenset(uses), frozenset(defs - set(o.regs_partial))
 
 
-def build_hlive(h: UnitHostOps, g: HCfg) -> HLive:
+def build_hlive(h: UnitHostOps, g: HCfg, *,
+                observation_offsets: frozenset[int] = frozenset(),
+                observed: frozenset[str] = frozenset(),
+                extra_reads: Mapping[int, frozenset[str]] | None = None) -> HLive:
     n = len(h.ops)
     ud = [_uses_defs(h, i, g.exits.get(i)) for i in range(n)]
-    uses = tuple(u for u, _ in ud)
+    uses = tuple(u | extra_reads.get(i, frozenset()) if extra_reads else u
+                 for i, (u, _) in enumerate(ud))
     defs = tuple(d for _, d in ud)
     lin: list[frozenset[str]] = [frozenset()] * n
     lout: list[frozenset[str]] = [frozenset()] * n
@@ -108,6 +113,8 @@ def build_hlive(h: UnitHostOps, g: HCfg) -> HLive:
             if i in g.exits:
                 out = out | _ALWAYS
             inn = (out - defs[i]) | uses[i]
+            if i in observation_offsets:
+                inn |= observed  # private-member exits, faults and other observations
             if out != lout[i] or inn != lin[i]:
                 lout[i], lin[i] = out, inn
                 changed = True

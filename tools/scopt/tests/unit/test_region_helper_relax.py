@@ -138,3 +138,26 @@ def test_instruction_looking_helper_address_stays_pool_data():
     link.firmware_regions = (replace(link.firmware_regions[0], members=(member,)),)
     target = binding.source.header.code_address + member.tc_offset + word + 5
     assert target not in _foreign_references(link, binding)
+
+
+def test_private_scalar_patch_composes_with_final_helper_relaxation():
+    from scopt.link import firmware_patch_problem, rewrite_unit
+    from scopt.model.firmware_region import FirmwareMemberPatch
+
+    # An example of the redundant tracked-reg load in the scalar pass.
+    prefix = bytes.fromhex("8b 5d 1c")
+    link, binding, src, member = private_fixture(prefix)
+    patch = FirmwareMemberPatch(0, prefix, bytes.fromhex("31 db 90"), "cp_xor_zero")
+    assert firmware_patch_problem(src, patch) is None
+    private = replace(member, effective_unit=rewrite_unit(src, (patch,)),
+                      patches=(patch,), code=patch.new_bytes + member.code[len(prefix):])
+    region, = link.firmware_regions
+    link.firmware_regions = (replace(region, members=(private,)),)
+    assert relax_region_helper_calls(link, binding)["private_sites"] == 1
+    fused, = link.firmware_regions[0].members
+    assert fused.code[:len(prefix)] == patch.new_bytes
+    assert fused.patches == (patch,)
+    assert link.units[0].body.startswith(prefix)
+
+    link.firmware_regions = (replace(region, members=(replace(private, patches=()),)),)
+    assert relax_region_helper_calls(link, binding)["private_sites"] == 0

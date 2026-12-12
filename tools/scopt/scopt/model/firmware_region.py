@@ -15,7 +15,7 @@ from ..canon import canonical_json, sha256_id
 from ..ids import TBKey
 
 __all__ = [
-    "FirmwareCallSite", "FirmwareRegionMember", "FirmwareRegionEdge",
+    "FirmwareCallSite", "FirmwareMemberPatch", "FirmwareRegionMember", "FirmwareRegionEdge",
     "FirmwareOrigin", "FirmwareRegionPlan", "FirmwareInlineReceipt",
 ]
 
@@ -67,21 +67,43 @@ class FirmwareCallSite:
 
 
 @dataclass(frozen=True, slots=True)
+class FirmwareMemberPatch:
+    """One same-size native instruction rewrite in a particular private copy."""
+
+    host_off: int
+    old_bytes: bytes
+    new_bytes: bytes
+    template_id: str
+
+    def __post_init__(self) -> None:
+        if self.host_off < 0 or not self.old_bytes or len(self.old_bytes) != len(self.new_bytes):
+            raise ValueError("private member patch requires a nonempty same-size span")
+
+    def to_json(self) -> dict[str, Any]:
+        return {"host_off": self.host_off, "old_bytes": self.old_bytes.hex(),
+                "new_bytes": self.new_bytes.hex(), "template_id": self.template_id}
+
+
+@dataclass(frozen=True, slots=True)
 class FirmwareRegionMember:
     source_uid: str
     source_hash: str
     source_key: TBKey
     inline_context: tuple[str, ...]
     role: Literal["caller", "callee", "continuation"]
+    patches: tuple[FirmwareMemberPatch, ...] = ()
 
     @property
     def identity(self) -> tuple[str, tuple[str, ...]]:
         return self.source_uid, self.inline_context
 
     def to_json(self) -> dict[str, Any]:
-        return {"source_uid": self.source_uid, "source_hash": self.source_hash,
-                "source_key": _key(self.source_key),
-                "inline_context": list(self.inline_context), "role": self.role}
+        row = {"source_uid": self.source_uid, "source_hash": self.source_hash,
+               "source_key": _key(self.source_key),
+               "inline_context": list(self.inline_context), "role": self.role}
+        if self.patches:
+            row["patches"] = [patch.to_json() for patch in self.patches]
+        return row
 
 
 @dataclass(frozen=True, slots=True)

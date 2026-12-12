@@ -17,6 +17,7 @@ from typing import Any, ClassVar
 from ..analysis.api import ScopeRef
 from ..analysis.b3_inputs import guest_image_for
 from ..analysis.firmware_calls import discover_firmware_calls, firmware_compatibility_index
+from ..analysis.firmware_member_layout import place_region_members
 from ..analysis.firmware_regions import build_firmware_region
 from ..analysis.firmware_profit import (CHAIN_MODES, COST_MODES, MODEL as PROFIT_MODEL,
                                         DispatchCosts, ProfitError, ProfitIndex, ProfitModel,
@@ -99,7 +100,8 @@ class FirmwareInline:
                        "cost_guard_ns": float, "cost_dispatch_ns": float,
                        "cost_byte_ns": float, "cost_margin": float,
                        "cost_min_net_per_call_ns": float, "member_slot_skip": str,
-                       "isb_boundary": bool, "m4_private_guard": bool},
+                       "isb_boundary": bool, "m4_private_guard": bool,
+                       "private_member_cleanup": bool, "private_member_layout": bool},
     )
 
     def run(self, view: Any, ctx: Any, edits: Any) -> PassResult:
@@ -213,6 +215,21 @@ class FirmwareInline:
         b3_grown = state.grown_uids() if state is not None else frozenset()
         profit = (ProfitModel(ProfitIndex.build(profile, phase), costs, residual_mode,
                               entry_mode, phase, b3_grown) if cost_enabled else None)
+        cleanup_enabled = ctx.params.get("private_member_cleanup", False)
+        member_layout = ctx.params.get("private_member_layout", False)
+        if (cleanup_enabled or member_layout) and not trusted:
+            return PassResult(Outcome.FAILED, "invalid_params", "private-member optimization requires trusted regions")
+        if member_layout and profit is None:
+            return PassResult(Outcome.FAILED, "invalid_params", "private-member layout requires profile pricing")
+        member_cleanup = None
+        cleanup_totals = Counter()
+        reordered_members = 0
+        if cleanup_enabled:
+            if not ctx.b3.layout_bound:
+                return PassResult(Outcome.SKIPPED_UNSUPPORTED, "guard_layout_unbound", ctx.b3.layout_reason or "")
+            from ..analysis.firmware_member_cleanup import FirmwareMemberCleanup
+
+            member_cleanup = FirmwareMemberCleanup(ctx.b3.units(), ctx.b3.layout, ctx.b3.code_address)
         inputs = PolicyInput(ctx.b3.snapshot, image, (), ctx.params, profile, profit=profit)
         try:
             options = ctx.params.get("policy_options", {})
@@ -524,11 +541,28 @@ class FirmwareInline:
                 profit_net += est.net_ns
                 for member, flow in zip(plan.members, est.member_flow):
                     captured[member.source_uid] += flow
+            if member_layout:
+                plan, moved = place_region_members(plan, est, region_by_uid)
+            private_edits = {}
+            if member_cleanup is not None:
+                patches, counters = member_cleanup.analyze(plan)
+                if patches:
+                    members = list(plan.members)
+                    for i, changes in patches.items():
+                        members[i] = replace(members[i], patches=changes)
+                    plan = replace(plan, members=tuple(members))
+                    private_edits["member_patches"] = [
+                        {"member": i, "source_uid": members[i].source_uid, "inline_context": members[i].inline_context,
+                         "patches": [p.to_json() for p in members[i].patches]} for i in sorted(patches)]
             max_depth = max(max_depth, depth(plan))
             if plan.region_id in existing_regions:
                 continue  # Already present in the current evolving overlay.
+            if member_layout:
+                reordered_members += moved
+            if member_cleanup is not None:
+                cleanup_totals.update(counters)
             edits.emit_firmware_region(plan)
-            embedded.append({**selection.site_evidence.get(call.callsite_id, {}),
+            embedded.append({**private_edits, **selection.site_evidence.get(call.callsite_id, {}),
                              "callsite_id": call.callsite_id,
                              "region_id": plan.region_id,
                              "source_uids": list(plan.source_uids),
@@ -597,6 +631,8 @@ class FirmwareInline:
                  "profit_refused": float(refused["not_profitable"]),
                  "nested_inlined_calls": float(sum(row["nested_inlined_calls"]
                                                    for row in embedded)),
+                 **{f"private_cleanup:{k}": v for k, v in sorted(cleanup_totals.items())},
+                 **({"private_members_reordered": reordered_members} if member_layout else {}),
                  "member_slot_skip": 1.0 if skip_ok else 0.0,
                  **{f"refused:{k}": float(v) for k, v in sorted(refused.items())}}
         receipt = {"discovered": [call.to_json() for call in discovered.calls],
@@ -613,6 +649,8 @@ class FirmwareInline:
                              "virtual_clones": "inline_context"},
                    "policy": {**selection.evidence, "mode": mode, "trust": trust,
                               "expand_nested": expand_nested,
+                              **({"private_member_cleanup": True} if cleanup_enabled else {}),
+                              **({"private_member_layout": True} if member_layout else {}),
                               "cost_model": {"enabled": profit is not None,
                                              "mode": cost_mode, "model": PROFIT_MODEL,
                                              "phase": phase if profit is not None else None,

@@ -30,9 +30,9 @@ EXCLUDE_REASONS = frozenset({"measured_slower", "measured_neutral", "same_bytes"
                              "control", "unmeasured", "unmeasured_low",
                              "diagnostic"})   # instrumentation, never a speed setting
 MARGINALS = frozenset({"PROVEN_GAIN", "NEUTRAL", "HARMFUL", "UNMEASURED", None})
-REVISION = "O4-r6"
+REVISION = "O4-r7"
 MEASURED_REVISION = "O4-r3"
-REVISIONS = ("O4-r1", "O4-r3", "O4-r4", "O4-r5", "O4-r6")                 # ordered history; evidence rows of every revision are kept
+REVISIONS = ("O4-r1", "O4-r3", "O4-r4", "O4-r5", "O4-r6", "O4-r7")                 # ordered history; evidence rows of every revision are kept
 REFERENCE = "sealed-pgo-7-b3"          # loaded from PIPELINES_DIR, never $SCOPT_PIPELINES_DIR
 WORKLOADS = ("packet", "uart", "cli")
 EVIDENCE = "docs/o4-evidence.json"
@@ -182,6 +182,9 @@ def _knobs():
     k[(fw, "mode")] = _inc("measured_best", f"{_IN}: priced exhaustive, recursive (A5; R3 "
                            "+1.06% pooled against O4-r1)", params={"mode": "exhaustive"},
                            arm="o4_pwhopr", marginal="PROVEN_GAIN")
+    for name in ("private_member_cleanup", "private_member_layout"):
+        k[(fw, name)] = _inc("bundle", "O4.md#private-firmware-members: specialize and place "
+                             "private copies after region admission", params={name: True}, arm="O4-r6")
     k[(fw, "nested")] = _inc("default", f"{_IN}: exhaustive always expands nested calls "
                              "recursively (expand_nested=True, depth 5 / 5 / 5; 7,052 / 1,228 / "
                              "1,470 members in A5's regions)")

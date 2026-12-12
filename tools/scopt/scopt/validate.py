@@ -2127,6 +2127,21 @@ def validate_firmware_v7(snapshot: Any, link: Any, art_dir: str | os.PathLike, *
            if trusted else "no trusted regions")
           if not bad_slots else _few(bad_slots))
     by_uid = {u.uid: u for u in snapshot.units()}
+    changed_members = [m for m in linked_members if m.patches]
+    if changed_members:
+        from .formats.layouts import SC_CODE_OFFSET
+        failures = []
+        with path.open("rb") as stream:
+            for member in changed_members:
+                original = by_uid.get(member.source_uid)
+                for patch in member.patches:
+                    a = patch.host_off
+                    stream.seek(SC_CODE_OFFSET + member.tc_offset + a)
+                    if (original is None or original.code[a:a + len(patch.old_bytes)] != patch.old_bytes
+                            or stream.read(len(patch.new_bytes)) != patch.new_bytes):
+                        failures.append(f"{member.source_uid}/{member.inline_context}/+{a:#x}")
+        v.add("V4", "private_rewrites", not failures,
+              _few(failures) if failures else f"{len(changed_members)} rewritten member copies")
     bad_origin = [m.source_uid for m in linked_members
                   if m.source_uid not in by_uid or
                   by_uid[m.source_uid].content_hash != m.source_hash or

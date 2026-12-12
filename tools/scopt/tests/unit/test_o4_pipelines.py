@@ -133,3 +133,15 @@ def test_irq_pipeline_retains_current_o4_passes_and_uses_the_irq_firmware_policy
         assert (after.name, after.enabled, after.version) == (before.name, before.enabled, before.version)
         changes = expected if before.name == "firmware-inline" else {}
         assert after.params == {**before.params, **changes}
+
+
+def test_r7_adds_only_private_member_optimizations_to_r6():
+    old, new = _load("O4-r6"), _load("O4-r7")
+    assert new.fixed_point == old.fixed_point
+    assert new.allowed_capabilities == old.allowed_capabilities
+    for control, candidate in zip(old.passes, new.passes, strict=True):
+        assert (control.name, control.version, control.enabled) == (
+            candidate.name, candidate.version, candidate.enabled)
+        extra = {"private_member_cleanup": True, "private_member_layout": True} if (
+            control.name == "firmware-inline") else {}
+        assert dict(candidate.params) == {**control.params, **extra}

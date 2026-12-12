@@ -11,7 +11,8 @@ from .decode.x86 import sweep
 from .formats.region_v1 import unit_exits
 from .formats.sc_records import ScRecord
 from .helper_relax import _CALLS, _unit_calls
-from .link import LinkError, lookup_tails, relocate_unit, retarget_private_descriptor_refs
+from .link import (LinkError, firmware_patch_problem, lookup_tails, relocate_unit,
+                   retarget_private_descriptor_refs, rewrite_unit)
 from .lookup_state_reuse import _external_arena_targets
 
 
@@ -96,15 +97,23 @@ def _references(refs, start, length):
 def _preimage(region, member, source, base, public_record):
     """Reproduce the member from captured IR, including only recognized linker changes."""
     effective = member.effective_unit
-    if effective is None or member.source_hash != effective.content_hash:
+    if effective is None:
         return None
-    if effective != source:
-        # _compiler_snapshot gives the materialized native prefix a byte hash.
-        # Authenticate that exact transformation, and all remaining IR fields.
+    if source.content_hash != member.source_hash:
+        # A materialized native prefix has a byte hash of the captured record.
         materialized_hash = sha256_id(source.record + source.code + source.search)
-        if (effective.content_hash != materialized_hash
-                or effective != replace(source, content_hash=materialized_hash)):
+        if member.source_hash != materialized_hash:
             return None
+        source = replace(source, content_hash=materialized_hash)
+    if member.patches:
+        if any(firmware_patch_problem(source, patch) for patch in member.patches):
+            return None
+        try:
+            source = rewrite_unit(source, member.patches)
+        except LinkError:
+            return None
+    if effective != source:
+        return None
     if (not source.vaddrs or member.guest_vaddr != source.vaddrs[0] or source.meta_status != "ok"
             or not source.reloc.relocatable or source.native_fragments or source.splice_applied
             or source.stub_start is not None or source.inline_start is not None
