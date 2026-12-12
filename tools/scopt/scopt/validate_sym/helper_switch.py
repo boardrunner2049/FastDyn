@@ -68,11 +68,13 @@ def _assign(d, dst, value, facts, incoming):
         mask = (1 << (8 * width)) - 1
         if width in (4, 8):
             facts[reg] = value & mask
-        elif reg in incoming:
-            shift = 8 if name in ("ah", "bh", "ch", "dh") else 0
-            facts[reg] = (incoming[reg] & ~(mask << shift)) | ((value & mask) << shift)
         else:
+            # Even if predecessors disagree on the upper lanes, the known
+            # low byte remains available at the join.
             facts[name] = value & mask
+            if reg in incoming:
+                shift = 8 if name in ("ah", "bh", "ch", "dh") else 0
+                facts[reg] = (incoming[reg] & ~(mask << shift)) | ((value & mask) << shift)
 
 
 def _transfer(d, incoming):
