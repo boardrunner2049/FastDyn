@@ -11,8 +11,13 @@ through every optimization stage this project has, and measures each stage:
                   optimizer                  translation cache    for the cache
 ```
 
-It answers one question: how much faster does the firmware run under FastDyn after
-each stage, and where does that leave it against stock QEMU? One driver,
+Trebuchet uses **FirmBOLT `-O4-emu`** for the firmware ELF that FastDyn will
+execute. The full pipeline captures that ELF's translations and runs **scopt
+`-O4`** on its SuperCache. FirmBOLT takes the guest CPU and a free executable
+flash range. scopt takes the matching cache and training profile. [FirmBOLT's profile definitions](https://github.com/boardrunner2049/firmbolt/blob/23c75e9c7feb796b038ef4a0ab44e9aa6e333b5f/src/firmbolt/cli.py#L150-L169)
+
+The benchmark measures how fast the firmware runs under FastDyn after
+each stage and compares compatible workloads with stock QEMU. One driver,
 `trebuchet.sh`, builds the firmware, runs every stage and times five configurations:
 
 | # | arm | emulator | guest image | SuperCache |
@@ -49,7 +54,7 @@ and `workloads` fields. The first two name executables. Each key in
 
 | Field | Value |
 |---|---|
-| `original_elf`, `optimized_elf` | The original O0 and FirmBOLT O4 images |
+| `original_elf`, `optimized_elf` | The original O0 ELF and its FirmBOLT `-O4-emu` release |
 | `optimization`, `capture_config` | Published scopt O4 JSON receipt and the TOML used for its capture |
 | `inputs` | Three final cases, each containing `id`, `path`, and `expected` (the 16 expected words as 128 hexadecimal digits) |
 
@@ -223,9 +228,8 @@ the combined `sfb+b3` candidate existed: pipeline 1.131×) and
   pinned QEMU (`third_party/common/qemu/build/qemu-system-arm`), `build/libfastdyn.so`,
   `fastdyn-env/`, and scopt installed in a Python 3.12 environment whose `scopt` command
   is on `PATH`.
-- The pinned FirmBOLT submodule at `third_party/firmbolt`, with its `llvm-bolt` built
-  (revisions before `aa7db77` cannot process the `-O0` image;
-  revisions before `3453c70` give other numbers from arm 3 on).
+- The pinned FirmBOLT frontend, its FirmInspector dependency, and the matching
+  `llvm-bolt` backend. The release checks depend on all three.
 - `arm-none-eabi-gcc` (Arm GNU Toolchain 13.3.Rel1 was used).
 - A stock `qemu-system-arm` with the `mps2-an385` board (Ubuntu 24.04 packages 8.2.2).
 - `pkg-config` with glib-2.0 development files, `git`, network access for the FreeRTOS
@@ -238,9 +242,10 @@ export PATH=/path/to/scopt-env/bin:$PATH        # scopt
 export TREBUCHET_WORK=$HOME/trebuchet-work      # a new directory outside the checkout
 export TREBUCHET_CPUS=8-11                      # optional: CPUs for the timed runs
 
-git submodule update --init third_party/firmbolt
-# Build third_party/firmbolt's pinned LLVM overlay before the first run.
-# FIRMBOLT_REPO and FIRMBOLT_BOLT may still override the in-tree defaults.
+git submodule update --init --recursive third_party/firmbolt
+python -m pip install ./third_party/firmbolt
+tools/trebuchet/experiments/six_stages/firmbolt-build-recipe.sh third_party/firmbolt
+# FIRMBOLT_SRC and FIRMBOLT_BOLT can select a matching external checkout and backend.
 tools/trebuchet/trebuchet.sh fixture dataset            # all five categories, then the tables
 TREBUCHET_WORKLOAD=fwbench tools/trebuchet/trebuchet.sh fixture all    # one category
 ```
@@ -258,7 +263,7 @@ in this order:
 |---|---|---|
 | `firmware` | fetches the pinned FreeRTOS demo, copies the five applications over it, generates nine inputs per category | `../FreeRTOS/`, `../inputs/` |
 | `build` | builds the category's image at `-O0` (`-DFW_WORKLOAD=N`), linked with `--emit-relocs` | `fw/O0/RTOSDemo.out` |
-| `firmbolt` | profiles the image on the three training inputs inside FastDyn's machine, then runs FirmBOLT's emulator-performance mode | `fbprof/`, `fw/O0-fb/RTOSDemo.out` |
+| `firmbolt` | builds the guest with FirmBOLT `-O4-emu` and preserves the workload markers | `fw/O0-fb/RTOSDemo.out` |
 | `bind` | produces scopt's per-executable data for this QEMU build | `../scopt-data/` |
 | `prepare` | for both images: captures the cache, imports it, takes the exact profile, builds six candidate caches, records reference transcripts | `cfg/`, `scopt/O0/`, `scopt/O0-fb/` |
 | `compose` | (part of `prepare`) builds the `sfb+b3` cache from existing `sfb` and profile data | `scopt/*/out/sfb-b3/` |
@@ -295,16 +300,25 @@ marker functions (`vComputeWindowStart`, `vComputeReport1..4`, `vComputeDone`).
   declared memory bank under FastDyn, so the same ELF runs on both.
 - The linker script puts all code in one `.text` output section and read-only data in
   its own section; FirmBOLT needs both, and `--emit-relocs`.
-- `gen_inputs.py` generates nine inputs deterministically: three each for `train`,
-  `heldout` and `final`, with different frame mixes. `train` feeds the two profiles,
-  `heldout` the cache selection, `final` only the reported numbers.
+- `gen_inputs.py` generates nine inputs deterministically across `train`,
+  `heldout` and `final`, with different frame mixes. Training supplies scopt's
+  profile, held-out inputs select the cache, and final inputs measure throughput.
 
 ### FirmBOLT
 
-FirmBOLT's emulator-performance mode needs a block profile of the exact binary. The
-profile is taken inside FastDyn's own machine: `lib/qemu-prof.sh` stands in as the QEMU
-executable of a cache-less configuration and adds FirmBOLT's profiler plugin to
-FastDyn's command line. The three training profiles are concatenated.
+The `-O4-emu` release workflow selects the applicable RTOS optimizations and
+FirmGraal inlining from the guest ELF. It uses the flash region supplied with
+`--flash`. scopt profiles the resulting ELF in FastDyn after the rewrite.
+The native build recipe supplies LLVM's file-system header to
+`FirmBOLTFrameRedundancy.cpp` so GCC 13 can resolve the open-file flags
+used in the pinned source.
+The December 5 measurements used FirmBOLT's separate profile-guided
+`--emulator-profile` workflow. [Historical build and results](results/2026-12-05-six-stages.md)
+
+The current six-stage FreeRTOS driver applies scopt's standard `-O4` to
+both the original and rewritten ELFs. The December study also opted into
+`--chain-memory-bl`. Its qualification covers specific firmware and runtime
+identities and must be repeated for a new ELF before enabling that option.
 
 The marker functions are excluded from optimization (`--skip-funcs`), because FastDyn's
 benchmark hooks are attached to their addresses. FirmBOLT moves the hot code to free

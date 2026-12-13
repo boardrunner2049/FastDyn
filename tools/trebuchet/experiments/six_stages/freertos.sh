@@ -25,22 +25,21 @@ for wl in "${workloads[@]}"; do
     sed '/^icount =/d' "$d/input.toml" > "$d/ordinary.toml"
     fastdyn compile-launch -c "$d/ordinary.toml" -o "$d/launch" --no-build-fmu
 done
-"$here/profiler.sh"
-"$py" "$here/freertos_profile.py" --jobs 4
 "$py" "$here/freertos_rewrite.py" --jobs 4
 rewritten="$WORK/release-rewritten"
 mkdir "$rewritten"
 for wl in "${workloads[@]}"; do
     rw="$WORK/rewrite-capture-$wl"
     "$py" "$scripts/ordinary.py" --corpus "$TREBUCHET_WORK" --work "$rw" --qemu "$TREBUCHET_QEMU" \
-        --plugin "$RELEASE_PLUGIN" --workload "$wl" --guest-elf "$GUEST_WORK/$wl/O0-fb/RTOSDemo.out" --capture-only
+        --plugin "$RELEASE_PLUGIN" --workload "$wl" --guest-elf "$GUEST_WORK/$wl/O0-fb/release/firmware.elf" --capture-only
     for root in "$original" "$rw"; do
-        "$py" "$scripts/recompile.py" --root "$root" --workload "$wl" --arm O4-memory --pipeline O4 -- --chain-memory-bl
+        "$py" "$scripts/recompile.py" --root "$root" --workload "$wl" --arm O4 --pipeline O4
     done
     ln -s "$rw/$wl" "$rewritten/$wl"
 done
 "$py" "$scripts/stage_warm.py" --launch-root "$original" --corpus "$original" \
     --fastdyn-reference "$PIN_QEMU" --oracle "$WORK/stock-final.json" --out "$WORK/raw-pin-warm"
 "$py" "$scripts/stages.py" --root "$original" --rewritten "$rewritten" --warm-root "$WORK/raw-pin-warm" \
+    --receipt O4.json --rewritten-receipt O4.json \
     --oracle "$WORK/stock-final.json" --observer "$WORK/stock-window.so" --fastdyn-reference "$PIN_QEMU" \
     --out "$WORK/freertos-pin-six" --cpu "$BENCH_CPU" --blocks 12

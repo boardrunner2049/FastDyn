@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the unmodified training profiler.
+# Build the training profiler for the archived December 5 --emulator-profile run.
 set -euo pipefail
 : "${GUEST_WORK:?}" "${FIRMBOLT_SRC:?}" "${FORK_QEMU_SRC:?}"
 sources=$FIRMBOLT_SRC/tool/emulator-profile

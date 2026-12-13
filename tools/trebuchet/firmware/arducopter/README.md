@@ -32,11 +32,12 @@ for that ELF. Set the file-backed RAM and QMP paths to private locations under
 the benchmark work root. Use periodic IRQ 66 at 1 ms and instruction counting
 at shift 4 with host sleep and alignment disabled.
 
-The guest optimizer uses the FirmBOLT `feature/chibios-plo` branch at
-`cb2d2b992941bef826794ddfa2967e0c95922c8d`. Build its matching LLVM BOLT
-backend. The cache optimizer uses FastDyn's `scopt-bolt` branch at
-`f521638527ad1c70e31440ac0456271b12b96c6c`. Make both Python packages and
-FastDyn available to the interpreter selected by `TREBUCHET_PYTHON`. Configure
+The guest stage uses FirmBOLT `-O4-emu` from FastDyn's pinned
+`third_party/firmbolt` checkout. Initialize its submodules recursively, install
+its Python dependencies and build its matching LLVM BOLT backend. To use an
+external checkout, set `FIRMBOLT_SRC` and point `--bolt` at that build's
+`llvm-bolt`. Make scopt from this FastDyn checkout and the FastDyn package
+available to the interpreter selected by `TREBUCHET_PYTHON`. Configure
 scopt's env layout and helper-effects directories for the measured QEMU binary.
 Run from a FastDyn checkout with the Courbet FMU and MAVLink mission dependencies
 installed. In this example `RUN` points to a fresh directory outside Git,
@@ -55,7 +56,7 @@ taskset -c "$CPUS" "$treb" arducopter bench --o0-config "$O0_CONFIG" \
     --repo "$FASTDYN_ROOT" --work "$RUN/work" --output "$RUN/bench" --blocks 8
 ```
 
-The guest stage runs the native whole-image O4 release pipeline and verifies the
+The guest stage runs the FirmBOLT `-O4-emu` release pipeline and verifies the
 instructions at the existing peripheral bindings. The training stage captures
 ordinary translations and exact dispatch and helper-call profiles on separate
 complete flights. It runs scopt O4 with the IRQ-preserving four-partition WHOPR
@@ -63,7 +64,7 @@ planner, then flies the resulting cache once. A failed stage or invalid landing
 stops the run.
 
 The benchmark rotates four arms through each block. They are plain FastDyn,
-FirmBOLT O4 with SuperCache off, the same guest with an ordinary warm cache,
+FirmBOLT `-O4-emu` with SuperCache off, the same guest with an ordinary warm cache,
 and the same guest with the scopt O4 cache. Every timed flight must complete
 all five waypoints, exceed 10 m altitude, and land. The report records wall
 time from process launch to landing, from mission start to landing, and for

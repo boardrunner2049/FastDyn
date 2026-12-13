@@ -1,4 +1,4 @@
-"""Collect main FirmBOLT's guest profile on FastDyn using only the train split."""
+"""Collect training profiles for the archived December 5 --emulator-profile experiment."""
 
 import argparse
 import hashlib

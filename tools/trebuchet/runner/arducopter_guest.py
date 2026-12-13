@@ -1,9 +1,10 @@
-"""Build the whole-image FirmBOLT O4 guest for a prepared Courbet O0 mission."""
+"""Build the FirmBOLT O4-emu guest for a prepared Courbet O0 mission."""
 import argparse
 from bisect import bisect_right
 from collections import defaultdict
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -12,14 +13,19 @@ import tomllib
 
 from elftools.elf.elffile import ELFFile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from firmbolt_guest import verify_emu_guest
+
+
+def binding_rows(table):
+    rows = [line.partition("#")[0].split() for line in table.read_text().splitlines()]
+    return [fields for fields in rows if fields]
+
 
 def anchors(binding):
     points = set()
     for table in ("modifiers", "virtuals"):
-        for line in (binding / f"{table}.txt").read_text().splitlines():
-            fields = line.partition("#")[0].split()
-            if not fields:
-                continue
+        for fields in binding_rows(binding / f"{table}.txt"):
             points.add(int(fields[0], 0) & ~1)
             if table == "modifiers" and fields[1] == "r15" and fields[2].startswith("0x"):
                 points.add(int(fields[2], 0) & ~1)
@@ -77,15 +83,24 @@ def build(config, repo, profile, bolt, output):
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if (binding / "firmware.sha256").read_text().split()[0] != digest:
         raise ValueError("the peripheral bindings and O0 image have different identities")
+    checkout = os.environ.get("FIRMBOLT_SRC") or os.environ.get("FIRMBOLT_REPO") or (
+        Path(__file__).resolve().parents[3] / "third_party/firmbolt")
+    frontend = Path(checkout).resolve() / "src"
+    if not (frontend / "firmbolt/__main__.py").is_file():
+        raise FileNotFoundError(f"missing FirmBOLT frontend under {frontend}; initialize third_party/firmbolt "
+                                "or set FIRMBOLT_SRC to its checkout")
+    python_path = os.pathsep.join(filter(None, (str(frontend), os.environ.get("PYTHONPATH"))))
     output.mkdir(parents=True, exist_ok=False)
     listing = output / "peripheral-functions.txt"
     points = anchors(binding)
     listing.write_text("".join(n + "\n" for n in owners(image, points)))
     release = output / "release"
-    subprocess.run([sys.executable, "-m", "firmbolt", "-O4", "--cpu", "cortex-m4", "--bolt", bolt,
+    subprocess.run([sys.executable, "-m", "firmbolt", "-O4-emu", "--cpu", "cortex-m4", "--bolt", bolt,
                     "--flash", "0x08400000:0x400000", "--release-dir", release, image, "--",
-                    "--firmbolt-arm-target1=abs", "--skip-funcs-file=" + str(listing)], check=True)
+                    "--firmbolt-arm-target1=abs", "--skip-funcs-file=" + str(listing)],
+                   check=True, cwd=frontend, env={**os.environ, "PYTHONPATH": python_path})
     guest = release / "firmware.elf"
+    receipt = verify_emu_guest(image, guest)
     if instructions(guest, points) != instructions(image, points):
         raise ValueError("FirmBOLT changed instructions bound to Courbet peripherals")
 
@@ -94,13 +109,15 @@ def build(config, repo, profile, bolt, output):
     labels = (profile.parent / settings["labeled_conf"]).resolve(strict=True)
     bound = output / "resolved"
     descriptor = output / "profile.toml"
-    with guest.open("rb") as stream:
-        checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+    checksum = receipt["native_stage"]["output_sha256"]
     descriptor.write_text('schema_version=1\nfirmware="ardupilot"\n' +
                           'elf=' + json.dumps(str(guest)) + '\nlabeled_conf=' + json.dumps(str(labels)) +
                           '\noutput_dir="resolved"\n[validation]\nelf_sha256=' + json.dumps(checksum) + '\n')
     script = repo / "virtuals/physics/flight_controllers/courbet/prepare_execution_configuration.py"
     subprocess.run([sys.executable, script, "--profile", descriptor], check=True)
+    for table in ("virtuals.txt", "modifiers.txt"):
+        if binding_rows(bound / table) != binding_rows(binding / table):
+            raise ValueError(f"FirmBOLT changed a resolved peripheral binding in {table}")
     for key, value in (("binary", guest), ("existing_config_path", bound)):
         source, count = re.subn(rf"(?m)^(\s*{key}\s*=\s*)[^#\n]+", lambda m: m[1] + json.dumps(str(value)) + " ", source)
         if count != 1:

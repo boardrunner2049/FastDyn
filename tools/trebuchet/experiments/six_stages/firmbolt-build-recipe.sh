@@ -1,13 +1,24 @@
 #!/bin/sh
-# Run in a new directory with authenticated Git access to FirmBOLT, CMake >=3.31,
-# Ninja, GCC/G++, GNU gold, zlib and Zstandard development packages.
+# Build the native backend used by Trebuchet. With no argument, clone in the current directory.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-git clone --no-checkout https://github.com/boardrunner2049/firmbolt.git firmbolt
-git -C firmbolt checkout --detach 7be4aa08016479dbab3bc96687adfaab5e3eb230
-git -C firmbolt submodule update --init --depth=1 third_party/preflight/llvm-project
-cd firmbolt
-test "$(git -C third_party/preflight/llvm-project rev-parse HEAD)" = 7864c0736a8a09670dfbfc513f1e9649799f2486
+repo=$(git -C "$here" rev-parse --show-toplevel)
+pin=$(git -C "$repo" rev-parse HEAD:third_party/firmbolt)
+if [ "$#" -eq 0 ]; then
+    git clone --no-checkout https://github.com/boardrunner2049/firmbolt.git firmbolt
+    git -C firmbolt checkout --detach "$pin"
+    set -- firmbolt
+fi
+if [ "$#" -ne 1 ]; then
+    echo "usage: $0 [pinned-firmbolt-checkout]" >&2
+    exit 2
+fi
+cd "$1"
+if [ "$(git rev-parse HEAD)" != "$pin" ]; then
+    echo "expected FastDyn's FirmBOLT pin $pin" >&2
+    exit 1
+fi
+git submodule update --init --recursive --depth=1
 tool/preflight/apply-llvm-integration.sh
 cmake -S third_party/preflight/llvm-project/llvm -B third_party/preflight/llvm-build -G Ninja \
   "-DFIRMBOLT_NATIVE_SOURCE_DIR=$PWD/src/PLO" -DCMAKE_BUILD_TYPE=Release \
@@ -17,5 +28,5 @@ cmake -S third_party/preflight/llvm-project/llvm -B third_party/preflight/llvm-b
   -DLLVM_USE_LINKER=gold -DLLVM_PARALLEL_LINK_JOBS=1
 # Supply pinned main's missing enum definition for GCC 13.
 python3 "$here/firmbolt-gcc-include.py" third_party/preflight/llvm-build/build.ninja
-ninja -C third_party/preflight/llvm-build -j22 llvm-bolt
+ninja -C third_party/preflight/llvm-build -j "${NINJA_JOBS:-22}" llvm-bolt
 third_party/preflight/llvm-build/bin/llvm-bolt --version

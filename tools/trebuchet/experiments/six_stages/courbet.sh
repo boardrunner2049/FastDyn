@@ -20,14 +20,12 @@ if [[ -n "${ARM_LIBRARY_DIR:-}" ]]; then build_options+=(--library-dir "$ARM_LIB
 "$py" "$fw/build.py" "$a" --jobs 8 "${build_options[@]}"
 elf="$a/arducopter-courbet-o0.elf"
 "$py" "$fw/prepare_o0_mission.py" --elf "$elf" --plugin "$RELEASE_PLUGIN" --qemu "$TREBUCHET_QEMU" --output "$a/original"
-"$here/profiler.sh"
 export FASTDYN_MAVLINK_FIRMWARE_PORT=13651 FASTDYN_MAVLINK_GCS_PORT=13652
 export GPS_INPUT_PORT=13653 FASTDYN_MAVCESIUM_PORT=5461
-"$py" "$here/courbet_rewrite.py" profile --config "$a/original/mission.toml" \
-    --profiler "$GUEST_WORK/profiler/libtbprof.so" --output "$a/profile"
-"$py" "$here/courbet_rewrite.py" rewrite --config "$a/original/mission.toml" \
-    --board-profile "$a/original/profile.toml" --firmbolt "$FIRMBOLT_SRC" \
-    --tbprof "$a/profile/guest.tbprof" --output "$a/rewritten"
+"$py" "$runner/arducopter_guest.py" --config "$a/original/mission.toml" --repo "$repo" \
+    --profile "$a/original/profile.toml" --bolt "$FIRMBOLT_BOLT" --output "$a/guest-release"
+"$py" "$fw/private_mission.py" --source "$a/guest-release/uncached.toml" \
+    --qemu "$TREBUCHET_QEMU" --output "$a/rewritten"
 for role in pin-original pin-raw pin-joint-reference pin-joint-guest; do
     source_guest=original
     if [[ $role == pin-joint-guest ]]; then source_guest=rewritten; fi
@@ -40,7 +38,7 @@ for guest in original rewritten; do
     if ! "$py" "$runner/arducopter_training.py" --runtime-source "$repo" --repo "$repo" \
         --config "$a/$guest/mission.toml" --work "$a/$guest/work" --output "$training"; then
         guest_elf="$elf"
-        if [[ $guest == rewritten ]]; then guest_elf="$a/rewritten/firmware.elf"; fi
+        if [[ $guest == rewritten ]]; then guest_elf="$a/guest-release/release/firmware.elf"; fi
         "$py" "$here/retry_courbet.py" "$training" "$guest_elf"
         "$py" "$here/qualify.py" --training "$training" --repo "$repo" --work "$a/$guest/work"
     fi

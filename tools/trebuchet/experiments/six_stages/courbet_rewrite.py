@@ -1,4 +1,4 @@
-"""Collect a Courbet profile or rewrite and validate a linked ArduCopter image."""
+"""Reproduce the archived December 5 Courbet rewrite using --emulator-profile."""
 import argparse
 from bisect import bisect_right
 import hashlib

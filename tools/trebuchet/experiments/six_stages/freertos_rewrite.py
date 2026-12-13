@@ -1,4 +1,4 @@
-"""Build, identify and qualify the five ELF rewrites with main's emulator policy."""
+"""Build and qualify the five FreeRTOS guests with FirmBOLT -O4-emu."""
 
 import argparse
 import hashlib
@@ -19,7 +19,9 @@ native = Path(os.environ["FIRMBOLT_BOLT"]).resolve()
 tool_dir = f / "tools/trebuchet/lib"
 py = f / "fastdyn-env/bin/python"
 sys.path.insert(0, str(f / "tools/trebuchet/experiments/o4_fixed_point"))
+sys.path.insert(0, str(tool_dir))
 import stock_oracle
+from firmbolt_guest import verify_emu_guest
 
 
 def digest(p):
@@ -40,12 +42,13 @@ def nm(elf):
     }
 
 
-def validate(name, elf, directory, number):
+def validate(name, elf, directory, number, oracle):
     doc = json.loads((e / "freertos-full" / name / "launch/launch.json").read_text())
     path = e / "frames/inputs/train" / name / f"train-{number}.bin"
-    train = json.loads((root / name / f"train-{number}/receipt.json").read_text())
-    want = train["words"]
-    assert train["input_sha256"] == digest(path)
+    reference = oracle["inputs"][str(number)]
+    want = reference["words"]
+    if reference["sha256"] != digest(path):
+        raise ValueError(f"{name}/{number}: training input differs from the stock oracle")
     private = directory / f"qualify-{number}"
     private.mkdir(exist_ok=True)
     argv = doc["argv"].copy()
@@ -110,10 +113,15 @@ def build(name):
     raw = e / "frames" / name / "fw/O0/RTOSDemo.out"
     origsyms = nm(raw)
     dst = root / name / "O0-fb"
-    dst.mkdir(exist_ok=True)
-    elf = dst / "RTOSDemo.staged.out"
-    out = dst / "RTOSDemo.out"
-    prof = root / name / "run.preagg"
+    dst.mkdir(parents=True, exist_ok=True)
+    release = dst / "release"
+    elf = release / "firmware.elf"
+    report = release / "firmware.report.json"
+    training = json.loads((e / "stock-train.json").read_text())
+    oracle = training["workloads"][name]
+    if (training["split"] != "train" or not training["matches_fastdyn"]
+            or oracle["firmware_sha256"] != digest(raw)):
+        raise ValueError(f"{name}: stock training oracle does not match the original ELF")
     markers = [
         m
         for m in [
@@ -123,7 +131,6 @@ def build(name):
         ]
         if m in origsyms
     ]
-    preserve = list(markers)
     # On a rejected narrow Thumb literal reference materialize immutable flash
     # literals throughout the guest, retaining eligibility of all original sites.
     need_full_literals = False
@@ -131,22 +138,24 @@ def build(name):
         py,
         "-m",
         "firmbolt",
+        "-O4-emu",
         "--cpu",
         "cortex-m3",
-        "--emulator-profile",
-        prof,
-        "--new-code-address",
-        "0x10000",
-        "--report",
-        dst / "report.json",
+        "--bolt",
+        native,
+        "--flash",
+        "0x10000:0x3f0000",
+        "--release-dir",
+        release,
         "--verbose",
         raw,
-        "-o",
-        elf,
         "--",
-        "--skip-funcs=" + ",".join(preserve),
+        "--skip-funcs=" + ",".join(markers),
     ]
-    env = dict(os.environ, PYTHONPATH=str(fb / "src"), FIRMBOLT_BOLT=str(native))
+    frontend_paths = [str(fb / "src"), str(fb / "third_party/firminspector/src")]
+    if os.environ.get("PYTHONPATH"):
+        frontend_paths.append(os.environ["PYTHONPATH"])
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(frontend_paths), FIRMBOLT_BOLT=str(native))
 
     def run_backend():
         emit(
@@ -169,7 +178,6 @@ def build(name):
         for before, after in [
             ("command.json", "first-attempt-command.json"),
             ("firmbolt.log", "first-attempt.log"),
-            ("report.json", "first-attempt-report.json"),
         ]:
             src = dst / before
             if src.is_file():
@@ -182,10 +190,11 @@ def build(name):
         rc = run_backend()
     if rc:
         raise ValueError(f"{name}: FirmBOLT exit {rc}; see {dst}/firmbolt.log")
+    verified = verify_emu_guest(raw, elf)
     assert digest(raw) != digest(elf)
     syms = nm(elf)
     assert all(syms[m] == origsyms[m] for m in markers), name
-    if not (dst / "report.json").is_file():
+    if not report.is_file():
         raise RuntimeError(f"absent rewrite report for {name}")
     env = dict(
         os.environ, TREBUCHET_FASTDYN=str(f), TREBUCHET_QEMU=os.environ["FORK_QEMU"]
@@ -205,25 +214,23 @@ def build(name):
             print(
                 hex(int(v["at"], 16)), v["instruction"], *v.get("args", []), file=stream
             )
-    checks = [validate(name, elf, dst, n) for n in (1, 2, 3)]
+    checks = [validate(name, elf, dst, n, oracle) for n in (1, 2, 3)]
     rows = dict(
         workload=name,
         original_elf=str(raw),
         original_sha256=digest(raw),
-        rewritten_elf=str(out),
+        rewritten_elf=str(elf),
         rewritten_sha256=digest(elf),
-        profiler_sha256=digest(root / "profiler/libtbprof.so"),
-        preagg_sha256=digest(prof),
+        o4_profile=verified["o4_profile"],
+        firmbolt_receipt_sha256=digest(Path(f"{elf}.rtos.json")),
         native_sha256=digest(native),
-        retained_functions=preserve,
+        retained_functions=markers,
         materialize_literals_without_size_count_thresholds=need_full_literals,
         marker_addresses={m: hex(syms[m]) for m in markers},
         train_verification=checks,
     )
     emit(dst / "qualified.json", rows)
-    cfg.write_text(cfg.read_text().replace(str(elf), str(out)))
-    elf.replace(out)
-    print("qualified", name, digest(out), flush=True)
+    print("qualified", name, rows["rewritten_sha256"], flush=True)
 
 
 if __name__ == "__main__":

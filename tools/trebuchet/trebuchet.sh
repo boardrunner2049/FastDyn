@@ -43,7 +43,7 @@ case ${1:-} in
     *) echo "usage: trebuchet.sh {arducopter|freertos-stock|freertos-stages|candidates|select|final|dataset|dataset_report} ... (archived correctness runner: fixture STAGE)" >&2; exit 2 ;;
 esac
 : "${TREBUCHET_WORK:?set TREBUCHET_WORK to a work directory outside the checkout}"
-FIRMBOLT_REPO=${FIRMBOLT_REPO:-"$F/third_party/firmbolt"}
+FIRMBOLT_REPO=${FIRMBOLT_SRC:-${FIRMBOLT_REPO:-"$F/third_party/firmbolt"}}
 FIRMBOLT_BOLT=${FIRMBOLT_BOLT:-"$FIRMBOLT_REPO/third_party/preflight/llvm-build/bin/llvm-bolt"}
 DATASET="compute fwbench kernbench libbench algobench"          # the categories, in report order
 WL=${TREBUCHET_WORKLOAD:-compute}
@@ -102,29 +102,16 @@ stage_build() {         # -O0 image of one workload, linked with --emit-relocs s
     echo "$WL: $("${ARM_PREFIX}size" "$W/fw/O0/RTOSDemo.out" | tail -1)"
 }
 
-stage_firmbolt() {      # block profile on the training inputs inside FastDyn's machine, then FirmBOLT
-    local P=$W/fbprof ELF=$W/fw/O0/RTOSDemo.out tools=$FIRMBOLT_REPO/tools/emulator-profile stop n
-    mkdir -p "$P" "$W/fw/O0-fb"
-    cc -O2 -shared -fPIC -o "$P/libtbprof.so" "$tools/firmbolt_tbprof.c" \
-        -I "$F/third_party/common/qemu/include/qemu" -I "$F/third_party/common/qemu/include" $(pkg-config --cflags glib-2.0)
-    python3 "$T/lib/gen_toml.py" "$ELF" "$P/prof.toml" fw --no-cache > /dev/null
-    sed -i "s|^qemu_path = .*|qemu_path = \"$T/lib/qemu-prof.sh\"|" "$P/prof.toml"
-    stop=$("${ARM_PREFIX}nm" "$ELF" | awk '$3=="vComputeDone"{print "0x"$1}'); stop=$(printf '0x%x' $(( stop & ~1 )))
-    : > "$P/run.preagg"
-    for n in 1 2 3; do
-        rm -rf "$P/run$n"; mkdir -p "$P/run$n"
-        cp "$ROOT/inputs/train/$WL/train-$n.bin" "$P/run$n/input.bin"; truncate -s 1M "$P/run$n/input.bin"
-        (cd "$P/run$n" && FBPROF_PLUGIN=$P/libtbprof.so FBPROF_OUT=$P/train-$n.tbprof FBPROF_STOP=$stop \
-            setarch x86_64 -R timeout 600 "$F/fastdyn-env/bin/fastdyn" run -c "$P/prof.toml" -o out > run.log 2>&1) || true
-        "$PY" "$tools/tbprof2bolt.py" "$P/train-$n.tbprof" "$P/train-$n.preagg" > /dev/null
-        cat "$P/train-$n.preagg" >> "$P/run.preagg"
-        "$PY" "$tools/tbprof_report.py" "$ELF" "$P/train-$n.tbprof" 0 | sed -n 1p
-    done
-    # The marker functions are the benchmark's hook addresses: keep them in place.
-    FIRMBOLT_BOLT=$FIRMBOLT_BOLT PYTHONPATH=$FIRMBOLT_REPO/src python3 -m firmbolt --cpu cortex-m3 \
-        --emulator-profile "$P/run.preagg" --new-code-address 0x10000 "$ELF" -o "$W/fw/O0-fb/RTOSDemo.out" \
-        -- "--skip-funcs=$MARKERS" > "$W/fw/O0-fb/firmbolt.log" 2>&1
-    grep -E "^BOLT-INFO: (inlined|tb-page|relocation mode kept)" "$W/fw/O0-fb/firmbolt.log"
+stage_firmbolt() {
+    local input=$W/fw/O0/RTOSDemo.out out=$W/fw/O0-fb
+    mkdir -p "$out"
+    # The MPS2 fixture reserves 4 MiB of flash. Pass the free range above the input.
+    PYTHONPATH="$FIRMBOLT_REPO/src:$FIRMBOLT_REPO/third_party/firminspector/src${PYTHONPATH:+:$PYTHONPATH}" "$PY" -m firmbolt -O4-emu \
+        --cpu cortex-m3 --bolt "$FIRMBOLT_BOLT" --flash 0x10000:0x3f0000 \
+        --report "$out/report.json" "$input" -o "$out/RTOSDemo.out" -- "--skip-funcs=$MARKERS" \
+        > "$out/firmbolt.log" 2>&1
+    "$PY" "$T/lib/firmbolt_guest.py" "$input" "$out/RTOSDemo.out"
+    echo "$WL: FirmBOLT -O4-emu image $out/RTOSDemo.out"
 }
 
 stage_bind() {          # scopt's per-executable data for this QEMU build

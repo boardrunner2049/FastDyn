@@ -1,5 +1,10 @@
 # Reproduce the six Trebuchet comparisons
 
+For the December 5 results, check out FastDyn commit
+`4851a81596b1fde32023a6c447a2c994a770c3e8` before running these commands.
+That checkout contains the original `--emulator-profile` guest builds.
+Current Trebuchet builds use FirmBOLT `-O4-emu`. [Exact reproduction scripts](https://github.com/boardrunner2049/FastDyn/tree/4851a81596b1fde32023a6c447a2c994a770c3e8/tools/trebuchet/experiments/six_stages)
+
 Run the commands from the FastDyn checkout containing this evaluation on an x86-64 Linux host. The scripts build the five FreeRTOS images and the Courbet ArduCopter image, train both optimizers, qualify each execution mode, and write fresh timing records. They need permission to disable ASLR, select CPU affinity and observe the vCPU process through `/proc`. The flight model also needs local UDP ports 13651–13653 and 5461. Choose a local filesystem that supports sparse 2 GiB cache files and a short work path for Unix sockets. [Measured results and estimator](../2026-12-05-six-stages.md)
 
 ## Build dependencies
