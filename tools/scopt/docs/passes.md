@@ -458,14 +458,14 @@ translation context, and fall back to the original lookup path on mismatch.
   that reproduces the rejected nested linear lookup; it is not a production policy.
 - `private_read_forwarding` reuses the existing TLB read hit when two private
   successors immediately read the same guest halfword. The original miss path
-  still performs both lookups. `O4-emu` enables it for matched native
+  still performs both lookups. `O4` enables it for matched native
   code. `private_branch_threading` independently threads captured conditional
   jumps through unconditional internal slots. Both options default to false.
 - `private_member_cleanup` applies context-specific constant propagation, branch
   folding and dead-operation cleanup to admitted private copies. For example,
   a known load and its adjacent zero-extension can become a single immediate move.
 - `private_member_layout` uses the region's profile to place high-traffic
-  successors closer to their predecessors. Both controls are enabled in O4-emu.
+  successors closer to their predecessors. Both controls are enabled in O4.
 
 - Example shape: `boot -> init -> continuation` becomes private members for boot, init,
   and continuation. A loop within init remains a backedge between private members; a
@@ -630,7 +630,7 @@ optimizer result.
 - Control: `max_units`.
 - Example: `--pipeline tcg-entry-sfb --only icount-entry-sfb`; the supported packaging
   workflow is `scopt sfb package`.
-- O4-emu with IRQ accounting: `scopt optimize -O4 --o4-runtime irq --icount-entry-sfb`. The final public linker uses the same encoder on entries that fit in place and have independent ownership. [Admission and runtime alternatives](O4.md#rewrite-public-icount-entries)
+- O4 with IRQ accounting: `scopt optimize -O4 --o4-runtime irq --icount-entry-sfb`. The final public linker uses the same encoder on entries that fit in place and have independent ownership. [Admission and runtime alternatives](O4.md#rewrite-public-icount-entries)
 - Evidence: the final SFB-only result was 1.073x [1.066, 1.079].
 - Source: `scopt/passes/icount_entry_sfb.py`; details: `docs/b4.md`.
 

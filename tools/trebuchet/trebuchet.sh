@@ -7,31 +7,6 @@ T=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 F=$(cd "$T/../.." && pwd)
 # Real campaigns use pinned registries and explicit operational protocols.
 case ${1:-} in
-    O4-hw|O4-emu)
-        target=$1
-        shift
-        python=${TREBUCHET_PYTHON:-"$F/scopt-env/bin/python"}
-        if [[ $target == O4-hw ]]; then
-            usage='usage: trebuchet.sh O4-hw --cpu CPU --flash START:SIZE --release-dir DIR FIRMWARE.elf'
-            description='FirmBOLT writes the hardware firmware ELF to DIR/firmware.elf. Supply the free executable flash range for your board.'
-            source_dir=${FIRMBOLT_REPO:-"$F/third_party/firmbolt"}/src
-            optimizer=(-m firmbolt -O4)
-        else
-            usage='usage: trebuchet.sh O4-emu SNAPSHOT --elf FIRMWARE.elf --profile PROFILE [scopt optimize options]'
-            description='scopt optimizes a FastDyn SuperCache captured from that ELF. The publication receipt identifies the resulting cache.'
-            source_dir=$F/tools/scopt
-            optimizer=(-m scopt optimize -O4-emu)
-        fi
-        if [[ $# == 0 ]]; then
-            printf '%s\n%s\n' "$usage" "$description" >&2
-            exit 2
-        fi
-        if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-            printf '%s\n%s\n\n' "$usage" "$description"
-            set -- --help
-        fi
-        export PYTHONPATH="$source_dir${PYTHONPATH:+:$PYTHONPATH}"
-        exec "$python" "${optimizer[@]}" "$@" ;;
     freertos-stages)
         shift
         exec "${TREBUCHET_PYTHON:-"$F/scopt-env/bin/python"}" "$T/lib/freertos_stages.py" "$@" ;;
@@ -65,7 +40,7 @@ case ${1:-} in
             dataset) exec "$python" "$T/lib/real_dataset.py" "$@" ;;
         esac ;;
     fixture) shift ;;
-    *) echo "usage: trebuchet.sh {O4-hw|O4-emu|arducopter|freertos-stock|freertos-stages|candidates|select|final|dataset|dataset_report} ... (archived correctness runner: fixture STAGE)" >&2; exit 2 ;;
+    *) echo "usage: trebuchet.sh {arducopter|freertos-stock|freertos-stages|candidates|select|final|dataset|dataset_report} ... (archived correctness runner: fixture STAGE)" >&2; exit 2 ;;
 esac
 : "${TREBUCHET_WORK:?set TREBUCHET_WORK to a work directory outside the checkout}"
 FIRMBOLT_REPO=${FIRMBOLT_REPO:-"$F/third_party/firmbolt"}

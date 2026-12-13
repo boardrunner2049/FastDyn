@@ -54,7 +54,7 @@ def test_uncertified_open_exact_pc_replay_is_rejected(tmp_path, monkeypatch):
     (sealed / "qualification.json").touch()
     artifacts = tmp_path / "artifact"
     artifacts.mkdir()
-    o4 = {"pipeline": "O4-emu", "runtime_mode": "irq", "phase": "steady", "pgo_launch": "--helper-site-profile"}
+    o4 = {"pipeline": "O4", "runtime_mode": "irq", "phase": "steady", "pgo_launch": "--helper-site-profile"}
     data = {
         "optimization.json": {"status": "published", "downgraded": [], "o4": o4, "artifact_dir": str(artifacts)},
         "runtime_identity.json": {"qemu_sha256": "sha256:q"},

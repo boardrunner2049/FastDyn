@@ -12,7 +12,7 @@ Install scopt from that checkout and follow its
 [original reproduction commands](https://github.com/boardrunner2049/FastDyn/blob/4851a81596b1fde32023a6c447a2c994a770c3e8/tools/trebuchet/experiments/o4_fixed_point/README.md).
 The following instructions use the current compiler. Supply a pipeline name or
 TOML for the comparison. The example compares the frame-preserving helper study
-with the study that also preserves dispatcher chaining. Use `--candidate O4-emu`
+with the study that also preserves dispatcher chaining. Use `--candidate O4`
 to evaluate the production emulator configuration.
 
 Use Python 3.12 and installed
@@ -97,7 +97,7 @@ fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/compare.py \
 
 The Git command retrieves the historical control's pass parameters and names
 the study for ordinary replay. `ordinary.py` builds it as `baseline`, builds the
-current `O4-emu` as `iterative`, then adds `--chain-memory-bl` as `memory`.
+current `O4` as `iterative`, then adds `--chain-memory-bl` as `memory`.
 Comparing `iterative` with `memory` isolates that option. Comparing `baseline`
 with `iterative` includes all intervening compiler policy changes. Use
 `--capture-only` to prepare inputs without compiling any arm.
@@ -164,7 +164,7 @@ collected by the `baseline` arm of `ordinary.py`. The emitted
 ```sh
 fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/recompile.py \
   --root /tmp/treb-ordinary --workload compute --workload kernbench \
-  --arm updated-memory --pipeline O4-emu --site-profile-arm baseline -- --chain-memory-bl
+  --arm updated-memory --pipeline O4 --site-profile-arm baseline -- --chain-memory-bl
 
 fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/compare.py \
   --root /tmp/treb-ordinary --workload compute --workload kernbench \

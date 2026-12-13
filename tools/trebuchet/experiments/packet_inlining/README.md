@@ -11,7 +11,7 @@ checkout and follow the [instructions at the measured commit](https://github.com
 git worktree add --detach ../fastdyn-packet-dec13 c5d8067d582db49766a88cfd468c90ec92cbc33f
 ```
 
-To compare the historical pass settings with current `O4-emu` on a new
+To compare the historical pass settings with current `O4` on a new
 capture, use the preparation and replay commands below.
 
 ## Fixture and artifacts
@@ -63,7 +63,7 @@ python3 -m scopt optimize "$snapshot" --pipeline "$out/packet-control.toml" \
   --store "$out/baseline" --json > "$out/baseline-receipt.json"
 ```
 
-On a QEMU with a linked specialization catalog, use `QEMU_TCG_HELPER_SPECIALIZE=on` for capture and pass `--helper-spec` to both optimizer invocations. Preparation records the SCM specialization mode in the replay launch. Build the production candidate with `--pipeline O4-emu` and a fresh output store. For the switch study use `--pipeline study-switches`. For a custom experimental policy supply its TOML path and a fresh output store. Use the `cache.sc` under each final receipt's `artifact_dir`. The `native-generations/` artifact contains only the first stage. In the reference baseline the native compiler admitted two helper sites, the downstream passes converged in two rounds and the linker emitted 65 firmware regions. The standard capture and profile tooling is documented in the [FreeRTOS O4 experiment](../o4_fixed_point/README.md) and [scopt O4 guide](../../../scopt/docs/O4.md).
+On a QEMU with a linked specialization catalog, use `QEMU_TCG_HELPER_SPECIALIZE=on` for capture and pass `--helper-spec` to both optimizer invocations. Preparation records the SCM specialization mode in the replay launch. Build the production candidate with `--pipeline O4` and a fresh output store. For the switch study use `--pipeline study-switches`. For a custom experimental policy supply its TOML path and a fresh output store. Use the `cache.sc` under each final receipt's `artifact_dir`. The `native-generations/` artifact contains only the first stage. In the reference baseline the native compiler admitted two helper sites, the downstream passes converged in two rounds and the linker emitted 65 firmware regions. The standard capture and profile tooling is documented in the [FreeRTOS O4 experiment](../o4_fixed_point/README.md) and [scopt O4 guide](../../../scopt/docs/O4.md).
 
 The experimental TOMLs are copies of the indicated base pipeline with distinct names. Change only the listed pass parameter for each arm.
 

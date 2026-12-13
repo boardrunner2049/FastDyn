@@ -1,6 +1,6 @@
 schema = "scopt.pipeline"
 version = 1
-name = "O4-emu"
+name = "O4"
 description = "scopt O4 with instruction-counted time, live interrupts and profile-guided WHOPR"
 allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIRECT_EXIT", "ADD_ENTRY", "ATTACH_FACT", "PURE_REWRITE"]
 

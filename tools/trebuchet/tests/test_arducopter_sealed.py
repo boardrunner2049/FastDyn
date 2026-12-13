@@ -149,7 +149,11 @@ def test_cli_requires_complete_input_and_preserves_default(tmp_path):
     assert staged == {"port": 42, "supercache_flat": False, "supercache": str(tmp_path / "active.sc")}
 
 
-@pytest.mark.parametrize("o4", [{"pipeline": "O4-emu", "runtime_mode": "irq"}, {"pipeline": "O4-irq"}])
+@pytest.mark.parametrize("o4", [
+    {"pipeline": "O4", "runtime_mode": "irq"},
+    {"pipeline": "O4-emu", "runtime_mode": "irq"},
+    {"pipeline": "O4-irq"},
+])
 def test_qualification_checks_whopr_and_strict_runtime(o4):
     opt = {"o4": o4, "passes": [{"pass": "firmware-inline", "stats": {"whopr_partitions": 4}}]}
     stats = {"sealed_runtime": "icount", "loaded": True, "mode": "safe",

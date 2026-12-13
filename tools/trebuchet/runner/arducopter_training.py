@@ -269,7 +269,7 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
     if chain_fp_bl:
         spec_args.append("--chain-fp-bl")
     with receipt.open("w") as stream:
-        subprocess.run([sys.executable, "-m", "scopt", "optimize", snapshot_dir, "-O4-emu",
+        subprocess.run([sys.executable, "-m", "scopt", "optimize", snapshot_dir, "-O4",
                         "--o4-runtime", "irq", "--semantic-exe", exe, "--v7-exe", exe,
                         "--runtime-identity", runtime_file, "--profile", profile, "--helper-site-profile", helpers,
                         "--prep", prep, "--elf", elf, "--store", output / "optimized", *spec_args, "--json"],

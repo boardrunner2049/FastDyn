@@ -114,7 +114,7 @@ class SealedProducer:
 
 def verify_qualification(optimization, runtime_stats):
     if not matches_o4_receipt(optimization.get("o4", {}), "irq"):
-        raise ValueError("expected O4-emu publication for the IRQ runtime")
+        raise ValueError("expected O4 publication for the IRQ runtime")
     if not any(p["pass"] == "firmware-inline" and p["stats"].get("whopr_partitions") == 4
                for p in optimization["passes"]):
         raise ValueError("expected firmware-inline with four WHOPR partitions")

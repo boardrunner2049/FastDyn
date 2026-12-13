@@ -4,7 +4,7 @@
   every parameter of every pass O4 runs and every runtime setting QEMU reads has a
   decision with evidence in scopt/o4.py.  A new pass, mode or parameter fails here until
   it gets one.
-* Inclusion: O4-emu.toml carries exactly the included items, and contains the measured
+* Inclusion: O4.toml carries exactly the included items, and contains the measured
   reference (sealed-pgo-7-b3) except where a decision supersedes it.
 * Historical evidence: no configuration timed against the measured revision is faster than O4
   (docs/o4-evidence.json, generated from pinned campaign outputs).
@@ -30,7 +30,7 @@ DOCS = Path(__file__).parents[2] / "docs"
 
 
 def _o4():
-    return {e.name: e for e in load_pipeline(PIPELINES_DIR / "O4-emu.toml").passes}
+    return {e.name: e for e in load_pipeline(PIPELINES_DIR / "O4.toml").passes}
 
 
 def _schema(reg, name, by=None):
@@ -160,7 +160,7 @@ def test_historical_measured_revision_evidence_is_preserved():                  
 
 
 def test_o4_runs_iterative_inlining_and_does_not_exclude_neutral_native_passes():
-    assert load_pipeline(PIPELINES_DIR / "O4-emu.toml").fixed_point["max_rounds"] > 1
+    assert load_pipeline(PIPELINES_DIR / "O4.toml").fixed_point["max_rounds"] > 1
     assert _o4()["host-inline"].params["trusted_inline_growth_budget"] > 0
     for name in ("cluster-hot", "order-cold", "hotcold-partition", "local-scalar-cleanup",
                  "native-scalar-cleanup", "region-state-forward", "region-state-dse"):

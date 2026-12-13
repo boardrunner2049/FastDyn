@@ -53,7 +53,6 @@ def test_generic_backend_falls_back_and_explicit_on_is_refused(backend, declarat
 
 @pytest.mark.parametrize(("additional", "expected"), [
     (["-O4"], "on"),
-    (["-O4-emu"], "on"),
     (["-O4", "--no-helper-spec"], "off"),
     (["--helper-spec"], "on"),
 ])
@@ -87,13 +86,15 @@ def test_prepare_passes_selected_mode_to_native_capture(tmp_path, backend, monke
     result = CliRunner().invoke(prepare_cmd, ["-c", str(cfg), "--out", str(out), "--no-oracle", *additional])
     assert result.exit_code == 0, result.output or str(result.exception)
 
-def test_prepare_hardware_target_explains_elf_output_before_capture(tmp_path):
+
+@pytest.mark.parametrize("flag", ["-O4-emu", "-O4-hw"])
+def test_prepare_accepts_only_plain_o4(tmp_path, flag):
     from click.testing import CliRunner
     from scopt.commands.prepare import prepare_cmd
 
     config = tmp_path / "firmware.toml"
     config.touch()
     out = tmp_path / "prep"
-    result = CliRunner().invoke(prepare_cmd, ["-c", str(config), "--out", str(out), "-O4-hw"])
-    assert result.exit_code == 2 and "FirmBOLT" in result.output and "firmware ELF" in result.output
+    result = CliRunner().invoke(prepare_cmd, ["-c", str(config), "--out", str(out), flag])
+    assert result.exit_code == 2 and "Invalid value for '-O'" in result.output
     assert not out.exists()

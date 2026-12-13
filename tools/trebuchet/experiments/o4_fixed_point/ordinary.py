@@ -110,8 +110,8 @@ def main():
         if args.capture_only:
             continue
         for arm, pipeline, extra in (
-            ('baseline', baseline, []), ('iterative', 'O4-emu', []),
-            ('memory', 'O4-emu', ['--chain-memory-bl'])):
+            ('baseline', baseline, []), ('iterative', 'O4', []),
+            ('memory', 'O4', ['--chain-memory-bl'])):
             command = [*sc, 'optimize', snap, '--pipeline', pipeline, '--profile',
                        w/'profile/merged.profile.json', '--store', w/arm, '--qemu', qemu,
                        '--v6-exe', sha, '--v7-trusted-exe', sha, '--v7-member-skip-exe', sha,

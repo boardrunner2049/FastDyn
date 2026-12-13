@@ -26,31 +26,6 @@ each stage, and where does that leave it against stock QEMU? One driver,
 Two more arms give context and cost little: `stock-fb` (the FirmBOLT image on stock
 QEMU) and `fd-O0-warm` (the `-O0` image with an ordinary warm cache).
 
-## O4 targets
-
-| Target | Inputs | Output |
-|---|---|---|
-| `O4-hw` | Firmware ELF, CPU and a free executable flash range from the board's memory map | Firmware ELF optimized by FirmBOLT |
-| `O4-emu` | FastDyn SuperCache captured from the selected guest ELF, matching profile, prep and QEMU identity | Optimized SuperCache for that firmware and QEMU |
-
-From the FastDyn root, run the build for your target. Supply the board's actual
-flash range in `FLASH_RANGE` (FirmBOLT syntax `START:SIZE`).
-
-```sh
-tools/trebuchet/trebuchet.sh O4-hw --cpu "$CPU" --flash "$FLASH_RANGE" \
-    --release-dir "$OUT" "$FIRMWARE_ELF"
-
-tools/trebuchet/trebuchet.sh O4-emu "$SNAPSHOT" --elf "$FIRMWARE_ELF" \
-    --profile "$PROFILE" --prep "$PREP" --runtime-identity "$RUNTIME_IDENTITY" \
-    --pgo-launch "$TRAINING_LAUNCH" --store "$STORE"
-```
-
-The first command writes `$OUT/firmware.elf`. The second starts at the cache
-optimization stage of the emulator workflow. Inside scopt, `-O4` selects
-`O4-emu`. Instruction-counted missions add `--o4-runtime irq`. To reproduce
-a build, record the FastDyn and FirmBOLT commits together with the input ELF,
-QEMU and catalog identities. [scopt configuration](../scopt/docs/O4.md) · [Complete ArduCopter workflow](firmware/arducopter/README.md)
-
 ## FreeRTOS stock comparison
 
 The FreeRTOS fixtures target the Cortex-M3 MPS2-AN385. Stock QEMU supplies a

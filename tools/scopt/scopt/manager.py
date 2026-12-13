@@ -456,13 +456,8 @@ def load_pipeline(spec: "str | os.PathLike | Mapping[str, Any] | Pipeline", *,
     explicit_selector_path = p.name.startswith("host-inline=") and spec != p.name
     if not p.suffix and len(p.parts) == 1 and not explicit_selector_path:
         name = split_host_inline_selector(p.name, options)
-        if name == "O4-hw":
-            from .o4 import HARDWARE_TARGET_HELP
-            raise PipelineError(HARDWARE_TARGET_HELP)
-        if name in {"O4", "O4-emu"}:
-            p = PIPELINES_DIR / "O4-emu.toml"
-        else:
-            p = pipelines_dir() / f"{name}.toml"
+        directory = PIPELINES_DIR if name == "O4" else pipelines_dir()
+        p = directory / f"{name}.toml"
     try:
         with open(p, "rb") as f:
             doc = tomllib.load(f)

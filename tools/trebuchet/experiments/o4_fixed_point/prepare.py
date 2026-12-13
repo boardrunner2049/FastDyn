@@ -22,7 +22,7 @@ def main() -> None:
     p.add_argument('--qemu', type=Path, required=True)
     p.add_argument('--workload', action='append', choices=['compute', 'kernbench'], required=True)
     p.add_argument('--baseline', required=True, help='baseline pipeline name or TOML path')
-    p.add_argument('--candidate', default='O4-emu', help='candidate pipeline name or TOML path')
+    p.add_argument('--candidate', default='O4', help='candidate pipeline name or TOML path')
     args = p.parse_args()
     def pipeline(spec):
         path = Path(spec)

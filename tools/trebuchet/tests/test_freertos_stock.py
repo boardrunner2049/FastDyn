@@ -23,7 +23,11 @@ def test_live_hardware_check_reads_systick_and_nvic(monkeypatch, frequency, vect
             bench.verify_hardware([], {})
 
 
-@pytest.mark.parametrize("pipeline", [{"pipeline": "O4-emu", "runtime_mode": "sealed"}, {"pipeline": "O4"}])
+@pytest.mark.parametrize("pipeline", [
+    {"pipeline": "O4", "runtime_mode": "sealed"},
+    {"pipeline": "O4-emu", "runtime_mode": "sealed"},
+    {"pipeline": "O4"},
+])
 def test_capture_geometry_part_of_timed_artifact(tmp_path, pipeline):
     artifact = tmp_path / ('a' * 64)
     artifact.mkdir()

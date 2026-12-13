@@ -31,7 +31,7 @@ Every run goes through the WP8 harness:
 - a scrubbed environment;
 - `supercache_flat = false`.
 
-For a FastDyn SuperCache, `scopt optimize -O4` selects **O4-emu**. Supply the matching profile, capture and runtime identity. For instruction-counted missions add `--o4-runtime irq`. Pin the Git commit when recording a comparison. [O4 configuration and supported inputs](O4.md)
+Build the optimized FastDyn SuperCache with `scopt optimize -O4` and the matching profile, capture and runtime identity. For instruction-counted missions add `--o4-runtime irq`. Pin the Git commit when recording a comparison. [O4 configuration and supported inputs](O4.md)
 
 ## 1. Prepare (preparation runs; never on the production vCPU path)
 

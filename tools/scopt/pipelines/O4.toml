@@ -1,6 +1,6 @@
 schema = "scopt.pipeline"
 version = 1
-name = "O4-emu"
+name = "O4"
 description = "FastDyn emulator cache optimization with fixed-point helper inlining, TB chaining, WHOPR and private read forwarding."
 allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIRECT_EXIT", "ADD_ENTRY", "ATTACH_FACT", "PURE_REWRITE"]
 

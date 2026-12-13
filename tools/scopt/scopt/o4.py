@@ -30,8 +30,6 @@ EXCLUDE_REASONS = frozenset({"measured_slower", "measured_neutral", "same_bytes"
                              "control", "unmeasured", "unmeasured_low",
                              "diagnostic"})   # instrumentation, never a speed setting
 MARGINALS = frozenset({"PROVEN_GAIN", "NEUTRAL", "HARMFUL", "UNMEASURED", None})
-HARDWARE_TARGET_HELP = ("O4-hw produces a firmware ELF. Use FirmBOLT for the hardware target. "
-                        "Use scopt optimize -O4-emu for a FastDyn emulator cache.")
 MEASURED_REVISION = "O4-r3"
 REFERENCE = "sealed-pgo-7-b3"          # loaded from PIPELINES_DIR, never $SCOPT_PIPELINES_DIR
 WORKLOADS = ("packet", "uart", "cli")
@@ -388,7 +386,7 @@ def all_decisions() -> list[Decision]:
 
 
 def matches_o4_receipt(o4: Mapping[str, Any], runtime_mode: str) -> bool:
-    """Match emulator publications, including receipts written before target naming."""
+    """Match current O4 publications and their historical receipt formats."""
     if runtime_mode not in {"irq", "ordinary", "sealed"}:
         return False
     pipeline, recorded = o4.get("pipeline"), o4.get("runtime_mode")
@@ -396,7 +394,11 @@ def matches_o4_receipt(o4: Mapping[str, Any], runtime_mode: str) -> bool:
         return recorded == runtime_mode
     if pipeline == "O4-irq":
         return runtime_mode == "irq" and recorded in (None, "irq")
-    if pipeline != "O4" or recorded not in (None, "sealed"):
+    if pipeline != "O4":
+        return False
+    if recorded in ("irq", "ordinary"):
+        return recorded == runtime_mode
+    if recorded not in (None, "sealed"):
         return False
     # Earlier icount-off receipts used the same pipeline and runtime_mode in both cases.
     sealed = o4.get("snapshot", {}).get("sealed", True)

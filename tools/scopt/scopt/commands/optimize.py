@@ -9,7 +9,6 @@ from pathlib import Path
 
 import click
 
-from ..o4 import HARDWARE_TARGET_HELP
 from .select_warm import selection_timing_options
 
 
@@ -280,7 +279,7 @@ _O4_HELP = "see docs/O4.md, 'Using O4'"
 
 
 def is_o4_pipeline(pl) -> bool:
-    return pl.name in {"O4-emu", "O4"}
+    return pl.name == "O4"
 
 
 def _o4_runtime_needs(pl) -> list[str]:
@@ -490,8 +489,8 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
                    "N-level sets the maximum inline depth to a positive integer. Add extreme to "
                    "require full site coverage; maximal exhausts every supported certified "
                    "chain and keeps the proved subset.")
-@click.option("-O", "opt_level", type=click.Choice(["4", "4-emu", "4-hw"]), default=None,
-              help="Select -O4 or -O4-emu for the FastDyn emulator cache. O4-hw targets a firmware ELF in FirmBOLT.")
+@click.option("-O", "opt_level", type=click.Choice(["4"]), default=None,
+              help="Select the current O4 optimization pipeline.")
 @click.option("--store", required=True, type=click.Path(file_okay=False),
               help="Store: artifacts/ and rejections/ are written here.")
 @click.option("--helper-site-profile", type=click.Path(exists=True, dir_okay=False, path_type=Path),
@@ -501,7 +500,7 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
 @click.option("--preserve-memory-bl-layout", is_flag=True,
               help="Keep otherwise relocated --chain-memory-bl callers in place when their local literal pool permits.")
 @click.option("--icount-entry-sfb", is_flag=True,
-              help="Rewrite eligible public icount entries after instruction-counted O4-emu linking using the split budget and IRQ checks.")
+              help="Rewrite eligible public icount entries after instruction-counted O4 linking using the split budget and IRQ checks.")
 @click.option("--chain-private-memory-bl", is_flag=True,
               help="Route proved residual private memory callers through recoverable, chainable public TBs.")
 @click.option("--chain-memory-bl", is_flag=True,
@@ -616,8 +615,6 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     from ..passes.base import B3_EDIT_KINDS, NATIVE_EDIT_KINDS, EditKind
     from ..validate import optimize
 
-    if opt_level == "4-hw" or pipeline == "O4-hw":
-        raise click.UsageError(HARDWARE_TARGET_HELP)
     if (pipeline is None) == (opt_level is None):
         raise click.UsageError("give exactly one of --pipeline and -O4")
     chain_multi_bl = chain_multi_bl or relocate_packed_bl
@@ -634,7 +631,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         raise click.UsageError("--relax-region-helper-calls requires --relax-helper-calls")
     if (lookup_state_reuse or any_ram_returns or group_stack_loads or public_calls or relax_helper_calls or fold_helper_tails or icount_entry_sfb) and only is not None:
         raise click.UsageError("public linker passes cannot run with --only")
-    named_o4 = opt_level is not None or pipeline in {"O4-emu", "O4"}
+    named_o4 = opt_level is not None or pipeline == "O4"
     if icount_entry_sfb and (not named_o4 or o4_runtime != "irq"):
         raise click.UsageError("--icount-entry-sfb requires -O4 --o4-runtime irq")
     if o4_runtime and not named_o4:
@@ -642,7 +639,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     if helper_site_profile and (not profiles or helper_pgo_launch):
         raise click.UsageError("--helper-site-profile requires --profile and is exclusive with --pgo-launch")
     if named_o4:
-        pipeline = str(PIPELINES_DIR / ("runtime/irq.toml" if o4_runtime == "irq" else "O4-emu.toml"))
+        pipeline = str(PIPELINES_DIR / ("runtime/irq.toml" if o4_runtime == "irq" else "O4.toml"))
     customized = [flag for flag, given in (("--disable", disable), ("--enable", enable),
                                            ("--only", only), ("--params", params_file),
                                            (f"--pgo-phase {pgo_phase}", pgo_phase != "auto"))
@@ -651,8 +648,6 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     params = json.loads(Path(params_file).read_text()) if params_file else None
     try:
         pl, enable, only = _inline_pipeline(pipeline, enable, only)
-        if pl.name == "O4-hw":
-            raise click.UsageError(HARDWARE_TARGET_HELP)
         enable, disable, only, params = pl.resolve_pass_options(enable, disable, only, params)
         pl.validate_pass_options(enable, disable, only)
     except PipelineError as e:
