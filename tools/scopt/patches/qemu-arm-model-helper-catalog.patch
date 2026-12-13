@@ -1,0 +1,66 @@
+--- a/scripts/tcg-helper-specialization-registry.py
++++ b/scripts/tcg-helper-specialization-registry.py
+@@ -32,9 +32,29 @@
+     return sorted(entries.items())
+
+
++# Version of the model-only manifest contract supported by this generator.
++MODEL_ONLY_CATALOG_VERSION = 1
++
++
++def model_only_binding(name, symbol, row):
++    contract = row.get('model_features')
++    if (name != 'helper_rebuild_hflags_m32_newel' or
++        symbol != 'scopt_spec_helper_rebuild_hflags_m32_newel_model_cortex_m3' or
++        not isinstance(contract, dict) or contract.get('model') != 'cortex-m3' or
++        contract.get('qom_type') != 'cortex-m3-arm-cpu' or
++        contract.get('features') != '0x140102c2e8' or
++        contract.get('admission') != 'tcg_register_arm_helper_model_v1'):
++        raise ValueError(f'missing exact CPU binding for {symbol}')
++    offset = contract.get('features_offset')
++    if type(offset) is not int or not 0 < offset < 1 << 64 or offset % 8:
++        raise ValueError('invalid ARM CPU feature field offset')
++    return offset
++
++
+ def generate(manifest):
+     document=json.loads(manifest.read_bytes())
+     rows=document['variants']
++    model_offset = None
+     accepted=[]
+     seen=set()
+     for row in rows:
+@@ -46,7 +66,9 @@
+         prefix='scopt_spec_'+name
+         suffix=symbol.removeprefix(prefix)
+         operands=re.findall(r'_a([0-6])_i(32|64)_([0-9a-f]+)',suffix)
+-        if not operands or prefix+''.join(f'_a{i}_i{w}_{v}' for i,w,v in operands)!=symbol:
++        if not operands:
++            model_offset = model_only_binding(name, symbol, row)
++        elif prefix+''.join(f'_a{i}_i{w}_{v}' for i,w,v in operands)!=symbol:
+             raise ValueError(f'invalid specialization symbol {symbol}')
+         values={i:int(v,16) for i,_,v in operands}
+         if len(values)!=len(operands) or values!=row['constants'] or symbol in seen:
+@@ -59,6 +81,8 @@
+                 raise ValueError(f'out-of-range binding {symbol}')
+         seen.add(symbol)
+         accepted.append((name,symbol,operands))
++    if model_offset is not None and any(row.get('constants') and row.get('model_features') for row in rows):
++        raise ValueError('cannot mix model-only and separately model-bound objects')
+     if not accepted:
+         raise ValueError('empty specialization catalog')
+     names=sorted({name for name,_,_ in accepted}|seen)
+@@ -81,8 +105,11 @@
+                            f'UINT32_C({cflags}), UINT32_C({ordinal}), '
+                            f'&tcg_helper_specialization_catalog[{i}] }},')
+             out.append('};')
+-    out+=['static void __attribute__((constructor)) register_helper_catalog(void)','{',
+-          '    tcg_register_helper_specializations(tcg_helper_specialization_catalog,',
++    out+=['static void __attribute__((constructor)) register_helper_catalog(void)','{']
++    if model_offset is not None:
++        out.append('    tcg_register_arm_helper_model_v1("cortex-m3-arm-cpu", '
++                   f'UINT64_C(0x140102c2e8), UINT64_C({model_offset}));')
++    out+=['    tcg_register_helper_specializations(tcg_helper_specialization_catalog,',
+           '          sizeof(tcg_helper_specialization_catalog) / sizeof(tcg_helper_specialization_catalog[0]));']
+     if 'selected_sites' in document:
+         if sites:

@@ -1,5 +1,6 @@
-"""Build the Cortex-M4 hflags callee of an admitted NZCV specialization."""
+"""Build LLVM-specialized ARM helpers from the exact configured CPU definitions."""
 
+from contextlib import contextmanager
 from pathlib import Path
 import json
 import os
@@ -11,6 +12,7 @@ from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
 from ..analysis.envlayout import _print_ints
+from . import M3_REBUILD
 from .prepare import compile_rows, definitions, emit_module, linked_objects, output, sha
 
 
@@ -85,7 +87,7 @@ def rebuild_modules(callees):
     return MODULES | RUNTIME_CALLEES if callees in {"runtime", "all"} else MODULES
 
 
-def build_rebuild(llvm, modules, offset, mask, work, *, callees=None):
+def build_rebuild(llvm, modules, offset, mask, work, *, callees=None, m32=False):
     """Extract same-build definitions, fold only the bound field and optimize together."""
     transformer = _build_transformer(llvm, work)
     prepared = []
@@ -95,6 +97,8 @@ def build_rebuild(llvm, modules, offset, mask, work, *, callees=None):
         _run(llvm / "opt", "-passes=mem2reg,verify", modules[kind], "-o", promoted)
         selected = work / f"{kind}-features.bc"
         mode = "hflags-secure" if kind == "hflags" and callees in {"secure-reg", "all"} else kind
+        if m32 and kind == "hflags":
+            mode = "hflags-m32"
         _run(transformer, mode, promoted, selected, hex(offset), hex(mask))
         prepared.append(selected)
     combined = work / "rebuild.bc"
@@ -199,6 +203,47 @@ def _attested_modules(args, source, receipts, *, required=MODULES):
     return modules
 
 
+@contextmanager
+def model_modules(args, source, required, work, receipts):
+    modules = (_configured_modules(args, source, work, receipts, required=required) if args.qemu_build
+               else _attested_modules(args, source, receipts, required=required))
+    yield modules
+    if args.qemu_build:
+        target = args.target or args.qemu.name
+        if ("no work to do." not in output(["ninja", "-n", target], cwd=args.qemu_build)
+                or sha(args.qemu_build / target) != sha(args.qemu)):
+            raise ValueError("QEMU build changed during model helper generation")
+    else:
+        final = {}
+        if _attested_modules(args, source, final, required=required) != modules or final != receipts:
+            raise ValueError("model IR provenance changed during compilation")
+
+
+def build_m3_variant(args, source, directory):
+    """Build the complete M-profile helper. The registry binds the CPU before translation."""
+    size, offset = _print_ints(args.qemu, ["sizeof(((CPUARMState*)0)->features)", "&((CPUARMState*)0)->features"])
+    if size != 8 or offset <= 0 or offset % 8:
+        raise ValueError("QEMU debug types lack the required ARM feature word")
+    mask = 0x140102C2E8
+    symbol = f"scopt_spec_{M3_REBUILD}_model_cortex_m3"
+    required = rebuild_modules("all") | {"hflags": (M3_REBUILD, MODULES["hflags"][1])}
+    receipts = {}
+    with tempfile.TemporaryDirectory(dir=directory) as temp:
+        work = Path(temp)
+        with model_modules(args, source, required, work, receipts) as modules:
+            obj = build_rebuild(args.llvm_bin, modules, offset, mask, work, callees="all", m32=True)
+            renamed = work / "variant.o"
+            _run(args.llvm_bin / "llvm-objcopy", "--redefine-sym", f"{REBUILD}={symbol}", obj, renamed)
+        digest = sha(renamed)
+        name = f"{symbol}-{digest[:16]}.o"
+        renamed.replace(directory / name)
+    contract = {"model": "cortex-m3", "qom_type": "cortex-m3-arm-cpu", "features": hex(mask),
+                "features_offset": offset, "admission": CONTRACT}
+    return ({"helper": M3_REBUILD, "constants": {}, "symbol": symbol, "object": name,
+             "sha256": digest, "model_features": contract},
+            {**contract, "modules": receipts, "applied": True, "object_sha256": digest})
+
+
 def specialize_model(args, source, manifest):
     catalog = json.loads(manifest.read_bytes())
     rows = [r for r in catalog["variants"] if r.get("symbol") == VARIANT]
@@ -220,20 +265,9 @@ def specialize_model(args, source, manifest):
     required = rebuild_modules(callees)
     with tempfile.TemporaryDirectory(dir=manifest.parent) as temp:
         work = Path(temp)
-        modules = (_configured_modules(args, source, work, receipts, required=required) if args.qemu_build
-                   else _attested_modules(args, source, receipts, required=required))
-        rebuild = build_rebuild(args.llvm_bin, modules, offset, MODEL_FEATURES, work, callees=callees)
-        model = bind_model_object(args.llvm_bin, args.cc, wrapper, rebuild, offset, work)
-        if args.qemu_build:
-            target = args.target or args.qemu.name
-            if ("no work to do." not in output(["ninja", "-n", target], cwd=args.qemu_build)
-                    or sha(args.qemu_build / target) != sha(args.qemu)):
-                raise ValueError("QEMU build changed during model helper generation")
-        else:
-            current_receipts = {}
-            if (_attested_modules(args, source, current_receipts, required=required) != modules
-                    or current_receipts != receipts):
-                raise ValueError("model IR provenance changed during compilation")
+        with model_modules(args, source, required, work, receipts) as modules:
+            rebuild = build_rebuild(args.llvm_bin, modules, offset, MODEL_FEATURES, work, callees=callees)
+            model = bind_model_object(args.llvm_bin, args.cc, wrapper, rebuild, offset, work)
         contract = {"model": args.helper_model, "qom_type": MODEL_TYPE, "features": hex(MODEL_FEATURES),
                     "features_offset": offset, "admission": CONTRACT, "base_object_sha256": row["sha256"],
                     "rebuild_sha256": sha(rebuild), "applied": True}
@@ -294,18 +328,8 @@ def prepare_tb_getters(args, source, manifest):
     receipts = {}
     with tempfile.TemporaryDirectory(dir=manifest.parent) as temp:
         work = Path(temp)
-        modules = (_configured_modules(args, source, work, receipts, required=required) if args.qemu_build
-                   else _attested_modules(args, source, receipts, required=required))
-        obj, clones = build_getters(args.llvm_bin, args.cc, modules["hflags"], offset, work)
-        if args.qemu_build:
-            target = args.target or args.qemu.name
-            if ("no work to do." not in output(["ninja", "-n", target], cwd=args.qemu_build)
-                    or sha(args.qemu_build / target) != sha(args.qemu)):
-                raise ValueError("QEMU build changed during TB getter generation")
-        else:
-            final = {}
-            if (_attested_modules(args, source, final, required=required) != modules or final != receipts):
-                raise ValueError("TB getter input provenance changed during compilation")
+        with model_modules(args, source, required, work, receipts) as modules:
+            obj, clones = build_getters(args.llvm_bin, args.cc, modules["hflags"], offset, work)
         digest = sha(obj)
         record = {"model": args.tb_state_model, "qom_type": MODEL_TYPE,
                   "features": hex(MODEL_FEATURES), "features_offset": offset,

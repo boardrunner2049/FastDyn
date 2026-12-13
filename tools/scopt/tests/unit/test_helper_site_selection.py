@@ -96,7 +96,7 @@ def test_helper_sites_summary_distinguishes_unknown_and_zero(monkeypatch, tmp_pa
     from scopt.helper_spec import collect
 
     def inventory(snapshot, profile, qemu, out, **kwargs):
-        assert kwargs == {"inventory": True, "quiet": True}
+        assert kwargs == {"inventory": True, "quiet": True, "helper_model": None}
         rows = [call("tb:one", 16), call("tb:two", 32, reason="no_proven_scalar_constant")]
         for row in rows:
             row.update(kind="helper_call", site_calls=0 if profile else None)

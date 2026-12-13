@@ -23,9 +23,11 @@ def register(group: click.Group) -> None:
 @click.option("--qemu", type=_FILE, required=True, help="Exact unstripped executable from the capture.")
 @click.option("--profile", type=_FILE, help="Optional matching per-site execution counts.")
 @click.option("--helper", help="Display only calls to this helper.")
+@click.option("--helper-model", type=click.Choice(["cortex-m4", "cortex-m3"]),
+              help="Show sites eligible for the selected model-specific catalog.")
 @click.option("--summary", is_flag=True, help="Group the inventory by helper and show call-site and proof counts.")
 @click.option("--format", "output_format", type=click.Choice(["table", "jsonl"]), default="table")
-def helper_sites(snapshot, qemu, profile, helper, summary, output_format):
+def helper_sites(snapshot, qemu, profile, helper, helper_model, summary, output_format):
     """List captured TCG and backend load/store helper calls, proofs and skip reasons."""
     from ..helper_spec.collect import collect
     from ..helper_spec.sites import describe, read_rows, site_id, summarize
@@ -33,7 +35,7 @@ def helper_sites(snapshot, qemu, profile, helper, summary, output_format):
     try:
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
-            collect(snapshot, profile, qemu, folder, inventory=True, quiet=True)
+            collect(snapshot, profile, qemu, folder, inventory=True, quiet=True, helper_model=helper_model)
             rows = (row for row in read_rows(folder / "all-sites.jsonl") if not helper or row["helper"] == helper)
             if summary:
                 if output_format == "table":
@@ -73,8 +75,8 @@ def helper_sites(snapshot, qemu, profile, helper, summary, output_format):
 @click.option("--clang-arg", multiple=True, help="Additional sidecar compiler flag. Repeat for multiple flags.")
 @click.option("--tb-state-model", type=click.Choice(["cortex-m4"]),
               help="Generate live and model-folded O3 TB state getters for cold per-CPU selection in QEMU.")
-@click.option("--helper-model", type=click.Choice(["cortex-m4"]),
-              help="Fold model features in the NZCV helper using configured sources or attested frontend IR.")
+@click.option("--helper-model", type=click.Choice(["cortex-m4", "cortex-m3"]),
+              help="Fold realized CPU features in the M4 NZCV or M3 M-profile hflags helper.")
 @click.option("--helper-model-callees", type=click.Choice(["runtime", "secure-reg", "all"]),
               help="Inline the NZCV runtime callees, secure-register selector, or both in the model helper.")
 @click.option("--callee-depth", type=click.IntRange(min=0), default=1, show_default=True,

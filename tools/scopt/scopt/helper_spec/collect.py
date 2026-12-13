@@ -32,6 +32,7 @@ from scopt.decode.x86 import decode_one
 from scopt.formats.enums import OpMarkKind, SiteKind
 from scopt.formats.sc_records import ScRecord
 from scopt.formats.scm_v1 import parse_scm
+from scopt.helper_spec import M3_REBUILD
 from scopt.importer.compiler_ir import read_compiler_ir
 
 ABI_REGS = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
@@ -250,7 +251,7 @@ def symbols(path, runtime):
     return load_elf(str(path))
 
 
-def scalar_signature(site, binding, module, masks, image):
+def scalar_signature(site, binding, module, masks, image, helper_model=None):
     if not binding or not binding.name or not binding.symbol:
         return None, (), "missing_helper_binding"
     if binding.module != module or binding.func != site.value:
@@ -269,6 +270,8 @@ def scalar_signature(site, binding, module, masks, image):
     types = arg_types(mask)
     if not types and (mask >> 3 or (mask & 7) not in (0, 2, 3, 4, 5, 6)):
         return mask, (), "unsupported_helper_signature"
+    if helper_model == "cortex-m3" and binding.symbol == M3_REBUILD and mask == 6 << 3:
+        return mask, types, None  # void(CPUARMState *), without scalar operands
     if not any(t != 6 for t in types):
         return mask, (), "no_scalar_integer_arguments"
     return mask, types, None
@@ -276,7 +279,10 @@ def scalar_signature(site, binding, module, masks, image):
 
 def prove_literals(unit, base, candidates, totals):
     """Populate only the validated scalar sites with local constant evidence."""
-    totals["potential_scalar_callsites"] += len(candidates)
+    model_sites = sum("model" in row for _, _, row in candidates.values())
+    totals["potential_scalar_callsites"] += len(candidates) - model_sites
+    if model_sites:
+        totals["potential_model_callsites"] += model_sites
     insns = list(MD.disasm_lite(unit.code[:unit.ldst_end], base))
     labels = boundaries(unit, base, insns)
     if labels is None:
@@ -301,13 +307,13 @@ def prove_literals(unit, base, candidates, totals):
                 vals, chains = literal_args(facts, types)
                 row["constants"] = vals
                 row["definition_offsets"] = chains
-                row["reason"] = None if vals else "no_proven_scalar_constant"
+                row["reason"] = None if vals or "model" in row else "no_proven_scalar_constant"
         moved = (off in address_defs or off in anchored
                  or any(i in relocated or i in anchored for i in range(off, off + size)))
         update(facts, mnemonic, ops, off, moved)
 
 
-def unit_sites(unit, base, module, masks, image, inventory, symbol_for_address, totals):
+def unit_sites(unit, base, module, masks, image, inventory, symbol_for_address, totals, helper_model=None):
     """Enumerate annotated native call instructions, including ineligible sites in inventory mode."""
     unit_reason = None
     if unit.meta_status != "ok":
@@ -334,7 +340,7 @@ def unit_sites(unit, base, module, masks, image, inventory, symbol_for_address, 
             name = (binding.symbol or binding.name) if binding else None
             reason = unit_reason
             if reason is None:
-                mask, types, reason = scalar_signature(site, binding, module, masks, image)
+                mask, types, reason = scalar_signature(site, binding, module, masks, image, helper_model)
         elif inventory and site.kind == SiteKind.LDST_HELPER_CALL:
             # The backend's slow path uses the LD/ST record index in aux, not a helper ID.
             kind, name, reason = "ldst_helper_call", None, "backend_ldst_slow_path"
@@ -352,6 +358,8 @@ def unit_sites(unit, base, module, masks, image, inventory, symbol_for_address, 
         if types:
             if site.insn_off in candidates:
                 raise ValueError("duplicate native callsite")
+            if helper_model == "cortex-m3" and name == M3_REBUILD and mask == 6 << 3:
+                row["model"] = helper_model
             row["reason"] = "call_encoding_unverified"
             candidates[site.insn_off] = site, types, row
     if candidates:
@@ -391,7 +399,7 @@ def exact_selectors(unit, context, context_count):
     return selectors, None
 
 
-def collect(directory, profile, qemu, out, profile_sha256=None, *, inventory=False, quiet=False):
+def collect(directory, profile, qemu, out, profile_sha256=None, *, inventory=False, quiet=False, helper_model=None):
     if profile is None and (profile_sha256 or not inventory):
         raise ValueError("collection without a profile requires inventory mode and no profile hash")
     meta = json.loads((directory / "snapshot.json").read_text())
@@ -429,7 +437,7 @@ def collect(directory, profile, qemu, out, profile_sha256=None, *, inventory=Fal
     with tmp.open("w") as facts, (inventory_tmp.open("w") if inventory else nullcontext()) as sites:
         for unit in snap.units():
             rows = unit_sites(unit, snap.header.code_address + unit.tc_offset, module, masks, image,
-                              inventory, symbol_for_address, totals)
+                              inventory, symbol_for_address, totals, helper_model)
             if not rows:
                 continue
             code_sha = digest(unit.code)
@@ -446,14 +454,18 @@ def collect(directory, profile, qemu, out, profile_sha256=None, *, inventory=Fal
                             "code_sha256": code_sha, "constants": vals, "reason": row["reason"],
                             "selector": None if backend else selectors.get(off),
                             "selector_reason": "backend_ldst_slow_path" if backend else selector_reason}
+                    if "model" in row:
+                        item["model"] = row["model"]
                     if not backend and item["selector"] is None:
                         item["tb_context"] = dict(zip(("pc", "cs_base", "flags", "cflags"), context))
                     sites.write(json.dumps(item, separators=(",", ":")) + "\n")
-                if vals:
+                if vals or ("model" in row and row["reason"] is None):
                     g = grouped[(helper, tuple(vals.items()))]
                     g[0] += 1
                     totals["sites_with_proof"] += 1
                     fact = {"helper": helper, "constants": vals}
+                    if "model" in row:
+                        fact["model"] = row["model"]
                     if n is not None:
                         g[1] += n
                         totals["weighted_calls_with_proof"] += n
@@ -465,7 +477,8 @@ def collect(directory, profile, qemu, out, profile_sha256=None, *, inventory=Fal
     if inventory:
         inventory_tmp.replace(out / "all-sites.jsonl")
     rows = [
-        {"helper": s, "constants": dict(vals), "sites": n, **({"site_calls": c} if counts is not None else {})}
+        {"helper": s, "constants": dict(vals), "sites": n,
+         **({"model": helper_model} if not vals else {}), **({"site_calls": c} if counts is not None else {})}
         for (s, vals), (n, c) in grouped.items()
     ]
     rows.sort(key=lambda r: (-r.get("site_calls", 0), r["helper"], sorted(r["constants"].items())))

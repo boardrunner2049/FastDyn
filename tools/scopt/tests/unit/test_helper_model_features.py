@@ -299,3 +299,42 @@ def test_runtime_group_requires_all_five_attested_modules(tmp_path):
     args = SimpleNamespace(bitcode_provenance=provenance, qemu=firmware)
     with pytest.raises(ValueError, match="missing required arm_model_modules"):
         model._attested_modules(args, tmp_path, {}, required=model.rebuild_modules("all"))
+
+
+def test_empty_binding_requires_named_model_and_helper():
+    from scopt.helper_spec.generate import binding
+
+    row = {"helper": model.M3_REBUILD, "constants": {}, "model": "cortex-m3"}
+    assert binding(row, model_enabled=True) == (model.M3_REBUILD, ())
+    with pytest.raises(ValueError, match="nonempty constant binding"):
+        binding(row)
+    for invalid in ({"model": None}, {"model": "cortex-m4"}, {"helper": "helper_other"}):
+        with pytest.raises(ValueError, match="nonempty constant binding"):
+            binding(row | invalid, model_enabled=True)
+
+
+def test_model_only_registry_requires_exact_cold_contract(tmp_path):
+    from scopt.helper_spec.link_catalog import link_catalog
+
+    root = Path(__file__).resolve().parents[4]
+    qemu = Path(os.getenv("SCOPT_QEMU_SRC", root / "third_party/common/qemu"))
+    if not (qemu / "scripts/tcg-helper-specialization-registry.py").exists():
+        pytest.skip("needs the pinned QEMU registry generator")
+    symbol = f"scopt_spec_{model.M3_REBUILD}_model_cortex_m3"
+    obj = tmp_path / "variant.o"
+    subprocess.run(["cc", "-x", "c", "-c", "-", "-o", obj],
+                   input=f"void {symbol}(void *cpu) {{}}", text=True, check=True)
+    row = {"helper": model.M3_REBUILD, "symbol": symbol, "object": obj.name,
+           "sha256": model.sha(obj), "constants": {}}
+    contract = {"model": "cortex-m3", "qom_type": "cortex-m3-arm-cpu",
+                "features": "0x140102c2e8", "features_offset": 8, "admission": model.CONTRACT}
+    manifest = tmp_path / "variants.json"
+    bundle = tmp_path / "catalog.o"
+    manifest.write_text(json.dumps({"variants": [row | {"model_features": contract}]}))
+    link_catalog(manifest, qemu, bundle, "cc")
+    assert model.CONTRACT in subprocess.check_output(["nm", "-u", bundle], text=True).split()
+    for mismatch in ({}, contract | {"features": "0x0"}, contract | {"features_offset": 9},
+                     contract | {"qom_type": "cortex-m4-arm-cpu"}, contract | {"admission": None}):
+        manifest.write_text(json.dumps({"variants": [row | {"model_features": mismatch}]}))
+        with pytest.raises(subprocess.CalledProcessError):
+            link_catalog(manifest, qemu, bundle, "cc")

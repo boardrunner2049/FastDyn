@@ -10,15 +10,18 @@ import tempfile
 from functools import partial
 from pathlib import Path
 
+from . import M3_REBUILD
 from .specialize import Specializer, UnsupportedVariant
 from .sites import site_id
 
 
-def binding(row):
+def binding(row, *, model_enabled=False):
     helper = row["helper"]
     if not re.fullmatch(r"helper_[A-Za-z_0-9]+", helper):
         raise ValueError(f"invalid helper symbol {helper!r}")
     constants = row["constants"]
+    if model_enabled and helper == M3_REBUILD and row.get("model") == "cortex-m3" and constants == {}:
+        return helper, ()
     if not isinstance(constants, dict) or not constants:
         raise ValueError(f"{helper} needs a nonempty constant binding")
     for index, value in constants.items():
@@ -31,10 +34,10 @@ def binding(row):
     return helper, tuple(sorted((int(i), v) for i, v in constants.items()))
 
 
-def read_candidates(rows):
+def read_candidates(rows, *, model_enabled=False):
     candidates = {}
     for row in rows:
-        key = binding(row)
+        key = binding(row, model_enabled=model_enabled)
         priority = row.get("site_calls", 0)
         if type(priority) is not int or priority < 0:
             raise ValueError(f"invalid site_calls in {row['helper']}")
@@ -111,7 +114,7 @@ def generate_variant(helper, bindings, work, *, specialize, bitcode, output, llv
 def generate_catalog(*, bitcode: Path, output: Path, llvm_bin: Path, candidates: Path | None = None,
                      site_facts: Path | None = None, specializer: Path | None = None,
                      opt_level: int = 3, limit: int | None = None, cache=None,
-                     selected_sites: dict | None = None) -> int:
+                     selected_sites: dict | None = None, build_model=None) -> int:
     """Write ranked O2/O3 variant objects and the manifest. Return 1 if none were built."""
     if (candidates is None) == (site_facts is None):
         raise ValueError("provide either candidates or site_facts")
@@ -123,26 +126,24 @@ def generate_catalog(*, bitcode: Path, output: Path, llvm_bin: Path, candidates:
         raise ValueError("exact site selection requires site facts")
     data = (candidates or site_facts).read_bytes()
     proofs = [json.loads(line) for line in data.splitlines() if line.strip()]
-    ranked = read_candidates(proofs)
+    ranked = read_candidates(proofs, model_enabled=build_model is not None)
     output.mkdir(parents=True, exist_ok=True)
     rows = []
     with tempfile.TemporaryDirectory(dir=output) as temp:
         work = Path(temp)
-        if cache is not None:
-            for helper, bindings in ranked[:limit]:
+        specialize = partial(specialize_external, specializer) if specializer else None
+        for helper, bindings in ranked[:limit]:
+            if not bindings:
+                row = build_model(output)
+            elif cache is not None:
                 row = cache.get(helper, bindings)
                 cache.materialize(row, output)
-                rows.append(row)
-        elif ranked:
-            if specializer:
-                specialize = partial(specialize_external, specializer)
             else:
-                specialize = Specializer(llvm_bin, work).specialize
-            for helper, bindings in ranked[:limit]:
-                rows.append(generate_variant(
-                    helper, bindings, work, specialize=specialize, bitcode=bitcode,
-                    output=output, llvm_bin=llvm_bin, opt_level=opt_level,
-                ))
+                if specialize is None:
+                    specialize = Specializer(llvm_bin, work).specialize
+                row = generate_variant(helper, bindings, work, specialize=specialize, bitcode=bitcode,
+                                       output=output, llvm_bin=llvm_bin, opt_level=opt_level)
+            rows.append(row)
         manifest = {
             "bitcode_sha256": hashlib.sha256(bitcode.read_bytes()).hexdigest(),
             "input_facts_sha256": hashlib.sha256(data).hexdigest(),
@@ -164,7 +165,7 @@ def generate_catalog(*, bitcode: Path, output: Path, llvm_bin: Path, candidates:
                     "symbol": symbol,
                 }
                 for fact in proofs
-                if (symbol := symbols.get(binding(fact))) is not None
+                if (symbol := symbols.get(binding(fact, model_enabled=build_model is not None))) is not None
             ]
             if selected_sites is not None:
                 registered = {}

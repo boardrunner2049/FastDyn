@@ -136,7 +136,9 @@ int main(int argc, char **argv) {
   StringRef kind(argv[1]);
   bool getter = kind == "getter-live" || kind == "getter-model";
   bool auditOnly = kind == "audit" || kind == "audit-callees";
-  bool hflags = kind == "hflags" || kind == "hflags-secure";
+  bool m32 = kind == "hflags-m32";
+  bool secure = kind == "hflags-secure" || m32;
+  bool hflags = kind == "hflags" || secure;
   bool runtime = kind == "debug" || kind == "v7m" || kind == "nvic";
   uint64_t offset = 0, mask = 0;
   if (argc != (auditOnly ? 3 : 6))
@@ -187,16 +189,17 @@ int main(int argc, char **argv) {
     if (f.hasLocalLinkage() || f.isDeclaration())
       continue;
     StringRef name = f.getName();
-    if (hflags && name == "arm_rebuild_hflags") {
+    if (hflags && name == (m32 ? "helper_rebuild_hflags_m32_newel" : "arm_rebuild_hflags")) {
       if (f.arg_size() != 1 || !f.getArg(0)->getType()->isPointerTy() ||
-          !f.getReturnType()->isVoidTy() || f.isWeakForLinker())
+          !f.getReturnType()->isVoidTy() || f.isWeakForLinker() ||
+          f.getCallingConv() != CallingConv::C || f.isVarArg())
         return fail("unexpected rebuild signature or linkage");
       f.setName("scopt_model_rebuild_hflags");
       rebuild = true;
     } else if ((kind == "debug" && name == "arm_singlestep_active") ||
                (kind == "v7m" && name == "arm_v7m_mmu_idx_for_secstate") ||
                (kind == "nvic" && name == "armv7m_nvic_neg_prio_requested") ||
-               (kind == "hflags-secure" && name == "access_secure_reg")) {
+               (secure && name == "access_secure_reg")) {
       bool securityArgument = kind == "v7m" || kind == "nvic";
       if (f.isWeakForLinker() || f.getCallingConv() != CallingConv::C || f.isVarArg() ||
           f.arg_size() != (securityArgument ? 2u : 1u) ||
@@ -232,10 +235,13 @@ int main(int argc, char **argv) {
     }
   }
   if (((hflags || getter) && !rebuild) || (kind == "helper" && !(mmu && fp)) ||
-      ((runtime || kind == "hflags-secure") && !selected))
+      ((runtime || secure) && !selected))
     return fail("the configured translation unit is missing a required definition");
 
-  if ((kind == "debug" || kind == "hflags-secure") &&
+  if (m32 && !forwardsEnv(*module->getFunction("scopt_model_rebuild_hflags"),
+                          *module->getFunction("arm_feature")))
+    return fail("M-profile rebuild feature read does not use its incoming CPU");
+  if ((kind == "debug" || secure) &&
       !forwardsEnv(*selected, *module->getFunction("arm_feature")))
     return fail("model callee feature read does not use its incoming CPU");
   if (verifyModule(*module, &errs()))

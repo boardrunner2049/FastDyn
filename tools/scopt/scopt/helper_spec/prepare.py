@@ -51,12 +51,13 @@ class CatalogOptions:
             raise ValueError("--bitcode and its --bitcode-provenance must be supplied together")
         if self.tb_state_model and self.tb_state_model != "cortex-m4":
             raise ValueError("unsupported --tb-state-model")
-        if self.helper_model and self.helper_model != "cortex-m4":
+        if self.helper_model and self.helper_model not in {"cortex-m4", "cortex-m3"}:
             raise ValueError("unsupported --helper-model")
-        if self.helper_model_callees is not None and (
-            self.helper_model != "cortex-m4" or self.helper_model_callees not in {"runtime", "secure-reg", "all"}
-        ):
-            raise ValueError("--helper-model-callees requires --helper-model cortex-m4 and a known callee group")
+        if self.tb_state_model and self.helper_model and self.tb_state_model != self.helper_model:
+            raise ValueError("TB getter and helper models must match")
+        groups = {"cortex-m4": {"runtime", "secure-reg", "all"}, "cortex-m3": {"all"}}
+        if self.helper_model_callees is not None and self.helper_model_callees not in groups.get(self.helper_model, ()):
+            raise ValueError("--helper-model-callees requires a supported callee group for the selected --helper-model")
         if self.callee_depth < 0 or (self.limit is not None and self.limit < 1):
             raise ValueError("callee depth must be nonnegative and tuple limit must be positive")
 
@@ -334,7 +335,7 @@ def prepare(args: CatalogOptions):
     inventory = work / "all-sites.jsonl"
     for index, (snapshot, profile) in enumerate(args.training):
         destination = work / f"training-{index + 1}"
-        collect(snapshot, profile, args.qemu, destination, inventory=True)
+        collect(snapshot, profile, args.qemu, destination, inventory=True, helper_model=args.helper_model)
         summary = json.loads((destination / "summary.json").read_bytes())
         identity = summary["snapshot_id"], summary["helper_profile_sha256"]
         if identity in seen:
@@ -355,7 +356,7 @@ def prepare(args: CatalogOptions):
         roots, selectors = select_facts(inventory, facts, args.helpers, args.sites, args.interactive, selected)
         facts = selected
     if not roots:
-        raise ValueError(f"no proven scalar helper arguments in the selected calls. See {inventory}")
+        raise ValueError(f"no eligible helper bindings in the selected calls. See {inventory}")
     module = args.bitcode or build_bitcode(args, module_roots, work, receipt)
     receipt["bitcode"] = {"path": str(module), "sha256": sha(module),
                           "source": "supplied" if args.bitcode else "compile_database"}
@@ -368,12 +369,22 @@ def prepare(args: CatalogOptions):
         cache_home = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
         cache_dir = Path(cache_home) / "scopt" / "helper-spec"
     cache = OnDemandCatalog(module, args.llvm_bin, cache_dir, opt_level=3, specializer=args.specializer)
+    build_model = None
+    if args.helper_model == "cortex-m3":
+        from .model_features import build_m3_variant
+        receipt["helper_model"] = {"model": args.helper_model, "applied": False, "reason": "helper_not_selected"}
+
+        def build_model(directory):
+            variant, record = build_m3_variant(args, source, directory)
+            receipt["helper_model"] = record
+            return variant
+
     status = generate_catalog(site_facts=facts, bitcode=module, llvm_bin=args.llvm_bin, opt_level=3,
-                              output=variants, cache=cache, limit=args.limit, selected_sites=selectors)
+                              output=variants, cache=cache, limit=args.limit, selected_sites=selectors, build_model=build_model)
     receipt["specializer_cache"] = {"key": cache.key, "hits": cache.cache_hits, "misses": cache.cache_misses}
     if status:
         raise ValueError(f"no eligible helper variants were generated. See {manifest}")
-    if args.helper_model:
+    if args.helper_model == "cortex-m4":
         from .model_features import specialize_model
         receipt["helper_model"] = specialize_model(args, source, manifest)
     if args.tb_state_model:

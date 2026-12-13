@@ -125,3 +125,28 @@ def test_ambiguous_annotations_stay_visible_without_assigning_a_proof_or_ordinal
     assert len(dup) == 2 and all(site['reason'] == 'ambiguous_callsite' for site in dup)
     assert all(site['selector'] is None for site in inventory)
     assert not rows(out / 'site-facts.jsonl')
+
+
+def test_model_only_site_requires_verified_env_only_call(snapshot, tmp_path, monkeypatch):
+    source, snap, unit = snapshot
+    helper = collector.M3_REBUILD
+    binding = replace(unit.bindings.helpers[1], symbol=helper)
+    unit.bindings = Bindings((unit.bindings.helpers[0], binding))
+    image = NS(symbol=lambda name: NS(type='STT_FUNC', value=binding.func) if name == helper else None,
+               lookup=lambda addr: None)
+    monkeypatch.setattr(collector, 'symbols', lambda *args: image)
+    mask = {('ptr', binding.func): (6 << 3, binding.func)}
+    monkeypatch.setattr(collector, 'signatures', lambda *args: (mask, ['maps']))
+    for label, model, bad_return in [('accepted', 'cortex-m3', False), ('off', None, False),
+                                     ('mismatch', 'cortex-m4', False), ('wrong-abi', 'cortex-m3', True)]:
+        if bad_return:
+            mask[('ptr', binding.func)] = ((6 << 3) | 2, binding.func)
+        out = tmp_path / label
+        collector.collect(source, None, tmp_path / 'qemu', out, inventory=True, quiet=True, helper_model=model)
+        facts = rows(out / 'site-facts.jsonl')
+        if label == 'accepted':
+            fact, = facts
+            assert (fact['helper'], fact['model'], fact['constants']) == (helper, 'cortex-m3', {})
+            assert fact['call_off'] == unit.sites[3].insn_off
+        else:
+            assert not facts

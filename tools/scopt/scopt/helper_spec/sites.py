@@ -15,7 +15,7 @@ def read_rows(path):
 
 def describe(row):
     constants = " ".join(f"a{i}={v:#x}" for i, v in row["constants"].items())
-    status = row.get("reason") or constants or "no proven scalar binding"
+    status = row.get("reason") or constants or row.get("model") or "no proven scalar binding"
     if not row.get("reason") and not row.get("selector"):
         status += f" ({row.get('selector_reason') or 'no exact site selector'})"
     count = row["site_calls"] if row["site_calls"] is not None else "?"
@@ -30,7 +30,7 @@ def summarize(rows):
         group = groups.setdefault(key, {"kind": key[0], "helper": key[1], "sites": 0,
                                         "proven_sites": 0, "site_calls": None})
         group["sites"] += 1
-        group["proven_sites"] += bool(row["constants"])
+        group["proven_sites"] += not row.get("reason") and bool(row["constants"] or row.get("model"))
         if row["site_calls"] is not None:
             group["site_calls"] = (group["site_calls"] or 0) + row["site_calls"]
     return sorted(groups.values(), key=lambda g: (g["kind"], -g["sites"], g["helper"] or ""))
@@ -164,5 +164,5 @@ def select_facts(inventory, facts, helpers, site_names, interactive, destination
             roots.add(fact["helper"])
             out.write(json.dumps(fact, separators=(",", ":")) + "\n")
     if exact and selected.keys() != chosen:
-        raise ValueError("some selected sites have no matching constant proof")
+        raise ValueError("some selected sites have no matching binding proof")
     return roots, selected if exact else None

@@ -9,6 +9,7 @@ from pathlib import Path
 from ..formats.enums import RunInfoFlag
 
 HELPER_SPEC_ENV = "QEMU_TCG_HELPER_SPECIALIZE"
+M3_REBUILD = "helper_rebuild_hflags_m32_newel"
 CATALOG_SYMBOL = "tcg_helper_specialization_catalog"
 
 

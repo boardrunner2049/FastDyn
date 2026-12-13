@@ -35,11 +35,19 @@ def link_catalog(manifest, qemu, output, cc):
         source = work / "catalog.c"
         registry = work / "registry.o"
         bundle = work / "bundle.o"
+        generator = qemu / "scripts/tcg-helper-specialization-registry.py"
+        model_only = any(row.get("constants") == {} and "object" in row for row in rows)
+        if model_only and "MODEL_ONLY_CATALOG_VERSION = 1" not in generator.read_text():
+            # Apply the pinned generator extension to a temporary copy of the QEMU input.
+            patched = work / generator.name
+            patch = Path(__file__).with_name("qemu-arm-model-helper-catalog.patch")
+            subprocess.run(["patch", "--forward", "--batch", "--fuzz=0", "-o", patched, generator, patch], check=True)
+            generator = patched
         # QEMU's generator validates the constants, symbols and object digests.
         subprocess.run(
             [
                 sys.executable,
-                qemu / "scripts/tcg-helper-specialization-registry.py",
+                generator,
                 manifest,
                 "--output",
                 source,
@@ -53,8 +61,10 @@ def link_catalog(manifest, qemu, output, cc):
         subprocess.run(
             [cc, "-nostdlib", "-r", registry, *objects, "-o", bundle], check=True
         )
+        undefined = subprocess.check_output(["nm", "-u", registry], text=True)
+        if model_only and "tcg_register_arm_helper_model_v1" not in undefined.split():
+            raise ValueError("the registry lacks cold CPU admission for its model-only helper")
         if "selected_sites" in catalog:
-            undefined = subprocess.check_output(["nm", "-u", registry], text=True)
             if "tcg_register_helper_specialization_sites" not in undefined.split():
                 raise ValueError("the QEMU registry generator lacks exact helper-site selection support")
         bundle.replace(output)
