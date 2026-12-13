@@ -21,7 +21,7 @@ def main():
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--workload', action='append', choices=WORKLOADS, required=True)
     parser.add_argument('--arm', required=True, help='new result/store name')
-    parser.add_argument('--pipeline', default='O4', help='packaged name or pipeline TOML')
+    parser.add_argument('--pipeline', default='O4-emu', help='packaged name or pipeline TOML')
     parser.add_argument('--site-profile-arm', help='reuse this arm\'s measured helper counts')
     parser.add_argument('extra', nargs=argparse.REMAINDER, help='additional scopt optimize options after --')
     args = parser.parse_args()

@@ -31,7 +31,7 @@ Every run goes through the WP8 harness:
 - a scrubbed environment;
 - `supercache_flat = false`.
 
-**scopt O4.** For a trusted sealed capture with a sealed steady profile, `scopt optimize -O4` builds the fixed configuration that includes every scopt speed optimization shown to help, with a preflight and a stage gate; see [O4](O4.md).
+For a FastDyn SuperCache, `scopt optimize -O4` selects **O4-emu**. Supply the matching profile, capture and runtime identity. For instruction-counted missions add `--o4-runtime irq`. Pin the Git commit when recording a comparison. [O4 configuration and supported inputs](O4.md)
 
 ## 1. Prepare (preparation runs; never on the production vCPU path)
 

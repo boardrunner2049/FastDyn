@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import re
 import sys
 from dataclasses import replace
 from pathlib import Path
 
 import click
 
+from ..o4 import HARDWARE_TARGET_HELP
 from .select_warm import selection_timing_options
 
 
@@ -270,9 +270,8 @@ def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, helpers, t
     return training
 
 
-#: Frozen revisions, the current alias and the layout comparison all require the
-#: packaged pipeline, the sealed runtime preflight and the complete stage gate.
-O4_PIPELINE_NAME = re.compile(r"O4(?:-r\d+|-layout|-irq|-public|-arguments|-switches|-private-reads)?")
+# These experiments share O4's exact-input, runtime and required-stage checks.
+_O4_STUDIES = {"study-layout", "study-public", "study-arguments", "study-switches"}
 #: capability -> (flag, environment variable) of its explicit allowlist.
 _O4_ALLOWLISTS = {"semantic": ("--semantic-exe", "SCOPT_SEMANTIC_EXES"),
                   "trusted_v7": ("--v7-trusted-exe", "SCOPT_V7_TRUSTED_EXES"),
@@ -281,7 +280,7 @@ _O4_HELP = "see docs/O4.md, 'Using O4'"
 
 
 def is_o4_pipeline(pl) -> bool:
-    return bool(O4_PIPELINE_NAME.fullmatch(pl.name))
+    return pl.name in {"O4-emu", "O4"}
 
 
 def _o4_runtime_needs(pl) -> list[str]:
@@ -317,7 +316,7 @@ def _o4_profiles(paths, snap):
 
 
 def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_launch, exes,
-                  helper_site_profile=None):
+                  helper_site_profile=None, runtime_mode="sealed"):
     """Fail fast, before any build work, when scopt O4 could not run as measured.
 
     ``customized``: the option names given that change what runs.  ``exes``:
@@ -336,16 +335,16 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
                             trusted_v7_capable_exes, semantic_capable_exes)
 
     problems = []
+    path = PIPELINES_DIR / ("runtime/irq.toml" if runtime_mode == "irq" else f"{pl.name}.toml")
     try:
-        packaged = load_pipeline(PIPELINES_DIR / f"{pl.name}.toml")
+        packaged = load_pipeline(path)
     except PipelineError:
         packaged = None
     if packaged is None or packaged.pipeline_id != pl.pipeline_id:
-        problems.append(f"pipeline {pl.name!r} is not the packaged {PIPELINES_DIR / pl.name}.toml; "
-                        "O4 is fixed: copy O4-rN.toml under another name to experiment")
+        problems.append(f"pipeline {pl.name!r} is not the packaged {path}. "
+                        "O4 is fixed. Give custom pipelines a distinct name.")
     if customized:
-        problems.append(f"{', '.join(customized)}: O4 is fixed; copy O4-rN.toml under another "
-                        "name to experiment")
+        problems.append(f"{', '.join(customized)}: O4 is fixed. Give custom pipelines a distinct name.")
     for flag, value in (("--runtime-identity", ri_file), ("--prep", prep), ("--elf", elf),
                         ("--profile", profiles)):
         if not value:
@@ -373,15 +372,16 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
     run_info = snap.run_info
     icount = run_info is None or bool(run_info.flags & RunInfoFlag.ICOUNT_ENABLED)
     ordinary = any(is_pcrel(u.key.cflags) for u in snap.units())
-    if pl.name == "O4-irq":
+    if runtime_mode == "irq":
         if run_info is None or not icount:
-            problems.append("O4-irq requires a capture with instruction counting enabled")
+            problems.append("--o4-runtime irq requires a capture with instruction counting enabled")
     elif icount or (ordinary and not pl.fixed_point):
         problems.append(
             ("the snapshot was captured with icount on (or has no run info)" if icount else
              "the snapshot is not a sealed whole-firmware capture (CF_PCREL entry keys)")
             + "; O4 targets sealed icount-off captures; for ordinary captures use the SFB+B3 "
             "recipe (docs/b3-passes.md, configuration c5)")
+    report["runtime_mode"] = "ordinary" if ordinary and runtime_mode != "irq" else runtime_mode
     report["snapshot"] = {"icount_off": not icount, "sealed": not ordinary}
 
     exes = {c: tuple(v) for c, v in exes.items()}
@@ -490,9 +490,8 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
                    "N-level sets the maximum inline depth to a positive integer. Add extreme to "
                    "require full site coverage; maximal exhausts every supported certified "
                    "chain and keeps the proved subset.")
-@click.option("-O", "opt_level", type=click.Choice(["4"]), default=None,
-              help="-O4: scopt O4, the packaged pipelines/O4.toml with its preflight and stage "
-                   "gate (docs/O4.md). Exclusive with --pipeline.")
+@click.option("-O", "opt_level", type=click.Choice(["4", "4-emu", "4-hw"]), default=None,
+              help="Select -O4 or -O4-emu for the FastDyn emulator cache. O4-hw targets a firmware ELF in FirmBOLT.")
 @click.option("--store", required=True, type=click.Path(file_okay=False),
               help="Store: artifacts/ and rejections/ are written here.")
 @click.option("--helper-site-profile", type=click.Path(exists=True, dir_okay=False, path_type=Path),
@@ -502,7 +501,7 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
 @click.option("--preserve-memory-bl-layout", is_flag=True,
               help="Keep otherwise relocated --chain-memory-bl callers in place when their local literal pool permits.")
 @click.option("--icount-entry-sfb", is_flag=True,
-              help="Rewrite eligible public icount entries after O4-irq linking using the split budget and IRQ checks.")
+              help="Rewrite eligible public icount entries after instruction-counted O4-emu linking using the split budget and IRQ checks.")
 @click.option("--chain-private-memory-bl", is_flag=True,
               help="Route proved residual private memory callers through recoverable, chainable public TBs.")
 @click.option("--chain-memory-bl", is_flag=True,
@@ -617,6 +616,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     from ..passes.base import B3_EDIT_KINDS, NATIVE_EDIT_KINDS, EditKind
     from ..validate import optimize
 
+    if opt_level == "4-hw" or pipeline == "O4-hw":
+        raise click.UsageError(HARDWARE_TARGET_HELP)
     if (pipeline is None) == (opt_level is None):
         raise click.UsageError("give exactly one of --pipeline and -O4")
     chain_multi_bl = chain_multi_bl or relocate_packed_bl
@@ -633,14 +634,15 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         raise click.UsageError("--relax-region-helper-calls requires --relax-helper-calls")
     if (lookup_state_reuse or any_ram_returns or group_stack_loads or public_calls or relax_helper_calls or fold_helper_tails or icount_entry_sfb) and only is not None:
         raise click.UsageError("public linker passes cannot run with --only")
-    if icount_entry_sfb and (opt_level != "4" or o4_runtime != "irq"):
+    named_o4 = opt_level is not None or pipeline in {"O4-emu", "O4"}
+    if icount_entry_sfb and (not named_o4 or o4_runtime != "irq"):
         raise click.UsageError("--icount-entry-sfb requires -O4 --o4-runtime irq")
-    if o4_runtime and opt_level != "4":
+    if o4_runtime and not named_o4:
         raise click.UsageError("--o4-runtime requires -O4")
     if helper_site_profile and (not profiles or helper_pgo_launch):
         raise click.UsageError("--helper-site-profile requires --profile and is exclusive with --pgo-launch")
-    if opt_level == "4":
-        pipeline = str(PIPELINES_DIR / ("O4-irq.toml" if o4_runtime == "irq" else "O4.toml"))
+    if named_o4:
+        pipeline = str(PIPELINES_DIR / ("runtime/irq.toml" if o4_runtime == "irq" else "O4-emu.toml"))
     customized = [flag for flag, given in (("--disable", disable), ("--enable", enable),
                                            ("--only", only), ("--params", params_file),
                                            (f"--pgo-phase {pgo_phase}", pgo_phase != "auto"))
@@ -649,15 +651,18 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     params = json.loads(Path(params_file).read_text()) if params_file else None
     try:
         pl, enable, only = _inline_pipeline(pipeline, enable, only)
+        if pl.name == "O4-hw":
+            raise click.UsageError(HARDWARE_TARGET_HELP)
         enable, disable, only, params = pl.resolve_pass_options(enable, disable, only, params)
         pl.validate_pass_options(enable, disable, only)
     except PipelineError as e:
         raise click.UsageError(str(e)) from e
     o4 = None
-    if is_o4_pipeline(pl):
+    if is_o4_pipeline(pl) or pl.name in _O4_STUDIES:
         exes, o4 = _o4_preflight(
             snap, pl, customized=customized, profiles=profiles, ri_file=ri_file, prep=prep,
             elf=elf, pgo_launch=helper_pgo_launch, helper_site_profile=helper_site_profile,
+            runtime_mode=o4_runtime or "sealed",
             exes={"semantic": semantic_exes, "trusted_v7": trusted_v7_exes, "member_skip": member_skip_exes})
         semantic_exes, trusted_v7_exes, member_skip_exes = (
             exes["semantic"], exes["trusted_v7"], exes["member_skip"])

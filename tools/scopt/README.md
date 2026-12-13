@@ -9,6 +9,12 @@ preflight. Independent reimport, correspondence, recovery, provenance, symbolic,
 dynamic proof work is opt-in through `scopt audit`; a published artifact is not thereby
 audited.
 
+Use **O4-emu** for FastDyn. `scopt prepare -O4` and `scopt optimize -O4`
+select the current emulator configuration. The explicit spelling is `-O4-emu`.
+The output is a SuperCache for the matching QEMU and firmware. **O4-hw** produces
+a firmware ELF through FirmBOLT. Pin the FastDyn Git commit to reproduce a
+particular scopt configuration. [O4 options](docs/O4.md) · [Trebuchet target selection](../trebuchet/README.md#o4-targets)
+
 QEMU and scopt use one on-disk format, **SuperCache v7**. The feature word
 describes four payload combinations: public translation blocks alone, blocks
 with a semantic table (variants and chain slots), blocks with a firmware-region

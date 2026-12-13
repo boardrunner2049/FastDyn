@@ -25,6 +25,7 @@ from arducopter_training import (
 from elftools.elf.elffile import ELFFile
 from scopt.formats.artifact import verify_manifest
 from scopt.helper_spec import HELPER_SPEC_ENV
+from scopt.o4 import matches_o4_receipt
 from scopt.run.restore_stats import restore_environment
 
 
@@ -250,7 +251,7 @@ def run(args):
     qemu = Path(inputs[0][0]["Machine"]["qemu_path"]).resolve()
     host = qemu_layout(qemu, args.envlayout)
     receipt = json.loads((args.training / "optimization.json").read_bytes())
-    if receipt["status"] != "published" or receipt["downgraded"] or receipt["o4"]["pipeline"] != "O4-irq":
+    if receipt["status"] != "published" or receipt["downgraded"] or not matches_o4_receipt(receipt["o4"], "irq"):
         raise ValueError("expected a published IRQ-compatible O4 cache")
     helper_env = trained_helper_spec_env(receipt)
     if not json.loads((args.training / "optimized-flight/result.json").read_text())["valid"]:

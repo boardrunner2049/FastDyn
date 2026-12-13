@@ -52,17 +52,12 @@ def test_caller_fact_splice_roundtrips_and_audits_original_setup():
         verify_helper_graph_splice(unit, forged, base)
 
 
-def test_packaged_o4_arguments_changes_only_helper_context_setting():
-    from scopt.manager import PIPELINES_DIR, load_pipeline
-    from scopt.commands.optimize import is_o4_pipeline
+def test_argument_study_enables_helper_context_specialization():
+    from scopt.manager import load_pipeline
 
-    ordinary, candidate = (load_pipeline(PIPELINES_DIR / f"{name}.toml")
-                           for name in ("O4-r7", "O4-arguments"))
-    assert is_o4_pipeline(candidate)
-    assert candidate.allowed_capabilities == ordinary.allowed_capabilities
-    for a, b in zip(ordinary.passes, candidate.passes, strict=True):
-        delta = {"trusted_caller_arguments": True} if a.name == "host-inline" else {}
-        assert b == replace(a, params={**a.params, **delta})
+    host = next(e for e in load_pipeline("study-arguments").passes if e.name == "host-inline")
+    assert host.params["trusted_caller_arguments"] is True
+    assert not host.params.get("trusted_helper_switches", False)
 
 
 @pytest.mark.parametrize("facts", [

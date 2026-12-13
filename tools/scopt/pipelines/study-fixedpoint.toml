@@ -2,7 +2,7 @@
 # See docs/selected-frames.md for convergence and preserved-tail policy.
 schema = "scopt.pipeline"
 version = 1
-name = "O4-fixedpoint"
+name = "study-fixedpoint"
 description = "scopt O4 (frame-preserving candidate): iterative host inlining/specialization and profile-priced firmware regions, for trusted sealed v7 captures."
 allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIRECT_EXIT", "ADD_ENTRY", "ATTACH_FACT", "PURE_REWRITE"]
 

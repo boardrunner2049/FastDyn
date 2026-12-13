@@ -122,9 +122,9 @@ def main() -> None:
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--cpu', type=int, required=True)
     parser.add_argument('--blocks', type=int, default=12)
-    parser.add_argument('--baseline', default='O4-r3')
+    parser.add_argument('--baseline', default='baseline', help='baseline receipt name or capture')
     parser.add_argument('--input-split', choices=('train', 'heldout', 'final'), default='final')
-    parser.add_argument('--candidate', default='O4-r4')
+    parser.add_argument('--candidate', default='candidate', help='candidate receipt name')
     parser.add_argument('--candidate-map', type=Path, help='locked JSON object mapping each workload to an optimized arm')
     parser.add_argument('--runtime-mode', choices=('sealed', 'ordinary'), default='sealed')
     parser.add_argument('--qualification-only', action='store_true',

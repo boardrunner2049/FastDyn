@@ -14,6 +14,7 @@ from arducopter_training import (
     copy_cache, frozen_cache, instrument, qualified_immutable_firmware, trained_helper_spec_env, verify_restore, write_json,
 )
 from scopt.helper_spec import HELPER_SPEC_ENV
+from scopt.o4 import matches_o4_receipt
 from scopt.formats.artifact import verify_manifest
 from scopt.run.restore_stats import restore_environment
 
@@ -58,7 +59,7 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks, veri
     if receipt.get("status") != "published" or receipt.get("downgraded"):
         raise ValueError("the combined O4 artifact was not published")
     o4 = receipt.get("o4", {})
-    if (o4.get("pipeline") != "O4-irq" or o4.get("phase") != "steady"
+    if (not matches_o4_receipt(o4, "irq") or o4.get("phase") != "steady"
             or o4.get("pgo_launch") != "--helper-site-profile"):
         raise ValueError("expected the mission-trained O4 IRQ pipeline")
     artifact = Path(receipt["artifact_dir"])

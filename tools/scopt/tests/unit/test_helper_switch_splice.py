@@ -69,12 +69,10 @@ def test_splice_serializes_switch_and_audit_rederives_caller_context(call_frame,
 
 
 def test_packaged_switch_policy_only_enables_switch_resolution():
-    from scopt.commands.optimize import is_o4_pipeline
     from scopt.manager import PIPELINES_DIR, load_pipeline
 
     control, candidate = (load_pipeline(PIPELINES_DIR / f"{name}.toml")
-                          for name in ("O4-arguments", "O4-switches"))
-    assert is_o4_pipeline(candidate)
+                          for name in ("study-arguments", "study-switches"))
     assert candidate.allowed_capabilities == control.allowed_capabilities
     for old, new in zip(control.passes, candidate.passes, strict=True):
         extra = {"trusted_helper_switches": True} if old.name == "host-inline" else {}

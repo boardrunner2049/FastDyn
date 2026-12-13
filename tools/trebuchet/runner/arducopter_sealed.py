@@ -10,6 +10,7 @@ import sys
 import tomllib
 
 from scopt.formats.sealed_firmware import MANIFEST_SCHEMA, range_argument, sha256_file
+from scopt.o4 import matches_o4_receipt
 
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scopt/scripts"
@@ -112,8 +113,8 @@ class SealedProducer:
 
 
 def verify_qualification(optimization, runtime_stats):
-    if optimization.get("o4", {}).get("pipeline") != "O4-irq":
-        raise ValueError("expected O4-irq publication")
+    if not matches_o4_receipt(optimization.get("o4", {}), "irq"):
+        raise ValueError("expected O4-emu publication for the IRQ runtime")
     if not any(p["pass"] == "firmware-inline" and p["stats"].get("whopr_partitions") == 4
                for p in optimization["passes"]):
         raise ValueError("expected firmware-inline with four WHOPR partitions")

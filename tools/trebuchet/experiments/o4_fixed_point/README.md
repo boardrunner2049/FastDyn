@@ -1,6 +1,21 @@
-# Reproduce the O4-r3 / O4-r4 FreeRTOS comparison
+# Compare scopt pipelines on FreeRTOS
 
-Use the FastDyn checkout with the O4-r4 changes, Python 3.12 and installed
+For the December 5 comparisons, use the recorded compiler, policies and scripts
+together. The pinned checkout includes the original iteration, helper-nomination,
+frame-preservation, dispatcher and ordinary-memory experiments.
+
+```sh
+git worktree add --detach ../fastdyn-dec5 4851a81596b1fde32023a6c447a2c994a770c3e8
+```
+
+Install scopt from that checkout and follow its
+[original reproduction commands](https://github.com/boardrunner2049/FastDyn/blob/4851a81596b1fde32023a6c447a2c994a770c3e8/tools/trebuchet/experiments/o4_fixed_point/README.md).
+The following instructions use the current compiler. Supply a pipeline name or
+TOML for the comparison. The example compares the frame-preserving helper study
+with the study that also preserves dispatcher chaining. Use `--candidate O4-emu`
+to evaluate the production emulator configuration.
+
+Use Python 3.12 and installed
 `tools/hostsym` / `tools/scopt`, GDB, Git, Make, ARM GNU embedded GCC/binutils,
 newlib and a working native FastDyn plugin. `setarch x86_64 -R` and GDB inferior
 memory reads must be permitted. All generated products go outside the checkout.
@@ -28,7 +43,8 @@ From the FastDyn root, with a **fresh** work directory:
 ./fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/prepare.py \
   --work /tmp/treb-o4-comparison \
   --qemu /absolute/path/to/qemu-system-arm \
-  --workload compute --workload kernbench
+  --workload compute --workload kernbench \
+  --baseline study-frames --candidate study-fixedpoint
 
 ./fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/compare.py \
   --root /tmp/treb-o4-comparison \
@@ -39,8 +55,9 @@ From the FastDyn root, with a **fresh** work directory:
 Choose an available host CPU. The script downloads pinned FreeRTOS
 `48d4714c71da903b39baa4615b623525a0c0e2a3`, applies the repository workload sources,
 builds O0 firmware, disables icount for the legacy sealed contract, captures and
-profiles three training inputs, and compiles both frozen O4 revisions. The new
-revision reuses the old revision's exact helper-site counts. Final inputs are not
+profiles three training inputs and compiles the two selected pipelines. Preparation
+writes `baseline.json` and `candidate.json` for each workload. The candidate
+reuses the baseline’s exact helper-site counts. Final inputs are not
 used for selection. Preparation writes exact command arrays and compiler receipts.
 GDB counter-collection failures abort preparation; they must be resolved before
 running timings, never treated as zero counts.
@@ -50,33 +67,10 @@ checks optimized-cache activation, then executes all balanced paired blocks.
 Its JSON and CSV results are workload-window measurements, not per-task timing
 or evidence of an inline speedup when no calls were transformed.
 
-The r3/r4 trial used `sealed-noicount` for Compute’s preparation directory and
-`sealed` for Kernbench’s. Use the path from the launch manifest when inspecting
-a new run.
-
-For the trace/FirmLooper union comparison, pass
-`--baseline O4-r4 --candidate O4-r5` to **both** scripts and use a fresh work
-directory. The baseline collects the exact helper-site counts and the candidate
-reuses them. R5 also runs FirmLooper v3 on the same hash-bound firmware; final
-inputs remain outside nomination. Receipts retain the two nomination sources
-and all refusal reasons. The timing runner's defaults stay r3/r4 so older
-commands retain their meaning.
-
-For frame-preserving helper lowering, use `--baseline O4-r5 --candidate
-O4-frames` on both scripts. This is an experimental candidate, not the default
-O4 alias: copied dispatcher frames can prevent later chaining patterns from
-matching. `compare.py --qualification-only` checks all final-input outputs and
-optimized-cache activation without timed repetitions. Run timing after
-preparation has finished, with no concurrent compiler process. See
-the [frame contract](../../../scopt/docs/selected-frames.md).
-
-The emitted fixed-point follow-up uses `--baseline O4-r5 --candidate
-O4-fixedpoint`. This candidate preserves dispatcher-tail opportunities by
-declining non-integer splices in those TBs. For manual recompilation, retain
-`SCOPT_ENVLAYOUT_PATH=WORK/envlayouts` from preparation; inspect receipts for
-`guard_layout_unbound` before measuring. The recorded comparison reuses the
-original baseline artifact, while a fresh preparation recompiles both arms
-with the current compiler. [Emitted fixed-point settings](../../../scopt/pipelines/O4-fixedpoint.toml)
+For qualification alone, pass `--qualification-only` to the timing runner.
+For existing runs, `--baseline` and `--candidate` on **compare.py** select
+the published receipt names for that run. Set `SCOPT_ENVLAYOUT_PATH=WORK/envlayouts`
+when recompiling by hand. [Frame-preservation contract](../../../scopt/docs/selected-frames.md)
 
 ## Ordinary replay, O4 iteration and memory chaining
 
@@ -87,7 +81,11 @@ containing `compute/fw/O0/RTOSDemo.out`, `kernbench/fw/O0/RTOSDemo.out`, and
 `inputs/{train,final}`, prepare a **new** ordinary-replay directory:
 
 ```sh
+git show 4851a81596b1fde32023a6c447a2c994a770c3e8:tools/scopt/pipelines/O4-r5.toml |
+  sed 's/^name = "O4-r5"$/name = "ordinary-control"/' > /tmp/treb-ordinary-control.toml
+
 fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/ordinary.py \
+  --baseline-pipeline /tmp/treb-ordinary-control.toml \
   --corpus /absolute/path/to/corpus --work /tmp/treb-ordinary \
   --qemu /absolute/path/to/qemu-system-arm
 
@@ -97,11 +95,12 @@ fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/compare.py \
   --out /tmp/treb-ordinary/timing-memory --cpu 24 --blocks 12
 ```
 
-`ordinary.py` makes three arms: frozen-r5 **pass settings** adapted to ordinary
-replay (`baseline`), current O4 (`iterative`), and current O4 plus
-`--chain-memory-bl` (`memory`). Compare `baseline` against `iterative` separately
-to isolate the iteration change. The r5 CLI preflight only accepts sealed input;
-the ordinary control is explicitly named and retains its exact pass parameters.
+The Git command retrieves the historical control's pass parameters and names
+the study for ordinary replay. `ordinary.py` builds it as `baseline`, builds the
+current `O4-emu` as `iterative`, then adds `--chain-memory-bl` as `memory`.
+Comparing `iterative` with `memory` isolates that option. Comparing `baseline`
+with `iterative` includes all intervening compiler policy changes. Use
+`--capture-only` to prepare inputs without compiling any arm.
 No instruction-counting option is supplied, and no guest debugger is configured.
 Helper-counter collection uses a host GDB process only during training; timed
 replays contain neither the counters nor host GDB.
@@ -141,16 +140,16 @@ The confidence interval resamples complete paired blocks. Cache copying,
 emulator startup, and offline compilation are outside the workload interval.
 
 For the public-record configuration tested on these two FreeRTOS workloads,
-build `O4-public` from the same capture and helper profile:
+build `study-public` from the same capture and helper profile:
 
 ```sh
 fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/recompile.py \
   --root /tmp/treb-ordinary --workload compute --workload kernbench \
-  --arm O4-public --pipeline O4-public --site-profile-arm baseline -- --chain-memory-bl
+  --arm public --pipeline study-public --site-profile-arm baseline -- --chain-memory-bl
 ```
 
-Use `--candidate O4-public` in the comparison command. This configuration keeps
-revision 6's iterative host inlining, return specialization, scalar cleanup
+Use `--candidate public` in the comparison command. This configuration combines
+iterative host inlining, return specialization, scalar cleanup
 and public return/static chaining. The memory-BL option specializes admitted
 public memory-call continuations. The alternative region-enabled configuration
 also materializes private copies of firmware blocks. The same phased profile
@@ -165,7 +164,7 @@ collected by the `baseline` arm of `ordinary.py`. The emitted
 ```sh
 fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/recompile.py \
   --root /tmp/treb-ordinary --workload compute --workload kernbench \
-  --arm updated-memory --pipeline O4 --site-profile-arm baseline -- --chain-memory-bl
+  --arm updated-memory --pipeline O4-emu --site-profile-arm baseline -- --chain-memory-bl
 
 fastdyn-env/bin/python tools/trebuchet/experiments/o4_fixed_point/compare.py \
   --root /tmp/treb-ordinary --workload compute --workload kernbench \

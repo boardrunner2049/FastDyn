@@ -2,6 +2,18 @@
 
 `replay.py` measures warm execution of full O4 artifacts for the semihosting FreeRTOS Packet workload on Linux x86-64. It also accepts diagnostic derivatives of the same cache. Pass a duplicate of the baseline under a second name to measure A/A variation. Each arm runs the same firmware, QEMU executable, input and runtime settings.
 
+The December 13 measurements used the compiler and scripts at
+`c5d8067d582db49766a88cfd468c90ec92cbc33f`. For an exact source reproduction,
+run the following command from the FastDyn repository. Install scopt from that
+checkout and follow the [instructions at the measured commit](https://github.com/boardrunner2049/FastDyn/blob/c5d8067d582db49766a88cfd468c90ec92cbc33f/tools/trebuchet/experiments/packet_inlining/README.md).
+
+```sh
+git worktree add --detach ../fastdyn-packet-dec13 c5d8067d582db49766a88cfd468c90ec92cbc33f
+```
+
+To compare the historical pass settings with current `O4-emu` on a new
+capture, use the preparation and replay commands below.
+
 ## Fixture and artifacts
 
 The fixture uses the Cortex-M3 MPS2 Packet (`compute`) firmware, compiled at `-O0`. `semihost.patch` contains the change to its six reporting functions used by the timed image. It writes `START` at `vComputeWindowStart` and `DONE` at `vComputeDone`, followed by all 16 result words as one 128-character hexadecimal line. Apply the patch to the **fixture copy** before building. Use a fresh work directory because fixture preparation rewrites its input corpus.
@@ -41,25 +53,27 @@ Use the three training inputs for the merged edge profile, with `steady@vCompute
 
 ```sh
 mkdir -p "$out"
+git show c5d8067d582db49766a88cfd468c90ec92cbc33f:tools/scopt/pipelines/O4-r7.toml |
+  sed 's/^name = "O4-r7"$/name = "packet-control"/' > "$out/packet-control.toml"
 qsha=sha256:$(sha256sum "$qemu" | cut -d' ' -f1)
-python3 -m scopt optimize "$snapshot" --pipeline O4-r7 \
+python3 -m scopt optimize "$snapshot" --pipeline "$out/packet-control.toml" \
   --profile "$merged" --helper-site-profile "$calls" --prep "$prep" \
   --elf "$elf" --runtime-identity "$identity" --qemu "$qemu" \
   --v6-exe "$qsha" --v7-trusted-exe "$qsha" --v7-member-skip-exe "$qsha" \
   --store "$out/baseline" --json > "$out/baseline-receipt.json"
 ```
 
-On a QEMU with a linked specialization catalog, use `QEMU_TCG_HELPER_SPECIALIZE=on` for capture and pass `--helper-spec` to both optimizer invocations. Preparation records the SCM specialization mode in the replay launch. For the switch comparison use `--pipeline O4-switches`. For a custom experimental policy supply its TOML path and a fresh output store. Use the `cache.sc` under each final receipt's `artifact_dir`. The `native-generations/` artifact contains only the first stage. In the reference baseline the native compiler admitted two helper sites, the downstream passes converged in two rounds and the linker emitted 65 firmware regions. The standard capture and profile tooling is documented in the [FreeRTOS O4 experiment](../o4_fixed_point/README.md) and [scopt O4 guide](../../../scopt/docs/O4.md).
+On a QEMU with a linked specialization catalog, use `QEMU_TCG_HELPER_SPECIALIZE=on` for capture and pass `--helper-spec` to both optimizer invocations. Preparation records the SCM specialization mode in the replay launch. Build the production candidate with `--pipeline O4-emu` and a fresh output store. For the switch study use `--pipeline study-switches`. For a custom experimental policy supply its TOML path and a fresh output store. Use the `cache.sc` under each final receipt's `artifact_dir`. The `native-generations/` artifact contains only the first stage. In the reference baseline the native compiler admitted two helper sites, the downstream passes converged in two rounds and the linker emitted 65 firmware regions. The standard capture and profile tooling is documented in the [FreeRTOS O4 experiment](../o4_fixed_point/README.md) and [scopt O4 guide](../../../scopt/docs/O4.md).
 
 The experimental TOMLs are copies of the indicated base pipeline with distinct names. Change only the listed pass parameter for each arm.
 
 | Arm | Base | Pass | Parameter |
 | --- | --- | --- | --- |
-| Real CALL | `O4-switches` | `host-inline` | `trusted_switch_call_frame = true` |
-| Direct return | `O4-switches` | `host-inline` | `trusted_switch_direct_return = true` |
-| Register-clear cleanup | `O4-switches` | `host-inline` | `trusted_trim_return_clears = true` |
-| Branch threading | `O4-r7` | `firmware-inline` | `private_branch_threading = true` |
-| Read forwarding | `O4-r7` | `firmware-inline` | `private_read_forwarding = true` |
+| Real CALL | `study-switches` | `host-inline` | `trusted_switch_call_frame = true` |
+| Direct return | `study-switches` | `host-inline` | `trusted_switch_direct_return = true` |
+| Register-clear cleanup | `study-switches` | `host-inline` | `trusted_trim_return_clears = true` |
+| Branch threading | `packet-control.toml` | `firmware-inline` | `private_branch_threading = true` |
+| Read forwarding | `packet-control.toml` | `firmware-inline` | `private_read_forwarding = true` |
 
 For a read-forwarding sham with the same layout, replace `python3 -m scopt` in the candidate build with `python3 "$experiment/read_control.py"` and choose a fresh `--store`. This control preserves the thunks and restores their jumps to the original lookup paths. Compare the published baseline, a duplicate baseline, candidate and control together.
 

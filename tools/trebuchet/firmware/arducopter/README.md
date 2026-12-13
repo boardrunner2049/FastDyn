@@ -164,7 +164,7 @@ The direct-call pass and sealed replay can be enabled independently. With sealed
 The per-task comparison used scopt compiler revision `faca869d6ed7087de66671b021fed3e4cb48f9e5`. The producer, QEMU and FastDyn plugin must match the cache being staged. [Compiler source](https://github.com/boardrunner2049/FastDyn/tree/faca869d6ed7087de66671b021fed3e4cb48f9e5/tools/scopt)
 
 `arducopter train --sealed-icount` uses a verified immutable firmware image,
-the `O4-irq` pipeline and four WHOPR partitions in `firmware-inline`. The
+`O4-emu --o4-runtime irq` and four WHOPR partitions in `firmware-inline`. The
 runtime option is `QEMU_SC_SEALED=icount`. A missing guest PC or execution
 context stops the sealed replay. IRQ polls, instruction deadlines and precise
 state recovery remain active. This contract requires a matching sealed-capable

@@ -96,7 +96,7 @@ __all__ = [
 
 log = logging.getLogger("scopt.manager")
 
-PIPELINES_DIR = Path(__file__).resolve().parent.parent / "pipelines"
+PIPELINES_DIR = Path(__file__).resolve().with_name("pipelines")
 
 
 def pipelines_dir() -> Path:
@@ -440,7 +440,8 @@ def load_pipeline(spec: "str | os.PathLike | Mapping[str, Any] | Pipeline", *,
                   inline_options: Iterable[str] = ()) -> Pipeline:
     """A pipeline from a name, a TOML path, a mapping, or a host-inline selector.
 
-    A bare name (no suffix or directory) resolves inside the configured pipeline directory.
+    The O4 aliases use the packaged emulator preset. Other bare names resolve inside
+    the configured pipeline directory.
     For example, ``host-inline=faulting,4-level`` selects fault-capable splicing with
     a maximum depth of four. ``extreme`` requests strict full site coverage; ``maximal``
     exhausts supported certified chains and publishes the proved subset.
@@ -455,7 +456,13 @@ def load_pipeline(spec: "str | os.PathLike | Mapping[str, Any] | Pipeline", *,
     explicit_selector_path = p.name.startswith("host-inline=") and spec != p.name
     if not p.suffix and len(p.parts) == 1 and not explicit_selector_path:
         name = split_host_inline_selector(p.name, options)
-        p = pipelines_dir() / f"{name}.toml"
+        if name == "O4-hw":
+            from .o4 import HARDWARE_TARGET_HELP
+            raise PipelineError(HARDWARE_TARGET_HELP)
+        if name in {"O4", "O4-emu"}:
+            p = PIPELINES_DIR / "O4-emu.toml"
+        else:
+            p = pipelines_dir() / f"{name}.toml"
     try:
         with open(p, "rb") as f:
             doc = tomllib.load(f)

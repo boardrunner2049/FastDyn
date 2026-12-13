@@ -29,9 +29,13 @@ def main():
     parser.add_argument('--plugin', type=Path, help='FastDyn native plugin used for capture and replay')
     parser.add_argument('--capture-only', action='store_true',
                         help='stop after warm capture and training profile for use with recompile.py')
+    parser.add_argument('--baseline-pipeline', type=Path,
+                        help='control pipeline TOML with hot helper profiling for the comparison')
     args = parser.parse_args()
     if args.guest_elf and len(args.workload or []) != 1:
         parser.error('--guest-elf requires exactly one --workload')
+    if not args.capture_only and not (args.baseline_pipeline and args.baseline_pipeline.is_file()):
+        parser.error('provide --baseline-pipeline FILE to build the optimizer arms')
     repo = Path(__file__).resolve().parents[4]
     work, corpus, qemu = args.work.resolve(), args.corpus.resolve(), args.qemu.resolve(strict=True)
     work.mkdir(parents=True, exist_ok=False)
@@ -53,11 +57,10 @@ def main():
     (work/'envlayouts').mkdir()
     shutil.copytree(corpus/'inputs', work/'inputs')
     run([*sc, 'envlayout', 'produce', '--exe', qemu, '--out', work/'envlayouts'/f'{sha}.json'])
-    # The frozen r5 CLI policy admits sealed inputs only. Retain its exact pass
-    # settings as an explicitly named ordinary-replay control, not an r5 release.
-    baseline = work/'baseline.toml'
-    baseline.write_text((repo/'tools/scopt/pipelines/O4-r5.toml').read_text().replace(
-        'name = "O4-r5"', 'name = "ordinary-r5-control"'))
+    if not args.capture_only:
+        # Preserve the exact control settings alongside its captures and receipts.
+        baseline = work/'baseline.toml'
+        shutil.copyfile(args.baseline_pipeline, baseline)
     for name in args.workload or ('compute', 'kernbench'):
         w = work/name
         w.mkdir()
@@ -107,8 +110,8 @@ def main():
         if args.capture_only:
             continue
         for arm, pipeline, extra in (
-            ('baseline', baseline, []), ('iterative', 'O4', []),
-            ('memory', 'O4', ['--chain-memory-bl'])):
+            ('baseline', baseline, []), ('iterative', 'O4-emu', []),
+            ('memory', 'O4-emu', ['--chain-memory-bl'])):
             command = [*sc, 'optimize', snap, '--pipeline', pipeline, '--profile',
                        w/'profile/merged.profile.json', '--store', w/arm, '--qemu', qemu,
                        '--v6-exe', sha, '--v7-trusted-exe', sha, '--v7-member-skip-exe', sha,

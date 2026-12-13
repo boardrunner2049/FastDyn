@@ -159,7 +159,7 @@ unchainable, whatever the capability (see
 prefix, `specialize-returns` does not clone a spliced unit
 (`refused:native_layout_unsupported`). Public layout uses the final sizes of grown records. The linker then places private
 variants and firmware regions beyond the final public extents and binds their source
-slots to the relocated records. `--pipeline O4-layout` exercises this composition.
+slots to the relocated records. `--pipeline study-layout` exercises this composition.
 
 Composed artifacts are published compile-only. `validate_b3` refuses to audit them
 (`composed_v7_audit_unsupported`). The importer reads both payloads, and the snapshot id

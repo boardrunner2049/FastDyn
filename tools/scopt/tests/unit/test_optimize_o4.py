@@ -1,6 +1,6 @@
 """``scopt optimize -O4``: the packaged O4 pipeline, its preflight and its stage gate.
 
-The preflight (O4-design.md 2.7) runs for every pipeline named ``O4`` or ``O4-rN`` and
+The preflight (O4-design.md 2.7) runs for every pipeline selecting the production emulator policy and
 refuses, in one usage error, everything O4 was not measured on: customization, missing
 inputs, an inexact or unreached profile, icount-on or ordinary captures, and a QEMU the
 capability table marks incapable or does not know (without flags).  The stage gate
@@ -30,7 +30,7 @@ AACCA05 = "951775b0300ea1421f32565af8f677c1eaee14e7e1de6238d32bdbe925eebc60"
 A1BDEC6 = "026f8e8bc17a3364b15af49d597e48ac827515548308538a16d6244b75630295"
 UNKNOWN = "cd" * 32
 SIGNATURE = 0xA1CBF008B2329BBB              # the -O4 captures' runtime_signature on aacca05
-O4_STAGES = [e.name for e in load_pipeline(PIPELINES_DIR / "O4.toml").passes]
+O4_STAGES = [e.name for e in load_pipeline(PIPELINES_DIR / "O4-emu.toml").passes]
 
 
 def _receipt(name, outcome="candidate", reason="", n_edits=1):
@@ -121,15 +121,17 @@ def _refused(result, *needles):
         assert needle in result.output, (needle, result.output)
 
 
-def test_o4_resolves_to_the_packaged_pipeline_and_admits_the_table_exe(o4, monkeypatch, tmp_path):
+@pytest.mark.parametrize("level", ["-O4", "-O4-emu"])
+def test_o4_resolves_to_the_packaged_pipeline_and_admits_the_table_exe(o4, monkeypatch, tmp_path, level):
     other = tmp_path / "pipelines"
     other.mkdir()
-    (other / "O4.toml").write_text('name = "O4"\n')
+    (other / "O4-emu.toml").write_text('name = "O4-emu"\n')
     monkeypatch.setenv("SCOPT_PIPELINES_DIR", str(other))
-    result = o4.invoke("-O4")
+    result = o4.invoke(level)
     assert result.exit_code == 0, result.output
     call, = o4.calls
-    assert call.pl.source == str(PIPELINES_DIR / "O4.toml")
+    assert call.o4["pipeline"] == "O4-emu" and call.o4["runtime_mode"] == "sealed"
+    assert call.pl.source == str(PIPELINES_DIR / "O4-emu.toml")
     # aacca05 is capable in scopt/data/qemu_capabilities.json: no allowlist flag needed.
     want = ("sha256:" + AACCA05,)
     assert (call.semantic, call.trusted, call.skip) == (want, want, want)
@@ -196,11 +198,11 @@ def test_irq_o4_preserves_the_runtime_contract_and_steady_profile_gate(o4):
     result = o4.invoke("-O4", "--o4-runtime", "irq")
     assert result.exit_code == 0, result.output
     call, = o4.calls
-    assert call.pl.name == "O4-irq"
+    assert call.pl.name == "O4-emu" and call.o4["runtime_mode"] == "irq"
     assert not call.trusted and not call.skip
 
 
-@pytest.mark.parametrize("name", ["O4", "O4-r1", "O4-layout", str(PIPELINES_DIR / "O4-r1.toml")])
+@pytest.mark.parametrize("name", ["O4", "O4-emu", "study-layout", str(PIPELINES_DIR / "O4-emu.toml")])
 def test_any_o4_named_pipeline_runs_the_preflight(o4, name):
     result = o4.invoke("--pipeline", name, elf=False)
     _refused(result, "--elf is required")
@@ -211,15 +213,28 @@ def test_any_o4_named_pipeline_runs_the_preflight(o4, name):
 
 def _renamed(tmp_path, name):
     path = tmp_path / f"{name}.toml"
-    path.write_text((PIPELINES_DIR / "O4-r1.toml").read_text()
-                    .replace('name = "O4-r1"', f'name = "{name}"'))
+    path.write_text((PIPELINES_DIR / "O4-emu.toml").read_text()
+                    .replace('name = "O4-emu"', f'name = "{name}"'))
     return str(path)
 
 
-@pytest.mark.parametrize("name", ["O4-r01", "O4-r0", "O4-r2"])
-def test_an_unpackaged_o4_revision_name_runs_the_preflight(o4, tmp_path, name):
-    # design 2.7: every name matching ^O4(-r\d+)?$ runs the preflight.
-    _refused(o4.invoke("--pipeline", _renamed(tmp_path, name)), "is not the packaged")
+@pytest.mark.parametrize("name", ["O4-r7", "O4-r8", "O4-private-reads", "O4-frames"])
+def test_retired_o4_names_do_not_select_a_pipeline(o4, name):
+    result = o4.invoke("--pipeline", name)
+    assert result.exit_code == 2 and "not found" in result.output
+    assert not o4.calls
+
+
+@pytest.mark.parametrize("args", [("-O4-hw",), ("--pipeline", "O4-hw")])
+def test_hardware_target_directs_users_to_the_firmware_optimizer(o4, args):
+    result = o4.invoke(*args)
+    assert result.exit_code == 2 and "firmware ELF" in result.output and "FirmBOLT" in result.output
+    assert not o4.calls
+
+
+def test_custom_pipeline_cannot_label_a_supercache_as_hardware(o4, tmp_path):
+    result = o4.invoke("--pipeline", _renamed(tmp_path, "O4-hw"))
+    assert result.exit_code == 2 and "FirmBOLT" in result.output
     assert not o4.calls
 
 
@@ -233,7 +248,7 @@ def test_a_name_that_only_contains_o4_is_not_o4(o4, tmp_path, name):
 
 def test_an_arm_pipeline_is_not_o4(o4, tmp_path):
     arm = tmp_path / "o4-chained.toml"
-    text = (PIPELINES_DIR / "O4-r1.toml").read_text().replace('name = "O4-r1"', 'name = "o4-chained"')
+    text = (PIPELINES_DIR / "O4-emu.toml").read_text().replace('name = "O4-emu"', 'name = "o4-chained"')
     arm.write_text(text)
     result = o4.invoke("--pipeline", str(arm), "--disable", "constant-propagation", elf=False)
     assert result.exit_code == 0, result.output
@@ -242,13 +257,13 @@ def test_an_arm_pipeline_is_not_o4(o4, tmp_path):
 
 def test_a_modified_file_named_o4_is_refused(o4, tmp_path):
     fake = tmp_path / "O4.toml"
-    text = (PIPELINES_DIR / "O4.toml").read_text()
+    text = (PIPELINES_DIR / "O4-emu.toml").read_text()
     assert "partitions = 4" in text
     fake.write_text(text.replace("partitions = 4", "partitions = 2"))
     _refused(o4.invoke("--pipeline", str(fake)), "is not the packaged", "O4 is fixed")
     same = tmp_path / "copy" / "O4.toml"
     same.parent.mkdir()
-    same.write_text((PIPELINES_DIR / "O4.toml").read_text())
+    same.write_text((PIPELINES_DIR / "O4-emu.toml").read_text())
     assert o4.invoke("--pipeline", str(same)).exit_code == 0
 
 
@@ -284,7 +299,7 @@ def test_an_inexact_or_unreached_profile_is_refused(o4):
     assert not o4.calls
 
 
-def test_current_o4_admits_ordinary_icount_off_and_frozen_r5_requires_sealed(o4):
+def test_o4_admits_ordinary_icount_off_and_refuses_unknown_run_info(o4):
     from scopt.decode.search import is_pcrel
     from scopt.formats.enums import RunInfoFlag
 
@@ -292,9 +307,9 @@ def test_current_o4_admits_ordinary_icount_off_and_frozen_r5_requires_sealed(o4)
     _refused(o4.invoke("-O4"), "captured with icount on", "SFB+B3 recipe")
     o4.flags = 0
     o4.cflags = next(bit for bit in (1 << n for n in range(32)) if is_pcrel(bit))
-    _refused(o4.invoke("--pipeline", "O4-r5"), "not a sealed whole-firmware capture", "SFB+B3 recipe")
     assert o4.invoke("-O4").exit_code == 0
-    assert not o4.calls.pop().o4["snapshot"]["sealed"]
+    receipt = o4.calls.pop().o4
+    assert receipt["runtime_mode"] == "ordinary" and not receipt["snapshot"]["sealed"]
     o4.unit.key.cflags = 0
     o4.snap.run_info = None
     result = CliRunner().invoke(command.optimize_cmd, o4.args("-O4"))

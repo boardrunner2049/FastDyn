@@ -175,17 +175,8 @@ def test_incomplete_capture_or_invalid_slow_extent_keeps_full_lookup():
     assert routes() == {}
 
 
-def test_packaged_read_pipeline_runs_full_o4_preflight():
-    from scopt.commands.optimize import is_o4_pipeline
-    from scopt.manager import PIPELINES_DIR, load_pipeline
+def test_production_emulator_pipeline_enables_private_read_forwarding():
+    from scopt.manager import load_pipeline
 
-    base, reads = (load_pipeline(PIPELINES_DIR / f"{name}.toml")
-                   for name in ("O4-r7", "O4-private-reads"))
-    assert is_o4_pipeline(reads)
-    frozen = load_pipeline(PIPELINES_DIR / "O4-r8.toml")
-    assert (frozen.passes, frozen.fixed_point, frozen.allowed_capabilities) == (
-        reads.passes, reads.fixed_point, reads.allowed_capabilities)
-    assert reads.allowed_capabilities == base.allowed_capabilities
-    for before, after in zip(base.passes, reads.passes, strict=True):
-        change = {"private_read_forwarding": True} if before.name == "firmware-inline" else {}
-        assert after == replace(before, params={**before.params, **change})
+    firmware = next(e for e in load_pipeline("O4-emu").passes if e.name == "firmware-inline")
+    assert firmware.params["private_read_forwarding"] is True

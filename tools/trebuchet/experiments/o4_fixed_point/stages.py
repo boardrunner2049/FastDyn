@@ -17,6 +17,7 @@ from compare import cache_header, cpu_description, digest, equal_weight_speedup,
 from functools import cache
 from datetime import datetime, timezone
 from scopt.formats.sc_records import sha256_sparse
+from scopt.o4 import matches_o4_receipt
 from freertos_stock import qemu_args, verify_hardware
 from result_schema import WORKLOADS, schema
 from stock import symbols
@@ -87,7 +88,7 @@ def prepare(root, name, arms, optimized, oracle, recname, warm_root=None, refere
         receipt = read(w / recname)
         passes = receipt['passes']
         if not (receipt.get('status') == 'published'
-                and receipt['o4']['pipeline'] == 'O4'
+                and matches_o4_receipt(receipt['o4'], 'ordinary')
                 and any(p['pass'] == 'host-inline' and p['params']['mode'] == 'maximal' for p in passes)
                 and any(p['pass'] == 'firmware-inline' and p['stats'].get('whopr_partitions') == 4 for p in passes)):
             raise ValueError(f'{name}/{arm}: missing published O4 WHOPR/helper configuration')

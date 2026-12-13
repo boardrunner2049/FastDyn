@@ -65,7 +65,7 @@ coverage even when the copied helper is semantically correct. Pipeline
 selection must account for that interaction; static inline counts alone
 cannot establish a better O4 configuration.
 
-`O4-fixedpoint` enables `preserve_chaining = true` as well as frame preservation.
+`study-fixedpoint` enables `preserve_chaining = true` as well as frame preservation.
 For a TB with a verified dispatcher tail, it declines non-integer native splices
 with a `preserve_chaining` receipt instead of making the entire TB opaque to the
 next analysis stage. This retains the existing chaining opportunity; it does not
@@ -86,9 +86,9 @@ QEMU `helper_lookup_tb_ptr` compiles through this backend from 779 source
 bytes to 1133 emitted bytes, retaining its 12 nested calls. This is compiler
 coverage evidence; firmware replay and timing provide separate runtime checks.
 
-`O4-frames` enables this experimental fallback. Compare it with frozen
-`O4-r5` on Compute and Kernbench to measure selection coverage and downstream
+`study-frames` enables this experimental fallback. The original comparison used the policy at its recorded Git commit
+on Compute and Kernbench to measure selection coverage and downstream
 chaining. [FreeRTOS preparation and replay](../../trebuchet/experiments/o4_fixed_point/README.md)
 
-The `O4-fixedpoint` profile preserves dispatcher chaining opportunities when
-selecting emitted helper bodies. [Pipeline settings](../pipelines/O4-fixedpoint.toml)
+The `study-fixedpoint` profile preserves dispatcher chaining opportunities when
+selecting emitted helper bodies. [Pipeline settings](../pipelines/study-fixedpoint.toml)

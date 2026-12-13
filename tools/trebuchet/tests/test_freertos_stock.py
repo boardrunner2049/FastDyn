@@ -23,7 +23,8 @@ def test_live_hardware_check_reads_systick_and_nvic(monkeypatch, frequency, vect
             bench.verify_hardware([], {})
 
 
-def test_capture_geometry_part_of_timed_artifact(tmp_path):
+@pytest.mark.parametrize("pipeline", [{"pipeline": "O4-emu", "runtime_mode": "sealed"}, {"pipeline": "O4"}])
+def test_capture_geometry_part_of_timed_artifact(tmp_path, pipeline):
     artifact = tmp_path / ('a' * 64)
     artifact.mkdir()
     image = tmp_path / 'firmware.elf'
@@ -40,7 +41,7 @@ def test_capture_geometry_part_of_timed_artifact(tmp_path):
                                                'qemu_sha256': 'q', 'runtime_identity_id': 'r'})
     receipt = tmp_path / 'optimization.json'
     write(receipt, {'artifact_dir': str(artifact), 'artifact_id': 'sha256:' + artifact.name, 'status': 'published',
-                    'o4': {'pipeline': 'O4', 'helper_spec': {'enabled': True}}, 'passes': [{'pass': 'firmware-inline',
+                    'o4': {**pipeline, 'helper_spec': {'enabled': True}}, 'passes': [{'pass': 'firmware-inline',
                                                                          'stats': {'whopr_partitions': 4}}]})
     spec = {'capture_config': capture, 'optimization': receipt, 'optimized_elf': image}
     with pytest.raises(ValueError, match='recapture'):

@@ -1,16 +1,15 @@
-# Frozen revision 5: trace-hot and FirmLooper task-loop helper nominations.
-# tests/unit/test_o4_manifest.py asserts that its passes and capabilities equal
-# that revision's.  See docs/O4.md and scopt/o4.py.
+# Experimental frame-preserving root lowering; evaluate downstream chaining before promotion.
+# See docs/selected-frames.md for the private return contract.
 schema = "scopt.pipeline"
 version = 1
-name = "O4-r5"
-description = "scopt O4 (currently revision 5, O4-r5): iterative host inlining/specialization and profile-priced firmware regions, for trusted sealed v7 captures."
+name = "study-frames"
+description = "scopt O4 (frame-preserving candidate): iterative host inlining/specialization and profile-priced firmware regions, for trusted sealed v7 captures."
 allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIRECT_EXIT", "ADD_ENTRY", "ATTACH_FACT", "PURE_REWRITE"]
 
 [[pass]]
 name = "host-inline"
 version = 1
-params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, trusted_inline_growth_budget = 65536, hot_loop_only = true, hot_site_policy = "trace-or-firmlooper", min_site_calls = 1000 }
+params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, trusted_preserve_root_frame = true, trusted_inline_growth_budget = 65536, hot_loop_only = true, hot_site_policy = "trace-or-firmlooper", min_site_calls = 1000 }
 
 [[pass]]
 name = "specialize-returns"

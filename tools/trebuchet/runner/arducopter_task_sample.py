@@ -12,6 +12,7 @@ from arducopter_mission import flight
 from arducopter_tasks import ANCHORS, Observer, build_meter, layout, qemu_layout, symbols
 from arducopter_training import copy_cache, frozen_cache, instrument, trained_helper_spec_env, verify_restore, write_json
 from scopt.helper_spec import HELPER_SPEC_ENV
+from scopt.o4 import matches_o4_receipt
 from scopt.formats.artifact import verify_manifest
 from scopt.formats.sc_records import sha256_sparse
 from scopt.formats.sealed_firmware import range_argument, sha256_file
@@ -37,8 +38,8 @@ def cache_input(args, config, image, contract):
     receipt = read(training / "optimization.json")
     o4 = receipt.get("o4", {})
     check(receipt.get("status") == "published" and not receipt.get("downgraded")
-          and (o4.get("pipeline"), o4.get("phase"), o4.get("pgo_launch")) ==
-          ("O4-irq", "steady", "--helper-site-profile"), "expected published steady helper-profiled O4-IRQ")
+          and matches_o4_receipt(o4, "irq") and o4.get("phase") == "steady"
+          and o4.get("pgo_launch") == "--helper-site-profile", "expected published steady helper-profiled IRQ O4")
     artifact = Path(receipt["artifact_dir"])
     check(not verify_manifest(artifact), "invalid scopt artifact manifest")
     runtime = read(artifact / "runtime_identity.json")

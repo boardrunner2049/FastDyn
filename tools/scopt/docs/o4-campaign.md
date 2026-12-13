@@ -25,7 +25,7 @@ cite. Two identical copies exist: fd-int `tools/scopt/docs/o4-campaign.md` and
 
 ## 1. Summary
 
-**What O4 is now.** O4 is revision **O4-r3** (`pipelines/O4-r3.toml`, equal to
+**Campaign baseline.** The checkout used for this campaign selected **O4-r3** (`pipelines/O4-r3.toml`, equal to
 `pipelines/O4.toml`; `scopt optimize -O4` builds it). It is O4-r1 with two changes:
 
 - **A5, recursive priced regions.** firmware-inline uses `mode = "exhaustive"` with

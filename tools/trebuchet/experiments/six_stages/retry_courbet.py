@@ -25,7 +25,7 @@ def main():
     exe = json.loads(runtime.read_bytes())["qemu_sha256"]
     descriptor = SpecializeReturns.descriptor
     SpecializeReturns.descriptor = replace(descriptor, budgets=replace(descriptor.budgets, max_wall_s=3600))
-    command = ["optimize", snapshot, "-O4", "--o4-runtime", "irq", "--semantic-exe", exe, "--v7-exe", exe,
+    command = ["optimize", snapshot, "-O4-emu", "--o4-runtime", "irq", "--semantic-exe", exe, "--v7-exe", exe,
                "--runtime-identity", runtime, "--profile", training / "steady.json", "--helper-site-profile",
                training / "helper-sites.json", "--prep", training / "prep", "--elf", args.elf.resolve(strict=True),
                "--store", training / "retry-optimized", "--json"]

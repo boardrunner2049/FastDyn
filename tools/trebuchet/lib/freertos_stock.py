@@ -14,6 +14,7 @@ import tempfile
 import time
 import tomllib
 
+from scopt.o4 import matches_o4_receipt
 from scopt.run.toml_rewrite import normalized_config_sha256
 
 from freertos_board import CPU, EXTERNAL_IRQS, FASTDYN_MACHINE, INPUT_ADDRESS, MACHINE, PROPERTIES, SYSCLK_HZ
@@ -52,7 +53,8 @@ def qualification(spec, qemu_hash):
             'optimized firmware does not match the scopt artifact')
     require(receipt['status'] == 'published' and not receipt.get('downgraded') and
             receipt['artifact_id'] == 'sha256:' + artifact.name and
-            receipt['o4']['pipeline'] == 'O4' and receipt['o4']['helper_spec']['enabled'] and sidecar.get('x_helper_spec') is True and
+            matches_o4_receipt(receipt['o4'], 'sealed') and
+            receipt['o4']['helper_spec']['enabled'] and sidecar.get('x_helper_spec') is True and
             any(p['pass'] == 'firmware-inline' and p['stats'].get('whopr_partitions') == 4 for p in receipt['passes']),
             'expected published O4 with helper specialization and four WHOPR partitions')
     return artifact / 'cache.sc', sidecar['x_firmware_artifact_id8']

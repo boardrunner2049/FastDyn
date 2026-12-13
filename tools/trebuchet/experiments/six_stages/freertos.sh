@@ -35,7 +35,7 @@ for wl in "${workloads[@]}"; do
     "$py" "$scripts/ordinary.py" --corpus "$TREBUCHET_WORK" --work "$rw" --qemu "$TREBUCHET_QEMU" \
         --plugin "$RELEASE_PLUGIN" --workload "$wl" --guest-elf "$GUEST_WORK/$wl/O0-fb/RTOSDemo.out" --capture-only
     for root in "$original" "$rw"; do
-        "$py" "$scripts/recompile.py" --root "$root" --workload "$wl" --arm O4-memory --pipeline O4 -- --chain-memory-bl
+        "$py" "$scripts/recompile.py" --root "$root" --workload "$wl" --arm O4-memory --pipeline O4-emu -- --chain-memory-bl
     done
     ln -s "$rw/$wl" "$rewritten/$wl"
 done

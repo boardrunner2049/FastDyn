@@ -1,7 +1,7 @@
 schema = "scopt.pipeline"
 version = 1
-name = "O4-layout"
-description = "O4-r5 with uncapped static chaining and profile-guided public layout composed with private firmware regions."
+name = "study-layout"
+description = "Study of uncapped static chaining and profile-guided public layout composed with private firmware regions."
 allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIRECT_EXIT", "ADD_ENTRY", "ATTACH_FACT", "PURE_REWRITE", "ANNOTATE", "PIN", "LAYOUT_ORDER"]
 
 [[pass]]

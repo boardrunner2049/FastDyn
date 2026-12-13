@@ -21,11 +21,16 @@ def main() -> None:
     p.add_argument('--work', type=Path, required=True)
     p.add_argument('--qemu', type=Path, required=True)
     p.add_argument('--workload', action='append', choices=['compute', 'kernbench'], required=True)
-    p.add_argument('--baseline', default='O4-r3')
-    p.add_argument('--candidate', default='O4-r4')
+    p.add_argument('--baseline', required=True, help='baseline pipeline name or TOML path')
+    p.add_argument('--candidate', default='O4-emu', help='candidate pipeline name or TOML path')
     args = p.parse_args()
-    if args.baseline == args.candidate:
-        p.error('choose two distinct pipeline arms')
+    def pipeline(spec):
+        path = Path(spec)
+        return str(path.resolve()) if path.is_file() else spec
+
+    baseline, candidate = pipeline(args.baseline), pipeline(args.candidate)
+    if baseline == candidate:
+        p.error('choose two distinct pipelines')
     repo = Path(__file__).resolve().parents[4]
     work, qemu = args.work.resolve(), args.qemu.resolve(strict=True)
     work.mkdir(parents=True, exist_ok=True)
@@ -75,13 +80,13 @@ def main() -> None:
              '--sealed','--trusted','--phase',f'steady@{marker:#x}','--out',w/'profile']
         for i in range(1,4):cmd+=['--inputs',work/f'inputs/train/{name}/train-{i}.bin']
         run(cmd)
-        for arm in (args.baseline, args.candidate):
-            cmd=[*scopt,'optimize',snap,'--pipeline',arm,'--profile',w/'profile/merged.profile.json',
+        for arm, spec in (('baseline', baseline), ('candidate', candidate)):
+            cmd=[*scopt,'optimize',snap,'--pipeline',spec,'--profile',w/'profile/merged.profile.json',
                  '--store',w/arm,'--qemu',qemu,'--v6-exe',sha,'--v7-trusted-exe',sha,
                  '--v7-member-skip-exe',sha,'--runtime-identity',w/'runtime-v2.json',
                  '--prep',prep,'--elf',elf,'--json']
-            if arm==args.baseline:cmd+=['--pgo-launch',launch]
-            else:cmd+=['--helper-site-profile',next((w/args.baseline).glob('helper-pgo-*/calls.json'))]
+            if arm=='baseline':cmd+=['--pgo-launch',launch]
+            else:cmd+=['--helper-site-profile',next((w/'baseline').glob('helper-pgo-*/calls.json'))]
             with (w/(arm+'.json')).open('w') as out, (w/(arm+'.err')).open('w') as err:
                 run(cmd,stdout=out,stderr=err)
 

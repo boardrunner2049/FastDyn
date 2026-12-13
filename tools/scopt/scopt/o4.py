@@ -30,9 +30,9 @@ EXCLUDE_REASONS = frozenset({"measured_slower", "measured_neutral", "same_bytes"
                              "control", "unmeasured", "unmeasured_low",
                              "diagnostic"})   # instrumentation, never a speed setting
 MARGINALS = frozenset({"PROVEN_GAIN", "NEUTRAL", "HARMFUL", "UNMEASURED", None})
-REVISION = "O4-r8"
+HARDWARE_TARGET_HELP = ("O4-hw produces a firmware ELF. Use FirmBOLT for the hardware target. "
+                        "Use scopt optimize -O4-emu for a FastDyn emulator cache.")
 MEASURED_REVISION = "O4-r3"
-REVISIONS = ("O4-r1", "O4-r3", "O4-r4", "O4-r5", "O4-r6", "O4-r7", "O4-r8")
 REFERENCE = "sealed-pgo-7-b3"          # loaded from PIPELINES_DIR, never $SCOPT_PIPELINES_DIR
 WORKLOADS = ("packet", "uart", "cli")
 EVIDENCE = "docs/o4-evidence.json"
@@ -66,7 +66,7 @@ def _eligible(evidence, *, arm=None, marginal=None):
                     arm=arm, marginal=marginal)
 
 
-_IN = "O4.md#what-is-in-o4"
+_IN = "O4.md#historical-pass-measurements"
 _OUT = "O4.md#what-is-not-in-o4-and-why"
 _CAND = "O4.md#candidates-and-their-status"
 _RUN = "O4.md#using-o4"
@@ -104,7 +104,7 @@ PASSES: Mapping[str, Decision] = MappingProxyType({
                           arm="o4_nospec", marginal="NEUTRAL"),
     # -- not in O4 ----------------------------------------------------------------------
     "icount-entry-sfb": _exc(
-        "not_applicable_sealed", f"{_OUT}: sealed icount-off TBs have no entry debit; O4-irq can opt in with --icount-entry-sfb (the ordinary "
+        "not_applicable_sealed", f"{_OUT}: sealed icount-off TBs have no entry debit; --o4-runtime irq can opt in with --icount-entry-sfb (the ordinary "
         "tier's SFB+B3, c5, compute 1.161x)"),
     "irq-entry-mem-compare": _exc(
         "not_applicable_sealed", f"{_OUT}: its shape check needs the can_do_io=0 store that "
@@ -385,3 +385,19 @@ REMOVED: Mapping[str, str] = MappingProxyType({})
 
 def all_decisions() -> list[Decision]:
     return [*PASSES.values(), *FIRMWARE_MODES.values(), *KNOBS.values(), *RUNTIME.values()]
+
+
+def matches_o4_receipt(o4: Mapping[str, Any], runtime_mode: str) -> bool:
+    """Match emulator publications, including receipts written before target naming."""
+    if runtime_mode not in {"irq", "ordinary", "sealed"}:
+        return False
+    pipeline, recorded = o4.get("pipeline"), o4.get("runtime_mode")
+    if pipeline == "O4-emu":
+        return recorded == runtime_mode
+    if pipeline == "O4-irq":
+        return runtime_mode == "irq" and recorded in (None, "irq")
+    if pipeline != "O4" or recorded not in (None, "sealed"):
+        return False
+    # Earlier icount-off receipts used the same pipeline and runtime_mode in both cases.
+    sealed = o4.get("snapshot", {}).get("sealed", True)
+    return runtime_mode == ("sealed" if sealed else "ordinary")

@@ -7,6 +7,8 @@ import sys
 
 import click
 
+from ..o4 import HARDWARE_TARGET_HELP
+
 
 def register(group: click.Group) -> None:
     group.add_command(prepare_cmd)
@@ -23,8 +25,8 @@ def register(group: click.Group) -> None:
 @click.option("--input-bank", default="input", show_default=True)
 @click.option("--qemu", type=click.Path(exists=True, dir_okay=False),
               help="Export FASTDYN_QEMU (a qemu_path in the TOML still wins).")
-@click.option("-O", "opt_level", type=click.Choice(["4"]), default=None,
-              help="Prepare the native cache using O4 defaults.")
+@click.option("-O", "opt_level", type=click.Choice(["4", "4-emu", "4-hw"]), default=None,
+              help="Prepare the FastDyn emulator cache using -O4 or -O4-emu.")
 @click.option("--helper-spec/--no-helper-spec", default=None,
               help="Select native LLVM helper variants during translation. "
                    "Defaults on for -O4 with a linked QEMU helper catalog.")
@@ -43,10 +45,12 @@ def prepare_cmd(base_toml, out, inputs, input_bank, qemu, quiet, no_oracle, time
     from ..run.launcher import RunDirError
     from ..run.prepare import PrepareError, prepare
 
+    if opt_level == "4-hw":
+        raise click.UsageError(HARDWARE_TARGET_HELP)
     try:
         doc = prepare(base_toml, out, inputs=inputs, input_bank=input_bank, qemu=qemu,
                       quiet=quiet, timeout_s=timeout_s, oracle=not no_oracle,
-                      is_o4=opt_level == "4", helper_spec=helper_spec)
+                      is_o4=opt_level is not None, helper_spec=helper_spec)
     except (PrepareError, RunDirError) as e:
         click.echo(f"refused: {e.code}: {e.detail}", err=True)
         sys.exit(2)
