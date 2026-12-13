@@ -11,6 +11,7 @@ from scopt.decode.x86 import sweep
 from scopt.model.native import NativeFrameBody
 from scopt.validate_sym.helper_switch import specialize_helper_switch
 from scopt.validate_sym.native_inline import NativeInlineError
+from scopt.validate_sym.native_helper_graph import _compile_graph
 from scopt.validate_sym.selected_helper import _preserve_frame
 
 
@@ -64,7 +65,8 @@ def _fixture(case, prefix=""):
     ("mov rax, rcx", True),                             # return exact shared table address
     ("sbb eax, eax", True),                             # consume ADD's carry flag
 ])
-def test_native_switch_matches_shared_code_in_both_run_time_paths(case, retains_address):
+@pytest.mark.parametrize("transfer", ("synthetic-return", "private-call", "direct-return"))
+def test_native_switch_matches_shared_code_in_both_run_time_paths(case, retains_address, transfer):
     source, body, tables = _fixture(case)
     for selector in (0, 1):
         result = specialize_helper_switch(body, (("rdi", selector),), tables)
@@ -77,7 +79,13 @@ def test_native_switch_matches_shared_code_in_both_run_time_paths(case, retains_
         with mmap.mmap(-1, mmap.PAGESIZE, prot=mmap.PROT_READ | mmap.PROT_WRITE) as page:
             original = ctypes.addressof(ctypes.c_char.from_buffer(page))
             bias = original - body.address
-            code, _ = _preserve_frame(result.body, bias + result.body.address, 5, shared_references=True)
+            code, lowering = _compile_graph(result.body.address, bias + result.body.address, 5,
+                                            (result.body,), shared_references=True,
+                                            switch_call_frame=transfer == "private-call",
+                                            switch_direct_return=transfer == "direct-return")
+            assert lowering.root_transfer == transfer
+            if transfer == "direct-return":
+                assert not any(i.is_ret for i in sweep(code, 0))
             page[:len(source)] = source
             page[1024:1025+len(code)] = code + b"\xc3"
             assert ctypes.CDLL(None).mprotect(ctypes.c_void_p(original), ctypes.c_size_t(len(page)),
@@ -87,12 +95,55 @@ def test_native_switch_matches_shared_code_in_both_run_time_paths(case, retains_
                 assert f(original)(selector, flag) == f(original + 1024)(selector, flag)
 
 
+@pytest.mark.skipif(platform.machine() != "x86_64" or platform.system() != "Linux",
+                    reason="executes native SysV x86-64 code")
+@pytest.mark.parametrize("call_frame", (True, False))
+def test_private_return_exposes_exact_relocated_continuation(call_frame):
+    source, body, tables = _fixture("mov rax, [rsp + 8]")
+    result = specialize_helper_switch(body, (("rdi", 0),), tables)
+    with mmap.mmap(-1, mmap.PAGESIZE, prot=mmap.PROT_READ | mmap.PROT_WRITE) as page:
+        original = ctypes.addressof(ctypes.c_char.from_buffer(page))
+        target = original + result.body.address - body.address
+        code, _ = _compile_graph(result.body.address, target, 6, (result.body,),
+                                 shared_references=True, switch_call_frame=call_frame,
+                                 switch_direct_return=not call_frame)
+        page[:len(source)] = source
+        page[1024:1025+len(code)] = code + b"\xc3"
+        assert ctypes.CDLL(None).mprotect(ctypes.c_void_p(original), ctypes.c_size_t(len(page)),
+                                          mmap.PROT_READ | mmap.PROT_EXEC) == 0
+        f = ctypes.CFUNCTYPE(ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64)
+        assert f(original + 1024)(0, 1) == original + 1024 + len(code)
+        assert (len(code) - 6) % 8 == 0
+
+
+def test_direct_return_declines_a_store_through_a_helper_argument():
+    _, body, tables = _fixture("mov [rsi], rax")
+    result = specialize_helper_switch(body, (("rdi", 0),), tables)
+    with pytest.raises(NativeInlineError, match="stack depth is unproven"):
+        _compile_graph(result.body.address, 0x70000000 + result.body.address, 6,
+                       (result.body,), shared_references=True, switch_direct_return=True)
+
+
 @pytest.mark.parametrize("facts", [(("rdi", 1 << 32),), (("rdi", 4),), (("rsi", 1),)])
 def test_unknown_and_out_of_range_full_width_index(facts):
     _, body, tables = _fixture("xor eax,eax")
     # The CMP uses EDI, but the table address uses the entire RDI.
     with pytest.raises(NativeInlineError, match="one proven index"):
         specialize_helper_switch(body, facts, tables)
+
+
+def test_dead_return_clears_keep_flags_values_and_observations():
+    # ECX is dead at the caller but its first zero is read locally.
+    # ESI remains live after RET and the final XOR establishes the flags.
+    case = ("pop rbx; xor ecx,ecx; mov eax,ecx; xor edx,edx; "
+            "xor esi,esi; xor r11d,r11d; ret")
+    _, root, tables = _fixture(case)
+    ordinary = specialize_helper_switch(root, (("rdi", 0),), tables)
+    trimmed = specialize_helper_switch(root, (("rdi", 0),), tables,
+                                       dead_return_regs=("rcx", "rdx", "r11"))
+    assert trimmed.dead_return_clears == ("rdx",)
+    assert len(ordinary.body.code) - len(trimmed.body.code) == 2
+    assert bytes.fromhex("31c9 89c8 31f6 4531db c3") in trimmed.body.code
 
 
 def test_join_discards_disagreeing_selector_and_retains_loop_edges():

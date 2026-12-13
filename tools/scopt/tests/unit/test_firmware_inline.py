@@ -366,11 +366,18 @@ def test_v7_trusted_uses_one_descriptor_no_search_and_skip_poll_edges(tmp_path):
     from scopt.commands.firmware_region import recover
 
     result = CliRunner().invoke(
-        recover, ["--artifact", str(path), "--native-offset", hex(tc1 + 12), "--json"])
+        recover, ["--artifact", str(path), "--native-offset", hex(tc1 + 3), "--json"])
     assert result.exit_code == 0, result.output
     recovered = json.loads(result.output)
     assert (recovered["member_index"], recovered["source_offset"], recovered["trusted"]) == \
-        (1, 12, True)
+        (1, 3, True)
+    assert source.tc_size < len(code1)
+    result = CliRunner().invoke(
+        recover, ["--artifact", str(path), "--native-offset", hex(tc1 + source.tc_size), "--json"])
+    assert result.exit_code == 0, result.output
+    generated = json.loads(result.output)
+    assert generated["status"] == "generated" and generated["member_index"] == 1
+    assert generated["source_offset"] is None and generated["source_native_offset"] is None
 
 
 def test_v7_edge_targets_use_region_member_base():

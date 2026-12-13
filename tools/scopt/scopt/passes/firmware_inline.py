@@ -17,6 +17,8 @@ from typing import Any, ClassVar
 from ..analysis.api import ScopeRef
 from ..analysis.b3_inputs import guest_image_for
 from ..analysis.firmware_calls import discover_firmware_calls, firmware_compatibility_index
+from ..analysis.firmware_branch_threading import plan_threads
+from ..analysis.firmware_read_forward import read_routes
 from ..analysis.firmware_member_layout import place_region_members
 from ..analysis.firmware_regions import build_firmware_region
 from ..analysis.firmware_profit import (CHAIN_MODES, COST_MODES, MODEL as PROFIT_MODEL,
@@ -101,7 +103,8 @@ class FirmwareInline:
                        "cost_byte_ns": float, "cost_margin": float,
                        "cost_min_net_per_call_ns": float, "member_slot_skip": str,
                        "isb_boundary": bool, "m4_private_guard": bool,
-                       "private_member_cleanup": bool, "private_member_layout": bool},
+                       "private_member_cleanup": bool, "private_member_layout": bool,
+                       "private_branch_threading": bool, "private_read_forwarding": bool},
     )
 
     def run(self, view: Any, ctx: Any, edits: Any) -> PassResult:
@@ -217,16 +220,22 @@ class FirmwareInline:
                               entry_mode, phase, b3_grown) if cost_enabled else None)
         cleanup_enabled = ctx.params.get("private_member_cleanup", False)
         member_layout = ctx.params.get("private_member_layout", False)
-        if (cleanup_enabled or member_layout) and not trusted:
+        branch_threading = ctx.params.get("private_branch_threading", False)
+        read_forwarding = ctx.params.get("private_read_forwarding", False)
+        forwarded_total = 0
+        thread_sites = {}
+        threaded_total = 0
+        if (cleanup_enabled or member_layout or branch_threading or read_forwarding) and not trusted:
             return PassResult(Outcome.FAILED, "invalid_params", "private-member optimization requires trusted regions")
         if member_layout and profit is None:
             return PassResult(Outcome.FAILED, "invalid_params", "private-member layout requires profile pricing")
         member_cleanup = None
         cleanup_totals = Counter()
         reordered_members = 0
-        if cleanup_enabled:
+        if cleanup_enabled or read_forwarding:
             if not ctx.b3.layout_bound:
                 return PassResult(Outcome.SKIPPED_UNSUPPORTED, "guard_layout_unbound", ctx.b3.layout_reason or "")
+        if cleanup_enabled:
             from ..analysis.firmware_member_cleanup import FirmwareMemberCleanup
 
             member_cleanup = FirmwareMemberCleanup(ctx.b3.units(), ctx.b3.layout, ctx.b3.code_address)
@@ -554,9 +563,24 @@ class FirmwareInline:
                     private_edits["member_patches"] = [
                         {"member": i, "source_uid": members[i].source_uid, "inline_context": members[i].inline_context,
                          "patches": [p.to_json() for p in members[i].patches]} for i in sorted(patches)]
+            if read_forwarding:
+                routes = read_routes(plan, region_by_uid, exits_of, ctx.b3.layout, ctx.b3.code_address)
+                if routes:
+                    plan = replace(plan, members=tuple(replace(m, forward_read=True) if i in routes else m
+                                                       for i, m in enumerate(plan.members)))
+                    private_edits["forwarded_reads"] = [
+                        {"member": i, "source_uid": plan.members[i].source_uid,
+                         "target_members": [route.fall.member, route.taken.member]} for i, route in routes.items()]
+            if branch_threading:
+                plan, threaded = plan_threads(plan, region_by_uid, thread_sites, exits_of, ctx.b3.code_address)
+                private_edits["threaded_branches"] = threaded
             max_depth = max(max_depth, depth(plan))
             if plan.region_id in existing_regions:
                 continue  # Already present in the current evolving overlay.
+            if read_forwarding:
+                forwarded_total += len(routes)
+            if branch_threading:
+                threaded_total += threaded
             if member_layout:
                 reordered_members += moved
             if member_cleanup is not None:
@@ -632,6 +656,8 @@ class FirmwareInline:
                  "nested_inlined_calls": float(sum(row["nested_inlined_calls"]
                                                    for row in embedded)),
                  **{f"private_cleanup:{k}": v for k, v in sorted(cleanup_totals.items())},
+                 **({"private_forwarded_read_pairs": 2 * forwarded_total} if read_forwarding else {}),
+                 **({"private_threaded_branches": threaded_total} if branch_threading else {}),
                  **({"private_members_reordered": reordered_members} if member_layout else {}),
                  "member_slot_skip": 1.0 if skip_ok else 0.0,
                  **{f"refused:{k}": float(v) for k, v in sorted(refused.items())}}
@@ -650,6 +676,8 @@ class FirmwareInline:
                    "policy": {**selection.evidence, "mode": mode, "trust": trust,
                               "expand_nested": expand_nested,
                               **({"private_member_cleanup": True} if cleanup_enabled else {}),
+                              **({"private_read_forwarding": True} if read_forwarding else {}),
+                              **({"private_branch_threading": True} if branch_threading else {}),
                               **({"private_member_layout": True} if member_layout else {}),
                               "cost_model": {"enabled": profit is not None,
                                              "mode": cost_mode, "model": PROFIT_MODEL,

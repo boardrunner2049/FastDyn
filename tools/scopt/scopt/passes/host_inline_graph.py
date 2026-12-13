@@ -87,6 +87,9 @@ class HostInlineGraph(HostInlineSplice):
         switch_source = callee if params.get("trusted_helper_switches") else None
         body = prepare_helper_graph_splice(unit, request, code_address, graph,
                                            selected_root=selected_root, switch_source=switch_source,
+                                           switch_call_frame=params.get("trusted_switch_call_frame", False),
+                                           switch_direct_return=params.get("trusted_switch_direct_return", False),
+                                           trim_return_clears=params.get("trusted_trim_return_clears", False),
                                            scalar_tail=params.get("inline_scalar_fp_paths", False),
                                            fixed_point_budget=params.get("trusted_inline_growth_budget", 0),
                                            preserve_root_frame=params.get("trusted_preserve_root_frame", False),

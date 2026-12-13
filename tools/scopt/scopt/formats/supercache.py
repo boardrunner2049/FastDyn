@@ -31,7 +31,7 @@ from __future__ import annotations
 import hashlib
 import os
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -115,6 +115,8 @@ class Sc7Directory:
     directory_version: int = SC7_DIRECTORY_VERSION
     #: The directory sits at 0xFF00 next to a semantic (sc6) extension.
     composed: bool = False
+    #: Captured native extent for members with a generated private suffix.
+    source_extents: Mapping[int, int] = field(default_factory=dict, compare=False, repr=False)
 
     @property
     def trusted(self) -> bool:
@@ -741,7 +743,9 @@ def _read_region_payload(sc: ScFile, *, trusted_input: bool, audit: bool, semant
                                         f"{problems[0]}")
     if aid == b"\0" * 8 or (check_member_hashes and aid != _artifact_id8(table, payloads, version)):
         raise ScFormatError("v7 directory artifact identity mismatch")
-    return directory
+    extents = {i: by_tb[m["source_tb_offset"]].tc_size for i, m in enumerate(rows["members"])
+               if m["tc_size"] > by_tb[m["source_tb_offset"]].tc_size}
+    return replace(directory, source_extents=extents) if extents else directory
 
 
 def _aliases(directory: Sc7Directory, region: Mapping[str, Any]) -> bool:
@@ -784,12 +788,12 @@ def decode_directory(directory: Sc7Directory) -> dict[str, Any]:
                       "target_member": row[2], "field_offset": row[3],
                       "kind": row[4], "flags": row[5], "reserved": row[6],
                       "guest_target": row[7], "exit_id_fnv64": row[8]})
-    # Each member is an affine copy of its source TB's complete native span.
-    # Keeping one row per member (rather than keying only by source offset)
-    # preserves the one-to-many lineage created by call-site-specific copies.
+    # Only the captured extent maps affinely back to the public TB. Generated
+    # continuations beyond it still belong to the same private inline context.
     origins = [{"source_tb_offset": member["source_tb_offset"],
                 "context_id8": member["context_id8"], "source_offset": 0,
                 "private_offset": member["tc_offset"], "size": member["tc_size"],
+                **({"source_size": directory.source_extents[i]} if i in directory.source_extents else {}),
                 "member_index": i, "region_index": member["region_index"]}
                for i, member in enumerate(members)]
     for region in regions:

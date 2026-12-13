@@ -41,6 +41,7 @@ _ASSEMBLER = Ks(KS_ARCH_X86, KS_MODE_64)
 _ENDBR64 = bytes.fromhex("f30f1efa")
 _SUB_RSP_8 = bytes.fromhex("4883ec08")
 _ADD_RSP_8 = bytes.fromhex("4883c408")
+_DIRECT_RETURN = bytes.fromhex("488d642408 e9 00000000")  # lea rsp,[rsp+8]; jmp continuation
 _PAST_RED_ZONE = bytes.fromhex("488d642480")       # lea rsp,[rsp-128]
 _RESTORE_RED_ZONE = bytes.fromhex("488da42480000000")  # lea rsp,[rsp+128]
 # Indirect transfers use a literal embedded in an unreachable MOVABS so the
@@ -344,7 +345,8 @@ def _build_code(elf_address: int, callee_code: bytes, target_abs: int,
 @lru_cache(maxsize=64)
 def _compile_graph(elf_address: int, target_abs: int,
                    call_size: int, graph: tuple[NativeFrameBody, ...], *,
-                   shared_references: bool = False):
+                   shared_references: bool = False, switch_call_frame: bool = False,
+                   switch_direct_return: bool = False):
     # Fixed-point rendering rebases local branches but retains original shared
     # CALL targets. Growth may place those addresses inside the synthetic body.
     _require(not shared_references or len(graph) == 1,
@@ -357,6 +359,11 @@ def _compile_graph(elf_address: int, target_abs: int,
     leaf = _leaf_fallthrough_code(call_size, graph)
     if leaf is not None:
         return leaf, HelperCallLowering("fallthrough", 1, 0, 0)
+    if switch_direct_return:
+        from .helper_return import has_intact_return_word
+
+        _require(shared_references and not switch_call_frame and has_intact_return_word(graph[0]),
+                 "helper_switch_return", "private return address or stack depth is unproven")
     decoded = {}
     ranges = []
     for body in graph:
@@ -372,7 +379,8 @@ def _compile_graph(elf_address: int, target_abs: int,
     # Root first makes the removed CALL fall directly into its body. The rest
     # are deterministic by source address; recursive edges do not clone again.
     ordered = (graph[0], *sorted(graph[1:], key=lambda body: body.address))
-    prefix_len = len(_LEA_R11_RIP) + 4 + len(_PUSH_R11)
+    prefix = b"\xe9" + bytes(4) if switch_call_frame else _LEA_R11_RIP + bytes(4) + _PUSH_R11
+    prefix_len = len(prefix)
     source_to_output = {}
     plans = {}
     external_direct = set()
@@ -391,7 +399,9 @@ def _compile_graph(elf_address: int, target_abs: int,
 
     for body in ordered:
         for insn in decoded[body.address]:
-            if insn.branch_target is not None:
+            if switch_direct_return and insn.raw == b"\xc3":
+                plans[insn.address] = ("return", _DIRECT_RETURN, None)
+            elif insn.branch_target is not None:
                 kind = "external-call" if shared_references and insn.is_call else "direct"
                 plans[insn.address] = (kind, _direct_template(insn), insn.branch_target)
                 if kind == "external-call" or source_range(insn.branch_target) is None:
@@ -414,7 +424,7 @@ def _compile_graph(elf_address: int, target_abs: int,
         stubs[target] = cursor
         cursor += len(_ABS_JUMP) + 8
 
-    code = bytearray(_LEA_R11_RIP + bytes(4) + _PUSH_R11)
+    code = bytearray(prefix)
     for body in ordered:
         for insn in decoded[body.address]:
             kind, encoded, _ = plans[insn.address]
@@ -426,11 +436,17 @@ def _compile_graph(elf_address: int, target_abs: int,
                  "external thunk layout is inconsistent")
         code.extend(_ABS_JUMP + (bias + target).to_bytes(8, "little"))
 
+    suffix_size = 5 if switch_call_frame else 0
+    code.extend(_PADDING[(call_size - len(code) - suffix_size) % 8])
+    continuation = len(code) + suffix_size
     for body in ordered:
         for insn in decoded[body.address]:
             kind, _, target = plans[insn.address]
             off = source_to_output[insn.address]
-            if kind in ("direct", "external-call"):
+            if kind == "return":
+                end = off + len(_DIRECT_RETURN)
+                code[end - 4:end] = _signed(continuation - end, 4)
+            elif kind in ("direct", "external-call"):
                 destination = (stubs.get(target) if kind == "external-call" else
                                source_to_output.get(target, stubs.get(target)))
                 _require(destination is not None, "helper_graph_control_target",
@@ -448,19 +464,27 @@ def _compile_graph(elf_address: int, target_abs: int,
                 _require(field + 4 <= off + insn.size - insn.imm_size,
                          "helper_graph_reference_width", "invalid internal RIP displacement field")
                 code[field:field + 4] = _signed(destination - (off + insn.size), 4)
-    padding = (call_size - len(code)) % 8
-    code.extend(_PADDING[padding])
-    continuation = len(code)
-    code[3:7] = _signed(continuation - 7, 4)
+    if switch_call_frame:
+        # Enter through a CALL immediately before the original continuation.
+        # Even a side exit into shared QEMU sees that exact return PC, and the
+        # matching hardware CALL supplies the return predictor with its target.
+        call_off = len(code)
+        code[1:5] = _signed(call_off - prefix_len, 4)
+        code.extend(b"\xe8" + _signed(prefix_len - (call_off + 5), 4))
+        transfer = "private-call"
+    else:
+        code[3:7] = _signed(continuation - 7, 4)
+        transfer = "direct-return" if switch_direct_return else "synthetic-return"
 
     retained = sum(insn.is_call for insns in decoded.values() for insn in insns)
-    return bytes(code), HelperCallLowering("synthetic-return", len(graph), 0, retained)
+    return bytes(code), HelperCallLowering(transfer, len(graph), 0, retained)
 
 
 def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
            selected_root: bool = False, scalar_tail: bool = False, fixed_point_budget: int = 0,
            preserve_root_frame: bool = False,
-           caller_arguments: tuple[tuple[str, int], ...] = (), helper_tables=()) -> NativeSplice:
+           caller_arguments: tuple[tuple[str, int], ...] = (), helper_tables=(),
+           switch_call_frame: bool = False, switch_direct_return: bool = False, dead_return_regs=()) -> NativeSplice:
     _require(bool(graph) and graph[0] == NativeFrameBody(request.elf_address,
                                                         request.callee_code),
              "helper_graph_origin", "graph root differs from the captured helper")
@@ -477,11 +501,12 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
         from .helper_switch import specialize_helper_switch
 
         _require(bool(caller_arguments), "helper_switch_context", "switch resolution requires caller arguments")
-        result = specialize_helper_switch(graph[0], caller_arguments, helper_tables)
+        result = specialize_helper_switch(graph[0], caller_arguments, helper_tables, dead_return_regs=dead_return_regs)
         # Calls left in the sliced CFG still target shared QEMU functions.
         bias = request.target_abs - request.elf_address
         code, lowering = _compile_graph(result.body.address, bias + result.body.address, len(request.call_bytes),
-                                        (result.body,), shared_references=True)
+                                        (result.body,), shared_references=True, switch_call_frame=switch_call_frame,
+                                        switch_direct_return=switch_direct_return)
         growth = max(0, len(code) - len(request.call_bytes))
         _require(growth <= fixed_point_budget, "helper_growth_budget", "specialized switch exceeds site budget")
         lowering = replace(lowering, resolved_switches=result.resolved_tables,
@@ -506,7 +531,9 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
                         depth=0, frame_chain=children, selected_root=selected_root,
                         call_lowering=lowering, fixed_point_budget=fixed_point_budget,
                         preserve_root_frame=preserve_root_frame, caller_arguments=caller_arguments,
-                        helper_tables=helper_tables)
+                        helper_tables=helper_tables, switch_call_frame=switch_call_frame,
+                        switch_direct_return=switch_direct_return,
+                        dead_return_clears=result.dead_return_clears if helper_tables else ())
 
 
 def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address: int,
@@ -515,7 +542,8 @@ def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address:
                                 fixed_point_budget: int = 0,
                                 preserve_root_frame: bool = False,
                                 specialize_arguments: bool = False, switch_source=None,
-                                helper_tables=()) -> NativeSplice:
+                                helper_tables=(), switch_call_frame: bool = False, switch_direct_return: bool = False,
+                                trim_return_clears: bool = False) -> NativeSplice:
     _verify_bound_site(unit, request, code_address, required_flags=None, allow_ldst=True)
     base = code_address + unit.tc_offset
     from ..decode.x86 import sweep
@@ -535,8 +563,17 @@ def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address:
         helper_tables = read_helper_tables(switch_source)
     switch_refusal = None
     if facts and helper_tables:
+        dead = ()
+        if trim_return_clears:
+            from ..model.native import SWITCH_SCRATCH_REGS
+            from .native_udiv_cleanup import original_continuation_safe
+
+            dead = tuple(reg for reg in SWITCH_SCRATCH_REGS if original_continuation_safe(
+                unit, request, code_address, differing={reg}))
         try:
-            splice = _build(request, graph, **options, caller_arguments=facts, helper_tables=helper_tables)
+            splice = _build(request, graph, **options, caller_arguments=facts, helper_tables=helper_tables,
+                            switch_call_frame=switch_call_frame, switch_direct_return=switch_direct_return,
+                            dead_return_regs=dead)
             _verify_span(unit, request, splice, base, callers, allow_ldst=True)
             return splice
         except NativeInlineError as error:
@@ -576,7 +613,9 @@ def verify_helper_graph_splice_body(request: InlineCall) -> None:
                                 *splice.frame_chain), selected_root=splice.selected_root,
                       scalar_tail=_uses_scalar_tail(splice), fixed_point_budget=splice.fixed_point_budget,
                       preserve_root_frame=splice.preserve_root_frame, caller_arguments=splice.caller_arguments,
-                      helper_tables=splice.helper_tables)
+                      helper_tables=splice.helper_tables, switch_call_frame=splice.switch_call_frame,
+                      switch_direct_return=splice.switch_direct_return,
+                      dead_return_regs=splice.dead_return_clears)
     _require(expected == replace(splice, branches=()), "helper_graph_correspondence",
              "helper graph bytes, source bodies, or relocations differ")
 
@@ -591,6 +630,8 @@ def verify_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address: 
         selected_root=splice.selected_root, scalar_tail=_uses_scalar_tail(splice),
         fixed_point_budget=splice.fixed_point_budget,
         preserve_root_frame=splice.preserve_root_frame, specialize_arguments=bool(splice.caller_arguments),
-        helper_tables=splice.helper_tables)
+        helper_tables=splice.helper_tables, switch_call_frame=splice.switch_call_frame,
+        switch_direct_return=splice.switch_direct_return,
+        trim_return_clears=bool(splice.dead_return_clears))
     _require(expected == replace(splice, branches=()), "helper_graph_correspondence",
              "helper graph differs from the frozen source and original call site")

@@ -688,6 +688,13 @@ def _native_single_splice_error(code, chunk, ctx, tc_abs, physical, page_bits, r
             from ..validate_sym.native_helper_graph import verify_helper_graph_splice_body
 
             verify_helper_graph_splice_body(req)
+            if splice.dead_return_clears:
+                from ..validate_sym.native_udiv_cleanup import continuation_safe
+
+                if (end != offsets(req.continuation_off) or not continuation_safe(
+                        code[:chunk.pool_start_or_none], end, chunk.sites, tc_abs,
+                        ctx.tb_ret_addr, ctx.epilogue_addr, differing=frozenset(splice.dead_return_clears))):
+                    return "published continuation may observe omitted helper register clears"
         elif splice.kind == "frame":
             from ..validate_sym.native_virtual import verify_virtual_splice_body
 

@@ -1,0 +1,65 @@
+--- a/main_compute.c
++++ b/main_compute.c
+@@ -148,19 +148,47 @@
+ static TimerHandle_t xHeartbeatTimer;
+-
++
+ /* --------------------------------------------------------- report points */
+-void vComputeWindowStart( void ) __attribute__( ( naked, noinline, used ) );
+-void vComputeReport1( uint32_t a, uint32_t b, uint32_t c, uint32_t d ) __attribute__( ( naked, noinline, used ) );
+-void vComputeReport2( uint32_t a, uint32_t b, uint32_t c, uint32_t d ) __attribute__( ( naked, noinline, used ) );
+-void vComputeReport3( uint32_t a, uint32_t b, uint32_t c, uint32_t d ) __attribute__( ( naked, noinline, used ) );
+-void vComputeReport4( uint32_t a, uint32_t b, uint32_t c, uint32_t d ) __attribute__( ( naked, noinline, used ) );
+-void vComputeDone( void ) __attribute__( ( naked, noinline, used ) );
+-
++
+-void vComputeWindowStart( void ) { __asm volatile ( "nop\n nop\n bx lr\n" ); }
+-void vComputeReport1( uint32_t a, uint32_t b, uint32_t c, uint32_t d ) { (void)a; (void)b; (void)c; (void)d; __asm volatile ( "nop\n nop\n nop\n nop\n nop\n bx lr\n" ); }
+-void vComputeReport2( uint32_t a, uint32_t b, uint32_t c, uint32_t d ) { (void)a; (void)b; (void)c; (void)d; __asm volatile ( "nop\n nop\n nop\n nop\n nop\n bx lr\n" ); }
+-void vComputeReport3( uint32_t a, uint32_t b, uint32_t c, uint32_t d ) { (void)a; (void)b; (void)c; (void)d; __asm volatile ( "nop\n nop\n nop\n nop\n nop\n bx lr\n" ); }
+-void vComputeReport4( uint32_t a, uint32_t b, uint32_t c, uint32_t d ) { (void)a; (void)b; (void)c; (void)d; __asm volatile ( "nop\n nop\n nop\n nop\n nop\n bx lr\n" ); }
+-void vComputeDone( void ) { __asm volatile ( "nop\n nop\n 1: b 1b\n" ); }
++static uint32_t report_words[16];
++static void semihost(unsigned op, const void *p) {
++    register unsigned r0 asm("r0") = op;
++    register const void *r1 asm("r1") = p;
++    asm volatile ("bkpt 0xab" : "+r"(r0), "+r"(r1) :: "memory","cc");
++}
++void vComputeWindowStart(void) { semihost(4, "START\n"); }
++void vComputeReport1(uint32_t a,uint32_t b,uint32_t c,uint32_t d) {
++ report_words[0]=a;
++ report_words[1]=b;
++ report_words[2]=c;
++ report_words[3]=d;
++}
++void vComputeReport2(uint32_t a,uint32_t b,uint32_t c,uint32_t d) {
++ report_words[4]=a;
++ report_words[5]=b;
++ report_words[6]=c;
++ report_words[7]=d;
++}
++void vComputeReport3(uint32_t a,uint32_t b,uint32_t c,uint32_t d) {
++ report_words[8]=a;
++ report_words[9]=b;
++ report_words[10]=c;
++ report_words[11]=d;
++}
++void vComputeReport4(uint32_t a,uint32_t b,uint32_t c,uint32_t d) {
++ report_words[12]=a;
++ report_words[13]=b;
++ report_words[14]=c;
++ report_words[15]=d;
++}
+-
++
++void vComputeDone(void) {
++    static char buf[131];
++    semihost(4, "DONE\n");
++    for(unsigned i=0;i<128;i++) buf[i]="0123456789abcdef"[(report_words[i/8]>>(28-4*(i%8)))&15];
++    buf[128]='\n';
++    semihost(4,buf);
++    semihost(0x18,(void*)0x20026);
++    for(;;){}
++}
+ /* ------------------------------------------------------------- checksums */
+ static uint32_t ulCrc32Table[ 256 ];

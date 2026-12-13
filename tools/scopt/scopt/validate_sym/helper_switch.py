@@ -23,6 +23,7 @@ class SwitchResult:
     resolved_tables: int
     folded_branches: int
     shared_exits: int
+    dead_return_clears: tuple[str, ...] = ()
 
 
 # A passthrough instruction may kill tracked values; it never generates facts
@@ -144,7 +145,36 @@ class _Step:
     literal: int | None = None
 
 
-def specialize_helper_switch(root, caller_arguments, tables):
+def _dead_return_clears(pcs, detail, steps, dead):
+    """Use caller liveness only in uninterrupted XOR-zero / RET suffixes.
+
+    Keep the final XOR so the flags match on every entry into the suffix.
+    """
+    removed = {}
+    if not dead:
+        return removed
+    suffix = set()
+    for pc in sorted(pcs, reverse=True):
+        insn = detail[pc]
+        if steps[pc].kind != "copy" or insn.mnemonic != "xor" or len(insn.operands) != 2:
+            continue
+        dst, src = insn.operands
+        if dst.type != X.X86_OP_REG or src.type != X.X86_OP_REG or dst.reg != src.reg:
+            continue
+        reg = reg_family(insn.reg_name(dst.reg))
+        following, = steps[pc].edges
+        if reg is None or reg[1] not in (4, 8):
+            continue
+        if following in suffix:
+            if reg[0] in dead:
+                removed[pc] = reg[0]
+        elif steps[following].kind != "ret":
+            continue
+        suffix.add(pc)
+    return removed
+
+
+def specialize_helper_switch(root, caller_arguments, tables, *, dead_return_regs=()):
     """Return a compact, relocatable helper with resolved private switch edges."""
     source = sweep(root.code, root.address)
     if not tables or not caller_arguments or not tiles(source, root.address, root.address + len(root.code)):
@@ -263,9 +293,12 @@ def specialize_helper_switch(root, caller_arguments, tables):
                                                    for op in d.operands)
                 and _dead_before_observation(i.end, {"flags"}, detail, steps)):
             removed.add(pc)
+    dead_clears = _dead_return_clears(reachable, detail, steps, dead_return_regs)
+    removed.update(dead_clears)
     body = _emit(root, insns, steps, reachable, removed)
     return SwitchResult(body, resolved, sum(steps[pc].kind == "fold" for pc in reachable),
-                        sum(steps[pc].kind == "shared" for pc in reachable))
+                        sum(steps[pc].kind == "shared" for pc in reachable),
+                        tuple(sorted(set(dead_clears.values()))))
 
 
 def _dead_before_observation(pc, live, detail, steps):

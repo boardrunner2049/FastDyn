@@ -23,6 +23,7 @@ GUARDED_UDIV_KINDS = frozenset((UDIV_KIND, UDIV_CLEANUP_KIND, UDIV_29_KIND, UDIV
 UDIV_KINDS = GUARDED_UDIV_KINDS | FULL_UDIV_KINDS
 HELPER_GRAPH_KIND = "trusted-helper-graph"
 SYSV_INTEGER_ARGUMENTS = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
+SWITCH_SCRATCH_REGS = frozenset((*SYSV_INTEGER_ARGUMENTS, "r10", "r11"))
 # QEMU TCG u32 (env, u32, u32) on the admitted x86-64 SysV host.
 UDIV_TYPEMASK = 2 | (6 << 3) | (2 << 6) | (2 << 9)
 
@@ -156,6 +157,9 @@ class NativeSplice:
     preserve_root_frame: bool = False
     caller_arguments: tuple[tuple[str, int], ...] = ()
     helper_tables: tuple[HelperJumpTable, ...] = ()
+    switch_call_frame: bool = False
+    switch_direct_return: bool = False
+    dead_return_clears: tuple[str, ...] = ()
 
     @property
     def physical_start(self) -> int:
@@ -197,6 +201,12 @@ class NativeSplice:
             doc["preserve_root_frame"] = True
         if self.helper_tables:
             doc["helper_tables"] = [table.to_json() for table in self.helper_tables]
+        if self.switch_call_frame:
+            doc["switch_call_frame"] = True
+        if self.switch_direct_return:
+            doc["switch_direct_return"] = True
+        if self.dead_return_clears:
+            doc["dead_return_clears"] = list(self.dead_return_clears)
         if self.caller_arguments:
             doc["caller_arguments"] = [list(item) for item in self.caller_arguments]
         if self.fixed_point_budget:
@@ -284,7 +294,15 @@ class InlineCall:
             fixed_point_budget=splice_doc.get("fixed_point_budget", 0),
             preserve_root_frame=splice_doc.get("preserve_root_frame", False),
             helper_tables=tables,
+            dead_return_clears=tuple(splice_doc.get("dead_return_clears", ())),
+            switch_call_frame=splice_doc.get("switch_call_frame", False),
+            switch_direct_return=splice_doc.get("switch_direct_return", False),
             caller_arguments=tuple(tuple(item) for item in splice_doc.get("caller_arguments", ())))
+        if splice is not None and splice.dead_return_clears:
+            regs = splice.dead_return_clears
+            if (not splice.helper_tables or any(reg not in SWITCH_SCRATCH_REGS for reg in regs)
+                    or regs != tuple(sorted(set(regs)))):
+                raise ValueError("invalid helper return clear registers")
         if splice is not None and splice.caller_arguments:
             facts = splice.caller_arguments
             if (not splice.fixed_point_budget
@@ -295,6 +313,12 @@ class InlineCall:
         if splice is not None and (type(splice.preserve_root_frame) is not bool
                 or splice.preserve_root_frame and not splice.selected_root):
             raise ValueError("invalid preserved root frame")
+        if splice is not None and (type(splice.switch_call_frame) is not bool
+                or splice.switch_call_frame and not splice.helper_tables):
+            raise ValueError("switch call frame requires a resolved helper table")
+        if splice is not None and (type(splice.switch_direct_return) is not bool or
+                splice.switch_direct_return and (not splice.helper_tables or splice.switch_call_frame)):
+            raise ValueError("direct return requires a switch with a synthetic frame")
         if splice is not None and (type(splice.fixed_point_budget) is not int
                 or splice.fixed_point_budget < 0
                 or splice.fixed_point_budget and not splice.selected_root):

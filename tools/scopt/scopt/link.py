@@ -1577,6 +1577,8 @@ class FirmwareMemberLink:
     #: slots that B3 registered and this pre-B3 copy does not have.
     skip_slots: int = 0
     patches: tuple[FirmwareMemberPatch, ...] = ()
+    # (conditional rel32 field, linked goto_tb field) pairs after placement.
+    threaded_conditions: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1886,13 +1888,29 @@ class NativeLinkerV2:
         # metadata and would defeat the defining property of this pass.
         # Member descriptors only pad each member to MEMBER_CODE_ALIGN; the
         # writer fills the padding with NOPs.
+        routes = {}
+        requested_reads = {i for i, member in enumerate(plan.members) if getattr(member, "forward_read", False)}
+        if requested_reads:
+            from .analysis.envlayout import envlayout_for_runtime
+            from .analysis.firmware_read_forward import read_routes
+
+            layout = envlayout_for_runtime(self.snap.runtime)["layout"]
+            discovered = read_routes(plan, by_uid, lambda uid: unit_exits(by_uid[uid]), layout, ca)
+            for i in requested_reads:
+                route = discovered.get(i)
+                if route is None or any(effective[j].code != by_uid[plan.members[j].source_uid].code
+                                        for j in (i, route.fall.member, route.taken.member)):
+                    raise LinkError("private_read_forwarding", "native read path changed", plan.members[i].source_uid)
+                routes[i] = route
         tc_offsets: list[int] = []
         at = code_start
-        for source in effective:
+        for i, source in enumerate(effective):
             if member_descriptors:
                 at = round_up(at, MEMBER_CODE_ALIGN)
             tc_offsets.append(at)
             at += source.tc_size
+            if i in routes:
+                at += routes[i].size
         search_offsets: list[int] = []
         if plan.trusted:
             search_offsets = [at] * len(effective)
@@ -1914,6 +1932,7 @@ class NativeLinkerV2:
             # renumbers the fallback, so look up original IDs on that source.
             exits = {x.id: x for x in unit_exits(by_uid[member.source_uid])}
             patched: list[tuple[str, int, int]] = []
+            threaded: list[tuple[int, int]] = []
             for edge in plan.edges:
                 if edge.source_member != i or edge.target_member is None:
                     continue
@@ -1940,6 +1959,24 @@ class NativeLinkerV2:
                                     f"firmware edge {source.uid}+{field:#x}", source.uid)
                 struct.pack_into("<i", code, field, disp)
                 patched.append((edge.exit_id, field, edge.target_member))
+                if getattr(edge, "threaded_conditions", ()):
+                    from .analysis.firmware_branch_threading import condition_fields, thread_condition
+
+                    allowed = condition_fields(source, exit_, ca) if plan.trusted and (
+                        edge.kind == "branch" and not edge.guarded and exit_ is not None) else ()
+                    for condition in edge.threaded_conditions:
+                        if condition not in allowed:
+                            raise LinkError("private_branch_thread", "unverified conditional", source.uid)
+                        try:
+                            thread_condition(code, condition, field)
+                        except ValueError as exc:
+                            raise LinkError("private_branch_thread", str(exc), source.uid) from exc
+                        threaded.append((condition, field))
+            if i in routes:
+                try:
+                    routes[i].emit(code, tc_offsets[i], tc_offsets)
+                except ValueError as exc:
+                    raise LinkError("private_read_forwarding", str(exc), source.uid) from exc
             member_links.append(FirmwareMemberLink(
                 member.source_uid, member.inline_context,
                 member_tb, tc_offsets[i], len(code), search_offsets[i],
@@ -1947,7 +1984,7 @@ class NativeLinkerV2:
                 b"\0" * self.header.tb_size, bytes(code),
                 b"" if plan.trusted else source.search,
                 member.source_hash, source.vaddrs[0],
-                tuple(patched), source, patches=member.patches))
+                tuple(patched), source, patches=member.patches, threaded_conditions=tuple(threaded)))
         return tuple(member_links), at
 
     def effective_units(self, units: Iterable[TBUnit]) -> tuple[dict[str, TBUnit],

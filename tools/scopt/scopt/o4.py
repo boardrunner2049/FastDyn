@@ -185,6 +185,13 @@ def _knobs():
     for name in ("private_member_cleanup", "private_member_layout"):
         k[(fw, name)] = _inc("bundle", "O4.md#private-firmware-members: specialize and place "
                              "private copies after region admission", params={name: True}, arm="O4-r6")
+    k[(fw, "private_branch_threading")] = _inc(
+        "default", "O4.md#private-firmware-members: redirect a private Jcc directly to its existing "
+        "internal branch destination. The isolated CRC loop improved, and the complete "
+        "Packet screening interval includes parity.", params={"private_branch_threading": False})
+    k[(fw, "private_read_forwarding")] = _inc(
+        "default", "O4.md#private-firmware-members: opt-in reuse of the existing read translation "
+        "across a private conditional edge", params={"private_read_forwarding": False})
     k[(fw, "nested")] = _inc("default", f"{_IN}: exhaustive always expands nested calls "
                              "recursively (expand_nested=True, depth 5 / 5 / 5; 7,052 / 1,228 / "
                              "1,470 members in A5's regions)")
@@ -272,6 +279,15 @@ def _knobs():
     k[(hi, "trusted_helper_switches")] = _inc(
         "default", "O4.md#helper-switch-resolution: opt-in ELF jump table resolution",
         params={"trusted_helper_switches": False})
+    k[(hi, "trusted_trim_return_clears")] = _inc(
+        "default", "O4.md#helper-switch-resolution: opt-in dead register clears at private returns",
+        params={"trusted_trim_return_clears": False})
+    k[(hi, "trusted_switch_call_frame")] = _inc(
+        "default", "O4.md#helper-switch-resolution: opt-in matched CALL/RET for framed switch roots",
+        params={"trusted_switch_call_frame": False})
+    k[(hi, "trusted_switch_direct_return")] = _inc(
+        "default", "O4.md#helper-switch-resolution: opt-in private return with a proven stack slot",
+        params={"trusted_switch_direct_return": False})
     k[(hi, "trusted_caller_arguments")] = _inc(
         "default", "O4.md#caller-argument-specialization: opt-in specialization of a private helper root",
         params={"trusted_caller_arguments": False})

@@ -56,20 +56,23 @@ def recover(artifact: Path, host_pc: int | None, native_offset: int | None,
                    f"{doc['status']}: native offset 0x{offset:x}")
         raise click.exceptions.Exit(1)
     origin = dict(matches[0])
-    source_offset = offset - origin["private_offset"]
+    member_offset = offset - origin["private_offset"]
+    generated = member_offset >= origin.get("source_size", origin["size"])
+    source_offset = None if generated else member_offset
     record = next((rec for rec in sc.records if rec is not None and
                    rec.tb_offset == origin["source_tb_offset"]), None)
-    doc = {"status": "recovered", "artifact": str(path),
+    doc = {"status": "generated" if generated else "recovered", "artifact": str(path),
            "directory_version": directory.directory_version,
            "trusted": directory.trusted, "artifact_id8": directory.artifact_id8.hex(),
            "native_offset": offset, "host_pc": sc.header.code_address + offset,
            **origin, "source_offset": source_offset,
-           "source_native_offset": None if record is None else record.tc_offset + source_offset,
+           "source_native_offset": None if record is None or generated else record.tc_offset + member_offset,
            "source_guest_pc": None if record is None else record.pc}
     if as_json:
         click.echo(json.dumps(doc, sort_keys=True))
     else:
+        position = f"generated member+0x{member_offset:x}" if generated else f"source+0x{member_offset:x}"
         click.echo(
             f"region={doc['region_index']} member={doc['member_index']} "
             f"context={doc['context_id8']} source_tb=0x{doc['source_tb_offset']:x} "
-            f"source+0x{source_offset:x}")
+            f"{position}")

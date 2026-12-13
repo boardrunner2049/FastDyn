@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import replace
 from struct import pack
 
+from .analysis.firmware_branch_threading import condition_fields, thread_condition
 from .canon import canonical_json, sha256_id
 from .decode.x86 import sweep
 from .formats.region_v1 import unit_exits
@@ -153,6 +154,16 @@ def _preimage(region, member, source, base, public_record):
             return None
         code[field:field + 4] = pack("<i", disp)
         protected.update(range(field - 1, field + 4))
+    for condition, slot in member.threaded_conditions:
+        candidates = [e for e in exits.values() if e.insn_offset == slot]
+        if (len(candidates) != 1 or condition not in condition_fields(source, candidates[0], base)
+                or slot not in {field for _, field, _ in member.patched_edges}):
+            return None
+        try:
+            thread_condition(code, condition, slot)
+        except ValueError:
+            return None
+        protected.update(range(condition - 2, condition + 4))
     if code != member.code:
         return None
     return replace(linked, body=member.code + member.search, record=public_record.to_bytes()), protected

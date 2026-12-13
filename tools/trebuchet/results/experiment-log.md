@@ -104,6 +104,13 @@ The throughput endpoint is completed callbacks per active host second at a fixed
 | Dec 3 | Cortex-M4F stack-return proof | The conservative pending-save model preserved the 2,448,791 matched upper bound. Filtering real incoming TB keys for LSPACT clear raised it to **3,681,599 (4.91%)** across 644 caller/continuation pairs. The guest checked the two-argument sum-of-squares at its actual addresses. These are offline coverage bounds, with no lookup removal deployed from this screen. [Modes, examples and sample attribution](2026-12-03-arducopter-stack-return-proofs.md#cortex-m4f-stack-effects) |
 | Dec 3 | Potential elimination of a repeated NZCV flag rebuild, ID 15 | Among 3,864 native calls, only three physical records contained two calls dominated by the first. All three represented the same pair of guest sites. The second call had 6,160 training hits, at most **0.028%** of all recorded NZCV calls. Eight intervening native calls need additional effect proofs. Left the existing rebuild in place. [Coverage and intervening operations](2026-12-03-arducopter-nzcv.md) |
 
+## FreeRTOS Packet helper fixed point
+
+| Date | Experiment | Result over the matched reference |
+|---|---|---|
+| Dec 13 | Full scopt O4-r7 with host inlining disabled, switch specialization, three return/epilogue variants, private branch threading, and flag rebuild diagnostics | Default inlining covered 0.15% of training calls. Nine additional switch sites reached the timing window. Restoring a native CALL recovered 2.60% vs the synthetic return. No helper-frame variant beat r7 on the guest workload. [Measurements and admission reasons](2026-12-13-packet-helper-throughput.md#why-the-helper-fixed-point-gained-so-little) |
+| Dec 13 | Private halfword read translation across inlined firmware blocks | Six continuations in three CRC contexts. Full O4 gained **1.28% [0.84%, 1.54%]** across three final inputs on the reference runtime and **1.04% [0.67%, 1.17%]** versus identical layout with the second lookup restored. [Measurements and controls](2026-12-13-packet-helper-throughput.md#what-improved-throughput) |
+
 ### Earlier campaigns
 
 | Campaign | What was tried and measured |

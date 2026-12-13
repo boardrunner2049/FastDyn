@@ -456,6 +456,11 @@ translation context, and fall back to the original lookup path on mismatch.
 - Trusted runtime entry uses a load-time first-match index from public source TB to
   private region. `QEMU_SC_V7_EXPERIMENT=linear-source-scan` is a diagnostic ablation
   that reproduces the rejected nested linear lookup; it is not a production policy.
+- `private_read_forwarding` reuses the existing TLB read hit when two private
+  successors immediately read the same guest halfword. The original miss path
+  still performs both lookups. `O4-private-reads` enables it for matched native
+  code. `private_branch_threading` independently threads captured conditional
+  jumps through unconditional internal slots. Both options default to false.
 - `private_member_cleanup` applies context-specific constant propagation, branch
   folding and dead-operation cleanup to admitted private copies. For example,
   a known load and its adjacent zero-extension can become a single immediate move.

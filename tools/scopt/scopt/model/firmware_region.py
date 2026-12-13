@@ -92,6 +92,7 @@ class FirmwareRegionMember:
     inline_context: tuple[str, ...]
     role: Literal["caller", "callee", "continuation"]
     patches: tuple[FirmwareMemberPatch, ...] = ()
+    forward_read: bool = False
 
     @property
     def identity(self) -> tuple[str, tuple[str, ...]]:
@@ -101,6 +102,8 @@ class FirmwareRegionMember:
         row = {"source_uid": self.source_uid, "source_hash": self.source_hash,
                "source_key": _key(self.source_key),
                "inline_context": list(self.inline_context), "role": self.role}
+        if self.forward_read:
+            row["forward_read"] = True
         if self.patches:
             row["patches"] = [patch.to_json() for patch in self.patches]
         return row
@@ -115,12 +118,14 @@ class FirmwareRegionEdge:
     guest_target: int | None
     guarded: bool = False
     refusal_reason: str | None = None
+    threaded_conditions: tuple[int, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         return {"source_member": self.source_member, "exit_id": self.exit_id,
                 "kind": self.kind, "target_member": self.target_member,
                 "guest_target": None if self.guest_target is None else hex(self.guest_target),
-                "guarded": self.guarded, "refusal_reason": self.refusal_reason}
+                "guarded": self.guarded, "refusal_reason": self.refusal_reason,
+                **({"threaded_conditions": list(self.threaded_conditions)} if self.threaded_conditions else {})}
 
 
 @dataclass(frozen=True, slots=True)

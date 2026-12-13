@@ -58,6 +58,9 @@ _DEFAULTS = {
     "trusted_preserve_root_frame": False,
     "trusted_caller_arguments": False,
     "trusted_helper_switches": False,
+    "trusted_switch_call_frame": False,
+    "trusted_switch_direct_return": False,
+    "trusted_trim_return_clears": False,
     # Keep exact dispatcher tails visible to the subsequent B3 stage.
     "preserve_chaining": False,
     "trusted_inline_growth_budget": 0,
@@ -332,6 +335,18 @@ class HostInline:
         if type(switches) is not bool or switches and not caller_arguments:
             return PassResult(Outcome.FAILED, "invalid_params",
                               "trusted_helper_switches requires trusted_caller_arguments")
+        trim = params.get("trusted_trim_return_clears", False)
+        if type(trim) is not bool or trim and not switches:
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "trusted_trim_return_clears requires trusted_helper_switches")
+        call_frame = params.get("trusted_switch_call_frame", False)
+        if type(call_frame) is not bool or call_frame and not switches:
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "trusted_switch_call_frame requires trusted_helper_switches")
+        direct_return = params.get("trusted_switch_direct_return", False)
+        if type(direct_return) is not bool or direct_return and (not switches or call_frame):
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "trusted_switch_direct_return requires switch resolution with a synthetic frame")
         trusted_graph_limit = params.get("trusted_max_source_graph_bytes", 0)
         if type(trusted_graph_limit) is not int or trusted_graph_limit < 0:
             return PassResult(Outcome.FAILED, "invalid_params",
