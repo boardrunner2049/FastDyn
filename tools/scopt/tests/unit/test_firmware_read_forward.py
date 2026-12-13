@@ -182,6 +182,9 @@ def test_packaged_read_pipeline_runs_full_o4_preflight():
     base, reads = (load_pipeline(PIPELINES_DIR / f"{name}.toml")
                    for name in ("O4-r7", "O4-private-reads"))
     assert is_o4_pipeline(reads)
+    frozen = load_pipeline(PIPELINES_DIR / "O4-r8.toml")
+    assert (frozen.passes, frozen.fixed_point, frozen.allowed_capabilities) == (
+        reads.passes, reads.fixed_point, reads.allowed_capabilities)
     assert reads.allowed_capabilities == base.allowed_capabilities
     for before, after in zip(base.passes, reads.passes, strict=True):
         change = {"private_read_forwarding": True} if before.name == "firmware-inline" else {}

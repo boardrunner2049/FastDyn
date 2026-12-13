@@ -110,6 +110,7 @@ The throughput endpoint is completed callbacks per active host second at a fixed
 |---|---|---|
 | Dec 13 | Full scopt O4-r7 with host inlining disabled, switch specialization, three return/epilogue variants, private branch threading, and flag rebuild diagnostics | Default inlining covered 0.15% of training calls. Nine additional switch sites reached the timing window. Restoring a native CALL recovered 2.60% vs the synthetic return. No helper-frame variant beat r7 on the guest workload. [Measurements and admission reasons](2026-12-13-packet-helper-throughput.md#why-the-helper-fixed-point-gained-so-little) |
 | Dec 13 | Private halfword read translation across inlined firmware blocks | Six continuations in three CRC contexts. Full O4 gained **1.28% [0.84%, 1.54%]** across three final inputs on the reference runtime and **1.04% [0.67%, 1.17%]** versus identical layout with the second lookup restored. [Measurements and controls](2026-12-13-packet-helper-throughput.md#what-improved-throughput) |
+| Dec 13 | Linked LLVM helper catalog, same private read pass | An initial 12 blocks gave +0.84% [−0.32%, +1.29%]. An independent 24 blocks gave **+1.27% [1.01%, 1.64%]** and **+1.48% [1.13%, 1.96%]** vs identical layout. Kernbench and Libbench compiled to identical caches. Enabled the pass in O4-r8. [Catalog comparison](2026-12-13-packet-helper-throughput.md#with-the-llvm-helper-catalog-enabled) |
 
 ### Earlier campaigns
 
