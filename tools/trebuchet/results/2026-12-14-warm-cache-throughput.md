@@ -1,9 +1,13 @@
 # scopt O4 versus ordinary warm FastDyn
 
-O4 improved fixed-work throughput over ordinary warm by 23.83% on FreeRTOS Packet, 23.14% on Kernbench and 49.22% on Libbench. Each comparison used a separately trained ordinary cache, identical firmware on both sides, and the same Cortex-M3 catalog-equipped QEMU executable. These comparisons evaluate the published O4 candidate directly. A selector choosing the ordinary cache would give parity.
+Default O4 lost 0.89% to ordinary warm on the original plugin-instrumented Compute benchmark. Omitting the private firmware regions recovered a **12.14% gain over ordinary warm**, with all public TB chains and helper inlines preserved. Default O4 already won on five other measured configurations. Each comparison used a separately trained ordinary cache, identical firmware on both sides, and the same Cortex-M3 catalog-equipped QEMU executable. These measurements time the generated candidate directly. Selecting the ordinary cache would give parity.
 
 | Workload | Candidate | Reference | Throughput gain | Paired 95% interval | Blocks |
 |---|---|---|---:|---:|---:|
+| Compute with FastDyn plugin | Default O4 | Ordinary warm | −0.89% | −1.50% to −0.55% | 8 |
+| Compute with FastDyn plugin | O4 with public TBs | Ordinary warm | **12.14%** | **11.97% to 13.10%** | 10 |
+| Fwbench | Default O4 | Ordinary warm | 6.33% | 5.60% to 6.98% | 8 |
+| Algobench | Default O4 | Ordinary warm | 16.31% | 15.90% to 16.71% | 8 |
 | Packet | O4 | Ordinary warm | 23.83% | 23.46% to 24.16% | 10 |
 | Kernbench | O4 | Ordinary warm | 23.14% | 22.30% to 24.00% | 12 |
 | Libbench | O4 | Ordinary warm | 49.22% | 48.61% to 50.41% | 12 |
@@ -14,6 +18,16 @@ O4 improved fixed-work throughput over ordinary warm by 23.83% on FreeRTOS Packe
 | Libbench | O4 with private regions enabled | Same O4 cache using public TBs | −6.33% | −6.93% to −3.38% | 12 |
 
 Each block runs the same three final inputs on every arm in balanced order. The denominator is the time between the guest's START and DONE markers. Each timed run reproduced all 16 stock-QEMU result words for its input. The table reports the median ratio of the three-input block times with a percentile interval from resampling whole blocks. [Block sums](2026-12-14-warm-cache-blocks.csv)
+
+## Why Compute regressed
+
+Compute ran a plugin-instrumented firmware with SHA-256 prefix `0ece0a4941a3`. The two compiler receipts contain the same three helper inlines, six return specializations, 104 return-chain edits, and 148 static-chain edits. Their native-stage output snapshot is identical. The default compiler also emitted 33 private firmware regions. The comparison build omitted just the final `firmware-inline` stage and physically emitted the optimized public TBs. The production command `scopt optimize -O4 --disable firmware-inline` reproduced the measured cache byte for byte (SHA-256 `838155a96f1fe0c69f5b0e124a9f73c9f3d65ccb0fc279e0ec41a72faaf3817a`). It added no hot-path test. On three separate screening inputs, the public build improved throughput **15.85% [14.93%, 16.54%]** over default O4. The direct 12.14% comparison used three independent final inputs. These are two different comparisons.
+
+The 33 regions contained 1,965 private copies of 580 distinct source TBs. An additional experiment bypassed region entry on the **identical full O4 file**. Throughput increased **2.13% [1.58%, 2.74%]** on screening inputs. On one input, the runtime's trusted-TB-chain probes between the guest markers fell from 818,892 to 1,404 and private region entries fell from 1,010 to zero. Physically emitting the public-only cache gained more than this routing switch. The measurements do not attribute the entire 15.85% difference to lookup removal or to instruction-cache misses.
+
+We also tested a compiler correction that priced existing public lookup chains and recoverable private exits. The original model treated 32 of 33 chosen regions as unchainable even though the linker gave all 33 private descriptors and produced 284 armable exit slots. The revised model agreed with the linker on all 36 regions it chose. It nevertheless sent execution into private code far more often and lost **3.08% [2.54%, 3.79%]** against default O4 on the screening inputs. Correctly predicting which branches can chain does not predict how long the resulting code takes. We kept this model out of the production preset.
+
+The Compute, Fwbench and Algobench runs exposed a separate startup failure on this catalog-equipped FastDyn binary. Cached native code included the absolute address of a plugin callback. Even with ASLR disabled, some fresh processes mapped the plugin elsewhere. For the final measurements the runner paused QEMU before guest entry, checked the actual plugin mapping and started the guest only when it matched the capture. All measured processes ran the guest on the assigned CPU. The timing numbers characterize compatible deployments. They exclude failed placements and startup time.
 
 ## Where the gains came from
 

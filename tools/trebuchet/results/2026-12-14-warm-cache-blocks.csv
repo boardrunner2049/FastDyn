@@ -175,3 +175,143 @@ Libbench,ordinary restore setting,11,ordinary immutable,2324038522
 Libbench,ordinary restore setting,12,O4,1580132996
 Libbench,ordinary restore setting,12,ordinary warm,2347138062
 Libbench,ordinary restore setting,12,ordinary immutable,2351913913
+Compute (plugin),"ordinary warm, O4",1,O4,3411232902
+Compute (plugin),"ordinary warm, O4",1,ordinary warm,3360100584
+Compute (plugin),"ordinary warm, O4",2,O4,3388687909
+Compute (plugin),"ordinary warm, O4",2,ordinary warm,3360783041
+Compute (plugin),"ordinary warm, O4",3,O4,3370636527
+Compute (plugin),"ordinary warm, O4",3,ordinary warm,3351963779
+Compute (plugin),"ordinary warm, O4",4,O4,3698251212
+Compute (plugin),"ordinary warm, O4",4,ordinary warm,3484314344
+Compute (plugin),"ordinary warm, O4",5,O4,3379020993
+Compute (plugin),"ordinary warm, O4",5,ordinary warm,3347576749
+Compute (plugin),"ordinary warm, O4",6,O4,3387999369
+Compute (plugin),"ordinary warm, O4",6,ordinary warm,3355769628
+Compute (plugin),"ordinary warm, O4",7,O4,3491161917
+Compute (plugin),"ordinary warm, O4",7,ordinary warm,3702489213
+Compute (plugin),"ordinary warm, O4",8,O4,3422247243
+Compute (plugin),"ordinary warm, O4",8,ordinary warm,3393142833
+Compute (plugin),"ordinary warm, public TBs",1,O4 with public TBs,2994497896
+Compute (plugin),"ordinary warm, public TBs",1,ordinary warm,3386814531
+Compute (plugin),"ordinary warm, public TBs",2,O4 with public TBs,3014642437
+Compute (plugin),"ordinary warm, public TBs",2,ordinary warm,3383666127
+Compute (plugin),"ordinary warm, public TBs",3,O4 with public TBs,2960265667
+Compute (plugin),"ordinary warm, public TBs",3,ordinary warm,3348578954
+Compute (plugin),"ordinary warm, public TBs",4,O4 with public TBs,2997088437
+Compute (plugin),"ordinary warm, public TBs",4,ordinary warm,3339294293
+Compute (plugin),"ordinary warm, public TBs",5,O4 with public TBs,2996300490
+Compute (plugin),"ordinary warm, public TBs",5,ordinary warm,3352721573
+Compute (plugin),"ordinary warm, public TBs",6,O4 with public TBs,2995869326
+Compute (plugin),"ordinary warm, public TBs",6,ordinary warm,3388666906
+Compute (plugin),"ordinary warm, public TBs",7,O4 with public TBs,3001493299
+Compute (plugin),"ordinary warm, public TBs",7,ordinary warm,3382378907
+Compute (plugin),"ordinary warm, public TBs",8,O4 with public TBs,2986917413
+Compute (plugin),"ordinary warm, public TBs",8,ordinary warm,3344833678
+Compute (plugin),"ordinary warm, public TBs",9,O4 with public TBs,2972111366
+Compute (plugin),"ordinary warm, public TBs",9,ordinary warm,3329998910
+Compute (plugin),"ordinary warm, public TBs",10,O4 with public TBs,2976979008
+Compute (plugin),"ordinary warm, public TBs",10,ordinary warm,3334355441
+Fwbench,"ordinary warm, O4",1,O4,3341995086
+Fwbench,"ordinary warm, O4",1,ordinary warm,3539937613
+Fwbench,"ordinary warm, O4",2,O4,3320502992
+Fwbench,"ordinary warm, O4",2,ordinary warm,3552212779
+Fwbench,"ordinary warm, O4",3,O4,3317152944
+Fwbench,"ordinary warm, O4",3,ordinary warm,3530777480
+Fwbench,"ordinary warm, O4",4,O4,3303456286
+Fwbench,"ordinary warm, O4",4,ordinary warm,3512317094
+Fwbench,"ordinary warm, O4",5,O4,3317256112
+Fwbench,"ordinary warm, O4",5,ordinary warm,3527749294
+Fwbench,"ordinary warm, O4",6,O4,3312955895
+Fwbench,"ordinary warm, O4",6,ordinary warm,3488106612
+Fwbench,"ordinary warm, O4",7,O4,3308738298
+Fwbench,"ordinary warm, O4",7,ordinary warm,3491168202
+Fwbench,"ordinary warm, O4",8,O4,3287807229
+Fwbench,"ordinary warm, O4",8,ordinary warm,3521380121
+Algobench,"ordinary warm, O4",1,O4,2497844359
+Algobench,"ordinary warm, O4",1,ordinary warm,2908344322
+Algobench,"ordinary warm, O4",2,O4,2478893818
+Algobench,"ordinary warm, O4",2,ordinary warm,2913035256
+Algobench,"ordinary warm, O4",3,O4,2466590589
+Algobench,"ordinary warm, O4",3,ordinary warm,2878682370
+Algobench,"ordinary warm, O4",4,O4,2481890632
+Algobench,"ordinary warm, O4",4,ordinary warm,2876408379
+Algobench,"ordinary warm, O4",5,O4,2491908861
+Algobench,"ordinary warm, O4",5,ordinary warm,2880187581
+Algobench,"ordinary warm, O4",6,O4,2473442954
+Algobench,"ordinary warm, O4",6,ordinary warm,2872377436
+Algobench,"ordinary warm, O4",7,O4,2467400773
+Algobench,"ordinary warm, O4",7,ordinary warm,2866609938
+Algobench,"ordinary warm, O4",8,O4,2490326580
+Algobench,"ordinary warm, O4",8,ordinary warm,2901119551
+Compute (plugin),"private region routing, held-out inputs",1,o4,3065781608
+Compute (plugin),"private region routing, held-out inputs",1,price2,3162668016
+Compute (plugin),"private region routing, held-out inputs",1,public,2643334965
+Compute (plugin),"private region routing, held-out inputs",2,o4,2995005461
+Compute (plugin),"private region routing, held-out inputs",2,price2,3112227068
+Compute (plugin),"private region routing, held-out inputs",2,public,2610214403
+Compute (plugin),"private region routing, held-out inputs",3,o4,3005739835
+Compute (plugin),"private region routing, held-out inputs",3,price2,3124973877
+Compute (plugin),"private region routing, held-out inputs",3,public,2594275227
+Compute (plugin),"private region routing, held-out inputs",4,o4,3367922402
+Compute (plugin),"private region routing, held-out inputs",4,price2,3574719879
+Compute (plugin),"private region routing, held-out inputs",4,public,2858839949
+Compute (plugin),"private region routing, held-out inputs",5,o4,3156642195
+Compute (plugin),"private region routing, held-out inputs",5,price2,3246592841
+Compute (plugin),"private region routing, held-out inputs",5,public,2758923776
+Compute (plugin),"private region routing, held-out inputs",6,o4,3046319147
+Compute (plugin),"private region routing, held-out inputs",6,price2,3097048146
+Compute (plugin),"private region routing, held-out inputs",6,public,2594483734
+Compute (plugin),"private region routing, held-out inputs",7,o4,3025459831
+Compute (plugin),"private region routing, held-out inputs",7,price2,3113633072
+Compute (plugin),"private region routing, held-out inputs",7,public,2625087408
+Compute (plugin),"private region routing, held-out inputs",8,o4,3054281919
+Compute (plugin),"private region routing, held-out inputs",8,price2,3126690770
+Compute (plugin),"private region routing, held-out inputs",8,public,2636566472
+Compute (plugin),"private region routing, held-out inputs",9,o4,3046715891
+Compute (plugin),"private region routing, held-out inputs",9,price2,3105305828
+Compute (plugin),"private region routing, held-out inputs",9,public,2618732249
+Compute (plugin),"private region routing, held-out inputs",10,o4,3021066879
+Compute (plugin),"private region routing, held-out inputs",10,price2,3117560360
+Compute (plugin),"private region routing, held-out inputs",10,public,2588070970
+Compute (plugin),"private region routing, held-out inputs",11,o4,3013043386
+Compute (plugin),"private region routing, held-out inputs",11,price2,3393490402
+Compute (plugin),"private region routing, held-out inputs",11,public,2624089184
+Compute (plugin),"private region routing, held-out inputs",12,o4,3010081116
+Compute (plugin),"private region routing, held-out inputs",12,price2,3106076251
+Compute (plugin),"private region routing, held-out inputs",12,public,2616547184
+Libbench,cost model experiment,1,O4,1592069771
+Libbench,cost model experiment,1,corrected,1568420679
+Libbench,cost model experiment,1,public-only,1490780962
+Libbench,cost model experiment,2,O4,1576445943
+Libbench,cost model experiment,2,corrected,1566298814
+Libbench,cost model experiment,2,public-only,1465133488
+Libbench,cost model experiment,3,O4,1581385245
+Libbench,cost model experiment,3,corrected,1574199926
+Libbench,cost model experiment,3,public-only,1474694155
+Libbench,cost model experiment,4,O4,1576792664
+Libbench,cost model experiment,4,corrected,1567907577
+Libbench,cost model experiment,4,public-only,1470940594
+Libbench,cost model experiment,5,O4,1591661528
+Libbench,cost model experiment,5,corrected,1572305180
+Libbench,cost model experiment,5,public-only,1492139963
+Libbench,cost model experiment,6,O4,1575551671
+Libbench,cost model experiment,6,corrected,1571467942
+Libbench,cost model experiment,6,public-only,1486703029
+Libbench,cost model experiment,7,O4,1582005346
+Libbench,cost model experiment,7,corrected,1586736217
+Libbench,cost model experiment,7,public-only,1482433526
+Libbench,cost model experiment,8,O4,1567778049
+Libbench,cost model experiment,8,corrected,1563194216
+Libbench,cost model experiment,8,public-only,1478087853
+Libbench,cost model experiment,9,O4,1575453264
+Libbench,cost model experiment,9,corrected,1561073693
+Libbench,cost model experiment,9,public-only,1491022874
+Libbench,cost model experiment,10,O4,1584635426
+Libbench,cost model experiment,10,corrected,1567967406
+Libbench,cost model experiment,10,public-only,1484461594
+Libbench,cost model experiment,11,O4,1576600296
+Libbench,cost model experiment,11,corrected,1567619836
+Libbench,cost model experiment,11,public-only,1476790014
+Libbench,cost model experiment,12,O4,1577567821
+Libbench,cost model experiment,12,corrected,1572947957
+Libbench,cost model experiment,12,public-only,1471971021

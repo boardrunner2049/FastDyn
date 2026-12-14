@@ -202,6 +202,36 @@ def test_irq_o4_preserves_the_runtime_contract_and_steady_profile_gate(o4):
     assert not call.trusted and not call.skip
 
 
+@pytest.mark.parametrize("irq", [False, True])
+def test_disable_firmware_inline_uses_public_stages_from_the_selected_runtime(o4, irq):
+    from scopt.formats.enums import RunInfoFlag
+    from scopt.passes.base import EditKind
+
+    options = ["-O4", "--disable", "firmware-inline"]
+    if irq:
+        options += ["--o4-runtime", "irq"]
+        _refused(o4.invoke(*options), "instruction counting enabled")
+        o4.flags = int(RunInfoFlag.ICOUNT_ENABLED)
+    o4.exact = False
+    _refused(o4.invoke(*options), "no --profile is an exact profile")
+    o4.exact = True
+    result = o4.invoke(*options)
+    assert result.exit_code == 0, result.output
+    call, = o4.calls
+    base = load_pipeline(PIPELINES_DIR / ("runtime/irq.toml" if irq else "O4.toml"))
+    assert call.o4["base_pipeline_id"] == base.pipeline_id
+    assert call.o4["pipeline_id"] != base.pipeline_id
+    assert call.o4["runtime_mode"] == ("irq" if irq else "sealed")
+    assert call.o4["required_stages"] == [e.name for e in base.passes if e.name != "firmware-inline"]
+    assert call.pl.passes == tuple(e for e in base.passes if e.name not in ("host-inline", "firmware-inline"))
+    assert call.pl.fixed_point == base.fixed_point
+    assert EditKind.EMIT_FIRMWARE_REGION not in call.pl.allowed_capabilities
+    assert set(call.o4["runtime"]["capabilities"]) == {"semantic"}
+    assert "helper_spec" in call.o4 and call.o4["pgo_launch"] == "--pgo-launch"
+    assert call.o4["lowering"] == "public-tbs" and call.o4["disabled_passes"] == ["firmware-inline"]
+    assert call.disable == ()
+
+
 @pytest.mark.parametrize("name", ["O4", "study-layout", str(PIPELINES_DIR / "O4.toml")])
 def test_any_o4_named_pipeline_runs_the_preflight(o4, name):
     result = o4.invoke("--pipeline", name, elf=False)
@@ -264,6 +294,7 @@ def test_a_modified_file_named_o4_is_refused(o4, tmp_path):
 @pytest.mark.parametrize("extra, flag", [
     (("--params", "params.json"), "--params"),
     (("--disable", "constant-propagation"), "--disable"),
+    (("--disable", "firmware-inline", "--disable", "constant-propagation"), "--disable"),
     (("--enable", "chain-static"), "--enable"),
     (("--only", "firmware-inline"), "--only"),
     (("--pgo-phase", "boot"), "--pgo-phase boot"),
@@ -545,7 +576,8 @@ def test_o4_cli_exits_2_and_publishes_nothing_when_a_stage_degrades(monkeypatch,
     assert doc["o4"]["required_stages"] == O4_STAGES
 
 
-def test_o4_cli_gates_the_native_prefix_and_publishes_an_all_good_build(monkeypatch, tmp_path):
+@pytest.mark.parametrize("public_only", [False, True])
+def test_o4_cli_gates_the_native_prefix_and_publishes_an_all_good_build(monkeypatch, tmp_path, public_only):
     """host-inline runs as the native prefix, outside the B3 records: the gate must see
     its receipt, or every real -O4 build is rejected as "host-inline: not_run"."""
     import scopt.analysis.b3_inputs as BI
@@ -554,6 +586,8 @@ def test_o4_cli_gates_the_native_prefix_and_publishes_an_all_good_build(monkeypa
     o4 = _Env(tmp_path, monkeypatch, real_b3=True)
     monkeypatch.setattr(BI, "resolve_for_snapshot", lambda *a, **k: None)
     records = [_record(i, *r) for i, r in enumerate(_C7B3_ROUND2["uart"][1:])]
+    expected = [name for name in O4_STAGES if not public_only or name != "firmware-inline"]
+    records = [row for row in records if row.name in expected]
     seen = []
 
     def optimize_b3(snap, pl, store, *, required_stages=None, prior_stages=(), **kw):
@@ -567,13 +601,13 @@ def test_o4_cli_gates_the_native_prefix_and_publishes_an_all_good_build(monkeypa
                 "materialized": None, "path": "b3", "outcome": "published"}
 
     monkeypatch.setattr(MB, "optimize_b3", optimize_b3)
-    result = o4.invoke("-O4")
+    result = o4.invoke("-O4", *(["--disable", "firmware-inline"] if public_only else []))
     assert result.exit_code == 0, result.output
     kw, = seen
     assert [r["pass"] for r in kw["prior_stages"]] == ["host-inline"]
-    assert kw["required_stages"] == O4_STAGES
+    assert kw["required_stages"] == expected
     doc = json.loads(result.output)
-    assert [r["pass"] for r in doc["effective_configuration"]] == O4_STAGES
+    assert [r["pass"] for r in doc["effective_configuration"]] == expected
     assert {r["status"] for r in doc["effective_configuration"]} <= {EDITED, NO_CHANGE}
 
 

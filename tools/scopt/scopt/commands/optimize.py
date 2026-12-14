@@ -315,13 +315,12 @@ def _o4_profiles(paths, snap):
 
 
 def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_launch, exes,
-                  helper_site_profile=None, runtime_mode="sealed"):
+                  helper_site_profile=None, runtime_mode="sealed", public_only=False):
     """Fail fast, before any build work, when scopt O4 could not run as measured.
 
     ``customized``: the option names given that change what runs.  ``exes``:
-    ``{capability: allowlist flag tuple}``.  Returns ``(exes, report)``: the allowlists with
-    the capability table's capable digest added, and the preflight record for the JSON
-    result.  Raises one :class:`click.UsageError` naming every problem."""
+    ``{capability: allowlist flag tuple}``. Returns the effective pipeline, the resolved
+    allowlists and the preflight receipt. Raises one usage error naming every problem."""
     import shutil
     from ..analysis.helper_hot_loop import exact_loop_profile
     from ..analysis.profitability import calibration_params
@@ -330,6 +329,7 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
     from ..decode.search import is_pcrel
     from ..formats.enums import RunInfoFlag
     from ..manager import DEFAULT_MIN_PROFILE_MATCH, PIPELINES_DIR, PipelineError, load_pipeline
+    from ..passes.base import EditKind
     from ..validate import (_ri_exe, member_skip_capable_exes, qemu_capability,
                             trusted_v7_capable_exes, semantic_capable_exes)
 
@@ -351,7 +351,16 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
 
     phase = next((e.params.get("phase", "steady") for e in pl.passes
                   if e.name == "firmware-inline"), "steady")
+    base_id = pl.pipeline_id
+    if public_only:
+        pl = replace(pl, passes=tuple(e for e in pl.passes if e.name != "firmware-inline"),
+                     allowed_capabilities=pl.allowed_capabilities - {EditKind.EMIT_FIRMWARE_REGION})
     report = {"pipeline": pl.name, "pipeline_id": pl.pipeline_id, "phase": phase}
+    if is_o4_pipeline(pl):
+        report["lowering"] = "public-tbs" if public_only else "private-regions-enabled"
+        report["disabled_passes"] = ["firmware-inline"] if public_only else []
+        if public_only:
+            report["base_pipeline_id"] = base_id
     if profiles:
         views, bad = _o4_profiles(profiles, snap)
         problems += bad
@@ -458,7 +467,7 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
         raise click.UsageError("scopt O4 preflight failed (" + _O4_HELP + "):\n  - "
                                + "\n  - ".join(problems))
     report["required_stages"] = [e.name for e in pl.passes]
-    return exes, report
+    return pl, exes, report
 
 
 def _select_output(doc, original_snapshot, cases_path, out, timing=None):
@@ -552,7 +561,8 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
                    "else <phase>@vComputeWindowStart from the kernel, else the whole run; a "
                    "marker the replay never reaches is an error), boot (whole run), "
                    "NAME@0xADDR or NAME@SYMBOL.")
-@click.option("--disable", multiple=True, help="Ablation: skip this pass (repeatable).")
+@click.option("--disable", multiple=True,
+              help="Skip this pass. With -O4, use --disable firmware-inline to emit public TBs.")
 @click.option("--enable", multiple=True,
               help="Opt a pipeline pass back in (repeatable). Accepts host-inline=<options>.")
 @click.option("--only", default=None,
@@ -640,7 +650,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         raise click.UsageError("--helper-site-profile requires --profile and is exclusive with --pgo-launch")
     if named_o4:
         pipeline = str(PIPELINES_DIR / ("runtime/irq.toml" if o4_runtime == "irq" else "O4.toml"))
-    customized = [flag for flag, given in (("--disable", disable), ("--enable", enable),
+    public_only = named_o4 and disable == ("firmware-inline",)
+    customized = [flag for flag, given in (("--disable", disable and not public_only), ("--enable", enable),
                                            ("--only", only), ("--params", params_file),
                                            (f"--pgo-phase {pgo_phase}", pgo_phase != "auto"))
                   if given]
@@ -654,13 +665,16 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         raise click.UsageError(str(e)) from e
     o4 = None
     if is_o4_pipeline(pl) or pl.name in _O4_STUDIES:
-        exes, o4 = _o4_preflight(
-            snap, pl, customized=customized, profiles=profiles, ri_file=ri_file, prep=prep,
+        pl, exes, o4 = _o4_preflight(
+            snap, pl, customized=customized, public_only=public_only,
+            profiles=profiles, ri_file=ri_file, prep=prep,
             elf=elf, pgo_launch=helper_pgo_launch, helper_site_profile=helper_site_profile,
             runtime_mode=o4_runtime or "sealed",
             exes={"semantic": semantic_exes, "trusted_v7": trusted_v7_exes, "member_skip": member_skip_exes})
         semantic_exes, trusted_v7_exes, member_skip_exes = (
             exes["semantic"], exes["trusted_v7"], exes["member_skip"])
+        if public_only:
+            disable = ()  # The effective O4 pipeline already excludes this pass.
     from ..helper_spec import HELPER_SPEC_ENV, captured_helper_spec, check_capture_mode, resolve_helper_spec
     from ..run.launcher import file_sha256
 

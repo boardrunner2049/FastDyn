@@ -119,6 +119,7 @@ The throughput endpoint is completed callbacks per active host second at a fixed
 | Date | Experiment | Result |
 |---|---|---|
 | Dec 14 | Compare published scopt O4 with separately trained ordinary warm caches on one QEMU build | Throughput increased **23.83% on Packet**, **23.14% on Kernbench** and **49.22% on Libbench**. The unchanged sealed compiler input isolated offline gains of **18.72%** on Packet and **39.94%** on Libbench. On Libbench, routing through nine private WHOPR regions cost **6.33%** against the public TB paths in the same O4 cache. [Measurements and paired controls](2026-12-14-warm-cache-throughput.md) |
+| Dec 14 | Original plugin-instrumented Compute, Fwbench and Algobench | Default O4 **−0.89%** on Compute, **+6.33%** on Fwbench and **+16.31%** on Algobench against ordinary warm. Preserving the public optimizations and omitting the 33 Compute private regions gave **+12.14%** against ordinary warm on independent final inputs. The revised cost model lost **3.08%** against default O4 on the Compute screening inputs. [Paired comparisons](2026-12-14-warm-cache-throughput.md) |
 
 ### Earlier campaigns
 
