@@ -19,6 +19,7 @@ import time
 
 from scopt.analysis.envlayout import produce_envlayout, sha256_file
 from scopt.decode.guest_symbols import load_guest_image
+from scopt.decode.search import CF_PCREL
 from scopt.formats.envlayout_v1 import find_envlayout
 from scopt.formats.sc_records import write_sc
 from scopt.importer.import_cache import import_snapshot
@@ -44,8 +45,9 @@ def captured_fixture(capture, scm, symbols, elf, executable, *, source_icount=4)
     return source, units, MultiBL(lookup, image, frozenset(), witness.uid, tb_ret)
 
 
-def publish_fixture(capture, scm, output, symbols, elf, executable):
+def publish_fixture(capture, scm, output, symbols, elf, executable, *, pcrel=False):
     source, units, binding = captured_fixture(capture, scm, symbols, elf, executable)
+    assert bool(source.key.cflags & CF_PCREL) == pcrel
     header = binding.source.header
     link = LinkResultV2(ok=True, header=header,
                         units=tuple(UnitLink(u.uid, u.slot, u.tb_offset, u.tb_offset,
@@ -181,15 +183,20 @@ def setup_guest(root, source, executable, *, assembler_options=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("qemu", type=Path)
-    executable = parser.parse_args().qemu.resolve(strict=True)
+    parser.add_argument("--pcrel", action="store_true", help="Exercise ordinary PC-relative translation.")
+    args = parser.parse_args()
+    executable = args.qemu.resolve(strict=True)
     source = Path(__file__).with_suffix(".S")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         elf, symbols, command, env = setup_guest(root, source, executable)
+        if args.pcrel:
+            env.pop("QEMU_SCOPT_SEALED_RANGES")
+            env.pop("QEMU_SCOPT_SEALED_TRACE")
         capture, scm, candidate = root / "capture.sc", root / "capture.scm", root / "candidate.sc"
         reference = root / "control.trace"
         run(command(capture) + ["-d", "exec,cpu", "-D", reference], env | {"QEMU_SC_CAPTURE": str(scm)})
-        host_source = publish_fixture(capture, scm, candidate, symbols, elf, executable)
+        host_source = publish_fixture(capture, scm, candidate, symbols, elf, executable, pcrel=args.pcrel)
         trace = root / "trace"
         stats = root / "restore.json"
         run(command(candidate) + ["-d", "exec,cpu", "-D", trace], env | {"QEMU_SC_RESTORE_STATS": str(stats)})
@@ -203,8 +210,10 @@ def main():
         # Wrong-mode replay discards the cache and performs ordinary translation.
         wrong = root / "wrong-mode.sc"
         shutil.copyfile(candidate, wrong)
-        out = run(command(wrong), env | {"QEMU_TB_DIRECT_BL": "off",
-                                          "QEMU_SCOPT_SEALED_TRACE": str(root / "wrong.coverage")})
+        wrong_env = env | {"QEMU_TB_DIRECT_BL": "off"}
+        if "QEMU_SCOPT_SEALED_RANGES" in env:
+            wrong_env["QEMU_SCOPT_SEALED_TRACE"] = str(root / "wrong.coverage")
+        out = run(command(wrong), wrong_env)
         assert "discarding v7 file: runtime signature" in out
         print(f"Passed multi-instruction BL linking, {control[0]} SysTick interrupts "
               f"(stacked-PC checksum {control[1]:08x}), MPU XN, warm breakpoint, step and option mismatch")

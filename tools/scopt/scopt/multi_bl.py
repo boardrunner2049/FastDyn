@@ -184,8 +184,9 @@ def _literal_exit_values(ops, tail, layout, expected):
     return False
 
 
-def _prove_exit_values(unit, tail, binding, target, return_pc):
+def _prove_exit_values(unit, tail, binding, target, return_pc, *, entry_relative=False):
     from hostsym.solver import equivalent
+    from hostsym.state import ByteMem, binop
 
     layout = binding.lookup.layout
     expected = {"regs[15]": target, "neg.can_do_io": 1}
@@ -219,11 +220,30 @@ def _prove_exit_values(unit, tail, binding, target, return_pc):
     base = binding.source.header.code_address + unit.tc_offset
     helper = next(h for h in unit.bindings.helpers if h.id == tail.helper_id)
     paths = lookup_environments(unit, base, helper, tail.off + 3, layout)
+    relative = {}
+    if entry_relative and unit.key.cflags & CF_PCREL and len(unit.vaddrs) == 1:
+        # A PC-relative TB receives its actual guest PC at entry. Prove the
+        # decoded transfer for every halfword-aligned Thumb entry, including
+        # 32-bit address wraparound. QEMU owns the source slot and only arms
+        # it for a matching live key in the unique, identity-mapped ROM span.
+        pc = layout.field("regs[15]")
+        if pc.size != 4 or (return_pc is not None and layout.field("regs[14]").size != 4):
+            return False
+        entry = ByteMem("env").read(pc.off, 4)
+        aligned = (("Z", 4, binop("and", 4, entry, 1)), True)
+        start = unit.vaddrs[0]
+        relative["regs[15]"] = binop("add", 4, entry, (target - start) & 0xffffffff)
+        if return_pc is not None:
+            successor = binop("add", 4, entry, ((return_pc & ~1) - start) & 0xffffffff)
+            relative["regs[14]"] = binop("or", 4, successor, 1)
     for cond, env in paths:
         for name, value in expected.items():
             ref = layout.field(name)
             expression = env.read(ref.off, ref.size)
-            if expression != value and equivalent(expression, value, ref.size, cond) is not True:
+            if expression == value or equivalent(expression, value, ref.size, cond) is True:
+                continue
+            if (name not in relative or equivalent(expression, relative[name], ref.size,
+                                                  (*cond, aligned)) is not True):
                 return False
     return bool(paths)
 
@@ -282,10 +302,11 @@ def _public_target(unit, target, binding, destinations, published):
             and unit_guest_bytes(dest, binding.image) is not None)
 
 
-def _emit_proved_call(unit, tail, binding, last, limit, reasons, *, new_tb=None, link_register=True):
+def _emit_proved_call(unit, tail, binding, last, limit, reasons, *, new_tb=None, link_register=True,
+                      entry_relative=False):
     target = unit.static_exits[0].dest_vaddr
     return_pc = ((last.vaddr + last.size) | 1) if link_register else None
-    if not _prove_exit_values(unit, tail, binding, target, return_pc):
+    if not _prove_exit_values(unit, tail, binding, target, return_pc, entry_relative=entry_relative):
         reasons["unproved_exit_stores"] += 1
         return None
     if new_tb is not None:
@@ -301,7 +322,10 @@ def _emit_proved_call(unit, tail, binding, last, limit, reasons, *, new_tb=None,
 
 
 def chain_public(link, binding):
-    return _chain_public(link, binding, _emit_proved_call, slot_attr="multi_bl_slots", with_memory=False)
+    from functools import partial
+
+    return _chain_public(link, binding, partial(_emit_proved_call, entry_relative=True),
+                         slot_attr="multi_bl_slots", with_memory=False)
 
 
 def _chain_public(link, binding, emit, *, slot_attr, with_memory, kind="call",

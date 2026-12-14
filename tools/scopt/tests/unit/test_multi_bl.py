@@ -7,6 +7,7 @@ import pytest
 from scopt.analysis.patch_join import parse_modifier, parse_virtual
 from scopt.analysis.return_edges import THUMB_BIT
 from scopt.decode.guest_symbols import GuestImage
+from scopt.decode.search import CF_PCREL
 from scopt.decode.x86 import sweep
 from scopt.formats.enums import Encoding, OpMarkKind, SiteKind
 from scopt.formats.envlayout_v1 import EnvField, EnvLayout
@@ -32,7 +33,7 @@ LAYOUT = EnvLayout.build(
             EnvField("thumb", "env", 64, 1, 1)])
 
 
-def candidate(prefix=FIELD_STORES, *, guest=GUEST, pc=PC, target=TARGET):
+def candidate(prefix=FIELD_STORES, *, guest=GUEST, pc=PC, target=TARGET, cflags=CF_USE_ICOUNT):
     prefix = bytes.fromhex("90 " + prefix)
     t = len(prefix)
     call = t + 3
@@ -48,9 +49,9 @@ def candidate(prefix=FIELD_STORES, *, guest=GUEST, pc=PC, target=TARGET):
             "body_end": end, "ldst_end": end, "pool_start": slot,
             "static_exits": (StaticExit(255, False, 1, target),),
             "opmarks": (OpMark(t, OpMarkKind.CALL, 1, 2), OpMark(t + 9, OpMarkKind.GOTO_PTR, 1, None))}
-    fake = fake_snapshot([SynthUnit(TBKey(pc, None, 16, THUMB_BIT, CF_USE_ICOUNT), 256,
+    fake = fake_snapshot([SynthUnit(TBKey(pc, None, 16, THUMB_BIT, cflags), 256,
                                     code, guest_bytes=guest, icount=2, vaddr=pc, meta=meta),
-                          SynthUnit(TBKey(target, None, 16, THUMB_BIT, CF_USE_ICOUNT), 1024, b"\x90",
+                          SynthUnit(TBKey(target, None, 16, THUMB_BIT, cflags), 1024, b"\x90",
                                     guest_bytes=bytes.fromhex("70 47"), vaddr=target,
                                     meta={"record_overrides": {"pc": target}})])
     unit = replace(fake.units()[0], origin="elf_verified",
@@ -67,6 +68,32 @@ def linked(binding):
     public = tuple(UnitLink(u.uid, u.slot, u.tb_offset, u.tb_offset, u.record, u.code + u.search)
                    for u in binding.source.units())
     return SimpleNamespace(units=public, variants=(), firmware_regions=(), firmware_table_offset=0, ext=None)
+
+
+@pytest.mark.parametrize("source_pc,target", [(0x1000, 0x2006), (0xfffff000, 0x6)])
+def test_pcrel_bl_proves_pc_and_thumb_lr_from_actual_entry(source_pc, target):
+    # PC comes from the live entry. ADD on the 32-bit result wraps in ARM's address space.
+    # QEMU also emits LR as an addition of an odd displacement on aligned Thumb entries.
+    prefix = "c6 45 fc 01 8b 45 3c 8d 58 07 89 5d 38 05 06 10 00 00 89 45 3c"
+    u, b = candidate(prefix, pc=source_pc, target=target, cflags=CF_PCREL | CF_USE_ICOUNT)
+    link = linked(b)
+    assert chain_public(link, b)["affected"] == [u.uid]
+    tail, = lookup_tails(u)
+    assert link.units[0].body[:tail.off] == u.code[:tail.off]
+
+
+@pytest.mark.parametrize("pcrel,lr_add,pc_add,early_jump,expected", [
+    (False, 7, 0x1006, "", 0),  # exact-PC mode has no live-entry PC contract
+    (True, 6, 0x1006, "", 0),   # missing Thumb bit in LR
+    (True, 7, 0x1008, "", 0),   # correct key at the wrong guest address
+    (True, 7, 0x1006, "85 ff 74 03", 0),  # a second path can bypass the LR write
+])
+def test_unproved_pcrel_call_keeps_lookup(pcrel, lr_add, pc_add, early_jump, expected):
+    prefix = (bytes.fromhex("c6 45 fc 01 8b 45 3c 8d 58") + bytes([lr_add])
+              + bytes.fromhex(early_jump + " 89 5d 38 05") + pc_add.to_bytes(4, "little")
+              + bytes.fromhex("89 45 3c"))
+    _, b = candidate(prefix.hex(), cflags=CF_USE_ICOUNT | (CF_PCREL if pcrel else 0))
+    assert chain_public(linked(b), b)["public_sites"] == expected
 
 
 def test_public_slot_reaches_reset_and_preserves_prefix_and_unwind_rows():
