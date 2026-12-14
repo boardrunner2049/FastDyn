@@ -1,15 +1,25 @@
 # scopt O4 versus ordinary warm FastDyn
 
-**Default scopt O4 on Compute now beats ordinary warm FastDyn by 10.12% [8.61%, 12.53%].** The original runtime lost 0.89% on Compute. It scanned every private TB member when recovering a public host PC. A change to the FastDyn QEMU runtime removes those scans for addresses outside the private code range. The other five FreeRTOS configurations already measured faster with the earlier runtime. Each percentage uses the same executable and firmware for both arms within that comparison. [QEMU change](https://github.com/boardrunner2049/qemu/commit/0a4e56b6e216357ba1e800a03f719aabd9b4ae04)
+**Default scopt O4 beats genuine ordinary warm FastDyn on all six measured FreeRTOS configurations using the repaired QEMU.** Compute had lost 0.89% on the earlier runtime. Fixing its host-PC recovery scan turned that loss into a 10.12% gain with the default private regions enabled. Each pair used the same QEMU, guest ELF and final input. [QEMU change](https://github.com/boardrunner2049/qemu/commit/0a4e56b6e216357ba1e800a03f719aabd9b4ae04)
+
+| Firmware configuration | Default O4 throughput gain | Paired 95% interval | Blocks |
+|---|---:|---:|---:|
+| Compute with FastDyn plugin | 10.12% | 8.61% to 12.53% | 8 |
+| Fwbench | 8.04% | 6.91% to 8.18% | 8 |
+| Algobench | 16.95% | 15.25% to 25.50% | 8 |
+| Packet | 22.18% | 20.54% to 22.99% | 10 |
+| Kernbench | 23.61% | 22.68% to 24.21% | 10 |
+| Libbench | 45.42% | 44.56% to 46.36% | 10 |
+
+All 54 balanced blocks favored O4 on QEMU `4d77c0ed2464`. These 324 timed executions used three final inputs per workload and measured the time between guest work markers with counters disabled. Separate qualification checked actual cache restoration and O4 activation. Fwbench and Algobench report four result words per input. Each of the other four configurations reports 16. Every timed run matched its complete stock-QEMU output oracle. The measurements cover those inputs and firmware configurations. [Block sums](2026-12-14-warm-cache-blocks.csv)
+
+## Earlier runtime and compiler controls
 
 | Workload | Candidate | Reference | Throughput gain | Paired 95% interval | Blocks |
 |---|---|---|---:|---:|---:|
-| Compute with FastDyn plugin, repaired runtime | Default O4 | Ordinary warm | **10.12%** | **8.61% to 12.53%** | 8 |
 | Compute with FastDyn plugin, earlier runtime | Default O4 | Ordinary warm | −0.89% | −1.50% to −0.55% | 8 |
 | Compute with FastDyn plugin, earlier runtime | O4 with public TBs | Ordinary warm | **12.14%** | **11.97% to 13.10%** | 10 |
-| Fwbench, repaired runtime | Default O4 | Ordinary warm | **8.04%** | **6.91% to 8.18%** | 8 |
 | Fwbench, earlier runtime | Default O4 | Ordinary warm | 6.33% | 5.60% to 6.98% | 8 |
-| Algobench, repaired runtime | Default O4 | Ordinary warm | **16.95%** | **15.25% to 25.50%** | 8 |
 | Algobench, earlier runtime | Default O4 | Ordinary warm | 16.31% | 15.90% to 16.71% | 8 |
 | Packet | O4 | Ordinary warm | 23.83% | 23.46% to 24.16% | 10 |
 | Kernbench | O4 | Ordinary warm | 23.14% | 22.30% to 24.00% | 12 |
@@ -41,6 +51,8 @@ The loader now computes the minimum and exclusive end of all validated private m
 The control is `QEMU_SC_V7_EXPERIMENT=linear-host-recovery` at guest launch. It widens the interval at setup so the same QEMU and cache perform the full scan. Each experiment used eight balanced blocks and all three inputs in its named split. Timings had statistics disabled. Separate qualification runs verified actual restores and optimized execution, and each timed run returned all 16 oracle words. The default-versus-ordinary comparison had 48 timed executions and all eight blocks favored O4. The compile command remained `scopt optimize -O4`. The rebuilt catalog-equipped QEMU was `4d77c0ed2464`, the ordinary cache was `b95508b0150d`, and the composed O4 cache was `b3da891d17dd`.
 
 Private entry still has a measurable cost. On one screening input the bounded runtime recorded 818,204 trusted TB-chain probes inside the markers with private routing enabled and 1,404 with it bypassed. It also refused 408,622 incoming chains to trusted destinations across the complete routed run. Bypassing routing alone reproduced a gain close to the remaining public-only advantage. [Block sums](2026-12-14-warm-cache-blocks.csv)
+
+On the rebuilt FirmBOLT Kernbench and Libbench guests we also toggled only `linear-host-recovery` on the identical compiled files, checked the complete outputs and trusted activation, and timed eight balanced blocks each. Bounded recovery changed Kernbench throughput by **+0.33% [−0.01%, +0.54%]** and Libbench by **−0.01% [−0.51%, +0.27%]**. Both intervals include parity. The scan control isolates a large effect on Compute. It does not explain the difference between Libbench’s ordinary-warm comparison on two different QEMU builds.
 
 ## Diagnosing the earlier Compute regression
 
@@ -94,6 +106,6 @@ On Packet the diagnostic O4 runs loaded 65 regions and recorded 64 region entrie
 
 ## Scope and reproduction
 
-The Packet guest SHA-256 begins `31d3ac5033c1`. This is the semihosting Packet fixture without a FastDyn plugin. Kernbench (`65e4b18ab1ed`) and Libbench (`2fff7b48a51c`) used FirmBOLT-generated guests and a FastDyn plugin, held fixed between arms, with a 25 MHz SysTick and 32 external interrupts. The QEMU SHA-256 begins `87f6fc688ca2`. Packet and Libbench used the single `scopt optimize -O4` at FastDyn commit `b57a38be`. Kernbench used the previously qualified equivalent sealed configuration. All three O4 arms used four WHOPR partitions. [Packet preparation and replay](../experiments/packet_inlining/README.md)
+The Packet guest SHA-256 begins `31d3ac5033c1`. This is the semihosting Packet fixture without a FastDyn plugin. Kernbench (`65e4b18ab1ed`) and Libbench (`2fff7b48a51c`) used FirmBOLT-generated guests and a FastDyn plugin, held fixed between arms, with a 25 MHz SysTick and 32 external interrupts. The earlier QEMU SHA-256 begins `87f6fc688ca2`. Packet and Libbench used the single `scopt optimize -O4` at FastDyn commit `b57a38be`. Kernbench used the previously qualified equivalent sealed configuration. All three O4 arms used four WHOPR partitions. [Packet preparation and replay](../experiments/packet_inlining/README.md)
 
 The December 5 six-stage campaign used different guest and runtime configurations. Its Compute and ArduCopter point estimates favored ordinary warm. In a separate same-firmware ArduCopter comparison, ordinary warm beat scopt by 1.13% on completed callbacks per active host second. FreeRTOS results cannot establish performance on that mission. [Six-stage measurements and private-region ablation](2026-12-05-six-stages.md) · [Paired ArduCopter comparison](2026-11-30-arducopter-optimizer-fixes.md)
