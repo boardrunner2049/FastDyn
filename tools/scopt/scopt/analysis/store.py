@@ -163,6 +163,8 @@ class _EncodingMemo:
     def encode(self, value: Any) -> Any:
         # Scalar tagged lists are small; only bytes and compound values can
         # profitably share the expanded helper-graph representation.
+        if type(value) in (type(None), bool, int, float, str):
+            return _enc_value(value, self)
         candidate = type(value) in (bytes, tuple, frozenset) or (
             type(type(value)) is type
             and inspect.getattr_static(type(value), "__dataclass_fields__", None) is not None)

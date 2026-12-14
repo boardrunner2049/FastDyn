@@ -45,7 +45,7 @@ from ..analysis.return_edges import Candidate, ExitRow
 from ..formats.profile_v1 import METHOD
 from ..guard import stub_size_bound
 from .base import Budgets, EditKind, GuardedSlot, Outcome, PassDescriptor, PassResult
-from ._b3util import refusal_result
+from ._b3util import refusal_result, unsupported_guard_result
 
 __all__ = ["ChainReturns", "general_slots", "PASSES"]
 
@@ -160,16 +160,21 @@ def general_slots(view: Any, ctx: Any, edits: Any, exit_class: str) -> PassResul
         raise ValueError("max_total_growth_bytes must be nonnegative")
     if not math.isfinite(compare_cost) or compare_cost < 0:
         raise ValueError("c_target_check must be nonnegative and finite")
+    share = None
+    if "min_return_share" in p:
+        share = float(p["min_return_share"])
+        if not 0.5 < share <= 1.0:
+            raise ValueError("min_return_share must be greater than 0.5 and at most 1")
+    refusal = unsupported_guard_result(getattr(ctx, "bundle", None))
+    if refusal is not None:
+        return refusal
     sid = ScopeRef("snapshot", ctx.snapshot_id)
     edges = ctx.analysis("return-edges", sid).value
     ctx.analysis("envlayout", sid)
     profile_view = ctx.profile("steady")
     profile = profile_view.profile if profile_view is not None else None
     dominance_stats = {}
-    if "min_return_share" in p:
-        share = float(p["min_return_share"])
-        if not 0.5 < share <= 1.0:
-            raise ValueError("min_return_share must be greater than 0.5 and at most 1")
+    if share is not None:
         total_hits = _exact_return_hits(edges.exits, profile_view)
         if total_hits is None:
             return PassResult(Outcome.SKIPPED_UNKNOWN, "return_traffic_inexact")

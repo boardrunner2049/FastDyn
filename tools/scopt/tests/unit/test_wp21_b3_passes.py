@@ -83,6 +83,41 @@ def run_b3(s, pv, *, disable=(), only=None, params=None, profiles=None, pipeline
     return pm, pm.execute()
 
 
+@pytest.mark.parametrize("pass_name", ["specialize-returns", "specialize-edges", "chain-returns", "chain-static"])
+@pytest.mark.parametrize("bundle, eligible", [
+    ({"target": {"cpu": "cortex-m4"}}, False), ({"target": {"cpu": "cortex-m3"}}, True),
+    (None, True), ({"target": {}}, True),
+])
+def test_guard_cpu_before_return_edge_analysis(pass_name, bundle, eligible):
+    from scopt.passes.chain_returns import ChainReturns
+    from scopt.passes.chain_static import ChainStatic
+    from scopt.passes.specialize_edges import SpecializeEdges
+    from scopt.passes.specialize_returns import SpecializeReturns
+    from scopt.run.pass_policy import NO_CHANGE, stage_status
+
+    passes = {p.descriptor.name: p for p in (SpecializeReturns, SpecializeEdges, ChainReturns, ChainStatic)}
+    class RequestedEdges(Exception):
+        pass
+
+    def analysis(name, _scope):
+        assert name == "return-edges"
+        raise RequestedEdges
+
+    ctx = SimpleNamespace(b3=SimpleNamespace(layout_bound=True, offsets=object(), layout=None),
+                          bundle=bundle, snapshot_id="snapshot", analysis=analysis,
+                          params={"coverage_mode": "partial"}, store=SimpleNamespace(set_input=lambda *_: None))
+    view = SimpleNamespace(b3=object(), working_set=SimpleNamespace(base=object()))
+    if eligible:
+        with pytest.raises(RequestedEdges):
+            passes[pass_name]().run(view, ctx, None)
+    else:
+        result = passes[pass_name]().run(view, ctx, None)
+        assert result.outcome == Outcome.SKIPPED_UNSUPPORTED and result.reason == B3Reason.UNSUPPORTED_GUEST
+        assert "cortex-m4" in result.detail and result.stats == {"no_applicable_sites": 1}
+        assert stage_status({"outcome": result.outcome.value, "reason": result.reason,
+                             "n_edits": 0, "stats": result.stats}) == NO_CHANGE
+
+
 def fake_factref(field="r0", value=0, tag="x"):
     h = "sha256:" + hashlib.sha256(tag.encode()).hexdigest()
     return FactRef(h, field, value, 0, "patch", h, h)

@@ -39,7 +39,7 @@ from ..analysis.profitability import exit_saving
 from ..link import variant_key
 from .base import (Budgets, Clone, EditKind, FactRef, GuardAtom, GuardedSlot, Outcome,
                    PassDescriptor, PassResult, SpecEntry)
-from ._b3util import certified_facts, factref_of_row, refusal_result
+from ._b3util import certified_facts, factref_of_row, refusal_result, unsupported_guard_result
 
 __all__ = ["SpecializeReturns", "PASSES"]
 
@@ -90,6 +90,9 @@ class SpecializeReturns:
         per_exit = int(p.get("targets_per_exit", 2))
         max_per_c = int(p.get("max_variants_per_c", 2))
         max_total = int(p.get("max_variants", 64))
+        refusal = unsupported_guard_result(getattr(ctx, "bundle", None))
+        if refusal is not None:
+            return refusal
         sid = ScopeRef("snapshot", ctx.snapshot_id)
         edges = ctx.analysis("return-edges", sid).value
         ctx.analysis("envlayout", sid)

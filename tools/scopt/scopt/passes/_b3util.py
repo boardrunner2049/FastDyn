@@ -6,10 +6,11 @@ from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
+from ..analysis.return_edges import continuation_guard_supported
 from ..passes.base import B3Reason, Outcome, PassResult
 
 __all__ = ["nops", "xor_zero", "mov_imm32", "REG32", "refusal_result", "FLAG_SET",
-           "NO_MEM_DHO", "has_mem_operand", "factref_of_row", "certified_facts"]
+           "NO_MEM_DHO", "has_mem_operand", "factref_of_row", "certified_facts", "unsupported_guard_result"]
 
 #: 32-bit register name -> number (x86-64 encoding)
 REG32 = {"eax": 0, "ecx": 1, "edx": 2, "ebx": 3, "esp": 4, "ebp": 5, "esi": 6, "edi": 7,
@@ -60,6 +61,16 @@ def has_mem_operand(ci: Any) -> bool:
     from capstone import x86 as X
 
     return any(o.type == X.X86_OP_MEM for o in ci.operands)
+
+
+def unsupported_guard_result(bundle: Mapping[str, Any] | None) -> PassResult | None:
+    """A known unsupported CPU rules out every guarded site before scanning TBs."""
+    cpu = (bundle or {}).get("target", {}).get("cpu")
+    if continuation_guard_supported(cpu):
+        return None
+    return PassResult(Outcome.SKIPPED_UNSUPPORTED, B3Reason.UNSUPPORTED_GUEST,
+                      f"continuation guard for {cpu} lacks live M-profile FP-state checks",
+                      stats={"no_applicable_sites": 1})
 
 
 def refusal_result(refused: Counter, *, nothing: str, stats: Mapping[str, float] | None = None,

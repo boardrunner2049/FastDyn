@@ -71,7 +71,7 @@ from .patch_join import PatchPlan, insn_vaddrs
 
 __all__ = [
     "ExitRow", "Candidate", "UCondRow", "NotLocal", "ReturnEdges", "build_return_edges",
-    "continuation_key_ok", "ucond_unit", "ucond_elf_scan", "RETURN_EDGES", "ANALYSES",
+    "continuation_guard_supported", "continuation_key_ok", "ucond_unit", "ucond_elf_scan", "RETURN_EDGES", "ANALYSES",
     "EXIT_REASON_ORDER", "CF_COUNT_MASK", "CF_MEMI_ONLY", "CF_NOIRQ", "HANDLER_BIT",
     "THUMB_BIT", "CONDEXEC_SHIFT", "edge_stability",
 ]
@@ -238,6 +238,13 @@ def free_slots(u: Any) -> tuple[int, ...]:
     return tuple(n for n in (0, 1) if rec.jmp_insn_offset[n] == _NO_JMP)
 
 
+def continuation_guard_supported(cpu: str | None) -> bool:
+    """Use the admitted models for named CPUs and preserve the legacy unspecified target."""
+    from ..formats.bundle_v1 import ADMITTED_CPU_MODELS
+
+    return cpu is None or cpu in ADMITTED_CPU_MODELS
+
+
 def continuation_key_ok(r_key: Any, c_key: Any) -> bool:
     """§3.1: C.flags == R.flags; C.cs_base == R.cs_base except THUMB (C: 1) and
     CONDEXEC (C: 0); C.cflags == R.cflags."""
@@ -398,9 +405,9 @@ def build_return_edges(units: Sequence[Any], *, snapshot_id: str,
                        guest: GuestImage | None = None, plan: PatchPlan | None = None,
                        profile_view: Any = None, phase: str = "steady",
                        page_bits: int = 10, guard_cpu: str | None = None) -> ReturnEdges:
-    from ..formats.bundle_v1 import ADMITTED_CPU_MODELS
     from ..model.view import unit_exits
 
+    supported_guard = continuation_guard_supported(guard_cpu)
     plan = plan if plan is not None else PatchPlan.unknown()
     by_uid = {u.uid: u for u in units}
     inside, outside = _edges(profile_view, phase)
@@ -484,7 +491,7 @@ def build_return_edges(units: Sequence[Any], *, snapshot_id: str,
                 reasons.append(("pc_modifier_exit", r_pc_mods[0]))
             elif not plan.modifiers_known:
                 reasons.append(("pc_modifier_exit", "patch_plan_unavailable"))
-            if (guard_cpu is not None and guard_cpu not in ADMITTED_CPU_MODELS
+            if (not supported_guard
                     and x.kind == ExitKind.GOTO_PTR and cls in ("return", "static", "fallthrough")):
                 # The x86 continuation guard has no check for live M-profile FP
                 # context. A target key with these bits clear is insufficient.
