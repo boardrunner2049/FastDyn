@@ -8,6 +8,11 @@ from tempo import parse_duration
 
 ffi.cdef("""
 typedef struct FastdynTempo FastdynTempo;
+typedef struct FastdynBudgetStatistics {
+    uint32_t abi_version, struct_size;
+    uint64_t requests, frames_received, bytes_sent, bytes_received;
+} FastdynBudgetStatistics;
+int fastdyn_tempo_statistics(const FastdynTempo *, FastdynBudgetStatistics *);
 typedef struct FastdynTempoConfig {
     uint32_t abi_version, struct_size;
     const char *qmp_socket;

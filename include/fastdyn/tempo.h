@@ -1,6 +1,7 @@
 #ifndef FASTDYN_TEMPO_H
 #define FASTDYN_TEMPO_H
 #include <tempo/adapter.h>
+#include "fastdyn/budget_client.h"
 /** Conservative source-only firmware profile. No register/RAM-only restore,
  * input injection, sampled coupling or unbuffered external I/O is supported.
  * An optional INT64 output 'stop' reports externally requested early STOPs at
@@ -21,6 +22,9 @@ int fastdyn_tempo_open(const FastdynTempoConfig *, FastdynTempo **out,
 const tempo_adapter_t *fastdyn_tempo_adapter(const FastdynTempo *);
 /** @brief Borrow the last adapter diagnostic. */
 const char *fastdyn_tempo_error(const FastdynTempo *);
+/** Copy native QMP counters; same ownership/version/result contract as
+ * fastdyn_budget_statistics. No simulator operation is performed. */
+int fastdyn_tempo_statistics(const FastdynTempo *, FastdynBudgetStatistics *);
 /** @brief Release an unbound adapter; does not shut down its guest. */
 void fastdyn_tempo_free(FastdynTempo *);
 #endif

@@ -21,11 +21,15 @@ struct FastdynBudgetClient {
     int fd, failure;
     unsigned timeout_ms;
     uint64_t sequence, granted, before;
+    FastdynBudgetStatistics statistics;
     bool stopped, active;
     char input[FASTDYN_QMP_LIMIT];
     size_t used;
     char error[512];
 };
+static void budget_count(uint64_t *counter, uint64_t amount) {
+    *counter = amount > UINT64_MAX - *counter ? UINT64_MAX : *counter + amount;
+}
 static int budget_fail(FastdynBudgetClient *c, int rc, const char *format, ...) {
     c->failure = rc;
     va_list args;
@@ -89,6 +93,7 @@ static int budget_read(FastdynBudgetClient *c, int64_t limit, struct json_object
                 return budget_fail(c, FASTDYN_BUDGET_PROTOCOL, "malformed QMP JSON frame");
             }
             *out = value;
+            budget_count(&c->statistics.frames_received, 1);
             return FASTDYN_BUDGET_OK;
         }
         if (c->used == sizeof(c->input)) {
@@ -106,6 +111,7 @@ static int budget_read(FastdynBudgetClient *c, int64_t limit, struct json_object
             return budget_fail(c, FASTDYN_BUDGET_IO, "QMP read disconnected");
         }
         c->used += (size_t)n;
+        budget_count(&c->statistics.bytes_received, (uint64_t)n);
     }
 }
 static int budget_event(FastdynBudgetClient *c, struct json_object *message) {
@@ -164,6 +170,10 @@ static int budget_command(FastdynBudgetClient *c, const char *name,
             break;
         }
         sent += (size_t)n;
+        budget_count(&c->statistics.bytes_sent, (uint64_t)n);
+    }
+    if (rc == FASTDYN_BUDGET_OK) {
+        budget_count(&c->statistics.requests, 1);
     }
     while (rc == FASTDYN_BUDGET_OK) {
         struct json_object *message = NULL, *response_id = NULL, *value = NULL;
@@ -406,6 +416,15 @@ int fastdyn_budget_open(const char *path, unsigned timeout_ms, FastdynBudgetClie
 }
 const char *fastdyn_budget_error(const FastdynBudgetClient *c) {
     return c ? c->error : "invalid budget client";
+}
+int fastdyn_budget_statistics(const FastdynBudgetClient *c, FastdynBudgetStatistics *out) {
+    if (!c || !out || out->abi_version != 1 || out->struct_size != sizeof(*out)) {
+        return FASTDYN_BUDGET_CONTRACT;
+    }
+    *out = c->statistics;
+    out->abi_version = 1;
+    out->struct_size = sizeof(*out);
+    return FASTDYN_BUDGET_OK;
 }
 void fastdyn_budget_close(FastdynBudgetClient *c) {
     if (c) {

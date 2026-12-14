@@ -15,12 +15,25 @@ static double wall_seconds(void) {
     clock_gettime(CLOCK_MONOTONIC, &now);
     return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
 }
+static void probe_statistics(const FastdynBudgetStatistics *before,
+                             const FastdynBudgetStatistics *after) {
+    printf("qmp_requests=%llu qmp_frames_received=%llu qmp_bytes_sent=%llu qmp_bytes_received=%llu\n",
+           (unsigned long long)(after->requests - before->requests),
+           (unsigned long long)(after->frames_received - before->frames_received),
+           (unsigned long long)(after->bytes_sent - before->bytes_sent),
+           (unsigned long long)(after->bytes_received - before->bytes_received));
+    printf("qmp_total_requests=%llu qmp_total_frames_received=%llu qmp_total_bytes_sent=%llu qmp_total_bytes_received=%llu\n",
+           (unsigned long long)after->requests, (unsigned long long)after->frames_received,
+           (unsigned long long)after->bytes_sent, (unsigned long long)after->bytes_received);
+}
 static int probe_budget(const char *socket_path) {
     FastdynBudgetClient *client = NULL;
     FastdynBudgetState state = {0};
     char error[512];
     int rc = fastdyn_budget_open(socket_path, 10000, &client, error, sizeof(error));
     if (rc < 0) { fprintf(stderr, "%s\n", error); return 1; }
+    FastdynBudgetStatistics before = {.abi_version = 1, .struct_size = sizeof(before)}, after = before;
+    if (fastdyn_budget_statistics(client, &before) < 0) { fastdyn_budget_close(client); return 1; }
     uint64_t observed[12] = {0};
     double started = wall_seconds();
     for (unsigned tick = 1; !rc && tick <= 12; tick++) {
@@ -30,6 +43,8 @@ static int probe_budget(const char *socket_path) {
         if (!rc) observed[tick - 1] = state.current_ns;
     }
     double elapsed = wall_seconds() - started;
+    if (fastdyn_budget_statistics(client, &after) < 0) rc = FASTDYN_BUDGET_CONTRACT;
+    probe_statistics(&before, &after);
     if (!rc) for (unsigned tick = 1; tick <= 12; tick++)
         printf("grant_ns=%u reached_ns=%llu\n", tick * 500000,
                (unsigned long long)observed[tick - 1]);
@@ -165,13 +180,18 @@ static int probe_runtime(const char *socket_path, bool early_fixture) {
     tempo_conservative_config_t policy = {TEMPO_V2_INIT(tempo_conservative_config_t),
         .window = 500000, .stall_limit = 100};
     PROBE_TRY(tempo_runtime_start(runtime, tempo_conservative_policy(), &policy));
+    FastdynBudgetStatistics before = {.abi_version = 1, .struct_size = sizeof(before)}, after = before;
+    PROBE_TRY(fastdyn_tempo_statistics(model, &before));
     double started = wall_seconds();
     PROBE_TRY(tempo_runtime_run(runtime));
-    printf("run_wall_seconds=%.9f\n", wall_seconds() - started);
+    double elapsed = wall_seconds() - started;
     if (rc != TEMPO_COMPLETE) {
         rc = TEMPO_ERR_STATE;
         goto done;
     }
+    PROBE_TRY(fastdyn_tempo_statistics(model, &after));
+    probe_statistics(&before, &after);
+    printf("run_wall_seconds=%.9f\n", elapsed);
     size_t count = 0;
     const tempo_observation_t *records = tempo_runtime_observations(runtime, &count);
     unsigned reached = 0;

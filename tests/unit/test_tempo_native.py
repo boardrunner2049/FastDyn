@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import socket
@@ -46,6 +47,7 @@ class Peer:
         self.current = self.deadline = self.grants = 0
         self.running = False
         self.commands = []
+        self.frames_sent = self.bytes_sent = self.bytes_received = 0
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(self.path)
         self.listener.listen(1)
@@ -55,6 +57,8 @@ class Peer:
 
     def send(self, value):
         frame = (json.dumps(value) + "\n").encode()
+        self.frames_sent += 1
+        self.bytes_sent += len(frame)
         # The receiver must retain incomplete fields/frames across reads.
         for start in range(0, len(frame), 7):
             self.connection.sendall(frame[start:start + 7])
@@ -69,6 +73,7 @@ class Peer:
             self.send({"QMP": {"version": {"qemu": {"major": 10}}}})
             stream = self.connection.makefile("rb")
             for line in stream:
+                self.bytes_received += len(line)
                 request = json.loads(line)
                 name = request["execute"]
                 self.commands.append((name, request.get("arguments", {})))
@@ -143,6 +148,14 @@ def test_native_progress(native_probe, tmp_path, case):
                                 text=True, capture_output=True, timeout=15)
         assert result.returncode == 0, result.stderr
         assert all(name != "run-for" for name, _ in peer.commands)
+        if case != "retarget":
+            counts = {name: int(value) for name, value in re.findall(r"(qmp_\w+)=(\d+)", result.stdout)}
+            assert counts["qmp_total_requests"] == len(peer.commands)
+            assert counts["qmp_total_frames_received"] == peer.frames_sent
+            assert counts["qmp_total_bytes_sent"] == peer.bytes_received
+            assert counts["qmp_total_bytes_received"] == peer.bytes_sent
+            assert 0 < counts["qmp_requests"] < counts["qmp_total_requests"]
+            assert counts["qmp_frames_received"] > counts["qmp_requests"]
         if case == "retarget":
             grants = [args["deadline"] for name, args in peer.commands if name == "run-until"]
             assert grants == [60000000000, 800000]
@@ -215,4 +228,39 @@ def test_native_configuration_plugin(native_library, tmp_path, monkeypatch, case
                 assert sim.stats["advances"] == (3 if case == "early" else 2)
                 assert "RESTORE_COMPLETE" not in sim.describe()
     finally:
+        peer.close()
+
+
+def test_native_statistics_abi_and_observation(native_library, tmp_path):
+    # This is the installed optional adapter's CFFI layout, not a second client.
+    import fastdyn.tempo
+    from tempo.native import ffi
+    peer = Peer(tmp_path / "statistics.sock", "normal")
+    library = ffi.dlopen(str(native_library))
+    instance = ffi.new("FastdynTempo **")
+    error = ffi.new("char[512]")
+    socket_path = ffi.new("char[]", peer.path.encode())
+    config = ffi.new("FastdynTempoConfig *", dict(abi_version=2,
+        struct_size=ffi.sizeof("FastdynTempoConfig"), qmp_socket=socket_path,
+        timeout_ms=1000, resolution_ns=32))
+    try:
+        assert library.fastdyn_tempo_open(config, instance, error, 512) == 0
+        count = len(peer.commands)
+        stats = ffi.new("FastdynBudgetStatistics *", dict(abi_version=1,
+            struct_size=ffi.sizeof("FastdynBudgetStatistics")))
+        assert library.fastdyn_tempo_statistics(instance[0], stats) == 0
+        assert stats.requests == count
+        assert stats.frames_received == peer.frames_sent
+        assert stats.bytes_sent == peer.bytes_received
+        assert stats.bytes_received == peer.bytes_sent
+        original = bytes(ffi.buffer(stats))
+        assert library.fastdyn_tempo_statistics(instance[0], stats) == 0
+        assert bytes(ffi.buffer(stats)) == original
+        assert len(peer.commands) == count  # inspection performs no QMP I/O
+        stats.abi_version = 9
+        invalid = bytes(ffi.buffer(stats))
+        assert library.fastdyn_tempo_statistics(instance[0], stats) < 0
+        assert bytes(ffi.buffer(stats)) == invalid
+    finally:
+        library.fastdyn_tempo_free(instance[0])
         peer.close()

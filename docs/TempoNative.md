@@ -275,3 +275,21 @@ Both timing modes format their observation lines after the measured loop. To
 measure a particular Tempo build, set `LD_LIBRARY_PATH` to that build's library
 directory for the native probe; `TEMPO_LIB` alone selects only the Python CFFI
 loader and does not override a native executable's SDK runtime path.
+
+The native budget client and Tempo adapter expose version-1
+`FastdynBudgetStatistics` through `fastdyn_budget_statistics` and
+`fastdyn_tempo_statistics`. The caller initializes the ABI version and structure
+size and owns the destination storage. Counters are cumulative until destruction,
+saturate at UINT64_MAX, and remain readable after failure. Invalid descriptors
+are rejected without modifying the destination. Reading statistics performs no
+QMP operation and changes no simulation state.
+
+The counters distinguish completely written commands, decoded incoming JSON
+objects (greeting, replies and events), and actual sent/received bytes including
+framing and partial I/O. They count protocol messages, not socket read calls or
+TCP packets. The probe prints total counters and run-only deltas around the same
+interval as its monotonic timing; connection negotiation and initialization are
+excluded from those deltas. The deterministic peer fragments every frame into
+seven-byte writes and independently verifies native counts against its actual
+commands, frames and byte totals, including STOP-before-reply ordering. CFFI
+layout and repeated nonmutating observation are also tested.

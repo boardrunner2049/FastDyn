@@ -12,6 +12,15 @@ typedef struct FastdynBudgetState {
     uint64_t deadline_ns;
     bool exact;
 } FastdynBudgetState;
+/** Cumulative observations since open; counts saturate at UINT64_MAX.
+ * requests counts completely written commands; frames_received counts decoded
+ * JSON objects (greeting, replies and asynchronous events). Byte counts include
+ * framing and partial I/O. Reading counters never sends a command or resets them.
+ * Initialize abi_version=1 and struct_size=sizeof(FastdynBudgetStatistics). */
+typedef struct FastdynBudgetStatistics {
+    uint32_t abi_version, struct_size;
+    uint64_t requests, frames_received, bytes_sent, bytes_received;
+} FastdynBudgetStatistics;
 typedef enum FastdynBudgetResult {
     FASTDYN_BUDGET_OK = 0,
     FASTDYN_BUDGET_IO = -1,
@@ -41,6 +50,9 @@ int fastdyn_budget_wait(FastdynBudgetClient *, FastdynBudgetState *);
 int fastdyn_budget_pause(FastdynBudgetClient *);
 /** @brief Borrow diagnostic text until the next operation/close. */
 const char *fastdyn_budget_error(const FastdynBudgetClient *);
+/** Copy observations into caller-owned storage; invalid arguments leave it
+ * unchanged and return FASTDYN_BUDGET_CONTRACT. Valid after a failed operation. */
+int fastdyn_budget_statistics(const FastdynBudgetClient *, FastdynBudgetStatistics *);
 /** @brief Release connection and memory; guest lifetime remains caller-owned. */
 void fastdyn_budget_close(FastdynBudgetClient *);
 #endif

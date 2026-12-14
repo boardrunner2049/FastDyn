@@ -147,6 +147,9 @@ const tempo_adapter_t *fastdyn_tempo_adapter(const FastdynTempo *self) {
 const char *fastdyn_tempo_error(const FastdynTempo *self) {
     return self ? self->error : "invalid FastDyn Tempo instance";
 }
+int fastdyn_tempo_statistics(const FastdynTempo *self, FastdynBudgetStatistics *out) {
+    return fastdyn_budget_statistics(self ? self->client : NULL, out);
+}
 void fastdyn_tempo_free(FastdynTempo *self) {
     if (self) {
         fastdyn_budget_close(self->client);
