@@ -66,15 +66,13 @@ def helper_sites(snapshot, qemu, profile, helper, helper_model, summary, output_
 @click.option("--bitcode-provenance", type=_FILE,
               help="Build receipt with the QEMU and bitcode SHA-256 hashes.")
 @click.option("--qemu-source", type=_DIR,
-              help="QEMU source tree with its registry generator. Defaults to the source recorded by Meson.")
+              help="Configured QEMU source tree. Defaults to the source recorded by Meson.")
 @click.option("--target", help="Ninja executable target. Defaults to the training QEMU filename.")
 @click.option("--llvm-bin", type=_DIR, required=True,
               help="LLVM bin directory containing llvm-config, Clang and the LLVM tools.")
 @click.option("--specializer", type=_FILE,
               help="Compatible external helper-specialization executable. Defaults to scopt's Python specializer.")
 @click.option("--clang-arg", multiple=True, help="Additional sidecar compiler flag. Repeat for multiple flags.")
-@click.option("--tb-state-model", type=click.Choice(["cortex-m4"]),
-              help="Generate live and model-folded O3 TB state getters for cold per-CPU selection in QEMU.")
 @click.option("--helper-model", type=click.Choice(["cortex-m4", "cortex-m3"]),
               help="Fold realized CPU features in the M4 NZCV or M3 M-profile hflags helper.")
 @click.option("--helper-model-callees", type=click.Choice(["runtime", "secure-reg", "all"]),
@@ -88,7 +86,7 @@ def helper_sites(snapshot, qemu, profile, helper, helper_model, summary, output_
 @click.option("--interactive", is_flag=True, help="Browse calls and choose exact sites before building.")
 @click.option("--cache-dir", type=_DIR, help="Reusable on-demand objects (default: the scopt/helper-spec user cache).")
 @click.option("--cc", envvar="CC", default="cc", show_default=True, show_envvar=True,
-              help="Host C compiler for the relocatable QEMU registry.")
+              help="Host C compiler for the passive SCOPT helper catalog.")
 @click.option("--output", type=_DIR, required=True,
               help="New directory for helper-catalog.o, the variants and the preparation receipt.")
 def helper_catalog(snapshot, **options):

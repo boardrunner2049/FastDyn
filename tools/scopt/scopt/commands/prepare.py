@@ -26,8 +26,8 @@ def register(group: click.Group) -> None:
 @click.option("-O", "opt_level", type=click.Choice(["4"]), default=None,
               help="Select the O4 configuration for FastDyn cache preparation.")
 @click.option("--helper-spec/--no-helper-spec", default=None,
-              help="Select native LLVM helper variants during translation. "
-                   "Defaults on for -O4 with a linked QEMU helper catalog.")
+              help="Compatibility option. Captures always use generic helpers. "
+                   "Select variants with scopt optimize --helper-spec.")
 @click.option("--quiet/--no-quiet", "quiet", default=False, show_default=True)
 @click.option("--no-oracle", is_flag=True, help="Skip the oracle-only run directory OUT/oracle.")
 @click.option("--timeout", "timeout_s", type=float, default=300.0, show_default=True)

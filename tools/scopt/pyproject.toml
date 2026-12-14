@@ -29,7 +29,7 @@ include = ["scopt", "scopt.*"]
 [tool.setuptools.package-data]
 "scopt" = ["data/*.json", "pipelines/*.toml", "pipelines/runtime/*.toml"]
 "scopt.formats" = ["schemas/*.json", "envlayouts/*.json", "helper_effects/*.json"]
-"scopt.helper_spec" = ["llvm_bridge.cpp", "model_features.cpp", "qemu-arm-model-helper-catalog.patch"]
+"scopt.helper_spec" = ["llvm_bridge.cpp", "model_features.cpp", "arm_lookup.c", "softfloat_forward.cpp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

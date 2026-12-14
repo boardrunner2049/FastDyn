@@ -240,11 +240,6 @@ NON_SPEED: Mapping[tuple[str, str], str] = MappingProxyType({
 })
 
 RUNTIME: Mapping[str, Decision] = MappingProxyType({
-    "QEMU_TCG_HELPER_SPECIALIZE": _inc(
-        "default", f"{_RUN}: O4 selects LLVM helper variants when the linked catalog is "
-        "available. --no-helper-spec selects the generic targets for capture and replay."),
-    "QEMU_TCG_HELPER_SPECIALIZE_STATS": _exc(
-        "diagnostic", f"{_OUT}: counts variant selections during translation, disabled during timing."),
     "QEMU_SC_IMMUTABLE_FIRMWARE": _inc(
         "default", f"{_RUN}: the workload may declare immutable guest code to omit redundant "
         "guest byte checks. Both arms of the helper specialization study use that contract."),
@@ -262,8 +257,6 @@ RUNTIME: Mapping[str, Decision] = MappingProxyType({
         "required", f"{_RUN}: the v7 runtime_signature hashes the executable's identity, so "
         "a sealed run on another QEMU refuses the cache; the -O4 preflight requires "
         "--runtime-identity to be the capturing QEMU's"),
-    "QEMU_SC_SEALED_SKIP_IRQ": _exc("unsafe", f"{_OUT}: changes the interrupt contract and "
-                                    "disables trusted exit and T->T chaining (S6)"),
     "QEMU_SC_V7_EXPERIMENT": _exc(
         "superseded", f"{_OUT}: every token restores an older behaviour or ablates a measured "
         "default (Q2-Q12: linear-source-scan 1.822x slower, no-regions, disable-chaining); "

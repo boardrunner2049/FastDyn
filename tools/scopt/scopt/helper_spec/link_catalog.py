@@ -1,86 +1,122 @@
-#!/usr/bin/env python3
-"""Combine specialized helper objects and their registry for the QEMU link."""
+"""Link passive native helper implementations and their offline selection metadata."""
 
 import argparse
 import hashlib
 import json
-import subprocess
-import sys
-import tempfile
 from pathlib import Path
+import re
+import shlex
+import subprocess
+import tempfile
+
+from elftools.elf.elffile import ELFFile
+
+
+SECTION = ".scopt.helpers"
 
 
 def link_catalog(manifest, qemu, output, cc):
-    manifest = manifest.resolve(strict=True)
-    qemu = qemu.resolve(strict=True)
+    """Build a relocatable object linkable with ordinary linker flags."""
+    manifest = Path(manifest).resolve(strict=True)
     catalog = json.loads(manifest.read_bytes())
-    rows = catalog["variants"]
-    objects = [manifest.parent / row["object"] for row in rows if "object" in row]
-    if not objects:
-        raise ValueError("the manifest contains no generated helper objects")
-    variant_count = len(objects)
-    getters = catalog.get("tb_state_getters")
-    if getters is not None:
-        name = getters["object"]
-        if Path(name).name != name:
-            raise ValueError("invalid model getter object path")
-        path = manifest.parent / name
-        with path.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != getters["sha256"]:
-                raise ValueError("TB getter object differs from its catalog digest")
-        objects.append(path)
+    if "tb_state_getters" in catalog:
+        raise ValueError("runtime CPU getter registration is unsupported by the offline catalog")
+    objects = []
+    variants = []
+    symbols = set()
+    for row in catalog["variants"]:
+        if "skipped" in row:
+            continue
+        helper, symbol, filename = row["helper"], row["symbol"], row["object"]
+        if (not re.fullmatch(r"helper_\w+", helper, re.ASCII)
+                or not re.fullmatch(r"scopt_spec_\w+", symbol, re.ASCII)
+                or symbol in symbols or Path(filename).name != filename):
+            raise ValueError("invalid helper catalog entry")
+        obj = manifest.parent / filename
+        if hashlib.sha256(obj.read_bytes()).hexdigest() != row["sha256"]:
+            raise ValueError(f"object digest mismatch: {obj}")
+        model = row.get("model_features")
+        if model and model.get("admission") != "scopt_feature_guard_v1":
+            raise ValueError(f"rebuild {symbol} with an offline feature guard")
+        with obj.open("rb") as stream:
+            elf = ELFFile(stream)
+            if elf["e_type"] != "ET_REL" or elf["e_machine"] != "EM_X86_64":
+                raise ValueError(f"unsupported native helper object: {obj}")
+            if any(section["sh_size"] and section.name.startswith((".init_array", ".preinit_array",
+                   ".fini_array", ".ctors", ".dtors", ".init", ".fini")) for section in elf.iter_sections()):
+                raise ValueError(f"helper catalog object has startup or shutdown code: {obj}")
+            symtab = elf.get_section_by_name(".symtab")
+            entries = symtab.get_symbol_by_name(symbol) if symtab is not None else None
+            if (not entries or len(entries) != 1 or not isinstance(entries[0]["st_shndx"], int)
+                    or entries[0]["st_info"]["type"] != "STT_FUNC"):
+                raise ValueError(f"object does not define helper function {symbol}")
+        symbols.add(symbol)
+        objects.append(obj)
+        variants.append({k: row[k] for k in ("helper", "symbol", "constants", "model_features") if k in row})
+    if not variants:
+        raise ValueError("empty specialization catalog")
+    metadata = {"version": 1, "variants": variants}
+    if "selected_sites" in catalog:
+        metadata["selected_sites"] = catalog["selected_sites"]
+    # Only SCOPT reads this section. Retain the implementations through section GC.
+    data = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
+    source = [f'__attribute__((used, retain, section("{SECTION}"))) const char scopt_offline_helper_catalog[] = {json.dumps(data)};']
+    source.extend(f"extern const char {sym}[];" for sym in sorted(symbols))
+    source.append("__attribute__((used, retain)) static const void *const targets[] = {" + ",".join(sorted(symbols)) + "};")
+    output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         work = Path(temp)
-        source = work / "catalog.c"
-        registry = work / "registry.o"
-        bundle = work / "bundle.o"
-        generator = qemu / "scripts/tcg-helper-specialization-registry.py"
-        model_only = any(row.get("constants") == {} and "object" in row for row in rows)
-        if model_only and "MODEL_ONLY_CATALOG_VERSION = 1" not in generator.read_text():
-            # Apply the pinned generator extension to a temporary copy of the QEMU input.
-            patched = work / generator.name
-            patch = Path(__file__).with_name("qemu-arm-model-helper-catalog.patch")
-            subprocess.run(["patch", "--forward", "--batch", "--fuzz=0", "-o", patched, generator, patch], check=True)
-            generator = patched
-        # QEMU's generator validates the constants, symbols and object digests.
-        subprocess.run(
-            [
-                sys.executable,
-                generator,
-                manifest,
-                "--output",
-                source,
-            ],
-            check=True,
-        )
-        subprocess.run(
-            [cc, "-O2", "-fPIC", "-I", qemu / "include", "-c", source, "-o", registry],
-            check=True,
-        )
-        subprocess.run(
-            [cc, "-nostdlib", "-r", registry, *objects, "-o", bundle], check=True
-        )
-        undefined = subprocess.check_output(["nm", "-u", registry], text=True)
-        if model_only and "tcg_register_arm_helper_model_v1" not in undefined.split():
-            raise ValueError("the registry lacks cold CPU admission for its model-only helper")
-        if "selected_sites" in catalog:
-            if "tcg_register_helper_specialization_sites" not in undefined.split():
-                raise ValueError("the QEMU registry generator lacks exact helper-site selection support")
-        bundle.replace(output)
-    print(f"Linked {variant_count} helper variants and their registry into {output}")
+        src, registry, obj = work / "catalog.c", work / "catalog.o", work / "bundle.o"
+        src.write_text("\n".join(source) + "\n")
+        subprocess.run([cc, "-fPIC", "-c", src, "-o", registry], check=True)
+        subprocess.run([cc, "-nostdlib", "-r", registry, *objects, "-o", obj], check=True)
+        obj.replace(output)
+
+
+def link_executable(build, bundle):
+    """Repeat only the system emulator link with the passive SCOPT object."""
+    build = Path(build).resolve(strict=True)
+    rows = json.loads(subprocess.check_output(
+        ["ninja", "-t", "compdb", "-x", "c_LINKER", "c_LINKER_RSP"], cwd=build))
+    row, = (entry for entry in rows if entry["output"] == "qemu-system-arm")
+    argv = shlex.split(row["command"])
+    destination = build / "scopt" / row["output"]
+    destination.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
+        output = Path(temp) / destination.name
+        # Compile passive lookup variants with the target's real CPUABI headers.
+        database = json.loads((build / "compile_commands.json").read_bytes())
+        compile_row, = (r for r in database if r["file"].endswith("/target/arm/tcg/hflags.c")
+                        and "CONFIG_SOFTMMU" in r.get("command", " ".join(r.get("arguments", []))))
+        cc = compile_row.get("arguments") or shlex.split(compile_row["command"])
+        lookup = Path(temp) / "arm-lookup.o"
+        cc[cc.index(compile_row["file"])] = str(Path(__file__).with_name("arm_lookup.c").resolve())
+        cc[cc.index("-o") + 1] = str(lookup)
+        for flag in ("-MF", "-MQ", "-MT"):
+            if flag in cc:
+                pos = cc.index(flag)
+                del cc[pos:pos + 2]
+        cc = [arg for arg in cc if arg not in ("-MD", "-MMD")]
+        subprocess.run(cc, cwd=compile_row["directory"], check=True)
+        index = argv.index("-o")
+        argv[index:index + 2] = ["-o", str(output), str(lookup), str(Path(bundle).resolve(strict=True))]
+        subprocess.run(argv, cwd=row["directory"], check=True)
+        output.replace(destination)
+    return destination
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
-    parser.add_argument("--qemu-source", type=Path, required=True)
+    parser.add_argument("--qemu-source", type=Path, help="Accepted for older build scripts.")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument(
-        "--cc", default="cc", help="C compiler driver for the QEMU host"
-    )
+    parser.add_argument("--cc", default="cc")
+    parser.add_argument("--link-build", type=Path, help="Also link BUILD/scopt/qemu-system-arm.")
     args = parser.parse_args()
     link_catalog(args.manifest, args.qemu_source, args.output, args.cc)
+    if args.link_build:
+        print(link_executable(args.link_build, args.output))
 
 
 if __name__ == "__main__":

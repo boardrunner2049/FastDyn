@@ -18,7 +18,7 @@ from .prepare import compile_rows, definitions, emit_module, linked_objects, out
 
 VARIANT = "scopt_spec_helper_cpsr_write_a2_i32_f0000000"
 REBUILD = "scopt_model_rebuild_hflags"
-CONTRACT = "tcg_register_arm_helper_model_v1"
+CONTRACT = "scopt_feature_guard_v1"
 MODEL_TYPE = "cortex-m4-arm-cpu"
 MODEL_FEATURES = 0x150102C2E8
 MODULES = {"hflags": ("arm_rebuild_hflags", "target/arm/tcg/hflags.c"),
@@ -137,24 +137,36 @@ def bind_model_object(llvm, cc, wrapper, rebuild, offset, work):
     # arm_rebuild_hflags symbol in the same executable keep their original target.
     redirected = work / "wrapper.o"
     _run(llvm / "llvm-objcopy", "--redefine-sym", "arm_rebuild_hflags=" + REBUILD, wrapper, redirected)
-    source = work / "model-contract.c"
-    source.write_text(
-        '#include <stdint.h>\n'
-        f'extern void {CONTRACT}(const char *, uint64_t, uint64_t);\n'
-        'static void __attribute__((constructor)) register_model(void)\n'
-        '{\n'
-        f'    {CONTRACT}("{MODEL_TYPE}", UINT64_C({MODEL_FEATURES}), UINT64_C({offset}));\n'
-        '}\n')
-    registration = work / "model-contract.o"
-    # The constructor travels inside the variant, even if the manifest is
-    # handed to another supported registry linker. An older QEMU cannot link it.
-    _run(cc, "-O2", "-fPIC", "-c", source, "-o", registration)
-    obj = work / "model-variant.o"
-    _run(cc, "-nostdlib", "-r", redirected, rebuild, registration, "-o", obj)
+    obj = work / "specialized-body.o"
+    _run(cc, "-nostdlib", "-r", redirected, rebuild, "-o", obj)
     _run(llvm / "llvm-objcopy", "--localize-symbol=" + REBUILD, obj)
-    if CONTRACT not in output([llvm / "llvm-nm", "--undefined-only", "--format=just-symbols", obj]).splitlines():
-        raise ValueError("model helper lacks its cold runtime admission reference")
-    return obj
+    return guarded_object(llvm, cc, obj, VARIANT, "helper_cpsr_write", MODEL_FEATURES, offset, work)
+
+
+def guarded_object(llvm, cc, obj, symbol, generic, mask, offset, work):
+    """Guard the folded feature word at the native entry, preserving every argument."""
+    body = work / "guarded-body.o"
+    internal = symbol + "_body"
+    _run(llvm / "llvm-objcopy", "--redefine-sym", f"{symbol}={internal}", obj, body)
+    asm = work / "feature-guard.S"
+    asm.write_text(f""".text
+.globl {symbol}
+.type {symbol}, @function
+{symbol}:
+    endbr64
+    movabs ${mask}, %r11
+    cmp %r11, {offset}(%rdi)
+    je {internal}
+    jmp {generic}
+.size {symbol}, .-{symbol}
+.section .note.GNU-stack,"",@progbits
+""")
+    guard = work / "feature-guard.o"
+    _run(cc, "-c", asm, "-o", guard)
+    result = work / "model-variant.o"
+    _run(cc, "-nostdlib", "-r", guard, body, "-o", result)
+    _run(llvm / "llvm-objcopy", "--localize-symbol=" + internal, result)
+    return result
 
 
 def _configured_modules(args, source, work, receipts, *, required=MODULES):
@@ -220,7 +232,7 @@ def model_modules(args, source, required, work, receipts):
 
 
 def build_m3_variant(args, source, directory):
-    """Build the complete M-profile helper. The registry binds the CPU before translation."""
+    """Build a feature-guarded M-profile helper from the configured implementation."""
     size, offset = _print_ints(args.qemu, ["sizeof(((CPUARMState*)0)->features)", "&((CPUARMState*)0)->features"])
     if size != 8 or offset <= 0 or offset % 8:
         raise ValueError("QEMU debug types lack the required ARM feature word")
@@ -234,6 +246,7 @@ def build_m3_variant(args, source, directory):
             obj = build_rebuild(args.llvm_bin, modules, offset, mask, work, callees="all", m32=True)
             renamed = work / "variant.o"
             _run(args.llvm_bin / "llvm-objcopy", "--redefine-sym", f"{REBUILD}={symbol}", obj, renamed)
+        renamed = guarded_object(args.llvm_bin, args.cc, renamed, symbol, M3_REBUILD, mask, offset, work)
         digest = sha(renamed)
         name = f"{symbol}-{digest[:16]}.o"
         renamed.replace(directory / name)
@@ -281,64 +294,3 @@ def specialize_model(args, source, manifest):
         completed.write_text(json.dumps(catalog, indent=2) + "\n")
         completed.replace(manifest)
     return {**contract, "modules": receipts, "object_sha256": digest}
-
-
-GETTER_REGISTRATION = "tcg_register_arm_tb_getters_v1"
-GETTERS = {"getter-live": "scopt_arm_tb_state_live", "getter-model": "scopt_arm_tb_state_model"}
-
-
-def build_getters(llvm, cc, hflags, offset, work):
-    """Build two call-compatible getters from the same configured translation unit."""
-    transformer = _build_transformer(llvm, work)
-    promoted = work / "getter-ssa.bc"
-    _run(llvm / "opt", "-passes=mem2reg,verify", hflags, "-o", promoted)
-    clones = {}
-    for kind, symbol in GETTERS.items():
-        selected = work / f"{kind}.bc"
-        _run(transformer, kind, promoted, selected, hex(offset), hex(MODEL_FEATURES))
-        # Any remaining call out of this configured getter needs a fresh review.
-        clones[kind] = _compile_clone(llvm, transformer, symbol, selected, set(), work)
-
-    registration = work / "getter-registration.c"
-    registration.write_text(
-        '#include <stdint.h>\nstruct CPUState;\nstruct TCGTBCPUState;\n'
-        'typedef struct TCGTBCPUState (*Getter)(struct CPUState *);\n'
-        f'extern void {GETTER_REGISTRATION}(const char *, uint64_t, uint64_t, Getter, Getter);\n'
-        + ''.join(f'extern __attribute__((visibility("hidden"))) struct TCGTBCPUState {symbol}(struct CPUState *);\n'
-                  for symbol in GETTERS.values())
-        + 'static void __attribute__((constructor)) register_getters(void)\n{\n'
-        f'    {GETTER_REGISTRATION}("{MODEL_TYPE}", UINT64_C({MODEL_FEATURES}),'
-        f' UINT64_C({offset}), {GETTERS["getter-live"]}, {GETTERS["getter-model"]});\n}}\n')
-    registry = work / "getter-registration.o"
-    _run(cc, "-O2", "-fPIC", "-c", registration, "-o", registry)
-    bundle = work / "getters.o"
-    _run(cc, "-nostdlib", "-r", registry, *clones.values(), "-o", bundle)
-    _run(llvm / "llvm-objcopy", *("--localize-symbol=" + sym for sym in GETTERS.values()), bundle)
-    undefined = output([llvm / "llvm-nm", "--undefined-only", "--format=just-symbols", bundle])
-    if undefined.splitlines() != [GETTER_REGISTRATION]:
-        raise ValueError("TB getter bundle lacks its unique cold registration")
-    return bundle, {kind: sha(obj) for kind, obj in clones.items()}
-
-
-def prepare_tb_getters(args, source, manifest):
-    required = {"hflags": ("arm_get_tb_cpu_state", "target/arm/tcg/hflags.c")}
-    size, offset = _print_ints(args.qemu, ["sizeof(((CPUARMState*)0)->features)", "&((CPUARMState*)0)->features"])
-    if size != 8 or offset < 0 or offset % 8:
-        raise ValueError("QEMU debug types lack the required ARM feature word")
-    receipts = {}
-    with tempfile.TemporaryDirectory(dir=manifest.parent) as temp:
-        work = Path(temp)
-        with model_modules(args, source, required, work, receipts) as modules:
-            obj, clones = build_getters(args.llvm_bin, args.cc, modules["hflags"], offset, work)
-        digest = sha(obj)
-        record = {"model": args.tb_state_model, "qom_type": MODEL_TYPE,
-                  "features": hex(MODEL_FEATURES), "features_offset": offset,
-                  "registration": GETTER_REGISTRATION, "clones": clones,
-                  "object": f"arm-tb-getters-{digest[:16]}.o", "sha256": digest}
-        obj.replace(manifest.parent / record["object"])
-        catalog = json.loads(manifest.read_bytes())
-        catalog["tb_state_getters"] = record
-        updated = work / "manifest.json"
-        updated.write_text(json.dumps(catalog, indent=2) + "\n")
-        updated.replace(manifest)
-    return {**record, "modules": receipts}

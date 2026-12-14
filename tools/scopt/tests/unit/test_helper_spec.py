@@ -26,18 +26,16 @@ def backend(tmp_path):
 
 
 def test_default_o4_and_explicit_override_use_the_linked_object(backend):
-    binary = backend(f"const unsigned {CATALOG_SYMBOL}[] = {{ 4 }};")
+    binary = backend(f"__attribute__((section(\".scopt.helpers\"))) const unsigned {CATALOG_SYMBOL}[] = {{ 4 }};")
     for mode in (None, True, "on"):
         selected = resolve_helper_spec(mode, is_o4=True, qemu=binary)
-        assert selected.env == {HELPER_SPEC_ENV: "on"}
-        check_capture_mode(selected, SimpleNamespace(flags=RunInfoFlag.HELPER_SPECIALIZATION))
-        with pytest.raises(ValueError, match="translated with it off"):
-            check_capture_mode(selected, SimpleNamespace(flags=RunInfoFlag.ICOUNT_ENABLED))
-    for mode in (False, "off"):
-        selected = resolve_helper_spec(mode, is_o4=True, qemu=binary)
-        assert selected.env == {HELPER_SPEC_ENV: "off"}
-        with pytest.raises(ValueError, match="translated with it on"):
+        assert selected.enabled
+        assert selected.env == {HELPER_SPEC_ENV: "off", "QEMU_TB_DIRECT_BL": "off"}
+        check_capture_mode(selected, SimpleNamespace(flags=RunInfoFlag.ICOUNT_ENABLED))
+        with pytest.raises(ValueError, match="use a generic capture"):
             check_capture_mode(selected, SimpleNamespace(flags=RunInfoFlag.HELPER_SPECIALIZATION))
+    for mode in (False, "off"):
+        assert not resolve_helper_spec(mode, is_o4=True, qemu=binary).enabled
     assert not resolve_helper_spec(None, is_o4=False, qemu=binary).enabled
 
 
@@ -52,17 +50,17 @@ def test_generic_backend_falls_back_and_explicit_on_is_refused(backend, declarat
 
 
 @pytest.mark.parametrize(("additional", "expected"), [
-    (["-O4"], "on"),
+    (["-O4"], "off"),
     (["-O4", "--no-helper-spec"], "off"),
-    (["--helper-spec"], "on"),
+    (["--helper-spec"], "off"),
 ])
-def test_prepare_passes_selected_mode_to_native_capture(tmp_path, backend, monkeypatch, additional, expected):
+def test_prepare_always_requests_generic_translation(tmp_path, backend, monkeypatch, additional, expected):
     from click.testing import CliRunner
 
     from scopt.commands.prepare import prepare_cmd
     from scopt.run import prepare as capture
 
-    executable = backend(f"const unsigned {CATALOG_SYMBOL}[] = {{1}};")
+    executable = backend(f"__attribute__((section(\".scopt.helpers\"))) const unsigned {CATALOG_SYMBOL}[] = {{1}};")
     cfg = tmp_path / "run.toml"
     cfg.write_text(f'[Machine]\nsupercache="native.sc"\nsupercache_flat=false\nqemu_path="{executable}"\n')
     out = tmp_path / "capture"

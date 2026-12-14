@@ -1,4 +1,4 @@
-"""Offline TCG helper specialization and capture-time catalog selection."""
+"""Offline selection of native helper variants."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from ..formats.enums import RunInfoFlag
 
 HELPER_SPEC_ENV = "QEMU_TCG_HELPER_SPECIALIZE"
 M3_REBUILD = "helper_rebuild_hflags_m32_newel"
-CATALOG_SYMBOL = "tcg_helper_specialization_catalog"
+CATALOG_SYMBOL = "scopt_offline_helper_catalog"
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class HelperSpec:
 
     @property
     def env(self) -> dict[str, str]:
-        return {HELPER_SPEC_ENV: "on" if self.enabled else "off"}
+        return {HELPER_SPEC_ENV: "off", "QEMU_TB_DIRECT_BL": "off"}
 
     def to_json(self) -> dict:
         return {"enabled": self.enabled, "reason": self.reason}
@@ -47,10 +47,12 @@ def resolve_helper_spec(requested: bool | str | None, *, is_o4: bool,
 
         try:
             with Path(qemu).open("rb") as stream:
-                table = ELFFile(stream).get_section_by_name(".symtab")
+                elf = ELFFile(stream)
+                table = elf.get_section_by_name(".symtab")
+                catalog_index = elf.get_section_index(".scopt.helpers")
                 symbols = table.get_symbol_by_name(CATALOG_SYMBOL) if table is not None else ()
                 if any(s["st_info"]["type"] == "STT_OBJECT" and s["st_info"]["bind"] == "STB_GLOBAL"
-                       and isinstance(s["st_shndx"], int) and s["st_size"] > 0
+                       and catalog_index is not None and s["st_shndx"] == catalog_index and s["st_size"] > 0
                        for s in symbols or ()):
                     return HelperSpec(True, "o4_linked_catalog" if requested is None else "explicit_on")
                 reason = "qemu_has_no_linked_helper_catalog"
@@ -68,11 +70,6 @@ def captured_helper_spec(run_info) -> bool:
 
 
 def check_capture_mode(decision: HelperSpec, run_info) -> None:
-    captured = captured_helper_spec(run_info)
-    if captured != decision.enabled:
-        requested = decision.env[HELPER_SPEC_ENV]
-        actual = "on" if captured else "off"
-        raise ValueError(f"requested helper specialization {requested}, but the snapshot was "
-                         f"translated with it {actual}. Recapture using the requested mode, "
-                         f"or optimize this snapshot with "
-                         f"{'--helper-spec' if captured else '--no-helper-spec'}.")
+    if captured_helper_spec(run_info):
+        raise ValueError("this snapshot already contains capture-time helper specialization; "
+                         "use a generic capture for offline optimization")

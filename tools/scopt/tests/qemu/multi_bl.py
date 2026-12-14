@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import re
 import select
-import shutil
 import socket
 import subprocess
 import tempfile
@@ -25,7 +24,10 @@ from scopt.formats.sc_records import write_sc
 from scopt.importer.import_cache import import_snapshot
 from scopt.link import LinkResultV2, UnitLink, lookup_tails
 from scopt.lookup_state_reuse import LookupStateBindings
-from scopt.multi_bl import MultiBL, _has_runtime_marker, chain_public, chain_pure_static_public
+from scopt.multi_bl import MultiBL, _has_runtime_marker, plan_guarded_static
+from scopt.guard import GuardOffsets
+from scopt.link import B3Plan, NativeLinkerV2
+from scopt.validate import write_b3_files
 
 
 def captured_fixture(capture, scm, symbols, elf, executable, *, source_icount=4):
@@ -36,13 +38,13 @@ def captured_fixture(capture, scm, symbols, elf, executable, *, source_icount=4)
     header = snapshot.header
     tb_ret = header.code_address + snapshot.run_info.tb_ret_off
     image = load_guest_image(elf)
-    witness, = (u for u in units if symbols["witness"] in u.vaddrs and
-                _has_runtime_marker(u, image, header.target_page_bits, header.code_address, tb_ret))
+    assert not any(_has_runtime_marker(u, image, header.target_page_bits, header.code_address, tb_ret)
+                   for u in units)
     layout = find_envlayout(sha256_file(executable)) or produce_envlayout(executable)
     # This fixture launches its own M4 without a plugin and uses the helper
     # binding from the live capture. Run the production proof and publisher.
     lookup = LookupStateBindings(snapshot, layout, "cortex-m4", executable.name, tail.func, {})
-    return source, units, MultiBL(lookup, image, frozenset(), witness.uid, tb_ret)
+    return source, units, MultiBL(lookup, image, frozenset(), None, tb_ret)
 
 
 def publish_fixture(capture, scm, output, symbols, elf, executable, *, pcrel=False, pure_static=False):
@@ -52,11 +54,16 @@ def publish_fixture(capture, scm, output, symbols, elf, executable, *, pcrel=Fal
     link = LinkResultV2(ok=True, header=header,
                         units=tuple(UnitLink(u.uid, u.slot, u.tb_offset, u.tb_offset,
                                              u.record, u.code + u.search) for u in units))
-    apply = chain_pure_static_public if pure_static else chain_public
-    result = apply(link, binding)
-    assert source.uid in result["affected"], result
-    write_sc(output, header, [(u.record, u.body) for u in link.units])
-    return header.code_address + source.tc_offset
+    plan, stats = plan_guarded_static(B3Plan(), link, binding, kind="pure_static" if pure_static else "call")
+    assert source.uid in stats["affected"], stats
+    link = NativeLinkerV2(binding.source, plan, offsets=GuardOffsets.from_layout(binding.lookup.layout),
+                          derive_captures=False).link()
+    assert link.ok, link.failures
+    stage = output.parent / "candidate"
+    write_b3_files(stage, binding.source, link)
+    (stage / "cache.sc").replace(output)
+    return header.code_address + link.effective[source.uid].tc_offset + next(
+        u.delta for u in link.units if u.uid == source.uid)
 
 
 def run(args, env):
@@ -175,7 +182,7 @@ def setup_guest(root, source, executable, *, assembler_options=()):
         return args + ["-accel", f"tcg,thread=single,tb-size=32,supercache={cache}"]
 
     env = {k: v for k, v in os.environ.items() if not k.startswith(("QEMU_SC", "QEMU_TB"))}
-    env.update(QEMU_TB_DIRECT_BL="on",
+    env.update(QEMU_TB_DIRECT_BL="off",
                QEMU_SCOPT_SEALED_RANGES="8004400-8004402,8004800-8004802",
                QEMU_SCOPT_SEALED_TRACE=str(root / "coverage"))
     return elf, symbols, command, env
@@ -208,24 +215,16 @@ def main():
         trace = root / "trace"
         stats = root / "restore.json"
         run(command(candidate) + ["-d", "exec,cpu", "-D", trace], env | {"QEMU_SC_RESTORE_STATS": str(stats)})
-        assert json.loads(stats.read_bytes())["direct_bl_links_installed"] > 0
+        assert json.loads(stats.read_bytes())["records_validated"] > 0
         log = trace.read_text()
         control = interrupt_state(reference.read_text(), symbols["memfault"])
         assert interrupt_state(log, symbols["memfault"]) == control and control[0] >= 2
         target = re.search(rf"Trace 0: (0x[0-9a-f]+) \[[^/]+/0*{symbols['target']:x}/", log)
         assert target and f"Linking TBs {host_source:#x} index 0 -> {target[1]}" in log
         debug_replay(command(candidate), env, root, lambda gdb: warm_breakpoint(gdb, symbols))
-        # Wrong-mode replay discards the cache and performs ordinary translation.
-        wrong = root / "wrong-mode.sc"
-        shutil.copyfile(candidate, wrong)
-        wrong_env = env | {"QEMU_TB_DIRECT_BL": "off"}
-        if "QEMU_SCOPT_SEALED_RANGES" in env:
-            wrong_env["QEMU_SCOPT_SEALED_TRACE"] = str(root / "wrong.coverage")
-        out = run(command(wrong), wrong_env)
-        assert "discarding v7 file: runtime signature" in out
         transfer = args.pure_static or "multi-instruction BL"
         print(f"Passed {transfer} linking, {control[0]} SysTick interrupts "
-              f"(stacked-PC checksum {control[1]:08x}), MPU XN, warm breakpoint, step and option mismatch")
+              f"(stacked-PC checksum {control[1]:08x}), MPU XN, warm breakpoint, step and generic capture")
 
 
 if __name__ == "__main__":

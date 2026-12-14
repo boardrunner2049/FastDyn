@@ -26,10 +26,13 @@ def test_preflight_readiness_uses_only_the_pilot_status_before_auto(tmp_path, li
     assert preflight_readiness(log) == expected
 
 
-def test_replay_uses_translated_helper_mode():
+def test_offline_specialization_replays_with_the_generic_translator():
     receipt = {"o4": {"helper_spec": {"enabled": True}}}
-    assert trained_helper_spec_env(receipt) == {HELPER_SPEC_ENV: "on"}
-    assert trained_helper_spec_env({"o4": {}}) == {HELPER_SPEC_ENV: "off"}
+    env = {HELPER_SPEC_ENV: "off", "QEMU_TB_DIRECT_BL": "off"}
+    assert trained_helper_spec_env(receipt) == env
+    assert trained_helper_spec_env({"o4": {}}) == env
+    with pytest.raises(ValueError, match="legacy capture-time"):
+        trained_helper_spec_env({"o4": {"helper_spec": {"enabled": True, "captured_enabled": True}}})
     with pytest.raises(ValueError, match="does not match the trained cache"):
         trained_helper_spec_env(receipt, False)
 

@@ -43,15 +43,15 @@ Replace `--snapshot "$SNAPSHOT"` with `--training "$SNAPSHOT" "$HELPER_SITE_PROF
 
 Add one of the following selectors to the catalog command. Each `--helper` or `--site` may be repeated.
 
-| Selection | What QEMU can specialize after linking |
+| Selection | Calls SCOPT may specialize |
 | --- | --- |
-| Default, or `--helper helper_shl_cc` | Any translated call to an admitted helper whose argument values match a generated variant. A helper filter limits which helpers enter the catalog. |
+| Default, or `--helper helper_shl_cc` | Any proven captured call to an admitted helper whose argument values match a generated variant. A helper filter limits which helpers enter the catalog. |
 | `--site "$SITE_ID"` | Only the selected translation site, with the expected helper and constant arguments. Copy `SITE_ID` from the listing. |
 | `--interactive` | Only the exact sites chosen in the interactive browser. An optional `--helper` filter narrows the initial inventory. |
 
 At the interactive prompt, `list` resets the display and `list shl` filters names containing `shl`. `next` shows the next page. Use `show N` to inspect a numbered row, `add N` and `remove N` to edit the selection, and `all` to add all eligible sites in the current filter across its pages. `build` generates the selection. `quit` exits before compilation.
 
-Exact selection applies to the firmware and translation configuration used to build the catalog. It requires a QEMU registry with exact-site support. During translation QEMU checks the guest TB's PC, CS base, flags, compile flags and TCG call ordinal, then checks the target helper and constant operands. Calls at other coordinates execute the ordinary helper even when their operands match. If two captured site IDs identify the same translation coordinates, select both occurrences to request that translation site. The builder reports ambiguous selections and rejects registry generators that cannot encode exact sites.
+Exact selection applies to the firmware and translation configuration used to build the catalog. SCOPT checks the TB’s PC, CS base, flags, compile flags, TCG call ordinal, helper identity and reaching constants. Shared pool slots require agreement at every reader.
 
 ## Reuse builds and inspect the results
 
@@ -64,28 +64,26 @@ Variant generation happens on demand during catalog preparation. A new tuple tri
 | `all-sites.jsonl` | Every captured helper-call annotation, including unknowns and their reasons. |
 | `site-facts.jsonl` | Proven bindings with definition offsets and the captured code hash. |
 | `selected-site-facts.jsonl` | Proofs admitted by the helper, site or interactive filters, before the tuple limit and LLVM checks. |
-| `variants/variants.json` | Objects and SHA-256 digests, per-tuple rejection reasons, and proposed call targets. Exact-site builds include `selected_sites` for the native registry. |
+| `variants/variants.json` | Objects and SHA-256 digests, per-tuple rejection reasons, and proposed call targets. Exact-site builds include `selected_sites` for the offline compiler. |
 | `preparation.json` | Input identities, build settings, final catalog digest, and `specializer_cache` key, hit count and miss count for this build. |
-| `helper-catalog.o` | Relocatable registry and generated native helper bodies for the QEMU link. |
+| `helper-catalog.o` | Passive catalog and native bodies for the runtime executable. |
 
 Existing checkout-based build scripts can invoke `tools/scopt/scripts/prepare_helper_catalog.py` with the same arguments.
 
 ## Link, capture and replay
 
 ```sh
-meson configure "$QEMU_BUILD" -Dtcg_helper_spec_object="$NEW_CATALOG_DIR/helper-catalog.o"
-ninja -C "$QEMU_BUILD" qemu-system-arm
+python3 -m scopt.helper_spec.link_catalog --manifest "$NEW_CATALOG_DIR/variants/variants.json" \
+    --output "$NEW_CATALOG_DIR/helper-catalog.o" --link-build "$QEMU_BUILD"
 ```
 
-The linked native catalog is fixed for that QEMU executable. TCG chooses a native call target during translation. QEMU executes the resulting call directly, including when replaying saved host code.
-
-To deploy a new selection, relink QEMU, recapture with the rebuilt executable, and regenerate any profiles used by the pipeline. Use the same `--helper-spec` or `--no-helper-spec` setting for `scopt prepare -O4` and `scopt optimize -O4`. The ArduCopter trainer applies that mode during capture, profiling and qualification. A manual QEMU producer must set `QEMU_TCG_HELPER_SPECIALIZE=on` or `off` consistently for capture and replay. Set `QEMU_TCG_HELPER_SPECIALIZE_STATS` to an output JSON path on a fresh translation to count selections. See the [O4 runtime settings](O4.md#native-tcg-helper-specialization).
+Use `$QEMU_BUILD/scopt/qemu-system-arm` for capture, profiling and replay. It carries the helper bodies and a passive ELF catalog. A raw cache contains ordinary helper calls. Run `scopt optimize -O4 --helper-spec` and `--no-helper-spec` on the same snapshot and profile. SCOPT rewrites eligible pool slots when packaging the cache. The compilation receipt counts selected native sites under `specialize_helper_calls`. A new executable requires its own capture because the cache binds the executable digest.
 
 ## Specialize ARM SoftFloat callees
 
-`scopt helper-softfloat` deepens frequently executed constant-argument VFP forms in an existing O4 catalog. It supports single-precision signaling and quiet compares, addition, subtraction, multiplication and division. The command sums the candidate profile by helper and argument tuple, builds the highest-weight forms on demand and copies every other catalog object with its original SHA-256. Existing exact-site and model selections carry into the new manifest. At runtime, ordinary `--helper-spec` uses the resulting catalog.
+`scopt helper-softfloat` deepens frequently executed constant-argument VFP forms in an existing O4 catalog. It supports single-precision signaling and quiet compares, addition, subtraction, multiplication and division. The command sums the candidate profile by helper and argument tuple, builds the highest-weight forms on demand and copies every other catalog object with its original SHA-256. Existing exact-site and model selections carry into the new manifest. At compile time, `--helper-spec` uses the resulting catalog.
 
-For arithmetic, apply `patches/qemu-softfloat-forwarders.patch` in the corresponding QEMU tree and configure QEMU with `--extra-cflags=-DCONFIG_SCOPT_SOFTFLOAT_FORWARDERS`. These three C entry points call the original private SoftFloat routines using their native calling conventions. Scopt checks each forwarding body, argument order and call target in the matching LLVM sidecar. The comparison path can use the original QEMU tree. It copies a private comparison only after validating its native-call boundary, address uses and constant references.
+Historical arithmetic studies applied `patches/qemu-softfloat-forwarders.patch` in the corresponding QEMU tree and configured QEMU with `--extra-cflags=-DCONFIG_SCOPT_SOFTFLOAT_FORWARDERS`. These three C entry points call the original private SoftFloat routines using their native calling conventions. Scopt checks each forwarding body, argument order and call target in the matching LLVM sidecar. The comparison path can use the original QEMU tree. It copies a private comparison only after validating its native-call boundary, address uses and constant references.
 
 ```sh
 scopt helper-softfloat --manifest "$BASE/variants/variants.json" \
@@ -96,11 +94,11 @@ scopt helper-softfloat --manifest "$BASE/variants/variants.json" \
 
 `--helper` may be repeated to restrict selection. The input profile can also be collector site-fact JSONL containing `helper`, `constants` and `site_calls`. The build path discovers the matched ARM and SoftFloat translation units through the existing compiler database and direct LLVM call graph. An already reproduced module may be supplied with `--bitcode` and `--bitcode-provenance` using the same QEMU and LLVM-module digests as `helper-catalog`.
 
-Link `$NEW_CATALOG/helper-catalog.o` using the normal QEMU catalog configuration, then capture a new cache for that executable. The preparation receipt `softfloat.json` records each attempted tuple's measured calls and whether it selected a new object or retained the original with a reason. To reproduce the differential guest, run `python tools/scopt/tests/qemu/softfloat_callees.py --control OLD_QEMU --candidate NEW_QEMU` from FastDyn with scopt installed and Arm binutils on the path. [Controlled Cortex-M4 measurements and ArduCopter exposure](../../trebuchet/results/2026-12-03-arducopter-softfloat-callees.md)
+Link `$NEW_CATALOG/helper-catalog.o` using the offline link command above, then capture a new cache for that executable. The preparation receipt `softfloat.json` records each attempted tuple's measured calls and whether it selected a new object or retained the original with a reason. To reproduce the differential guest, run `python tools/scopt/tests/qemu/softfloat_callees.py --control OLD_QEMU --candidate NEW_QEMU` from FastDyn with scopt installed and Arm binutils on the path. [Controlled Cortex-M4 measurements and ArduCopter exposure](../../trebuchet/results/2026-12-03-arducopter-softfloat-callees.md)
 
 ## Select native ARM floating-point arithmetic
 
-Two optional QEMU source patches retain the existing ARM floating-point state and software fallbacks. They can be applied separately in the QEMU source directory before building the producer.
+Two historical experiments used separate patched producers. The current SCOPT pipeline uses generic capture.
 
 - `patches/qemu-vfp-square.patch` with `--extra-cflags=-DCONFIG_SCOPT_VFP_SQUARE` recognizes scalar `VMUL.F32` when the decoder identifies the same source S register twice. The ordinary VFP translator performs its CPU, instruction-access and exception checks. At translation time it selects a same-ABI helper that exposes the identical inputs to the compiler. The original helper handles distinct source registers and short vectors.
 - `patches/qemu-fma-result-bits.patch` with `--extra-cflags=-DCONFIG_SCOPT_FMA_RESULT_BITS` checks the IEEE binary32 magnitude of a nonzero-product host FMA result. Normal finite magnitudes above the minimum normal return directly. Infinity still raises the overflow flag, and zero, subnormals and the exact minimum normal still reach the original software fallback. This composes with the optional ARM unflagged-FMA entry.
@@ -120,13 +118,13 @@ Use `scopt helper-catalog --helper-model cortex-m4` with the normal catalog buil
 
 The transformer extracts the configured rebuild, FP exception and MMU-index code. LLVM verifies the feature load in the internal `arm_feature` accessor has the same address, type and width as the field in the training executable's debug information. LLVM O3 then optimizes the private rebuild using the mask `0x150102c2e8`. The selected wrapper's original tail jump invokes this clone. Both cached translation flag words are still recomputed on every call, including in exception handlers and when the incoming words are stale.
 
-Add `--helper-model-callees all` to give LLVM the configured implementations of four routines on the NZCV path. The `runtime` setting imports the debug-step test, M-profile MMU index and negative-priority NVIC calculation. The `secure-reg` setting imports the secure-register selector from the hflags translation unit. The ordinary model build uses public native calls for these routines. The extended build verifies that accesses to the folded feature field receive the admitted CPU through the selected call graph. The MMU and NVIC implementations retain their live memory reads, including reads through the interrupt controller's owning CPU pointer. Selection happens offline. The hot helper has no additional model check. [Controlled Cortex-M4 measurements](../../trebuchet/results/2026-12-03-nzcv-model-callees.md)
+Add `--helper-model-callees all` to give LLVM the configured implementations of four routines on the NZCV path. The `runtime` setting imports the debug-step test, M-profile MMU index and negative-priority NVIC calculation. The `secure-reg` setting imports the secure-register selector from the hflags translation unit. The ordinary model build uses public native calls for these routines. The extended build verifies that accesses to the folded feature field receive the admitted CPU through the selected call graph. The MMU and NVIC implementations retain their live memory reads, including reads through the interrupt controller's owning CPU pointer. Selection happens offline. The generated helper checks the live feature mask on entry. [Controlled Cortex-M4 measurements](../../trebuchet/results/2026-12-03-nzcv-model-callees.md)
 
-Use `scopt helper-catalog --helper-model cortex-m3 --helper helper_rebuild_hflags_m32_newel` with the normal catalog build options to compile the full M-profile translation-flag rebuild. Additional `--helper` options include ordinary scalar specializations in the same catalog. This QEMU helper takes only the CPU environment. The selected call must have the verified `void(CPUARMState *)` signature. LLVM folds the Cortex-M3 feature mask into the configured HFLAGS, MMU and debug routines and retains live architectural and interrupt-controller reads. The catalog registry registers the exact model, feature mask and field offset during startup. Its model-only entry is available to both new translations and matching sealed caches. The catalog linker applies the carried QEMU registry-generator extension to a temporary copy when needed.
+Use `scopt helper-catalog --helper-model cortex-m3 --helper helper_rebuild_hflags_m32_newel` with the normal catalog build options to compile the full M-profile translation-flag rebuild. Additional `--helper` options include ordinary scalar specializations in the same catalog. This QEMU helper takes only the CPU environment. The selected call must have the verified `void(CPUARMState *)` signature. LLVM folds the Cortex-M3 feature mask into the configured HFLAGS, MMU and debug routines and retains live architectural and interrupt-controller reads. SCOPT generates a feature guard in the native helper entry. A different feature word tail-calls the original helper.
 
-Adding this rebuild to the full 99-entry scalar catalog at fixed O4 settings increased guest throughput **3.86% on Kernbench** and **1.14% on Packet**. Kernbench's frequent critical-section entries and exits account for most of its rebuild calls. [Measurements and call-site controls](../../trebuchet/results/2026-12-13-packet-helper-throughput.md)
+In the historical runtime-selection experiment, adding this rebuild to the full 99-entry scalar catalog at fixed O4 settings increased guest throughput **3.86% on Kernbench** and **1.14% on Packet**. Kernbench's frequent critical-section entries and exits account for most of its rebuild calls. [Measurements and call-site controls](../../trebuchet/results/2026-12-13-packet-helper-throughput.md)
 
-A linked model-specific catalog requires QEMU's `tcg_register_arm_helper_model_v1` API. With `--helper-spec` enabled, QEMU compares each realized CPU's QOM type, final feature mask and field layout against the catalog before starting its vCPU. A mismatch rejects the launch before either newly translated or restored host code can call the helper. To use a different CPU configuration, disable helper specialization and regenerate its cache, or link a catalog built without `--helper-model`. A catalog without the model option keeps the existing portable native variants. [Component timings and guest oracle](../../trebuchet/results/2026-12-03-arducopter-model-features.md)
+The catalog linker requires the current native feature-guard contract for model-specific objects. Regenerate older model catalogs before using them.
 
 A configured build generates the selected frontend modules from its compile database. To reuse an independently reproduced build with `--bitcode`, extend the usual trusted `--bitcode-provenance` receipt with an `arm_model_modules` object. The model requires `hflags` for `target/arm/tcg/hflags.c` and `helper` for `target/arm/helper.c`. The `runtime` and `all` groups also require `debug` for `target/arm/debug_helper.c`, `v7m` for `target/arm/tcg/m_helper.c` and `nvic` for `hw/intc/armv7m_nvic.c`. Each entry gives `frontend` and `native_object` paths relative to the receipt, and the corresponding `frontend_sha256`, `native_object_sha256` and `source_sha256`. Generate the frontend bitcode with the same configured target, host ABI and hardening flags and Clang's `-Xclang -disable-llvm-passes`. Keep the native objects used in the attested capture QEMU link. The compiler checks all digests against the files, the executable and the selected source paths under `--qemu-source`.
 
@@ -153,7 +151,7 @@ python3 -m scopt.helper_spec.specialize --llvm-bin "$LLVM_BIN" "$QEMU_BITCODE" "
 
 The specializer checks each binding against the original LLVM integer width, names a variant with the same calling convention and signature, and selects one layer of eligible direct calls with literal integer arguments for inlining. Its LLVM bridge clones and edits the IR, checks which call frames are safe to inline, and verifies that surviving references can be linked into QEMU. Address-insignificant private literal data can travel with the clone. Other surviving private dependencies cause the candidate to be skipped.
 
-To link a manifest from the standalone generator, run the registry linker with the same QEMU source tree.
+To link a manifest from the standalone generator, run the SCOPT catalog linker with the same QEMU source tree.
 
 ```sh
 python3 -m scopt.helper_spec.link_catalog --manifest "$WORK/variants/variants.json" \
@@ -161,17 +159,3 @@ python3 -m scopt.helper_spec.link_catalog --manifest "$WORK/variants/variants.js
 ```
 
 Trebuchet can also build the runtime directly from this manifest. From the FastDyn checkout root, run `tools/trebuchet/runner/build-runtime.sh --helper-catalog "$WORK/variants/variants.json"`.
-
-### ARM translation-block state getter
-
-`scopt helper-catalog --tb-state-model cortex-m4` prepares two LLVM O3 implementations of QEMU's generic ARM TB state getter. The first uses live feature bits. The second folds the verified 64-bit Cortex-M4 feature word. Both implement the complete existing getter ABI and read the guest's live PC, IT state, FP context, predication and single-step state. Build the catalog from a configured QEMU or supply the attested `arm_model_modules.hflags` frontend IR and native object in the bitcode provenance. Configure QEMU with `--enable-tcg-arm-tb-state` (Meson `-Dtcg_arm_tb_state=true`) and link `helper-catalog.o` into the ARM TCG executable. Ordinary builds default to `--disable-tcg-arm-tb-state` and retain the class getter call and original jump-cache structure. An explicitly requested LLVM or model mode on such a build produces a prelaunch error. The preparation receipt records the object digests and model contract.
-
-With helper specialization enabled, set `QEMU_TCG_ARM_TB_STATE` before launching QEMU.
-
-| Value | Generic lookup implementation |
-|---|---|
-| `original` (default) | QEMU's original getter |
-| `llvm-o3` | LLVM O3 getter with live features |
-| `model` | LLVM O3 getter with the reviewed Cortex-M4 features folded |
-
-QEMU selects the getter for each realized vCPU before execution. A missing getter catalog, a different model, a changed feature mask or disabled helper specialization uses the ordinary getter. A separately enabled model-bound NZCV catalog still enforces its own admission requirements. TB cache flush and replay preserve the selected method. Existing proven lookup helpers bypass the generic getter. [Component measurements](../../trebuchet/results/2026-12-03-arducopter-lookup-model-features.md)

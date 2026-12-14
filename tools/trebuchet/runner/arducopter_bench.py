@@ -114,7 +114,7 @@ def bench(o0_config, firmware_config, training, repo, work, output, blocks, veri
     metrics = ("fixed_wall", "launch_landing", "start_landing")
     summary = {"blocks": len(rows), "reference": labels[0], "artifact_id": receipt["artifact_id"],
                "immutable_firmware": immutable,
-               "helper_spec": helper_env[HELPER_SPEC_ENV] == "on",
+               "helper_spec": receipt.get("o4", {}).get("helper_spec", {}).get("enabled", False),
                "qemu_sha256": inputs[0][2]["qemu_sha256"], "plugin_sha256": inputs[0][2]["plugin_sha256"],
                "firmware_sha256": dict(zip(labels, hashes, strict=True)), "arms": {}}
     for name in labels:

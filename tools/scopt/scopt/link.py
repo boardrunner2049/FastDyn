@@ -1174,6 +1174,9 @@ class GuardedExitSpec:
     key_flags: int
     key_cs_base: int
     private_m4: bool = False
+    # The public planner proved that every path through the original body
+    # preserves the full incoming M-profile key, including uncached FP state.
+    source_preserves_fp: bool = False
 
 
 @dataclass(frozen=True)
@@ -1297,7 +1300,15 @@ def grow_unit(u: TBUnit, exits: Sequence[GuardedExitSpec], *, code_address: int,
         targets = tuple(replace(tg, registered=register) if
                         tg.registered != register else tg for tg in spec.targets)
         try:
-            kf, kf2 = guard_key(spec.key_flags, spec.key_cs_base)
+            from .guard import CS_M_FP_BITS
+            flags2 = spec.key_cs_base
+            if spec.source_preserves_fp:
+                if (spec.private_m4 or spec.exit_class != "static" or not register or
+                        (spec.key_flags, flags2) != (u.key.flags, u.key.cs_base) or
+                        any(tg.kind != "GENERAL" for tg in targets)):
+                    raise GuardError("guard_contract_violation", "invalid source-preserved key")
+                flags2 &= ~CS_M_FP_BITS
+            kf, kf2 = guard_key(spec.key_flags, flags2)
             st = emit_guard(stub_off=cursor, tail=t.raw, pool_slot_off=t.pool_slot_off,
                             lookup_helper_id=t.helper_id, lookup_func=t.func, kf=kf, kf2=kf2,
                             targets=targets, tc_abs=tc_abs, struct_abs=struct_abs,

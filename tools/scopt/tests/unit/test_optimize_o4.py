@@ -603,5 +603,5 @@ def test_helper_spec_control_receipt_and_wrong_capture_refusal(o4):
     o4.flags = 4
     result = o4.invoke("-O4", "--no-helper-spec")
     assert result.exit_code == 2
-    assert "snapshot was translated with it on" in result.output
+    assert "use a generic capture" in result.output
     assert len(o4.calls) == 1

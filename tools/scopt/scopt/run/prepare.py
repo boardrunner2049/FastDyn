@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from ..formats.sc_records import read_sc, sha256_sparse
-from ..helper_spec import resolve_helper_spec
+from ..helper_spec import HelperSpec
 from .launcher import RunDir, RunDirError, _cleanup_tmpfs_ram, create_run_dir, file_sha256, launch, write_json
 
 __all__ = ["PrepareError", "prepare", "CAPTURE_BANNER"]
@@ -68,7 +68,7 @@ def prepare(base_toml: str | os.PathLike, out: str | os.PathLike, *,
     from .deploy import DeployError, oracle as run_oracle
 
     base = Path(base_toml).resolve()
-    machine = _check_base(base)
+    _check_base(base)
     out = Path(out).resolve()
     runs: list[dict[str, Any]] = []
     fails: list[str] = []
@@ -82,12 +82,7 @@ def prepare(base_toml: str | os.PathLike, out: str | os.PathLike, *,
                 or len(set(sequence)) != len(sequence) or plan != sequence * (len(plan) // stable_sweep_size)):
             raise PrepareError("bad_inventory", "expected repeated complete sweeps over distinct inputs")
     rd = create_run_dir(base, out, quiet=quiet, qemu=qemu, label="prepare")
-    executable = machine.get("qemu_path") or rd.qemu or os.environ.get("FASTDYN_QEMU")
-    try:
-        decision = resolve_helper_spec(helper_spec, is_o4=is_o4, qemu=executable)
-    except ValueError as exc:
-        _cleanup_tmpfs_ram(rd)
-        raise PrepareError("helper_specialization", str(exc)) from exc
+    decision = HelperSpec(False, "generic_capture")
     inventory = {"sweep_size": stable_sweep_size, "stable_sweeps_required": stable_sweeps,
                  "max_runs": len(plan), "consecutive_stable": 0, "sweeps": [], "stopping_reason": "running"}
     for k, inp in enumerate(plan):

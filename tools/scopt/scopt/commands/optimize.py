@@ -505,9 +505,8 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
 @click.option("--lookup-state-reuse", is_flag=True,
               help="Use proven ARM state at eligible public lookup exits (Cortex-M4).")
 @click.option("--helper-spec/--no-helper-spec", default=None,
-              help="Use a snapshot translated with LLVM-specialized TCG helpers. "
-                   "O4 enables this on QEMU builds with a linked helper catalog. "
-                   "Select the same option when preparing the snapshot.")
+              help="Bind proven constant helper arguments while linking the cache. "
+                   "O4 enables this when the capture executable contains an offline helper catalog.")
 @click.option("--trusted", "trust_input", is_flag=True,
               help="Use trusted-development record reads during compilation and training.")
 @click.option("--profile", "profiles", multiple=True, type=click.Path(exists=True),
@@ -633,10 +632,11 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
             exes={"semantic": semantic_exes, "trusted_v7": trusted_v7_exes, "member_skip": member_skip_exes})
         semantic_exes, trusted_v7_exes, member_skip_exes = (
             exes["semantic"], exes["trusted_v7"], exes["member_skip"])
-    from ..helper_spec import HELPER_SPEC_ENV, captured_helper_spec, check_capture_mode, resolve_helper_spec
+    from ..helper_spec import captured_helper_spec, check_capture_mode, resolve_helper_spec
     from ..run.launcher import file_sha256
 
     capture_info = getattr(snap, "run_info", None)
+    offline_helpers = None
     captured = captured_helper_spec(capture_info)
     if o4 is not None or helper_spec is not None or captured:
         provided = json.loads(Path(ri_file).read_text()) if ri_file else {}
@@ -650,12 +650,17 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                     raise ValueError(f"helper specialization executable {target} differs from the capturing QEMU")
             decision = resolve_helper_spec(helper_spec, is_o4=o4 is not None, qemu=target)
             check_capture_mode(decision, capture_info)
+            if decision.enabled and (only is not None or not (b3_mode or pl.allowed_capabilities & B3_EDIT_KINDS)):
+                raise ValueError("offline helper specialization requires the full TB-chaining linker or -O4")
+            if decision.enabled:
+                from ..helper_spec.offline import prepare_offline_helpers
+                offline_helpers = prepare_offline_helpers(snap, target)
         except (ValueError, OSError) as exc:
             raise click.UsageError(str(exc)) from exc
         if o4 is not None:
             o4["helper_spec"] = {**decision.to_json(), "captured_enabled": captured}
         if not as_json:
-            click.echo(f"helper specialization {decision.env[HELPER_SPEC_ENV]} ({decision.reason})")
+            click.echo(f"helper specialization {('on' if decision.enabled else 'off')} ({decision.reason})")
     icount_entries = None
     if icount_entry_sfb:
         from ..o4_icount import prepare_public_icount
@@ -702,11 +707,14 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
 
                 option = "--chain-pure-static" if chain_pure_static and not chain_multi_bl else "--chain-multi-bl"
                 call_bindings = prepare_multi_bl(bindings, elf=elf, prep=prep, option=option)
+                if preserve_memory_bl_layout or chain_private_memory_bl:
+                    raise ValueError("guarded public slots grow the source TB. Fixed-layout and "
+                                     "private-frontier public slots require the retired loader contract.")
                 if chain_multi_bl:
                     multi_bl = replace(call_bindings, append_packed=relocate_packed_bl)
                 pure_static = call_bindings if chain_pure_static else None
-                ram_bl = call_bindings if chain_ram_bl else None
-                if chain_memory_bl or chain_direct_b or chain_page_fallthrough or chain_conditional_b or chain_fp_bl:
+
+                if chain_ram_bl or chain_memory_bl or chain_direct_b or chain_page_fallthrough or chain_conditional_b or chain_fp_bl:
                     from ..memory_bl import prepare_memory_bl
 
                     memory_bl = replace(prepare_memory_bl(call_bindings, qemu=qemu, fp=chain_fp_bl, spills=chain_spill_bl, prep=prep),
@@ -716,6 +724,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                                         chain_calls=chain_memory_bl, chain_branches=chain_direct_b,
                                         chain_fallthroughs=chain_page_fallthrough,
                                         chain_conditional_branches=chain_conditional_b)
+                    if chain_ram_bl:
+                        ram_bl = memory_bl
         except (KeyError, OSError, ValueError) as exc:
             raise click.UsageError(f"public linker pass: {exc}") from exc
     if trust_input:
@@ -858,7 +868,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                      training_phase=training_phase, member_skip_exes=member_skip_exes, o4=o4,
                      lookup_bindings=lookup_bindings, multi_bl=multi_bl, pure_static=pure_static, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, multi_ram_returns=multi_ram_returns, grouped_loads=grouped_loads, icount_entries=icount_entries,
                      helper_tails=helper_tails, helper_calls=helper_calls,
-                     region_calls=helper_calls if relax_region_helper_calls else None)
+                     region_calls=helper_calls if relax_region_helper_calls else None, offline_helpers=offline_helpers)
         return
     if o4 is not None:
         raise click.UsageError("scopt O4 needs the B3 path (" + _O4_HELP + ")")
@@ -906,7 +916,7 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
                  semantic_exes, v7_exes, trusted_v7_exes,
                  selftest_file, prep, elf, as_json, native_stage=None, selection=None, enable=(),
                  training_phase=None, member_skip_exes=(), o4=None, lookup_bindings=None, multi_bl=None, pure_static=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
-                 memory_bl=None, helper_tails=None, helper_calls=None, region_calls=None):
+                 memory_bl=None, helper_tails=None, helper_calls=None, region_calls=None, offline_helpers=None):
     from ..analysis.b3_inputs import resolve_for_snapshot
     from ..manager import PipelineError
     from ..manager_b3 import B3Env, optimize_b3
@@ -926,7 +936,7 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
     try:
         r = optimize_b3(snap, pl, store, env=env, profiles=views, params=params,
                         disable=disable, only=only, enable=enable, lookup_bindings=lookup_bindings,
-                        multi_bl=multi_bl, pure_static=pure_static, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, multi_ram_returns=multi_ram_returns, grouped_loads=grouped_loads, icount_entries=icount_entries, helper_tails=helper_tails, helper_calls=helper_calls, region_calls=region_calls, **gate)
+                        multi_bl=multi_bl, pure_static=pure_static, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, multi_ram_returns=multi_ram_returns, grouped_loads=grouped_loads, icount_entries=icount_entries, helper_tails=helper_tails, helper_calls=helper_calls, region_calls=region_calls, offline_helpers=offline_helpers, **gate)
     except PipelineError as e:
         raise click.UsageError(str(e)) from e
     c, pk, m = r["candidate"], r["package"], r["materialized"]
@@ -941,7 +951,7 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
            "downgraded": None if m is None else m.downgraded,
            "pass_byte_delta": None if m is None else m.pass_bytes,
            "validation": None if pk.validation is None else pk.validation.codes()}
-    for name in ("icount_entry_sfb", "chain_multi_bl", "chain_pure_static", "chain_memory_bl", "chain_direct_b", "chain_page_fallthrough", "chain_conditional_b", "chain_fp_bl", "chain_spill_bl", "chain_ram_bl", "lookup_ram_returns", "lookup_multi_ram_returns", "group_stack_loads", "lookup_state_reuse", "fold_helper_tails", "relax_helper_calls", "relax_region_helper_calls"):
+    for name in ("icount_entry_sfb", "chain_multi_bl", "chain_pure_static", "chain_memory_bl", "chain_direct_b", "chain_page_fallthrough", "chain_conditional_b", "chain_fp_bl", "chain_spill_bl", "chain_ram_bl", "lookup_ram_returns", "lookup_multi_ram_returns", "group_stack_loads", "lookup_state_reuse", "fold_helper_tails", "specialize_helper_calls", "relax_helper_calls", "relax_region_helper_calls"):
         row = getattr(pk, name, None)
         if row is not None:
             doc[name] = row
@@ -967,10 +977,10 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
             click.echo(n)
         for p in c.passes:
             click.echo(f"pass {p.name}@{p.version}: {p.outcome.value} ({p.reason})")
-        for name in ("icount_entry_sfb", "chain_multi_bl", "chain_pure_static", "chain_memory_bl", "chain_direct_b", "chain_page_fallthrough", "chain_conditional_b", "chain_fp_bl", "chain_spill_bl", "chain_ram_bl", "lookup_ram_returns", "lookup_multi_ram_returns", "group_stack_loads", "lookup_state_reuse", "fold_helper_tails", "relax_helper_calls", "relax_region_helper_calls"):
+        for name in ("icount_entry_sfb", "chain_multi_bl", "chain_pure_static", "chain_memory_bl", "chain_direct_b", "chain_page_fallthrough", "chain_conditional_b", "chain_fp_bl", "chain_spill_bl", "chain_ram_bl", "lookup_ram_returns", "lookup_multi_ram_returns", "group_stack_loads", "lookup_state_reuse", "fold_helper_tails", "specialize_helper_calls", "relax_helper_calls", "relax_region_helper_calls"):
             row = getattr(pk, name, None)
             if row is not None:
-                unit = "helper call sites" if name in ("fold_helper_tails", "relax_helper_calls", "relax_region_helper_calls") else "public exits"
+                unit = "helper call sites" if name in ("fold_helper_tails", "specialize_helper_calls", "relax_helper_calls", "relax_region_helper_calls") else "public exits"
                 if name == "icount_entry_sfb":
                     unit = "public icount entries"
                 click.echo(f"{name.replace('_', '-')}: {row['n_edits']} {unit}")

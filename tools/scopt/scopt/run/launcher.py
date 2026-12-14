@@ -73,7 +73,7 @@ DEFAULT_TIMEOUT_S = 120.0
 # FastDyn reads these as run-time overrides (toml_parser.py:110-125, 300-352;
 # qemu_target.py:614, 871; profiling.py:44; runtime_config.py). They are removed
 # unless a campaign fixes them explicitly via ``extra_env``.
-_SCRUB_PREFIXES = ("QEMU_SC_", "FASTDYN_")
+_SCRUB_PREFIXES = ("QEMU_SC_", "FASTDYN_", "QEMU_TB_DIRECT_BL", "QEMU_TCG_HELPER_SPECIALIZE")
 _KEEP = ("FASTDYN_QEMU", "FASTDYN_ROOT")
 
 

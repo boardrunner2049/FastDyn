@@ -12,16 +12,17 @@ cd "$root"
 git submodule update --init --depth 1 third_party/common/qemu
 qemu=$root/third_party/common/qemu
 mkdir -p "$qemu/build"
-bundle=
+(cd "$qemu/build" && ../configure --target-list=arm-softmmu --enable-plugins --disable-docs &&
+    ninja -j"${BUILD_JOBS:-3}" qemu-system-arm)
+executable=$qemu/build/qemu-system-arm
 if [[ -n $catalog ]]; then
     bundle=$qemu/build/scopt-helper-catalog.o
     PYTHONPATH="$root/tools/scopt${PYTHONPATH:+:$PYTHONPATH}" python3 -m scopt.helper_spec.link_catalog \
-        --manifest "$catalog" --qemu-source "$qemu" --output "$bundle"
+        --manifest "$catalog" --qemu-source "$qemu" --output "$bundle" --link-build "$qemu/build"
+    executable=$qemu/build/scopt/qemu-system-arm
 fi
-(cd "$qemu/build" && ../configure --target-list=arm-softmmu --enable-plugins --disable-docs \
-    "-Dtcg_helper_spec_object=$bundle" && ninja -j"${BUILD_JOBS:-3}" qemu-system-arm)
 mkdir -p build
 meson setup build -Ddevice_models=true -Dqemu_path="$qemu"
 ninja -C build -j"${BUILD_JOBS:-3}"
-"$qemu/build/qemu-system-arm" --version
-sha256sum "$qemu/build/qemu-system-arm" build/libfastdyn.so
+"$executable" --version
+sha256sum "$executable" build/libfastdyn.so

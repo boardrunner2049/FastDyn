@@ -171,7 +171,7 @@ def run(args):
                        "private_regions_disabled": no_regions,
                        "observer_cpu": args.observer_cpu, "started_utc": started,
                        "completed_utc": datetime.now(timezone.utc).isoformat(),
-                       "helper_spec": env[HELPER_SPEC_ENV] == "on",
+                       "helper_spec": bool(aid and read(args.training / "optimization.json").get("o4", {}).get("helper_spec", {}).get("enabled")),
                        "guest_sha256": sha(image), "contract": contract})
 
 
@@ -179,7 +179,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode", choices=("plain", "warm", "open", "sealed"), required=True)
     p.add_argument("--guest-sha256", help="expected SHA-256 of an uncached rewritten guest")
-    p.add_argument("--direct-bl", choices=("off", "on"), default="off")
+    p.add_argument("--direct-bl", choices=("off",), default="off")
     p.add_argument("--helper-spec", action=argparse.BooleanOptionalAction, default=None,
                    help="Require this helper-specialization setting in the trained cache.")
     for name in ("config", "training", "coverage", "trace"):

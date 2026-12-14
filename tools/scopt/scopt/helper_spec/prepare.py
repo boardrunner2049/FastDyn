@@ -41,7 +41,6 @@ class CatalogOptions:
     sites: tuple[str, ...] = ()
     interactive: bool = False
     helper_model: str | None = None
-    tb_state_model: str | None = None
     helper_model_callees: str | None = None
 
     def __post_init__(self):
@@ -49,12 +48,8 @@ class CatalogOptions:
             raise ValueError("supply exactly one of --qemu-build and --bitcode")
         if bool(self.bitcode) != bool(self.bitcode_provenance):
             raise ValueError("--bitcode and its --bitcode-provenance must be supplied together")
-        if self.tb_state_model and self.tb_state_model != "cortex-m4":
-            raise ValueError("unsupported --tb-state-model")
         if self.helper_model and self.helper_model not in {"cortex-m4", "cortex-m3"}:
             raise ValueError("unsupported --helper-model")
-        if self.tb_state_model and self.helper_model and self.tb_state_model != self.helper_model:
-            raise ValueError("TB getter and helper models must match")
         groups = {"cortex-m4": {"runtime", "secure-reg", "all"}, "cortex-m3": {"all"}}
         if self.helper_model_callees is not None and self.helper_model_callees not in groups.get(self.helper_model, ()):
             raise ValueError("--helper-model-callees requires a supported callee group for the selected --helper-model")
@@ -321,8 +316,8 @@ def prepare(args: CatalogOptions):
     if source is None and args.qemu_build:
         info = json.loads((args.qemu_build / "meson-info/meson-info.json").read_bytes())
         source = Path(info["directories"]["source"])
-    if not source or not (source / "scripts/tcg-helper-specialization-registry.py").is_file():
-        raise ValueError("supply --qemu-source pointing to a QEMU tree with helper catalog support")
+    if not source or not source.is_dir():
+        raise ValueError("supply the matching --qemu-source or --qemu-build")
     work = args.output
     work.mkdir(parents=True, exist_ok=False)
     receipt = {"schema": "scopt.helper-catalog-preparation/1", "qemu": str(args.qemu),
@@ -387,9 +382,6 @@ def prepare(args: CatalogOptions):
     if args.helper_model == "cortex-m4":
         from .model_features import specialize_model
         receipt["helper_model"] = specialize_model(args, source, manifest)
-    if args.tb_state_model:
-        from .model_features import prepare_tb_getters
-        receipt["tb_state_model"] = prepare_tb_getters(args, source, manifest)
     bundle = work / "helper-catalog.o"
     link_catalog(manifest, source, bundle, args.cc)
     if sha(args.qemu) != backend_sha or sha(module) != receipt["bitcode"]["sha256"]:

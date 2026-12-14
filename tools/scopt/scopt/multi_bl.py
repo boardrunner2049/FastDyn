@@ -45,7 +45,7 @@ class MultiBL:
     lookup: LookupStateBindings
     image: GuestImage
     pc_modifiers: frozenset[int]
-    witness: str
+    witness: str | None
     tb_ret: int
     append_packed: bool = False
 
@@ -67,7 +67,7 @@ def _guest_transfer(unit, image, page_bits, *, single, kind):
             or unit.key.cs_base >> CONDEXEC_SHIFT & 0xff or len(unit.insns) != unit.icount
             or (unit.key.cflags & ~(0xff000000 | CF_PCREL)) not in (0, CF_USE_ICOUNT)
             or not unit.icount or unit.insns[-1].words[1] != 0
-            or (is_call and (unit.icount == 1) != single)):
+            or (is_call and single and unit.icount != 1)):
         return None
     if is_return:
         if not unit.ldst or not all(load.is_ld for load in unit.ldst) or unit.static_exits:
@@ -139,11 +139,7 @@ def prepare_multi_bl(lookup, *, elf=None, prep=None, option="--chain-multi-bl"):
             or ri.runtime_signature != src.header.runtime_signature):
         raise ValueError(f"{option} needs a capture-matched TCG dispatcher")
     tb_ret = ri.code_address + ri.tb_ret_off
-    witness = next((u.uid for u in src.units() if _has_runtime_marker(
-        u, image, src.header.target_page_bits, ri.code_address, tb_ret)), None)
-    if witness is None:
-        raise ValueError(f"{option} requires an enabled public-direct-bl-1 capture with a native BL slot")
-    return MultiBL(lookup, image, frozenset(e.vaddr for e in plan.entries if _may_redirect(e)), witness, tb_ret)
+    return MultiBL(lookup, image, frozenset(e.vaddr for e in plan.entries if _may_redirect(e)), None, tb_ret)
 
 
 def _may_redirect(entry):
@@ -484,3 +480,94 @@ def _chain_public(link, binding, emit, *, slot_attr, with_memory, kind="call",
             "affected": sorted(r[0] for r in rows), "public_sites": len(rows),
             "runtime_witness": binding.witness, "refusals": dict(sorted((+reasons).items())),
             "edit_digest": sha256_id(canonical_json(rows))}
+
+
+def _guarded_source_reason(u, tail, binding, insn, kind, target, refusals):
+    memory = getattr(binding, "specialization", None)
+    if memory and (u.ldst or kind in ("fp_call", "conditional", "spill_call")):
+        from .memory_bl import _io_entry, _refusal
+        fp = any(h.func in (binding.fp_helpers or {}) for h in u.bindings.helpers)
+        if kind == "fp_call" and not fp:
+            return "unproved_fp_helper"
+        if kind == "ram_call" and (len(u.ldst) != 1 or not u.ldst[0].is_ld):
+            return "not_single_load"
+        if not u.key.cflags & CF_USE_ICOUNT:
+            entry = _io_entry(u, binding.lookup.layout)
+            if entry is None or u.code[entry + 3] != 0:
+                return "io_recovery_needs_closed_entry"
+        return _refusal(u, tail, binding, insn,
+                        link_register=kind in ("memory_call", "ram_call", "fp_call", "spill_call"),
+                        conditional=kind == "conditional", fp=kind in ("fp_call", "spill_call") and fp,
+                        spills=kind == "spill_call")
+    if kind in ("memory_call", "ram_call", "fp_call", "spill_call"):
+        return "no_matching_helper_or_memory_access"
+    if not _unit_edits(u, binding.lookup, refusals, full_key_only=True):
+        return "unproved_source_key"
+    lr = (insn.vaddr + insn.size) | 1 if kind == "call" else None
+    if not _prove_exit_values(u, tail, binding, target, lr, entry_relative=True):
+        return "unproved_exit_stores"
+    return None
+
+
+def plan_guarded_static(plan, linked, binding, *, kind="call"):
+    """Choose GENERAL slots in SCOPT. The existing cache loader owns invalidation."""
+    from .guard import CS_M_FP_BITS, GuardError, GuardTarget, guard_key
+    from .link import GuardedExitSpec, free_slots, tail_problem
+
+    src = binding.source
+    contract = getattr(binding, "specialization", None)
+    if contract is not None and (contract.snapshot_id != src.snapshot_id or
+                                 contract.runtime_signature != src.header.runtime_signature):
+        raise ValueError("memory chaining requires a specialization for this SuperCache")
+    destinations = firmware_compatibility_index(src.units())
+    records = {row.uid: ScRecord.from_bytes(row.record) for row in linked.units}
+    private = _private_sources(linked)
+    external = _external_arena_targets(src, link=linked)
+    grow = dict(plan.grow)
+    refusals = Counter()
+    selected = []
+    guest_kind = "call" if kind in ("ram_call", "memory_call", "spill_call") else kind
+    for row in linked.units:
+        u = src.unit(row.uid)
+        insn = _guest_transfer(u, binding.image, src.header.target_page_bits, single=False, kind=guest_kind)
+        if insn is None:
+            continue
+        if (u.uid in private or u.uid in grow or u.uid in plan.rewrites or row.moved or row.record != u.record
+                or row.body != u.code + u.search):
+            refusals["changed_or_private_source"] += 1
+            continue
+        pc = u.vaddrs[0]
+        start = src.header.code_address + u.tc_offset
+        idx = bisect_right(external, start)
+        if (any(pc <= modifier < pc + u.guest_size for modifier in binding.pc_modifiers) or
+                (idx < len(external) and external[idx] < start + len(row.body))):
+            refusals["alternate_entry_or_modifier"] += 1
+            continue
+        tails = lookup_tails(u)
+        if (len(tails) != 1 or tails[0].insn_idx != insn.index or not free_slots(u)
+                or tail_problem(u, tails[0], src.header.code_address)):
+            refusals["unmatched_lookup"] += 1
+            continue
+        tail = tails[0]
+        target = u.static_exits[0].dest_vaddr
+        if not _public_target(u, target, binding, destinations, records):
+            refusals["no_compatible_public_target"] += 1
+            continue
+        problem = _guarded_source_reason(u, tail, binding, insn, kind, target, refusals)
+        if problem:
+            refusals[problem] += 1
+            continue
+        try:
+            guard_key(u.key.flags, u.key.cs_base & ~CS_M_FP_BITS)
+        except GuardError as exc:
+            refusals[exc.reason] += 1
+            continue
+        slot = GuardTarget(target, free_slots(u)[0], "GENERAL", compact=True)
+        grow[u.uid] = (GuardedExitSpec(tail.off, "static", (slot,), u.key.flags, u.key.cs_base,
+                                       source_preserves_fp=True),)
+        selected.append((u.uid, target, tail.off))
+    return replace(plan, grow=grow), {
+        "affected": [uid for uid, _, _ in selected], "public_sites": len(selected),
+        "refusals": dict(refusals), "edit_digest": sha256_id(canonical_json(selected)),
+        "mechanism": "registered_general_slot",
+    }

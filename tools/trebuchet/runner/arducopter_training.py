@@ -70,12 +70,14 @@ def qualified_immutable_firmware(training):
 
 
 def trained_helper_spec_env(receipt, requested=None):
-    """Restore the translation mode used to build the native cache."""
+    """Check the offline selection and replay with the generic translator."""
     setting = receipt.get("o4", {}).get("helper_spec")
     enabled = setting["enabled"] if setting is not None else False
+    if setting and setting.get("captured_enabled"):
+        raise ValueError("this cache requires a legacy capture-time helper selector")
     if type(enabled) is not bool or (requested is not None and requested != enabled):
         raise ValueError("helper specialization does not match the trained cache")
-    return {HELPER_SPEC_ENV: "on" if enabled else "off"}
+    return {HELPER_SPEC_ENV: "off", "QEMU_TB_DIRECT_BL": "off"}
 
 
 @contextmanager

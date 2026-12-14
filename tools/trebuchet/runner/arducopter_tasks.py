@@ -275,7 +275,7 @@ def run(args):
     provenance = {
         "artifact": receipt["artifact_id"],
         "immutable_firmware": immutable,
-        "helper_spec": helper_env[HELPER_SPEC_ENV] == "on",
+        "helper_spec": receipt.get("o4", {}).get("helper_spec", {}).get("enabled", False),
         "planned_blocks": args.blocks,
         "qemu_sha256": inputs[0][2]["qemu_sha256"],
         "plugin_sha256": inputs[0][2]["plugin_sha256"],

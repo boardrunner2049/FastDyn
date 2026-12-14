@@ -3331,6 +3331,7 @@ class B3PackageResult:
     reimport: Any = None
     publish_status: str | None = None  # created | exists (published only)
     lookup_state_reuse: dict | None = None
+    specialize_helper_calls: dict | None = None
     fold_helper_tails: dict | None = None
     relax_helper_calls: dict | None = None
     relax_region_helper_calls: dict | None = None
@@ -3521,7 +3522,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                ledger_rows: Iterable[LedgerRow] = (),
                sidecar_extra: Mapping[str, Any] | None = None,
                placement: Any = None, compile_only: bool = True, lookup_bindings=None, multi_bl=None, pure_static=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
-               memory_bl=None, helper_tails=None, helper_calls=None, region_calls=None, **vkw: Any) -> B3PackageResult:
+               memory_bl=None, helper_tails=None, helper_calls=None, region_calls=None, offline_helpers=None, **vkw: Any) -> B3PackageResult:
     """Link ``plan`` (NativeLinker v2), check compiler/linker invariants and
     publish into ``store`` or write ``store/rejections/<candidate>.json``.
 
@@ -3586,6 +3587,40 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         f = link.failures[0]
         led.emit("artifact", candidate_id, "compiled", "fail", f.reason, f.uid)
         return _reject_b3(store, candidate_id, f"failed:{f.reason}", led, link, None)
+    guarded_rows = {}
+    guarded_passes = [("chain-multi-bl", multi_bl, "call"),
+                      ("chain-pure-static", pure_static, "pure_static"),
+                      ("chain-ram-bl", ram_bl, "ram_call")]
+    if memory_bl is not None:
+        for enabled, name, kind in (
+                (memory_bl.chain_calls, "chain-memory-bl", "memory_call"),
+                (memory_bl.chain_branches, "chain-direct-b", "branch"),
+                (memory_bl.chain_fallthroughs, "chain-page-fallthrough", "fallthrough"),
+                (memory_bl.chain_conditional_branches, "chain-conditional-b", "conditional"),
+                (memory_bl.fp_helpers, "chain-fp-bl", "fp_call"),
+                (memory_bl.chain_spills, "chain-spill-bl", "spill_call")):
+            if enabled:
+                guarded_passes.append((name, memory_bl, kind))
+    memory_contract = None
+    for name, binding, kind in guarded_passes:
+        if binding is None or binding.witness is not None:
+            continue
+        from .multi_bl import plan_guarded_static
+
+        if not compile_only or snapshot.runtime != binding.source.runtime or ri != binding.source.runtime:
+            raise ValueError(f"{name} requires capture-matched compiler output")
+        plan, stats = plan_guarded_static(plan, link, binding, kind=kind)
+        guarded_rows[name] = stats
+        if stats["public_sites"] and getattr(binding, "specialization", None):
+            memory_contract = binding.specialization.receipt()
+    if any(row["public_sites"] for row in guarded_rows.values()):
+        link = NativeLinkerV2(snapshot, plan, offsets=off, placement=placement,
+                              derive_captures=False).link()
+        if not link.ok:
+            fail = link.failures[0]
+            return _reject_b3(store, candidate_id, f"failed:{fail.reason}", led, link, None)
+    if memory_contract:
+        link.memory_specialization = memory_contract
     private_frontier = None
     if memory_bl is not None and memory_bl.private_frontier:
         from .private_memory_bl import link_private_frontier
@@ -3599,8 +3634,9 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
     if region_calls is not None and region_calls is not helper_calls:
         raise ValueError("private helper calls require the active public helper-call binding")
     public_rows = {}
-    if any(binding is not None for binding in (lookup_bindings, multi_bl, pure_static, ram_bl, memory_bl, helper_tails, helper_calls, ram_returns, multi_ram_returns, grouped_loads, icount_entries)):
+    if any(binding is not None for binding in (lookup_bindings, multi_bl, pure_static, ram_bl, memory_bl, helper_tails, helper_calls, offline_helpers, ram_returns, multi_ram_returns, grouped_loads, icount_entries)):
         from .o4_icount import rewrite_public_icount
+        from .helper_spec.offline import specialize_helper_calls
         from .helper_tail import fold_helper_tails
         from .helper_relax import relax_helper_calls
         from .region_helper_relax import relax_region_helper_calls
@@ -3634,6 +3670,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                        ("group-stack-loads", grouped_loads, group_stack_loads),
                        ("lookup-multi-ram-returns", multi_ram_returns, rebind_multi_ram_returns),
                        ("lookup-state-reuse", lookup_bindings, rebind_public),
+                       ("specialize-helper-calls", offline_helpers, specialize_helper_calls),
                        ("fold-helper-tails", helper_tails, fold_helper_tails),
                        ("icount-entry-sfb", icount_entries, rewrite_public_icount),
                        ("relax-helper-calls", helper_calls, relax_helper_calls),
@@ -3644,7 +3681,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
             if not compile_only or snapshot.runtime != binding.source.runtime or ri != binding.source.runtime:
                 raise ValueError(f"{name} requires capture-matched compiler output")
             started = time.monotonic()
-            stats = apply(link, binding)
+            stats = guarded_rows[name] if name in guarded_rows else apply(link, binding)
             if name == "chain-memory-bl" and private_frontier is not None:
                 if not {s["uid"] for s in private_frontier["sites"]} <= set(stats["affected"]):
                     raise ValueError("private frontier lost a proved public slot")

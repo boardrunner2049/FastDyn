@@ -93,8 +93,8 @@ def prepare_softfloat(manifest, candidates, helpers, limit, **options):
     if source is None and args.qemu_build:
         meta = json.loads((args.qemu_build / "meson-info/meson-info.json").read_bytes())
         source = Path(meta["directories"]["source"])
-    if not source or not (source / "scripts/tcg-helper-specialization-registry.py").is_file():
-        raise ValueError("provide the matching QEMU source with helper catalog support")
+    if not source or not source.is_dir():
+        raise ValueError("provide the matching configured QEMU source tree")
     qemu_sha = sha(args.qemu)
     base_data = manifest.read_bytes()
     profile = candidates.read_bytes()

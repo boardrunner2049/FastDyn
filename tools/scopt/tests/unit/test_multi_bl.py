@@ -205,18 +205,22 @@ def test_ambiguous_physical_alias_and_two_page_target_keep_lookup():
         assert chain_public(linked(ctx), ctx)["refusals"] == {"no_compatible_public_target": 1}
 
 
-def test_runtime_binding_fails_without_captured_marker_or_with_other_signature(monkeypatch):
+def test_generic_capture_needs_only_a_matching_dispatcher(monkeypatch):
     from scopt.multi_bl import prepare_multi_bl
 
     _, b = candidate()
     plan = SimpleNamespace(modifiers_known=True, virtuals_status="empty", entries=())
     monkeypatch.setattr("scopt.multi_bl.resolve_for_snapshot", lambda *args, **kwargs: (b.image, plan))
     head = b.source.header
-    for signature, reason in ((head.runtime_signature, "enabled public-direct-bl-1"), (1, "dispatcher")):
+    for signature in (head.runtime_signature, 1):
         ri = SimpleNamespace(tb_ret_off=24, code_address=head.code_address, runtime_signature=signature)
         src = replace(b.source, run_info=ri)
-        with pytest.raises(ValueError, match=reason):
-            prepare_multi_bl(replace(b.lookup, source=src))
+        if signature == head.runtime_signature:
+            assert prepare_multi_bl(replace(b.lookup, source=src)).witness is None
+        else:
+            with pytest.raises(ValueError, match="dispatcher"):
+                prepare_multi_bl(replace(b.lookup, source=src))
+
 
 
 def test_external_reference_from_new_native_generation_blocks_public_edit():

@@ -104,7 +104,7 @@ def prepare_helper_tails(snapshot, qemu=None):
     return HelperTailBindings(snapshot, Path(module).name, _resolve(image, binary, module, maps, masks))
 
 
-def _slot_edits(unit, bindings, refusals):
+def _slot_edits(unit, bindings, refusals, site_targets=None):
     """Require every captured and decoded reader of a pool word to be the same helper call."""
     if (unit.meta_status != "ok" or not unit.reloc.relocatable or unit.native_fragments
             or unit.stub_start is not None or unit.pool_start is None):
@@ -127,7 +127,8 @@ def _slot_edits(unit, bindings, refusals):
                 or site.enc != Encoding.POOL_INDIRECT or site.width != 4 or site.field_off != off + 2
                 or not 0 <= off <= unit.ldst_end - 6 or unit.code[off:off + 2] != b"\xff\x15"):
             continue
-        target = bindings.targets.get((h.name, h.func))
+        target = (bindings.targets.get((h.name, h.func)) if site_targets is None
+                  else site_targets.get(off))
         if target is None or h.symbol != target.wrapper:
             continue
         relative = int.from_bytes(unit.code[off + 2:off + 6], "little", signed=True)
@@ -170,6 +171,10 @@ def _slot_edits(unit, bindings, refusals):
 
 
 def fold_helper_tails(link, bindings):
+    return rebind_helper_slots(link, bindings)
+
+
+def rebind_helper_slots(link, bindings, choose_sites=None):
     src = bindings.source
     private = _private_sources(link)
     foreign = _external_arena_targets(src, link=link)
@@ -180,12 +185,17 @@ def fold_helper_tails(link, bindings):
     output = []
     sites = 0
     for linked in link.units:
-        unit = src.unit(linked.uid)
+        try:
+            unit = src.unit(linked.uid)
+        except KeyError:
+            output.append(linked)
+            continue
         if (linked.uid in private or linked.moved or linked.record != unit.record
                 or linked.body != unit.code + unit.search):
             output.append(linked)
             continue
-        edits = _slot_edits(unit, bindings, refusals)
+        targets = choose_sites(unit) if choose_sites is not None else None
+        edits = _slot_edits(unit, bindings, refusals, targets) if targets is None or targets else []
         if edits:
             low = src.header.code_address + unit.tc_offset
             i = bisect_right(foreign, low)
@@ -205,7 +215,7 @@ def fold_helper_tails(link, bindings):
             affected.append(linked.uid)
         output.append(linked)
     link.units = tuple(output)
-    link.folded_helper_slots = len(changed)
+    link.folded_helper_slots = getattr(link, "folded_helper_slots", 0) + len(changed)
     if changed and link.ext is not None:
         link.ext = replace(link.ext, checksum=None, artifact_id8=_artifact_id8(link.ext, link.units, link.variants))
     return {"affected": sorted(affected), "public_sites": sites, "pool_slots": len(changed),
