@@ -17,6 +17,8 @@ from compare import cache_header, cpu_description, digest, equal_weight_speedup,
 from functools import cache
 from datetime import datetime, timezone
 from scopt.formats.sc_records import sha256_sparse
+from scopt.helper_spec import HELPER_SPEC_ENV
+from scopt.manager import load_pipeline
 from scopt.o4 import matches_o4_receipt
 from freertos_stock import qemu_args, verify_hardware
 from result_schema import WORKLOADS, schema
@@ -69,6 +71,8 @@ def prepare(root, name, arms, optimized, oracle, recname, warm_root=None, refere
     markers = dict(start=sym['vComputeWindowStart'], end=sym['vComputeDone'] + 2,
                    done=sym['vComputeDone'], result=sym[schema(name)[0]])
     files, receipt = {}, None
+    helper_spec = False
+    regions = 0
     plugin_arg = argv[argv.index('--plugin')+1]
     plugin_hash = stable_hash(plugin_arg.split(',')[0])
     qemu_hash = stable_hash(argv[0])
@@ -87,12 +91,28 @@ def prepare(root, name, arms, optimized, oracle, recname, warm_root=None, refere
     if arm in arms:
         receipt = read(w / recname)
         passes = receipt['passes']
-        if not (receipt.get('status') == 'published'
-                and matches_o4_receipt(receipt['o4'], 'ordinary')
-                and any(p['pass'] == 'host-inline' and p['params']['mode'] == 'maximal' for p in passes)
-                and any(p['pass'] == 'firmware-inline' and p['stats'].get('whopr_partitions') == 4 for p in passes)):
-            raise ValueError(f'{name}/{arm}: missing published O4 WHOPR/helper configuration')
+        o4 = receipt['o4']
         files[arm] = Path(receipt['artifact_dir']) / 'cache.sc'
+        regions = read(files[arm].parent / 'compile-receipt.json')['firmware_regions']
+        if o4.get('lowering') == 'public-tbs' or o4.get('disabled_passes'):
+            public = [p.name for p in load_pipeline('O4').passes if p.name != 'firmware-inline']
+            lowering_valid = (o4.get('lowering') == 'public-tbs'
+                              and o4.get('disabled_passes') == ['firmware-inline']
+                              and o4.get('required_stages') == public and regions == 0
+                              and {p['pass'] for p in passes} == set(public))
+        else:
+            lowering_valid = any(p['pass'] == 'firmware-inline' and p['stats'].get('whopr_partitions') == 4
+                                 for p in passes)
+        if not (receipt.get('status') == 'published'
+                and matches_o4_receipt(o4, 'ordinary') and lowering_valid
+                and any(p['pass'] == 'host-inline' and p['params']['mode'] == 'maximal' for p in passes)):
+            raise ValueError(f'{name}/{arm}: invalid published O4 lowering or helper configuration')
+        sidecar = files[arm].with_name('cache.sc.scopt.json')
+        metadata = read(sidecar) if sidecar.is_file() else {}
+        recorded_mode = o4.get('helper_spec', {}).get('enabled')
+        helper_spec = metadata.get('x_helper_spec', recorded_mode if recorded_mode is not None else False)
+        if type(helper_spec) is not bool or (recorded_mode is not None and recorded_mode is not helper_spec):
+            raise ValueError(f'{name}/{arm}: inconsistent helper specialization metadata')
     for cache_arm, path in files.items():
         if cache_arm == 'warm':
             continue
@@ -111,8 +131,8 @@ def prepare(root, name, arms, optimized, oracle, recname, warm_root=None, refere
             trained.add(inp['sha256'].removeprefix('sha256:'))
         if trained.intersection(v['sha256'] for v in oracle['inputs'].values()):
             raise ValueError(f'{name}: optimization profile contains a final evaluation input')
-    return dict(elf=elf, launch=launch, files=files, markers=markers,
-                regions=bool(receipt and read(files[arm].parent / 'compile-receipt.json')['firmware_regions']),
+    return dict(elf=elf, launch=launch, files=files, markers=markers, helper_spec=helper_spec,
+                regions=bool(regions),
                 receipt=receipt['artifact_id'] if receipt else None,
                 sha256={k: sha256_sparse(f) for k, f in files.items()}, qemu_sha256=qemu_hash, plugin_sha256=plugin_hash)
 
@@ -143,8 +163,8 @@ def fastdyn(spec, arm, name, inp, expected, scratch, base_env, qual, *, prime=No
     env = dict(base_env, **launch['env_set'])
     env.update(FASTDYN_WORK_DIR=str(scratch), FASTDYN_TIMING_FILE=str(scratch / 'timing.jsonl'))
     env.pop('QEMU_TB_DIRECT_BL', None)
-    env['QEMU_TCG_HELPER_SPECIALIZE'] = 'off'
     opt = arm in ('full', 'scopt')
+    env[HELPER_SPEC_ENV] = 'on' if opt and spec['helper_spec'] else 'off'
     if opt:
         env.update(QEMU_SC_TRUSTED='1', QEMU_SC_IMMUTABLE_FIRMWARE='1', QEMU_TB_DIRECT_BL='on')
     stats, restore = scratch / 'stats.json', scratch / 'restore.json'
@@ -243,6 +263,7 @@ def main():
                 manifests[f'{n}/{"rewritten" if rewritten else "original"}'] = {
                     'elf': str(s['elf']), 'elf_sha256': digest(s['elf']), 'markers': s['markers'],
                     'launch_argv': launch_args, 'launch_env': s['launch']['env_set'], 'receipt': s['receipt'],
+                    'optimized_helper_spec': s['helper_spec'],
                     'cache_hashes': s['sha256'], 'qemu_sha256': s['qemu_sha256'],
                     'plugin_sha256': s['plugin_sha256']}
     if len({(v['qemu_sha256'], v['plugin_sha256']) for v in specs.values()}) != 1:

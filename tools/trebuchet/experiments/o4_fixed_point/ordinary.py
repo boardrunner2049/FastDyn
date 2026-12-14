@@ -13,6 +13,8 @@ import shutil
 import subprocess
 import sys
 
+from scopt.helper_spec import HELPER_SPEC_ENV
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lib'))
 from result_schema import WORKLOADS
 
@@ -74,11 +76,15 @@ def main():
         subprocess.run(generate, env=gen_env, cwd=repo, check=True)
         cfg.write_text('\n'.join(line for line in cfg.read_text().splitlines()
                                  if not line.startswith('icount ='))+'\n')
-        run([*sc, 'prepare', '-c', cfg, '--out', prep, '--qemu', qemu, '--no-oracle',
+        run([*sc, 'prepare', '-O4', '-c', cfg, '--out', prep, '--qemu', qemu, '--no-oracle',
              '--inputs', work/f'inputs/train/{name}/train-1.bin'])
+        helper_enabled = json.loads((prep/'prep.json').read_text())['helper_spec']['enabled']
+        helper_mode = 'on' if helper_enabled else 'off'
+        env[HELPER_SPEC_ENV] = helper_mode
         from scopt.run.launcher import create_run_dir
         from scopt.run.deploy import oracle
-        oracle(create_run_dir(prep/'run.toml', w/'oracle', qemu=str(qemu)), timeout_s=60)
+        oracle(create_run_dir(prep/'run.toml', w/'oracle', qemu=str(qemu)),
+               timeout_s=60, extra_env={HELPER_SPEC_ENV: helper_mode})
         run([*sc, 'bundle', 'identity', '-c', prep/'run.toml', '--manifest',
              prep/f'cache/{name}.sc.fastdyn.json', '--out', w/'bundle.json'])
         run([*sc, 'bundle', 'runtime-identity', '--run-dir', w/'oracle', '--sc',
@@ -96,6 +102,7 @@ def main():
         launch = w/'launch/launch.json'
         doc = json.loads(launch.read_text())
         doc['env_set']['QEMU_TB_DIRECT_BL'] = 'on'
+        doc['env_set'][HELPER_SPEC_ENV] = helper_mode
         doc['helper_pgo_runtime'] = 'ordinary'
         doc['helper_pgo_oracle'] = {'completion_pattern': rf'^\[BENCH\]\[{name}\]'}
         launch.write_text(json.dumps(doc, indent=2)+'\n')
@@ -116,7 +123,7 @@ def main():
                        w/'profile/merged.profile.json', '--store', w/arm, '--qemu', qemu,
                        '--v6-exe', sha, '--v7-trusted-exe', sha, '--v7-member-skip-exe', sha,
                        '--runtime-identity', w/'runtime-v2.json', '--prep', prep,
-                       '--elf', elf, '--json', *extra]
+                       '--elf', elf, '--json', '--helper-spec' if helper_enabled else '--no-helper-spec', *extra]
             command += (['--pgo-launch', launch] if arm == 'baseline' else
                         ['--helper-site-profile', next((w/'baseline').glob('helper-pgo-*/calls.json'))])
             with (w/f'{arm}.json').open('w') as out, (w/f'{arm}.err').open('w') as err:
