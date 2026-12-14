@@ -230,6 +230,34 @@ def _enc_value(v: Any, memo: _EncodingMemo | None) -> Any:
     raise TypeError(f"cannot digest value of type {type(v).__name__}")
 
 
+def _json_room(node, room: int) -> int:
+    """Remaining chunk capacity after a conservative estimate of canonical JSON size."""
+    if isinstance(node, list):
+        room -= len(node) + 2  # brackets and separators
+        for item in node:
+            if room < 0:
+                break
+            room = _json_room(item, room)
+        return room
+    if isinstance(node, str):
+        return room - 2 - 6 * str.__len__(node)  # quotes and worst-case escapes
+    return room - 5  # the only other normalized leaves are booleans
+
+
+def _json_chunks(node, encoder):
+    # Use the native JSON encoder on bounded subtrees. Huge shared graphs can
+    # expand far beyond their in-memory size, so stream their children in order.
+    if not isinstance(node, list) or _json_room(node, _HASH_CHUNK_BYTES) >= 0:
+        yield encoder.encode(node)
+        return
+    yield "["
+    for index, item in enumerate(node):
+        if index:
+            yield ","
+        yield from _json_chunks(item, encoder)
+    yield "]"
+
+
 def value_digest(value: Any) -> str:
     """``sha256:`` of a type-tagged canonical encoding of ``value``.
 
@@ -243,7 +271,7 @@ def value_digest(value: Any) -> str:
     encoder = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256()
     pending = bytearray()
-    for piece in encoder.iterencode(normalized):
+    for piece in _json_chunks(normalized, encoder):
         pending.extend(piece.encode("utf-8"))
         if len(pending) >= _HASH_CHUNK_BYTES:
             digest.update(pending)

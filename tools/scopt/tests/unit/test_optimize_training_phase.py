@@ -1,5 +1,6 @@
 """Automatic PGO training keeps the pipeline's phase when a marker exists."""
 
+import inspect
 import json
 from types import SimpleNamespace
 
@@ -10,6 +11,14 @@ import scopt.formats.profile_v1 as P
 import scopt.run.helper_pgo as H
 from scopt.commands import optimize as command
 from scopt.commands.optimize import _automatic_loop_pgo
+
+
+@pytest.fixture
+def cli_runner():
+    # Click 8.1 mixes stderr by default. Newer releases always capture it separately.
+    if "mix_stderr" in inspect.signature(CliRunner).parameters:
+        return CliRunner(mix_stderr=False)
+    return CliRunner()
 
 
 class _Profile:
@@ -173,7 +182,7 @@ def _capture_b3(monkeypatch):
 
 
 @pytest.fixture
-def supplied_profile_cli(tmp_path, monkeypatch):
+def supplied_profile_cli(tmp_path, monkeypatch, cli_runner):
     """optimize_cmd with a supplied --profile on a public chaining pipeline."""
     monkeypatch.setattr(command, "_open_snapshot", lambda *args: SimpleNamespace(units=lambda: ()))
     monkeypatch.setattr(command, "_profiles", lambda paths, snap: (["view"] if paths else [], []))
@@ -185,7 +194,7 @@ def supplied_profile_cli(tmp_path, monkeypatch):
     profile.write_text("{}")
 
     def invoke(*flags):
-        result = CliRunner().invoke(command.optimize_cmd, [
+        result = cli_runner.invoke(command.optimize_cmd, [
             str(tmp_path), "--pipeline", str(pipeline), "--store", str(tmp_path / "store"),
             "--json", "--profile", str(profile), *flags])
         return result, seen
@@ -216,7 +225,7 @@ def test_supplied_profile_notes_an_ignored_pgo_phase(supplied_profile_cli):
     ("boot", "steady@0x82fc4", "whole_run_explicit",
      "--pgo-phase steady@0x82fc4 had no effect: the pipeline phase is 'boot'"),
 ])
-def test_training_run_notes_only_an_ignored_pgo_phase(tmp_path, monkeypatch, pipeline_phase,
+def test_training_run_notes_only_an_ignored_pgo_phase(tmp_path, monkeypatch, cli_runner, pipeline_phase,
                                                       spec, source, note):
     monkeypatch.setattr(command, "_open_snapshot", lambda *args: SimpleNamespace(units=lambda: ()))
     monkeypatch.setattr(command, "_profiles", lambda paths, snap: ([], []))
@@ -235,7 +244,7 @@ def test_training_run_notes_only_an_ignored_pgo_phase(tmp_path, monkeypatch, pip
     seen = _capture_b3(monkeypatch)
     launch = tmp_path / "launch.json"
     launch.write_text("{}")
-    result = CliRunner().invoke(command.optimize_cmd, [
+    result = cli_runner.invoke(command.optimize_cmd, [
         str(tmp_path), "--pipeline", str(_helper_pipeline(tmp_path, pipeline_phase)),
         "--store", str(tmp_path / "store"), "--json", "--pgo-launch", str(launch),
         "--pgo-phase", spec])
@@ -256,7 +265,7 @@ def test_training_run_notes_only_an_ignored_pgo_phase(tmp_path, monkeypatch, pip
                       "0x82fc4"), "training phase: ambiguous_work_start"),
     (ValueError("helper PGO replay failed (1)"), "training replay failed: helper PGO"),
 ])
-def test_training_phase_errors_are_reported_as_such(tmp_path, monkeypatch, error, prefix):
+def test_training_phase_errors_are_reported_as_such(tmp_path, monkeypatch, cli_runner, error, prefix):
     monkeypatch.setattr(command, "_open_snapshot", lambda *args: SimpleNamespace(units=lambda: ()))
     monkeypatch.setattr(command, "_profiles", lambda paths, snap: ([], []))
 
@@ -269,7 +278,7 @@ def test_training_phase_errors_are_reported_as_such(tmp_path, monkeypatch, error
     pipeline = _helper_pipeline(tmp_path)
     launch = tmp_path / "launch.json"
     launch.write_text("{}")
-    result = CliRunner().invoke(command.optimize_cmd, [
+    result = cli_runner.invoke(command.optimize_cmd, [
         str(tmp_path), "--pipeline", str(pipeline), "--store", str(tmp_path / "store"),
         "--json", "--pgo-launch", str(launch)])
     assert result.exit_code == 1

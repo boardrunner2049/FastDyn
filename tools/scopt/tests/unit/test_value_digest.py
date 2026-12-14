@@ -138,3 +138,11 @@ def test_custom_content_digest_keeps_each_evaluation():
     calls.clear()
     assert value_digest([obj, obj]) == expected
     assert len(calls) == 2
+
+
+def test_chunked_groups_keep_canonical_separators_and_escapes(monkeypatch):
+    from scopt.analysis import store
+
+    monkeypatch.setattr(store, "_HASH_CHUNK_BYTES", 40)
+    value = [[], {}, [False, True], '\n"\t', '🛰' * 50, [1, [2, 3]] * 70]
+    assert value_digest(value) == legacy_digest(value)

@@ -141,6 +141,8 @@ class PassContext(Protocol):
     log: Any
 
     def analysis(self, name: str, scope: Any, min_version: int = 1) -> Any: ...  # AnalysisResult
+    def analysis_prerequisite(self, name: str, prerequisite: str, scope: Any,
+                              min_version: int = 1) -> Any | None: ...
     def fact(self, *args: Any, **kwargs: Any) -> Any: ...
     def profile(self, phase: str) -> Any | None: ...  # ProfileView or None
     def budget(self) -> None: ...  # raises BudgetExceeded past the deadline

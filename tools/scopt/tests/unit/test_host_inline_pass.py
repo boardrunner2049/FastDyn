@@ -257,10 +257,20 @@ def hot_world(tmp_path, monkeypatch):
         "counts": [{"unit": u.uid, "call_off": 0, "count": 5000} for u in units.values()]}))
     profile = _fake_view(snapshot, [(f"tb:{s}", f"tb:{d}", k, c) for s, d, k, c in _hot_edges()])
 
+    native_queries = []
+
+    def prerequisite(name, dependency, scope, version):
+        assert name == "native-callees" and dependency == "host-calls"
+        return analysis(dependency, scope, version)
+
     def analysis(name, scope, min_version=1):
         if name == "envlayout":
             return SimpleNamespace(value={"bound": True})
+        if name == "host-calls":
+            assert min_version == 2
+            return SimpleNamespace(value=tuple(b.call for b in bindings[scope.id]))
         assert name == "native-callees" and min_version == 2
+        native_queries.append(scope.id)
         return SimpleNamespace(value=bindings[scope.id])
 
     def stub_lowering(self, unit, request, code_address, binding, params, growth_room):
@@ -288,13 +298,15 @@ def hot_world(tmp_path, monkeypatch):
             site_profile["site_profile_sha256"] = sha256_id(counts.read_bytes())
         ctx = SimpleNamespace(params={**params, **site_profile}, deadline=None,
                               runtime={"supercache_flat": False}, bundle={}, snapshot_id=snapshot.snapshot_id,
-                              analysis=analysis, store=SimpleNamespace(set_input=lambda *a: None),
+                              analysis=analysis, analysis_prerequisite=prerequisite,
+                              store=SimpleNamespace(set_input=lambda *a: None),
                               profile=lambda phase: profile)
         result = host_inline.HostInline().run(view, ctx, SimpleNamespace())
         detail = json.loads(result.detail) if result.detail.startswith("{") else result.detail
         outcomes = ({row["unit"][3:]: row["outcome"] for row in detail["sites"]}
                     if isinstance(detail, dict) else None)
         return result, detail, outcomes
+    run.native_queries = native_queries
     return run
 
 
@@ -318,6 +330,7 @@ def test_trace_and_firmlooper_union_admits_hot_noncycle_and_cold_inferred_sites(
     # zero remains zero; d: both sources, nominated once. c: neither source.
     assert outcomes["a"] == outcomes["b"] == outcomes["d"] == "reached_lowering"
     assert outcomes["c"] == "outside_hot_site_union"
+    assert set(hot_world.native_queries) == {"tb:a", "tb:b", "tb:isr", "tb:d", "tb:e"}
     sites = {row["unit"]: row for row in detail["sites"]}
     assert sites["tb:a"]["nomination"] == ["trace_hot"]
     assert sites["tb:b"]["nomination"] == ["firmlooper_task_loop"]

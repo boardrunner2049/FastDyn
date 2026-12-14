@@ -910,23 +910,31 @@ FAKE_CAPTURE_QEMU = """#!/bin/sh
 # writes the cache it is given and the capture file named by QEMU_SC_CAPTURE
 for a in "$@"; do case "$a" in tcg,supercache=*) printf 'QSCACHE1' > "${a#tcg,supercache=}";; esac; done
 test -n "$QEMU_SC_CAPTURE" && printf 'SCM' > "$QEMU_SC_CAPTURE"
-env | grep -c '^QEMU_SC_' > "$(dirname "$QEMU_SC_CAPTURE")/n_sc_vars"
+env | cut -d= -f1 | grep '^QEMU_SC_' > "$(dirname "$QEMU_SC_CAPTURE")/sc_vars"
 echo "alias z=000007d0"
 """
 
 
-def test_prepare_direct_plumbing(tmp_path, monkeypatch):
+@pytest.mark.parametrize("stable_layout", [False, True])
+def test_prepare_direct_plumbing(tmp_path, monkeypatch, stable_layout):
     from scopt.run.deploy import DeployError, prepare_direct
 
     q = tmp_path / "qemu-system-arm"
     q.write_text(FAKE_CAPTURE_QEMU)
     q.chmod(0o755)
     monkeypatch.setenv("QEMU_SC_PROFILE", "/tmp/should-be-scrubbed")
+    if stable_layout:
+        monkeypatch.setenv("QEMU_SC_STABLE_PLUGIN_LAYOUT", "1")
+    else:
+        monkeypatch.delenv("QEMU_SC_STABLE_PLUGIN_LAYOUT", raising=False)
     argv = ["@QEMU@", "-M", "mps2-an385", "-accel", "tcg,supercache=@SUPERCACHE@"]
     doc = prepare_direct(tmp_path / "prep", argv=argv, qemu=q, cache_name="alias.sc")
     assert doc["verdict"] == "PASS" and doc["exit_code"] == 0
     assert Path(doc["capture"]).read_text() == "SCM"
-    assert (tmp_path / "prep" / "n_sc_vars").read_text().strip() == "1"  # only the capture var
+    expected = {"QEMU_SC_CAPTURE"}
+    if stable_layout:
+        expected.add("QEMU_SC_STABLE_PLUGIN_LAYOUT")
+    assert set((tmp_path / "prep" / "sc_vars").read_text().splitlines()) == expected
     with pytest.raises(DeployError) as e:
         prepare_direct(tmp_path / "prep", argv=argv, qemu=q)
     assert e.value.code == "run_dir_not_fresh"

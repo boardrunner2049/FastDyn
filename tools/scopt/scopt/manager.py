@@ -495,14 +495,29 @@ class ManagedPassContext:
         self.b3: Any = None  # scopt.manager_b3.B3Ctx in B3 mode
         self.b3_state: Any = None  # the overlay this pass starts from
 
-    def analysis(self, name: str, scope: Any, min_version: int = 1) -> AnalysisResult:
+    def _required_version(self, name: str, min_version: int) -> int:
         if name not in self._requires:
             raise LookupError(f"pass {self.descriptor.name} reads analysis {name!r} without "
                               f"declaring it in requires")
+        return max(min_version, self._requires[name])
+
+    def _read_analysis(self, name: str, scope: Any, version: int) -> AnalysisResult:
         sref = scope_ref(scope)
-        r = self.store.get(name, sref, max(min_version, self._requires[name]))
+        r = self.store.get(name, sref, version)
         self._reads.append(Read("analysis", r.name, r.result_hash, r.version, sref.kind, sref.id))
         return r
+
+    def analysis(self, name: str, scope: Any, min_version: int = 1) -> AnalysisResult:
+        return self._read_analysis(name, scope, self._required_version(name, min_version))
+
+    def analysis_prerequisite(self, name: str, prerequisite: str, scope: Any,
+                              min_version: int = 1) -> AnalysisResult | None:
+        """Read a declared dependency before deciding whether to compute the parent."""
+        parent = self.store.registry.lookup(name, self._required_version(name, min_version))
+        for dependency, version in parent.requires:
+            if dependency == prerequisite:
+                return self._read_analysis(dependency, scope, version)
+        return None
 
     def fact(self, name: str, scope: Any, min_version: int = 1) -> AnalysisResult:
         """A certified analysis result, cited by every edit proposed after this call."""

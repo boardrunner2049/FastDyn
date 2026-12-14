@@ -538,8 +538,7 @@ class HostInline:
         diagnostics = []
         nominations = {}
 
-        def report(binding, reason, detail="", entries=None):
-            call = binding.call
+        def report(call, reason, detail="", entries=None):
             stats[f"sites:{reason}"] += 1
             diagnostics.append({"unit": call.uid, "call_off": call.host_off,
                                 "symbol": call.symbol, "outcome": reason,
@@ -551,20 +550,33 @@ class HostInline:
                 diagnostics[-1]["call_role"] = call.call_role
                 diagnostics[-1]["ldst_index"] = call.ldst_index
 
+        def resolve_calls(scope, version):
+            fact = ctx.analysis("native-callees", scope, min_version=version)
+            unit_facts[scope.id] = fact
+            return {binding.call.host_off: binding for binding in fact.value}
+
         for unit in view.units():
             _remaining(deadline)
             if params.get("udiv_only") and not any(h.name == "udiv" for h in unit.bindings.helpers):
                 stats["units_without_udiv"] += 1
                 continue
             scope = ScopeRef("unit", unit.uid)
-            result = ctx.analysis("native-callees", scope,
-                                  min_version=2 if trusted_all else 1)
-            unit_facts[unit.uid] = result
+            version = 2 if trusted_all else 1
+            bindings = None
+            # Nomination needs only offsets and guest PCs. Resolve the native
+            # callees on the first eligible site, retaining its certified fact.
+            captured = None
+            if site_counts is not None:
+                captured = ctx.analysis_prerequisite("native-callees", "host-calls", scope, version)
+            if captured is None:
+                bindings = resolve_calls(scope, version)
+                calls = (binding.call for binding in bindings.values())
+            else:
+                calls = captured.value
             count = None if profile is None else profile.count(unit.uid, params["phase"])
             tb_entries = None if count is None or not count.known else count.value
-            for binding in result.value:
+            for call in calls:
                 stats["sites_seen"] += 1
-                call, callee = binding.call, binding.callee
                 entries = tb_entries
                 if site_counts is not None:
                     entries = site_counts.get((unit.uid, call.host_off))
@@ -576,46 +588,50 @@ class HostInline:
                             evidence.append("firmlooper_task_loop")
                         nominations[(unit.uid, call.host_off)] = evidence
                         if not evidence:
-                            report(binding, "outside_hot_site_union", entries=entries)
+                            report(call, "outside_hot_site_union", entries=entries)
                             continue
                         stats["nominated:" + "+".join(evidence)] += 1
                     elif unit.uid not in loop_units or entries is None or entries < params["min_site_calls"]:
                         reason = ("outside_observed_loop" if unit.uid not in loop_units else
                                   "unknown_site_count" if entries is None else "below_min_site_calls")
-                        report(binding, reason, entries=entries)
+                        report(call, reason, entries=entries)
                         continue
                 if params.get("udiv_only") and call.helper_name != "udiv":
                     continue
+                if bindings is None:
+                    bindings = resolve_calls(scope, version)
+                binding = bindings[call.host_off]
+                callee = binding.callee
                 if binding.reason is not None or callee is None:
-                    report(binding, binding.reason or "native_image_unavailable", binding.detail, entries)
+                    report(call, binding.reason or "native_image_unavailable", binding.detail, entries)
                 elif (unit.stub_start is not None or unit.native_fragments
                       or unit.splice_applied):
-                    report(binding, "grown_unit_unsupported", entries=entries)
+                    report(call, "grown_unit_unsupported", entries=entries)
                 elif view.working_set.is_pinned(unit.uid):
-                    report(binding, "pinned_unit", entries=entries)
+                    report(call, "pinned_unit", entries=entries)
                 elif native_udiv_only and not is_udiv_binding(binding):
-                    report(binding, "unsupported_recovery", "UDIV helper signature mismatch", entries)
+                    report(call, "unsupported_recovery", "UDIV helper signature mismatch", entries)
                 elif refusal := self._binding_refusal(binding):
-                    report(binding, *refusal, entries=entries)
+                    report(call, *refusal, entries=entries)
                 elif refusal := self._policy_refusal(binding, params):
-                    report(binding, *refusal, entries=entries)
+                    report(call, *refusal, entries=entries)
                 elif (trusted_runtime_policy and site_counts is None
                       and not params.get("trusted_allow_tb_entry_proxy", False)
                       and not self._tb_entries_are_call_count(
                           unit, binding, view.header.code_address)):
-                    report(binding, "call_count_not_exact",
+                    report(call, "call_count_not_exact",
                            "TB entries do not equal executions of this conditional/slow-path site",
                            entries=entries)
                 elif (params.get("trusted_min_tb_entries", 0)
                       and (tb_entries is None or tb_entries < params["trusted_min_tb_entries"])):
-                    report(binding, "below_trusted_runtime_policy", entries=entries)
+                    report(call, "below_trusted_runtime_policy", entries=entries)
                 elif not unbounded_growth and callee.size > params["max_callee_bytes"]:
-                    report(binding, "callee_size_budget", entries=entries)
+                    report(call, "callee_size_budget", entries=entries)
                 elif not self.consider_cold and has_profile and (
                         entries is None or entries < params["min_tb_entries"]):
-                    report(binding, "below_hotness_policy", entries=entries)
+                    report(call, "below_hotness_policy", entries=entries)
                 elif not self.consider_cold and not has_profile and callee.size > params["static_max_callee_bytes"]:
-                    report(binding, "static_callee_size_budget")
+                    report(call, "static_callee_size_budget")
                 else:
                     source_graph_bytes = self._source_graph_bytes(binding, params)
                     candidates.append(_Candidate(binding, unit.slot, entries,
@@ -640,13 +656,13 @@ class HostInline:
             unit = view.unit(call.uid)
             if (not unbounded_growth and stats["sites_applied"] >= params["max_sites"]
                     or unit_site_limit is not None and by_unit[call.uid] >= unit_site_limit):
-                report(binding, "site_budget", entries=entries)
+                report(call, "site_budget", entries=entries)
                 continue
             trusted_total = params.get("trusted_max_total_growth", 0)
             trusted_remaining = trusted_total - stats["emitted_growth_bytes"]
             if (site_counts is None and trusted_total
                     and candidate.source_graph_bytes > trusted_remaining):
-                report(binding, "growth_budget", entries=entries)
+                report(call, "growth_budget", entries=entries)
                 continue
             try:
                 if self._uses_leaf_fragment(binding):
@@ -677,7 +693,7 @@ class HostInline:
                     from ..link import lookup_tails
 
                     if lookup_tails(unit):
-                        report(binding, "preserve_chaining",
+                        report(call, "preserve_chaining",
                                "native graph would obscure this TB's verified dispatcher tail", entries)
                         continue
                 requests = (req,)
@@ -687,12 +703,12 @@ class HostInline:
                     requests = tuple(sorted((*earlier, req), key=lambda row: row.call_off))
                     requests = prepare_splices_layout(unit, requests, view.header.code_address)
             except NativeInlineError as e:
-                report(binding, e.reason, str(e), entries)
+                report(call, e.reason, str(e), entries)
                 continue
             old_growth = growth[call.uid]
             new_growth = sum(row.growth for row in requests)
             if growth_room is not None and new_growth - old_growth > growth_room:
-                report(binding, "growth_budget", entries=entries)
+                report(call, "growth_budget", entries=entries)
                 continue
             growth[call.uid] = new_growth
             by_unit[call.uid] += 1
@@ -701,7 +717,7 @@ class HostInline:
             stats["emitted_growth_bytes"] += new_growth - old_growth
             stats["selected_site_calls" if site_counts is not None
                   else "selected_tb_entries_proxy"] += entries or 0
-            report(binding, "applied", req.certificate_id, entries)
+            report(call, "applied", req.certificate_id, entries)
             if req.splice is not None and req.splice.call_lowering is not None:
                 lowering = req.splice.call_lowering
                 diagnostics[-1]["lowering"] = asdict(lowering)
