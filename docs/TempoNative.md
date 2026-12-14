@@ -183,3 +183,79 @@ CPATH="$QEMU_SOURCE/include" PKG_CONFIG_PATH="$TEMPO_PKGCONFIG" \
 These are correctness checks, not a performance comparison. The native adapter
 uses only installed Tempo headers and its shared library; no internal test
 library is linked. The optional package is skipped when that SDK is absent.
+
+## Tempo Python/TOML configuration plugin
+
+FastDyn also owns `src/fastdyn/tempo.py`, an optional setup-only plugin for Tempo's
+public `tempo.native` interface. It declares the optional INT64 `stop` port and
+creates the same native adapter once at compilation. Every descriptor callback
+remains C. It does not introduce a Python grant/STOP/exchange loop. The launcher
+still owns guest lifetime; the plugin requires a running paused guest and releases
+only its QMP connection on destruction.
+
+```toml
+[runtime]
+end_time = "6ms"
+plugins = ["fastdyn.tempo"]
+[[regions]]
+name = "firmware"
+execution = "event"
+[coordination]
+mode = "conservative"
+window = "0.5ms"
+[[participants]]
+name = "guest"
+type = "fastdyn"
+qmp_socket = "configuration.qmp"
+resolution_ns = "32ns"
+timeout_ms = 10000
+stop_output = true
+```
+
+Socket paths resolve relative to the Tempo TOML file, including nested
+configuration, or the working directory for Python dictionaries. Unknown keys,
+invalid timeouts/resolution and nonboolean stop_output fail setup. The native
+library still validates the live paused/exact/absolute-deadline contract and
+reports actual guest time. Unsupported restoration is not added by the plugin.
+
+After the earlier native build, install Tempo's Python control plane into the
+same configured environment, render a fresh guest configuration, and use the
+existing smoke launcher in configuration mode:
+
+```sh
+"$FASTDYN_PYTHON" -m pip install -e "$TEMPO_SOURCE"
+export FASTDYN_TEMPO_LIB="$WORK/fastdyn-build/adapters/tempo/libfastdyn_tempo.so"
+export TEMPO_LIB="$(PKG_CONFIG_PATH="$TEMPO_PKGCONFIG" pkg-config --variable=libdir tempo)/libtempo.so"
+# Save the Tempo TOML above as $WORK/tempo-configuration.toml.
+"$FASTDYN_PYTHON" - <<'PYCODE'
+import json, os
+from pathlib import Path
+from string import Template
+root, work = Path(os.environ['FASTDYN_ROOT']), Path(os.environ['WORK'])
+values = dict(qemu=work/'qemu-build/qemu-system-arm', qmp=work/'configuration.qmp',
+              ram=work/'configuration.ram', plugin=work/'fastdyn-build/libfastdyn.so',
+              firmware=root/'tests/binaries/world_rlc_gpio/world_rlc_gpio.elf')
+(work/'configuration.toml').write_text(Template((root/'adapters/tempo/guest.toml.in').read_text()).substitute(
+    {key: json.dumps(str(value)) for key, value in values.items()}))
+PYCODE
+"$FASTDYN_PYTHON" "$FASTDYN_ROOT/adapters/tempo/smoke.py" \
+  --mode configuration --config "$WORK/configuration.toml" \
+  --tempo-config "$WORK/tempo-configuration.toml" --work-dir "$WORK/configuration-run"
+```
+
+The configuration smoke runs the public Tempo CLI and saves its V2 diagnostic
+JSON. Reading that trace afterward observed twelve exact reached tags:
+500000, 1000000, …, 6000000 ns. The live example uses the repository's unchanged
+firmware, not the deterministic QMP test peer. The peer separately verifies a
+300000 ns early stop and native rescheduling, and rejects old protocol, inexact
+mode and overshoot through configuration. The combined native/plugin suite has
+17 cases. The plugin package is optional; ordinary FastDyn imports do not import
+Tempo. `FASTDYN_TEMPO_LIB` selects a build library; an installed shared library can
+instead be found through the system loader path.
+
+Final plugin validation: 17 native/protocol/configuration cases passed normally
+and under address/undefined sanitizers. The full configured FastDyn unit suite
+passed 369 tests with 21 skips. The live configuration run recorded all twelve
+exact deadlines, saved 36 V2 diagnostic records and left no running guest group.
+The plugin requires the Tempo branch exposing `tempo.native`; older Python
+control planes fail the explicit plugin import instead of substituting a loop.

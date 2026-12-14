@@ -170,3 +170,45 @@ def test_native_protocol_failures(native_probe, tmp_path, case, diagnostic):
         assert diagnostic in result.stderr
     finally:
         peer.close()
+
+
+@pytest.fixture(scope="module")
+def native_library(native_probe, tmp_path_factory):
+    pytest.importorskip("tempo.native", reason="optional Tempo Python control plane unavailable")
+    root = repo_root()
+    flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "tempo", "json-c"], text=True))
+    libdir = subprocess.check_output(["pkg-config", "--variable=libdir", "tempo"], text=True).strip()
+    library = tmp_path_factory.mktemp("native-tempo-plugin") / "libfastdyn_tempo.so"
+    command = [os.environ.get("CC", "cc"), "-std=c11", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC"]
+    command += shlex.split(os.environ.get("FASTDYN_NATIVE_TEST_CFLAGS", ""))
+    command += ["-I", str(root / "include"), str(root / "adapters/tempo/budget_client.c"),
+                str(root / "adapters/tempo/tempo.c"), *flags, f"-Wl,-rpath,{libdir}", "-o", str(library)]
+    subprocess.run(command, check=True)
+    return library
+
+
+@pytest.mark.parametrize("case", ["normal", "early", "old", "inexact", "overshoot"])
+def test_native_configuration_plugin(native_library, tmp_path, monkeypatch, case):
+    from tempo.config import from_dict, ConfigError
+    from tempo.errors import TempoError
+    monkeypatch.setenv("FASTDYN_TEMPO_LIB", str(native_library))
+    peer = Peer(tmp_path / "plugin.sock", case)
+    raw = {"runtime": {"end_time": "1ms", "plugins": ["fastdyn.tempo"]},
+           "regions": [{"execution": "event"}], "coordination": {"mode": "conservative", "window": "0.5ms"},
+           "trace": {"enabled": True},
+           "participants": [{"name": "guest", "type": "fastdyn", "qmp_socket": Path(peer.path).name, "resolution_ns": "32ns"}]}
+    try:
+        with from_dict(raw, source=str(tmp_path / "runtime.toml")) as sim:
+            if case in ("old", "inexact", "overshoot"):
+                with pytest.raises((ConfigError, TempoError)):
+                    sim.run()
+            else:
+                sim.run()
+                assert sim.now == 1000000 and sim.finished
+                reached = [record["tag"][0] for record in sim.trace.records if record["kind"] == 4]
+                assert reached[0] == (300000 if case == "early" else 500000)
+                assert reached[-1] == 1000000
+                assert sim.stats["advances"] == (3 if case == "early" else 2)
+                assert "RESTORE_COMPLETE" not in sim.describe()
+    finally:
+        peer.close()

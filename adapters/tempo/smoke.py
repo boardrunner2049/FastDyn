@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import sys
 import multiprocessing
 import os
 from pathlib import Path
@@ -25,10 +27,15 @@ def launch(config: str, work: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--probe", type=Path, required=True)
+    parser.add_argument("--probe", type=Path)
+    parser.add_argument("--tempo-config", type=Path)
     parser.add_argument("--work-dir", type=Path, required=True)
-    parser.add_argument("--mode", choices=("runtime", "retarget"), default="runtime")
+    parser.add_argument("--mode", choices=("runtime", "retarget", "configuration"), default="runtime")
     args = parser.parse_args()
+    if args.mode == "configuration" and args.tempo_config is None:
+        parser.error("configuration mode requires --tempo-config")
+    if args.mode != "configuration" and args.probe is None:
+        parser.error("runtime/retarget mode requires --probe")
     config = args.config.resolve()
     data = tomllib.loads(config.read_text(encoding="utf-8"))
     socket = Path(data["Machine"]["qmp_socket"])
@@ -50,15 +57,24 @@ def main() -> None:
             if time.monotonic() >= limit:
                 raise RuntimeError("FastDyn QMP startup timed out")
             time.sleep(0.02)
+        command = ([sys.executable, "-m", "tempo.cli", str(args.tempo_config.resolve()), "--stats",
+                    "--trace", str(work / "configuration-trace.json")]
+                   if args.mode == "configuration" else [str(args.probe.resolve()), args.mode, str(socket)])
         result = subprocess.run(
-            [str(args.probe.resolve()), args.mode, str(socket)],
+            command,
             capture_output=True, text=True, timeout=30, check=False,
         )
         (work / "native.stdout").write_text(result.stdout, encoding="utf-8")
         (work / "native.stderr").write_text(result.stderr, encoding="utf-8")
         print(result.stdout, end="")
         if result.returncode:
-            raise RuntimeError(f"native probe failed: {result.stderr}")
+            raise RuntimeError(f"native execution failed: {result.stderr}")
+        if args.mode == "configuration":
+            trace = json.loads((work / "configuration-trace.json").read_text())
+            reached = [record["tag"][0] for record in trace["diagnostics"] if record["kind"] == 4]
+            if not reached:
+                raise RuntimeError("configuration produced no observed native advances")
+            print("observed reached_ns=" + json.dumps(reached))
     finally:
         try:
             os.killpg(process.pid, signal.SIGTERM)
