@@ -2,6 +2,8 @@
 
 **Default scopt O4 beats genuine ordinary warm FastDyn on all six measured FreeRTOS configurations using the repaired QEMU.** Compute had lost 0.89% on the earlier runtime. Fixing its host-PC recovery scan turned that loss into a 10.12% gain with the default private regions enabled. Each pair used the same QEMU, guest ELF and final input. [QEMU change](https://github.com/boardrunner2049/qemu/commit/0a4e56b6e216357ba1e800a03f719aabd9b4ae04)
 
+On the five-waypoint ArduCopter mission, default O4 measured **−0.80% [−5.52%, +4.15%]** against ordinary warm across six paired flights per arm. The aggregate throughput difference is unresolved. [Mission results and readiness sensitivity](#default-o4-versus-ordinary-warm-on-the-arducopter-mission)
+
 | Firmware configuration | Default O4 throughput gain | Paired 95% interval | Blocks |
 |---|---:|---:|---:|
 | Compute with FastDyn plugin | 10.12% | 8.61% to 12.53% | 8 |
@@ -114,7 +116,7 @@ The December 5 six-stage campaign used different guest and runtime configuration
 
 ### ArduCopter host-PC recovery and helper inlining
 
-Across six archived five-waypoint flights on QEMU `7477206939c2`, all 17 IRQ-safe regions activated (38 members). **Zero of 53,219 task-active vCPU instruction-pointer samples** landed in `tcg_supercache_host_lookup`, which contains the non-trusted safe-region member scan. The Compute runtime repair changed the separate trusted-region branch. On the newly captured immutable Courbet guest (`d40074bccdea`), the native inliner selected 24 executed sites. In the training profile those sites accounted for **1,383,336 of 398,580,391 dynamic helper calls (0.347%)**. This fraction measures call-site coverage. The default O4 compile of the 50,674-TB capture rejected the full candidate when `specialize-returns` exceeded its 600-second wall-time budget. The native stage had completed. Both the extended-deadline control and the corrected default build reused its verified output. The corrected cache completed its qualifying flight and entered the paired per-task throughput comparison. [Historical flight sampling](2026-12-01-scopt-runtime-bottlenecks.md) · [Additional context-sampling flights](2026-12-01-scopt-dispatch-opportunities.md)
+Across six archived five-waypoint flights on QEMU `7477206939c2`, all 17 IRQ-safe regions activated (38 members). **Zero of 53,219 task-active vCPU instruction-pointer samples** landed in `tcg_supercache_host_lookup`, which contains the non-trusted safe-region member scan. The Compute runtime repair changed the separate trusted-region branch. On the newly captured immutable Courbet guest (`d40074bccdea`), the native inliner selected 24 executed sites. In the training profile those sites accounted for **1,383,336 of 398,580,391 dynamic helper calls (0.347%)**. This fraction measures call-site coverage. The default O4 compile of the 50,674-TB capture rejected the full candidate when `specialize-returns` exceeded its 600-second wall-time budget. The native stage had completed. Both the extended-deadline control and the corrected default build reused its verified output. The corrected cache completed its qualifying flight. The paired per-task results appear below. [Historical flight sampling](2026-12-01-scopt-runtime-bottlenecks.md) · [Additional context-sampling flights](2026-12-01-scopt-dispatch-opportunities.md)
 
 ### Why the Cortex-M4 return pass ran out of time
 
@@ -127,3 +129,21 @@ On the unchanged native bodies, the public lookup-tail matcher recognized 4,969 
 With its deadline extended for diagnosis, the old `specialize-returns` took **653.927 s** to make zero edits. The corrected pass took **0.001984 s** with its normal 600 s deadline. Both runs replayed and checked the same previously completed native stage, byte-for-byte. The two compilers emitted **identical complete cache files** (SHA-256 `20bacbf5329336d4f025b95b6e384da38e9148ad3858310b9348b22d770b948e`) and identical edit digests for all eight stages. The corrected cache contained 24 native helper inlines and 12 IRQ-safe regions from four WHOPR partitions. A qualification flight reached all five mission items and landed. Of 38 loaded member descriptors, 27 were prepared across 11 activated regions. The loader returned private entry descriptors on 91 of 40,274 source lookups. Those counters only observe the lookup path. One direct-BL conflict excluded 11 member copies and 11 internal links together. The 26 unique guest TBs in the eligible regions accounted for 5,902,925 of 1,073,124,475 steady training dispatches (0.55%). The flight did not record how often it subsequently executed private code.
 
 Separately, an analysis fingerprint was inspecting the Python type of each scalar for dataclass fields. Bypassing that inspection for exact built-in scalar types reduced median hashing CPU time from 2.612 s to 2.179 s for 192 sampled mission TBs (16,157 host operations, six alternating pairs). Every per-TB fingerprint matched. This is compiler time; the per-task flight comparison measures runtime throughput.
+
+
+### Default O4 versus ordinary warm on the ArduCopter mission
+
+On the same FirmBOLT O4-emu firmware (`d40074bccdea`), QEMU (`5829863d744b`) and Courbet plant, **default IRQ-safe scopt O4 measured −0.80% [−5.52%, +4.15%]** against genuine ordinary warm. All 12 flights reached all five mission items and landed. The metric counts completed scheduler callbacks per active host second between AUTO and landing. Within each pair, both arms use the ordinary flight's callback counts as weights. The 82 tasks measured in every flight covered 99.9999% of ordinary callback time. The paired t interval uses the six block log ratios. [Per-task rates, counts and intervals](2026-12-14-arducopter-warm-cache-tasks.csv)
+
+| Pair | O4 throughput change | Preflight GPS and estimator readiness |
+|---|---:|---|
+| 1 | −1.08% | Both ready |
+| 2 | −9.45% | Ordinary ready, O4 timed out before recovering |
+| 3 | +1.99% | Both ready |
+| 4 | +0.62% | Both ready |
+| 5 | +2.60% | Both ready |
+| 6 | +1.05% | Both ready |
+
+The second O4 flight proceeded after a 180-second preflight readiness timeout, then reached AUTO and landed. Its attitude-estimation task (`Copter::read_AHRS`) ran 4,553 times at 423.9 µs per call. The paired ordinary flight ran it 8,191 times at 341.6 µs per call. This task accounted for 9.66 percentage points of the pair's 10.44% extra fixed-work cost. Across the five pairs in which both flights reached readiness before AUTO, the O4 estimate was **+1.03% [−0.72%, +2.80%]**. This post-hoc sensitivity check keeps the original six-pair estimate visible. Neither estimate resolves the sign of the aggregate throughput change. Flight mode, the second largest task by baseline time, gained **1.12% [+0.19%, +2.06%]** across all six pairs.
+
+The O4 cache enabled helper specialization, immutable restore and direct-call TB-chaining. Ordinary warm used generic helpers and the ordinary runtime modes. Across the timed flights, O4 installed 885–941 direct links per flight and performed zero guest-code hash checks. Ordinary warm installed zero links and performed 39,811–40,417 hash checks per flight. These whole-process counts include startup. Both used the same observer cadence and random seed within each pair. Minimum scheduler tick retention was 99.15%, and maximum vCPU run-queue wait was 0.54%. The benchmark now records the preflight GPS and estimator readiness result after the flight from its log. This preserves the timed path and distinguishes nominal and delayed initialization in future comparisons.

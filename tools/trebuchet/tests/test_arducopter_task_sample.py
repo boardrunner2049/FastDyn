@@ -8,9 +8,22 @@ import pytest
 RUNNER = Path(__file__).resolve().parents[1] / "runner"
 sys.path.insert(0, str(RUNNER))
 import arducopter_task_sample as sample
+from arducopter_mission import preflight_readiness
 from arducopter_pass_report import factorial, gain, observations
 from arducopter_training import trained_helper_spec_env
 from scopt.helper_spec import HELPER_SPEC_ENV
+
+
+@pytest.mark.parametrize("lines,expected", [
+    (["ArduPilot ready with GPS and EKF initialized"], "ready"),
+    (["readiness wait timed out with state={}", "mission start requested"], "timeout"),
+    (["mission start requested", "ArduPilot ready with GPS and EKF initialized"], "unreported"),
+    ([], "unreported"),
+])
+def test_preflight_readiness_uses_only_the_pilot_status_before_auto(tmp_path, lines, expected):
+    log = tmp_path / "mission.log"
+    log.write_text("".join(f"1.0000 [mission] {line}\n" for line in lines))
+    assert preflight_readiness(log) == expected
 
 
 def test_replay_uses_translated_helper_mode():

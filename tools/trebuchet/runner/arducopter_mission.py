@@ -20,6 +20,19 @@ MARKERS = {"FMU ready:": "fmu", "FMU backend loaded:": "plant",
            "[mission] final landing confirmed near ground": "landing"}
 
 
+def preflight_readiness(log):
+    """Read the pilot's readiness result before AUTO, including from archived flights."""
+    with Path(log).open(errors="replace") as lines:
+        for line in lines:
+            if "[mission] ArduPilot ready with GPS and EKF initialized" in line:
+                return "ready"
+            if "[mission] readiness wait timed out with state=" in line:
+                return "timeout"
+            if "[mission] mission start requested" in line:
+                break
+    return "unreported"
+
+
 def qmp(path, *commands):
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(5)
@@ -132,6 +145,7 @@ def flight(config, repo, work, output, timeout=440, at_landing=None, on_mark=Non
              and timed and samples[-1][0] >= 140
              and marks["upload"] < marks["armed"] < marks["mission_start"] < marks["landing"])
     result = {"valid": valid, "exit": status, "marks": marks, "elapsed": time.monotonic() - started,
+              "preflight_readiness": preflight_readiness(output / "mission.log"),
               "max_alt": max(altitudes, default=None), "max_item": max(items, default=None)}
     if valid:
         result.update(fixed_wall=wall_at(samples, 140) - wall_at(samples, 40),
