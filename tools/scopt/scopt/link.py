@@ -1634,6 +1634,7 @@ class LinkResultV2(LinkResult):
     icount_entry_sites: int = 0
     multi_ram_return_lookup_slots: int = 0
     grouped_stack_load_sites: int = 0
+    pure_static_slots: int = 0
 
     @property
     def max_end(self) -> int:  # type: ignore[override]

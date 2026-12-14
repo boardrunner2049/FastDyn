@@ -27,6 +27,9 @@ start:
     str r1, [r0, #8]
     movs r1, #7
     str r1, [r0]
+    .ifdef SCOPT_PURE_STATIC
+    ldr lr, =returned+1          /* The non-linking exit must preserve the live LR. */
+    .endif
     b source
 
 .thumb_func
@@ -39,13 +42,19 @@ systick:
 .ltorg
 
 .balign 1024
+.ifndef SCOPT_PAGE_FALLTHROUGH
 .thumb_func
 source:
     adds r7, #1
     mov r2, r7
     nop
 call:
+    .ifdef SCOPT_PURE_STATIC
+    b.w target
+    .else
     bl target
+    .endif
+.endif
 returned:
     subs r4, #1
     bne source
@@ -134,6 +143,15 @@ ready_msg: .asciz "scopt-multi-bl-debug-ready\n"
 .ltorg
 
 .balign 1024
+.ifdef SCOPT_PAGE_FALLTHROUGH
+    .space 1016
+.thumb_func
+source:
+    adds r7, #1
+    mov r2, r7
+    nop
+    nop                         /* The next instruction lies on the target page. */
+.endif
 .thumb_func
 target:
     adds r5, #1

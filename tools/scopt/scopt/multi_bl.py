@@ -4,6 +4,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass, replace
+from functools import partial
 from struct import pack
 
 from capstone import x86 as X
@@ -26,8 +27,17 @@ from .lookup_state_reuse import LookupStateBindings, _external_arena_targets, _p
 # signature only when direct-BL support is active.
 RESET_NOP = bytes.fromhex("0f 1f 84 00 42 4c 46 44")
 NO_JUMP = 0xffff
-_TRANSFER_TARGETS = {"call": direct_call_target, "fp_call": direct_call_target, "branch": direct_branch_target,
-                     "conditional": conditional_branch_target, "fallthrough": fallthrough_target}
+
+
+def _pure_static_target(insn):
+    target = direct_branch_target(insn)
+    return fallthrough_target(insn) if target is None else target
+
+
+_TRANSFER_TARGETS = {
+    "pure_static": _pure_static_target, "call": direct_call_target, "fp_call": direct_call_target,
+    "branch": direct_branch_target, "conditional": conditional_branch_target, "fallthrough": fallthrough_target,
+}
 
 
 @dataclass(frozen=True)
@@ -119,20 +129,20 @@ def _has_runtime_marker(unit, image, page_bits, code_address, tb_ret):
         for s in unit.sites)
 
 
-def prepare_multi_bl(lookup, *, elf=None, prep=None):
+def prepare_multi_bl(lookup, *, elf=None, prep=None, option="--chain-multi-bl"):
     src = lookup.source
     image, plan = resolve_for_snapshot(src, elf=elf, prep=prep)
     if image is None or not plan.modifiers_known or plan.virtuals_status not in {"absent", "empty", "verified"}:
-        raise ValueError("--chain-multi-bl requires the hash-matched firmware ELF and patch plan")
+        raise ValueError(f"{option} requires the hash-matched firmware ELF and patch plan")
     ri = src.run_info
     if (not ri or not 0 < ri.tb_ret_off < src.header.prologue_end or ri.code_address != src.header.code_address
             or ri.runtime_signature != src.header.runtime_signature):
-        raise ValueError("--chain-multi-bl needs a capture-matched TCG dispatcher")
+        raise ValueError(f"{option} needs a capture-matched TCG dispatcher")
     tb_ret = ri.code_address + ri.tb_ret_off
     witness = next((u.uid for u in src.units() if _has_runtime_marker(
         u, image, src.header.target_page_bits, ri.code_address, tb_ret)), None)
     if witness is None:
-        raise ValueError("--chain-multi-bl requires an enabled public-direct-bl-1 capture with a native BL slot")
+        raise ValueError(f"{option} requires an enabled public-direct-bl-1 capture with a native BL slot")
     return MultiBL(lookup, image, frozenset(e.vaddr for e in plan.entries if _may_redirect(e)), witness, tb_ret)
 
 
@@ -322,10 +332,15 @@ def _emit_proved_call(unit, tail, binding, last, limit, reasons, *, new_tb=None,
 
 
 def chain_public(link, binding):
-    from functools import partial
-
     return _chain_public(link, binding, partial(_emit_proved_call, entry_relative=True),
                          slot_attr="multi_bl_slots", with_memory=False)
+
+
+def chain_pure_static_public(link, binding):
+    """Keep single-page, side-effect-proved public branch sources in place."""
+    emit = partial(_emit_proved_call, link_register=False, entry_relative=True)
+    return _chain_public(link, binding, emit, slot_attr="pure_static_slots",
+                         with_memory=False, kind="pure_static")
 
 
 def _chain_public(link, binding, emit, *, slot_attr, with_memory, kind="call",

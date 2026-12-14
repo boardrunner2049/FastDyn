@@ -129,7 +129,7 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
           helper_spec=None, lookup_state_reuse=False, lookup_ram_returns=False, chain_multi_bl=False, chain_ram_bl=False,
           chain_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False, chain_direct_b=False, chain_page_fallthrough=False,
           chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False, fold_helper_tails=False,
-          lookup_multi_ram_returns=False, group_stack_loads=False):
+          lookup_multi_ram_returns=False, group_stack_loads=False, chain_pure_static=False):
     config, repo, work, output, runtime_source = (
         p.resolve() for p in (config, repo, work, output, runtime_source))
     source = config.read_text()
@@ -242,6 +242,8 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
     spec_args = [] if helper_spec is None else ["--helper-spec" if helper_spec else "--no-helper-spec"]
     if lookup_state_reuse:
         spec_args.append("--lookup-state-reuse")
+    if chain_pure_static:
+        spec_args.append("--chain-pure-static")
     if chain_multi_bl:
         spec_args.append("--chain-multi-bl")
     if relocate_packed_bl:
@@ -323,6 +325,8 @@ def main(argv=None):
                         help="Select LLVM-specialized helpers at translation time (O4 default on supported builds).")
     parser.add_argument("--lookup-state-reuse", action="store_true",
                         help="Let scopt reuse proven ARM translation state at next-TB lookups.")
+    parser.add_argument("--chain-pure-static", action="store_true",
+                        help="chain proved off-page integer branches and fallthroughs")
     parser.add_argument("--chain-multi-bl", action="store_true",
                         help="Let scopt chain proven direct Thumb calls at the end of multi-instruction TBs.")
     parser.add_argument("--relocate-packed-bl", action="store_true",
@@ -358,7 +362,7 @@ def main(argv=None):
                 immutable_firmware=args.immutable_firmware, sealed_producer=producer, helper_spec=args.helper_spec,
                 lookup_state_reuse=args.lookup_state_reuse, lookup_ram_returns=args.lookup_ram_returns,
                 lookup_multi_ram_returns=args.lookup_multi_ram_returns, group_stack_loads=args.group_stack_loads,
-                chain_multi_bl=args.chain_multi_bl,
+                chain_multi_bl=args.chain_multi_bl, chain_pure_static=args.chain_pure_static,
                 chain_ram_bl=args.chain_ram_bl, chain_memory_bl=args.chain_memory_bl,
                 preserve_memory_bl_layout=args.preserve_memory_bl_layout,
                 relocate_packed_bl=args.relocate_packed_bl, chain_direct_b=args.chain_direct_b,

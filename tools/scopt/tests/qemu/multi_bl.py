@@ -25,7 +25,7 @@ from scopt.formats.sc_records import write_sc
 from scopt.importer.import_cache import import_snapshot
 from scopt.link import LinkResultV2, UnitLink, lookup_tails
 from scopt.lookup_state_reuse import LookupStateBindings
-from scopt.multi_bl import MultiBL, _has_runtime_marker, chain_public
+from scopt.multi_bl import MultiBL, _has_runtime_marker, chain_public, chain_pure_static_public
 
 
 def captured_fixture(capture, scm, symbols, elf, executable, *, source_icount=4):
@@ -45,14 +45,15 @@ def captured_fixture(capture, scm, symbols, elf, executable, *, source_icount=4)
     return source, units, MultiBL(lookup, image, frozenset(), witness.uid, tb_ret)
 
 
-def publish_fixture(capture, scm, output, symbols, elf, executable, *, pcrel=False):
+def publish_fixture(capture, scm, output, symbols, elf, executable, *, pcrel=False, pure_static=False):
     source, units, binding = captured_fixture(capture, scm, symbols, elf, executable)
     assert bool(source.key.cflags & CF_PCREL) == pcrel
     header = binding.source.header
     link = LinkResultV2(ok=True, header=header,
                         units=tuple(UnitLink(u.uid, u.slot, u.tb_offset, u.tb_offset,
                                              u.record, u.code + u.search) for u in units))
-    result = chain_public(link, binding)
+    apply = chain_pure_static_public if pure_static else chain_public
+    result = apply(link, binding)
     assert source.uid in result["affected"], result
     write_sc(output, header, [(u.record, u.body) for u in link.units])
     return header.code_address + source.tc_offset
@@ -184,19 +185,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("qemu", type=Path)
     parser.add_argument("--pcrel", action="store_true", help="Exercise ordinary PC-relative translation.")
+    parser.add_argument("--pure-static", choices=("branch", "fallthrough"),
+                        help="Exercise the non-linking exit in ordinary PC-relative translation.")
     args = parser.parse_args()
     executable = args.qemu.resolve(strict=True)
     source = Path(__file__).with_suffix(".S")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        elf, symbols, command, env = setup_guest(root, source, executable)
-        if args.pcrel:
+        asm = ["--defsym", "SCOPT_PURE_STATIC=1"] if args.pure_static else []
+        if args.pure_static == "fallthrough":
+            asm.extend(("--defsym", "SCOPT_PAGE_FALLTHROUGH=1"))
+        elf, symbols, command, env = setup_guest(root, source, executable, assembler_options=asm)
+        pcrel = bool(args.pcrel or args.pure_static)
+        if pcrel:
             env.pop("QEMU_SCOPT_SEALED_RANGES")
             env.pop("QEMU_SCOPT_SEALED_TRACE")
         capture, scm, candidate = root / "capture.sc", root / "capture.scm", root / "candidate.sc"
         reference = root / "control.trace"
         run(command(capture) + ["-d", "exec,cpu", "-D", reference], env | {"QEMU_SC_CAPTURE": str(scm)})
-        host_source = publish_fixture(capture, scm, candidate, symbols, elf, executable, pcrel=args.pcrel)
+        host_source = publish_fixture(capture, scm, candidate, symbols, elf, executable, pcrel=pcrel,
+                                      pure_static=bool(args.pure_static))
         trace = root / "trace"
         stats = root / "restore.json"
         run(command(candidate) + ["-d", "exec,cpu", "-D", trace], env | {"QEMU_SC_RESTORE_STATS": str(stats)})
@@ -215,7 +223,8 @@ def main():
             wrong_env["QEMU_SCOPT_SEALED_TRACE"] = str(root / "wrong.coverage")
         out = run(command(wrong), wrong_env)
         assert "discarding v7 file: runtime signature" in out
-        print(f"Passed multi-instruction BL linking, {control[0]} SysTick interrupts "
+        transfer = args.pure_static or "multi-instruction BL"
+        print(f"Passed {transfer} linking, {control[0]} SysTick interrupts "
               f"(stacked-PC checksum {control[1]:08x}), MPU XN, warm breakpoint, step and option mismatch")
 
 

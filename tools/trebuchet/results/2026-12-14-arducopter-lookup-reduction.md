@@ -22,6 +22,20 @@ The recorded hits measure how often the old path ran during training. Actual ret
 
 The guest SHA-256 starts with `d40074bccdea`, the QEMU SHA-256 with `5829863d744b` and the training snapshot ID with `1075ce2b5504`. The O4 candidate adds only `--chain-multi-bl` to the IRQ-safe default. Its cache SHA-256 is `513ef9cd3c89071827d8969607b567826e634cf01033017f6990789f97dc3eca`.
 
+## Chaining unconditional branches and page fallthroughs
+
+The separate `--chain-pure-static` option covers integer-only public TBs that end in an unconditional branch or continue on the next guest page. The compiler proves the outgoing guest PC and CPU state and preserves the body, including writes to LR. A guest memory access, opaque helper or PC-modifying callback makes the source ineligible. [Compiler and training options](../../scopt/docs/O4.md)
+
+| Transfer | Additional sites | Executed sites | Steady training lookups |
+|---|---:|---:|---:|
+| Unconditional Thumb branch | 237 | 133 | 921,899 |
+| Page fallthrough | 55 | 21 | 131,893 |
+| Combined | 292 | 154 | 1,053,792 |
+
+Comparing the combined candidate against the call-chaining candidate above found changes in exactly these 292 public records and bodies. The two passes together cover 3,758,387 lookup hits, or **3.59%** of the recorded steady total. Each transfer type passed its own interrupt, memory-protection, debugger and option-mismatch fixture on the mission QEMU. The combined cache SHA-256 is `09b1eeabda79a2d9945fec3f0e93c3e60a307c60e678b0b0ffb908d9b7b4c1b3`.
+
+All 139 focused compiler tests passed. The full unit run had 2,605 passes, 527 skips and 22 failures. The same 22 test IDs failed on the unmodified parent. Twenty-one tests expect older packaging or audit behavior. The remaining test checks a host-inlining fixture pinned to an earlier QEMU commit.
+
 ## Preserving helper and plugin placement in the mission runner
 
 The ArduCopter runner cleared all `QEMU_SC_*` environment variables between phases. This inadvertently discarded two campaign settings, `QEMU_SC_NEAR_HELPERS=1` and `QEMU_SC_STABLE_PLUGIN_LAYOUT=1`. A direct five-byte x86 call needs its target within signed 32-bit displacement range. Clearing the first setting placed the cache far outside that range. It prevented a fair evaluation of offline rewriting from a pooled helper call to a direct call.

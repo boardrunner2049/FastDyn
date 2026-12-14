@@ -989,7 +989,7 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                 candidate_id: str | None = None,
                 required_stages: Iterable[str] | None = None,
                 prior_stages: Iterable[Mapping[str, Any]] = (),
-                lookup_bindings=None, multi_bl=None, ram_bl=None, memory_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
+                lookup_bindings=None, multi_bl=None, pure_static=None, ram_bl=None, memory_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
                 helper_tails=None, helper_calls=None, region_calls=None, **manager_kw: Any) -> dict[str, Any]:
     """PassManager (B3 mode) -> :func:`materialize` -> :func:`scopt.validate.package_b3`
     (hostsym-certified) or, for a candidate without B3/B4 edits, the B1/B2
@@ -1036,7 +1036,7 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                              Ledger(cand.ledger), None, None, "; ".join(problems))
             return {"candidate": cand, "materialized": None, "package": res,
                     "path": "b3", "outcome": "failed"}
-    has_public_pass = any(binding is not None for binding in (lookup_bindings, multi_bl, ram_bl, memory_bl, helper_tails, helper_calls, ram_returns, multi_ram_returns, grouped_loads, icount_entries))
+    has_public_pass = any(binding is not None for binding in (lookup_bindings, multi_bl, pure_static, ram_bl, memory_bl, helper_tails, helper_calls, ram_returns, multi_ram_returns, grouped_loads, icount_entries))
     if has_public_pass and st is None:
         from .manager import PipelineError
 
@@ -1067,6 +1067,7 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
         from .canon import canonical_json, sha256_id
 
         for name, binding in (("lookup-state-reuse", lookup_bindings), ("chain-multi-bl", multi_bl),
+                              ("chain-pure-static", pure_static),
                               ("icount-entry-sfb", icount_entries), ("chain-ram-bl", ram_bl), ("lookup-ram-returns", ram_returns),
                               ("lookup-multi-ram-returns", multi_ram_returns), ("group-stack-loads", grouped_loads),
                               ("fold-helper-tails", helper_tails), ("relax-helper-calls", helper_calls),
@@ -1106,7 +1107,7 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                      runtime=env.runtime, semantic_exes=env.semantic_exes, v7_exes=env.v7_exes,
                      trusted_v7_exes=env.trusted_v7_exes,
                      member_skip_exes=env.member_skip_exes,
-                     compile_only=True, lookup_bindings=lookup_bindings, multi_bl=multi_bl, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, multi_ram_returns=multi_ram_returns, grouped_loads=grouped_loads, icount_entries=icount_entries,
+                     compile_only=True, lookup_bindings=lookup_bindings, multi_bl=multi_bl, pure_static=pure_static, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, multi_ram_returns=multi_ram_returns, grouped_loads=grouped_loads, icount_entries=icount_entries,
                      helper_tails=helper_tails, helper_calls=helper_calls, region_calls=region_calls, ledger_rows=led.rows,
                      sidecar_extra={"x_b3_manager": b3_report(cand, m)})
     return {"candidate": cand, "materialized": m, "package": res, "path": "b3",

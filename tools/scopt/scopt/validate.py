@@ -3284,7 +3284,7 @@ def write_b3_files(stage: str | os.PathLike, snapshot: Any, link: Any) -> None:
         A.write_json_file(st / "memory-specialization.json", specialization)
     has_extension = getattr(link, "ext", None) is not None
     rewritten = has_extension and bool(link.grown or link.rewritten or link.rebound_lookup_slots
-                                       or link.folded_helper_slots or link.relaxed_helper_calls or link.multi_bl_slots or link.ram_bl_slots or link.memory_bl_slots
+                                       or link.pure_static_slots or link.folded_helper_slots or link.relaxed_helper_calls or link.multi_bl_slots or link.ram_bl_slots or link.memory_bl_slots
                                        or link.ram_return_lookup_slots or link.multi_ram_return_lookup_slots or link.grouped_stack_load_sites
                                        or link.direct_b_slots or link.fallthrough_slots or link.conditional_b_slots or link.fp_bl_slots or link.spill_bl_slots or link.icount_entry_sites)
     if getattr(link, "firmware_regions", ()) and has_extension:
@@ -3336,6 +3336,7 @@ class B3PackageResult:
     relax_region_helper_calls: dict | None = None
     icount_entry_sfb: dict | None = None
     chain_multi_bl: dict | None = None
+    chain_pure_static: dict | None = None
     chain_ram_bl: dict | None = None
     lookup_ram_returns: dict | None = None
     chain_memory_bl: dict | None = None
@@ -3519,7 +3520,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                scparse: Any = None, sc6parse: Any = None, allow_uncertified: bool = False,
                ledger_rows: Iterable[LedgerRow] = (),
                sidecar_extra: Mapping[str, Any] | None = None,
-               placement: Any = None, compile_only: bool = True, lookup_bindings=None, multi_bl=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
+               placement: Any = None, compile_only: bool = True, lookup_bindings=None, multi_bl=None, pure_static=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
                memory_bl=None, helper_tails=None, helper_calls=None, region_calls=None, **vkw: Any) -> B3PackageResult:
     """Link ``plan`` (NativeLinker v2), check compiler/linker invariants and
     publish into ``store`` or write ``store/rejections/<candidate>.json``.
@@ -3598,20 +3599,21 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
     if region_calls is not None and region_calls is not helper_calls:
         raise ValueError("private helper calls require the active public helper-call binding")
     public_rows = {}
-    if any(binding is not None for binding in (lookup_bindings, multi_bl, ram_bl, memory_bl, helper_tails, helper_calls, ram_returns, multi_ram_returns, grouped_loads, icount_entries)):
+    if any(binding is not None for binding in (lookup_bindings, multi_bl, pure_static, ram_bl, memory_bl, helper_tails, helper_calls, ram_returns, multi_ram_returns, grouped_loads, icount_entries)):
         from .o4_icount import rewrite_public_icount
         from .helper_tail import fold_helper_tails
         from .helper_relax import relax_helper_calls
         from .region_helper_relax import relax_region_helper_calls
         from .lookup_state_reuse import rebind_public
-        from .multi_bl import chain_public
+        from .multi_bl import chain_public, chain_pure_static_public
         from .ram_bl import chain_ram_public
         from .grouped_stack_loads import group_stack_loads
         from .ram_returns import rebind_multi_ram_returns, rebind_ram_returns
 
         # Chaining proves against the untouched source body. Remaining exact
         # public lookups can then be rebound independently.
-        passes = [("chain-multi-bl", multi_bl, chain_public)]
+        passes = [("chain-multi-bl", multi_bl, chain_public),
+                  ("chain-pure-static", pure_static, chain_pure_static_public)]
         if memory_bl is not None:
             from .memory_bl import chain_branch_public, chain_conditional_public, chain_fallthrough_public, chain_fp_public, chain_memory_public, chain_spill_public
 
@@ -3654,7 +3656,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
             if name == "group-stack-loads":
                 params["live_thumb"] = binding.live_thumb
             stats.update(params)
-            kind = {"icount-entry-sfb": "entries", "lookup-ram-returns": "returns", "lookup-multi-ram-returns": "returns", "group-stack-loads": "returns", "chain-direct-b": "branches", "chain-page-fallthrough": "fallthroughs",
+            kind = {"chain-pure-static": "exits", "icount-entry-sfb": "entries", "lookup-ram-returns": "returns", "lookup-multi-ram-returns": "returns", "group-stack-loads": "returns", "chain-direct-b": "branches", "chain-page-fallthrough": "fallthroughs",
                     "chain-conditional-b": "conditional_branches"}.get(name, "calls")
             scope = "private" if name == "relax-region-helper-calls" else "public"
             count = stats[scope + "_sites"]
