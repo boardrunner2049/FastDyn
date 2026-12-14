@@ -75,6 +75,8 @@ def test_capture_preserves_only_an_explicit_stable_plugin_layout():
     assert scrub_env({key: "1", "QEMU_SC_TRUSTED": "1"})[0] == {key: "1"}
     assert scrub_env({key: "0"})[0] == {}
     assert scrub_env({key: "1"}, extra={key: None})[0] == {}
+    assert observed_modes({key: "0"})["stable_plugin_layout"] is False
+    assert observed_modes({key: "1"})["stable_plugin_layout"] is True
 
 
 def test_requires_measured_restores_exact_modes_and_appends(tmp_path):

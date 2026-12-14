@@ -7,8 +7,10 @@
 | Compute with FastDyn plugin, repaired runtime | Default O4 | Ordinary warm | **10.12%** | **8.61% to 12.53%** | 8 |
 | Compute with FastDyn plugin, earlier runtime | Default O4 | Ordinary warm | −0.89% | −1.50% to −0.55% | 8 |
 | Compute with FastDyn plugin, earlier runtime | O4 with public TBs | Ordinary warm | **12.14%** | **11.97% to 13.10%** | 10 |
-| Fwbench | Default O4 | Ordinary warm | 6.33% | 5.60% to 6.98% | 8 |
-| Algobench | Default O4 | Ordinary warm | 16.31% | 15.90% to 16.71% | 8 |
+| Fwbench, repaired runtime | Default O4 | Ordinary warm | **8.04%** | **6.91% to 8.18%** | 8 |
+| Fwbench, earlier runtime | Default O4 | Ordinary warm | 6.33% | 5.60% to 6.98% | 8 |
+| Algobench, repaired runtime | Default O4 | Ordinary warm | **16.95%** | **15.25% to 25.50%** | 8 |
+| Algobench, earlier runtime | Default O4 | Ordinary warm | 16.31% | 15.90% to 16.71% | 8 |
 | Packet | O4 | Ordinary warm | 23.83% | 23.46% to 24.16% | 10 |
 | Kernbench | O4 | Ordinary warm | 23.14% | 22.30% to 24.00% | 12 |
 | Libbench | O4 | Ordinary warm | 49.22% | 48.61% to 50.41% | 12 |
@@ -18,7 +20,7 @@
 | Libbench | Unedited sealed input to scopt | Ordinary warm with immutable firmware | 6.91% | 6.56% to 7.86% | 12 |
 | Libbench | O4 with private regions enabled | Same O4 cache using public TBs | −6.33% | −6.93% to −3.38% | 12 |
 
-Each block runs the same three final inputs on every arm in balanced order. The denominator is the time between the guest's START and DONE markers. Each timed run reproduced all 16 stock-QEMU result words for its input. The table reports the median ratio of the three-input block times with a percentile interval from resampling whole blocks. [Block sums](2026-12-14-warm-cache-blocks.csv)
+Each block runs the same three final inputs on every arm in balanced order. The denominator is the time between the guest's START and DONE markers. Each timed run reproduced its complete stock-QEMU result. Compute returns 16 words. Fwbench and Algobench each return four. Those two workloads ran on both the earlier QEMU (`87f6fc688ca2`) and the repaired QEMU (`4d77c0ed2464`). Diagnostics on the repaired runtime activated 15 trusted regions per Fwbench input and two per Algobench input. The table reports the median ratio of the three-input block times with a percentile interval from resampling whole blocks. [Block sums](2026-12-14-warm-cache-blocks.csv)
 
 ## Fixing host-PC recovery in the runtime
 
@@ -65,6 +67,20 @@ For each input, the percentage is the 50th percentile of 12 paired ratios of ord
 All arms used the same Compute firmware (`0ece0a4941a3`), plugin (`d5a32613e99f`) and QEMU. Ordinary warm replayed its captured generic helpers with direct-BL, trusted and immutable modes disabled. Both O4 candidates replayed with direct-BL, specialized helpers, trusted and immutable modes enabled. All three used stable plugin placement and allowed JIT fallback. Each trial started from a fresh copy, preserved the complete original 1,091-record cache, reproduced the 16 stock result words and recorded positive restores inside the Compute markers. Restore counting was enabled in both timed arms. On the three confirmation inputs both arms appended respectively 9, 8 and 8 TB records. A fresh `scopt deploy --selection` revalidated the paired campaign. The deployed artifact then ran the first confirmation input with its measured settings, preserved the starting cache, appended nine records and reproduced all 16 words. [Ordinary-replay command and receipt format](../../scopt/docs/workflow.md#ordinary-caches-that-can-translate-missing-tbs)
 
 An initial run on QEMU `87f6fc688ca2` passed both discarded warmups. Its ordinary control then exited on SIGSEGV before the first timed guest marker. The selector stopped with `warm_control_invalid`. That process did not record its plugin load address. This build had the callback-address placement race described above. For the completed campaign we rebuilt the same catalog with the startup fix and recaptured all three caches. [Plugin mapping investigation](2026-12-03-supercache-plugin-layout.md)
+
+### Offline selection on the pinned runtime
+
+On QEMU `4d77c0ed2464`, default O4 passed the ranking test on all three Compute inputs. O4 with public TBs had the highest minimum per-input gain, **13.40%**, and advanced to confirmation. This campaign reused the preceding selector’s six inputs. The three ranking inputs and three confirmation inputs were disjoint, and all six were separate from cache training.
+
+| Phase and candidate vs ordinary warm | Input 1 | Input 2 | Input 3 |
+|---|---:|---:|---:|
+| Ranking, default O4 | +9.58% | +10.19% | +10.43% |
+| Ranking, O4 with public TBs | +14.37% | +13.40% | +13.89% |
+| Confirmation, O4 with public TBs | **+12.11%** | **+12.01%** | **+11.37%** |
+
+The public artifact won all 12 pairs on each confirmation input (one-sided p = 0.001082 per input). The geometric mean of the three median throughput ratios gives an **11.83%** gain. All 234 ranking and confirmation launches preserved the starting 1,091 records, restored TBs inside the timed work and matched all 16 independent guest words. Both arms appended 9, 8 and 8 TBs on the respective confirmation inputs. [Confirmation block sums](2026-12-14-warm-cache-blocks.csv)
+
+Ordinary warm used generic helpers with direct BL, trusted and immutable modes disabled, and checked guest bytes on every attempted restore. O4 replay enabled direct BL, helper specialization, trusted and immutable firmware modes. All arms used stable plugin placement and allowed JIT fallback. Three separate `scopt deploy --selection --check` deployments validated the selected public artifact (`6207fd3cb6ce`). Each `scopt rundir launch` reproduced the 16 words and append count for its confirmation input using those recorded modes. [Deployment workflow](../../scopt/docs/workflow.md#ordinary-caches-that-can-translate-missing-tbs)
 
 ## Where the gains came from
 

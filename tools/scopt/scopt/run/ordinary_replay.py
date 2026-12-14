@@ -48,8 +48,11 @@ def replay_environment(contract, extra=None):
 
 
 def observed_modes(env):
-    return {key: env.get(variable) == "on" if key in ("direct_bl", "helper_spec")
-            else variable in env for key, variable in MODE_ENV.items()}
+    modes = {key: variable in env for key, variable in MODE_ENV.items()}
+    for key, enabled in (("direct_bl", "on"), ("helper_spec", "on"),
+                         ("stable_plugin_layout", "1")):
+        modes[key] = env.get(MODE_ENV[key]) == enabled
+    return modes
 
 
 def load_replay(path):
