@@ -147,6 +147,9 @@ contract are documented in [Running FastDyn](docs/RunningFastDyn.md#compile-once
 
 ## Documentation Map
 
+- [docs/TempoNative.md](docs/TempoNative.md): native Tempo participant, absolute
+  deadlines, live stopping/replay limits, and integration commands.
+
 - `docs/Building.md`: `setup.sh` options, building by hand, `make` flags,
   LibVIO, installing for model builds elsewhere.
 - `docs/RunningFastDyn.md`: running a configuration, its outputs, logging, and

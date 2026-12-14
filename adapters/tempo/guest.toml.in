@@ -1,0 +1,36 @@
+# Render the path placeholders with the commands in docs/TempoNative.md.
+# The repository firmware runs without a world model in this timing test.
+[Machine]
+platform = "generic-cortexm"
+qemu_path = ${qemu}
+qmp_socket = ${qmp}
+stop_on_start = true
+exact_budget_stop = true
+icount = { shift = 5, sleep = false, align = false }
+display = "none"
+monitor_port = 0
+log_options = "none"
+reset_memory_files = true
+semihosting = true
+semihosting_config = "enable=on,target=native"
+
+[Device]
+[Device.Models]
+
+[Memory.main]
+id = "ram0"
+base_address = "0x20000000"
+memory_size = "8M"
+memory_type = "SRAM"
+backend = "file"
+memory_file = ${ram}
+share = true
+
+[CPU]
+[[CPU.cpu0]]
+arch = "arm"
+machine = "cortexm"
+cpu = "cortex-m3"
+binary = ${firmware}
+plugin_library = ${plugin}
+init_nsvtor = "0x08000000"

@@ -557,3 +557,11 @@ interface. `patches/qemu-fastdyn-plugin-icount.patch` now also carries:
 See [CoSimulationOverview.md](CoSimulationOverview.md) for how this fits with
 the world_model physics plugin, and [WorldPlugin.md](WorldPlugin.md) for the
 RLC model the demonstration configuration drives.
+
+## Native Tempo and absolute retargeting
+
+The [native Tempo adapter](TempoNative.md) uses the additive `run-until` patch
+to replace an unfinished deadline after an early STOP. The cumulative `run-for`
+protocol above is retained for compatibility, but `target-currenttime` must not
+be added to it while older budget remains. The native path waits for STOP and
+queries actual time; it rejects absent absolute-deadline or exact-stop support.

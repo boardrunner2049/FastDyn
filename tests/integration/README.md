@@ -202,3 +202,13 @@ tests/integration/run_freertos_stm32f429i_led_smoke.sh
 
 The fixture and its matching config are documented in
 [`tests/firmwares/freertos_stm32f429i_discovery/`](../firmwares/freertos_stm32f429i_discovery/).
+
+## Native Tempo conservative participant
+
+[TempoNative.md](../../docs/TempoNative.md) describes the installed Tempo SDK,
+patched QEMU, json-c and FastDyn Python prerequisites. Its two `smoke.py` modes
+run the repository world_rlc_gpio firmware without a physics plugin: native
+Tempo scheduling verifies twelve exact deadlines; native client retargeting
+replaces an unfinished cumulative grant after an external stop. Python owns
+launch/cleanup only. Use fresh output directories; logs and reached-time records
+are retained there. No QEMU dependency is added to Tempo core tests.

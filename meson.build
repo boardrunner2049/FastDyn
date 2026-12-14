@@ -265,3 +265,5 @@ pkgconfig.generate(
   libraries: ['-L${libdir}', '-lfastdyn'],
   variables: ['model_abi=2']
 )
+
+subdir('adapters/tempo')
