@@ -1,11 +1,11 @@
 from dataclasses import replace
 
 from scopt.analysis.firmware_calls import discover_firmware_calls
-from scopt.analysis.firmware_regions import build_firmware_region
+from tests.synth.firmware_regions import build_firmware_region
 from scopt.link import B3Plan, VariantSpec
 from scopt.private_memory_bl import route_terminal_sources, terminal_sources
 
-from .test_firmware_inline import _snapshot
+from .test_firmware_region_format import _snapshot
 
 
 def test_shared_terminal_identity_requires_every_copy_to_be_eligible():

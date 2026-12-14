@@ -14,17 +14,21 @@ def test_o4_has_one_canonical_definition():
     assert load_pipeline("O4").name == "O4"
 
 
-def test_emulator_uses_fixed_point_inlining_whopr_and_private_read_forwarding():
+def test_emulator_uses_fixed_point_host_inlining_and_public_tbs():
     pl = load_pipeline("O4")
     entries = {e.name: e for e in pl.passes}
     assert pl.fixed_point["max_rounds"] > 1
     assert entries["host-inline"].params["mode"] == "maximal"
     assert entries["host-inline"].params["trusted_selected_root"]
     assert entries["host-inline"].params["hot_site_policy"] == "trace-or-firmlooper"
-    firmware = entries["firmware-inline"].params
-    assert firmware["planner"] == "whopr" and firmware["mode"] == "exhaustive"
-    assert firmware["private_member_cleanup"] and firmware["private_member_layout"]
-    assert firmware["private_read_forwarding"]
+    from scopt.manager import default_pass_registry
+    from scopt.passes.base import EditKind
+
+    assert "firmware-inline" not in default_pass_registry().names()
+    for path in PIPELINES_DIR.rglob("*.toml"):
+        preset = load_pipeline(path)
+        assert all(e.name != "firmware-inline" for e in preset.passes)
+        assert {cap.name for cap in preset.allowed_capabilities} <= EditKind.__members__.keys()
 
 
 def test_o4_runs_chaining_without_explicit_enable():
@@ -32,7 +36,7 @@ def test_o4_runs_chaining_without_explicit_enable():
     pl = replace(load_pipeline("O4"), fixed_point={})
     assert {e.name for e in pl.passes if e.enabled} == DEFAULT_DISABLED_PASSES.intersection(
         e.name for e in pl.passes) == _CHAIN_PASSES
-    pm = PassManager(fake_snapshot(2), pl, b3=B3Env(), disable=("firmware-inline",))
+    pm = PassManager(fake_snapshot(2), pl, b3=B3Env())
     assert pm.disabled_by_default == frozenset()
     run = pm.execute()
     for name in _CHAIN_PASSES:
@@ -44,11 +48,4 @@ def test_irq_contract_keeps_live_interrupts_and_counts_with_same_public_policy()
     irq = load_pipeline(PIPELINES_DIR / "runtime/irq.toml")
     assert irq.name == emulator.name and irq.pipeline_id != emulator.pipeline_id
     assert irq.allowed_capabilities == emulator.allowed_capabilities
-    assert [e.name for e in emulator.passes] == [e.name for e in irq.passes]
-    for ordinary, counted in zip(emulator.passes, irq.passes, strict=True):
-        if ordinary.name != "firmware-inline":
-            assert ordinary == counted
-    params = next(e.params for e in irq.passes if e.name == "firmware-inline")
-    assert params["trust"] == "safe" and params["member_slot_skip"] == "off"
-    assert params["interrupts"] == params["icount"] == "preserved"
-    assert params["isb_boundary"] and params["planner"] == "whopr"
+    assert emulator.passes == irq.passes

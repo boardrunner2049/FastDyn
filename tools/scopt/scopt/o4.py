@@ -1,4 +1,4 @@
-"""scopt O4: one recorded decision per pass, firmware mode, speed knob and runtime setting.
+"""scopt O4: one recorded decision per pass, speed knob and runtime setting.
 
 The rule, in the user's words: "we should have one config that include all of our good
 things let's call it O4.  Do that! and O4 remains the best.  Note it down as well.
@@ -79,12 +79,6 @@ PASSES: Mapping[str, Decision] = MappingProxyType({
     #    net-work ranked chain-static; every pass of revision 1 stays) -------------------
     "chain-returns": _inc("measured_best", f"{_IN}: {_B3}", enabled=True, marginal="PROVEN_GAIN"),
     "chain-static": _inc("measured_best", f"{_IN}: {_B3}", enabled=True, marginal="PROVEN_GAIN"),
-    "firmware-inline": _inc(
-        "measured_best", f"{_IN}: recursive regions; part of c7b3; alone s6/p7 R2 1.1259 / 1.1094 / 1.1690. "
-        "Without regions O4 is slower: X3 o4_noregions cli -1.65% (A2), F -1.38% pooled. On top "
-        "of B3 NEUTRAL: s6b3/c7b3 R1 1.013 / 1.023 / 1.020 (R1's c7b3 had no member skip), R2 "
-        "1.0167 / 0.9901 / 1.0148, all within_noise (mean about +1.3%)", arm="o4_noregions",
-        marginal="NEUTRAL"),
     "host-inline": _inc(
         "bundle", f"{_IN}: sealed-pgo-7 parameters, part of c7b3; applies 1 / 0 / 0 sites "
         "(packet helper_shl_cc); costs a gdb counted replay. Kept: O4 has every optimization; "
@@ -138,33 +132,6 @@ PASSES: Mapping[str, Decision] = MappingProxyType({
     "reverse-layout": _exc("control", f"{_OUT}: linker stress test (P25)"),
 })
 
-FIRMWARE_MODES: Mapping[str, Decision] = MappingProxyType({
-    "exhaustive": _inc(
-        "measured_best", f"{_IN}: priced (cost_model profile) exhaustive selection expands every "
-        "call of a region recursively (expand_nested); A5 o4_pwhopr against O4-r1 (H) pooled "
-        "+0.93% [+0.44%, +1.42%]; O4-r3 (o4r3c) against O4-r1 (R3) pooled +1.06% (LB +0.61%), "
-        "packet +0.76%, uart +0.43%, cli +1.74%. The unpriced w7 arms were slower (s6/w7 0.8513 / "
-        "0.6921 / 0.9109) but also copied unbounded helper graphs", arm="o4_pwhopr",
-        marginal="PROVEN_GAIN"),
-    "hot-loop": _exc(
-        "superseded", f"{_OUT}: O4-r1's mode (p7 against s6 R2 1.1259 / 1.1094 / 1.1690); "
-        "superseded by priced exhaustive selection in O4-r3 (R3 +1.06% pooled; F: O4-r1 -1.01% "
-        "against o4r3d)", arm="o4_pwhopr"),
-    "firmlooper": _exc("superseded", f"{_OUT}: v1, superseded by v2 and v3 (F3)"),
-    "firmlooper-v2": _exc("superseded", f"{_OUT}: superseded by v3; s6/fl2 R2 1.0134 / "
-                          "0.9892 / 1.0037 (F4)"),
-    "firmlooper-v3": _exc(
-        "measured_slower", f"{_OUT}: alone p7/fl3 0.9580 / 0.9505 / 0.8736 (cli below_floor); "
-        "composed with B3 it is challenger C1 (fl3b3) and, priced, C1p (fl3b3p)",
-        arm="fl3b3p"),
-    "hot-loop-tasks": _exc(
-        "measured_neutral", f"{_CAND}: A2a, hot-loop's roots plus the FirmLooper v3 task-loop "
-        "roots the profile did not nominate; packet +1 region (memset 0x48ec), uart and cli "
-        "O4-r1's bytes; A2 against O4-r1 p 0.10 (not shown faster), F -0.56% pooled; priced "
-        "exhaustive selection already admits every profitable root", arm="o4_tasks"),
-})
-
-_CAL = "never swept; calibrated on the a1bdec6 packet run (F14)"
 _NOT_BINDING = "H1: the hot sites are refused by selected_root_unsupported, not by this limit"
 _B3_DEFAULT = "never run on sealed with another value (B4-B6); no admission refusal it causes"
 
@@ -175,70 +142,6 @@ def _knobs():
     def put(pass_name, names, decision):
         for name in names.split():
             k[(pass_name, name)] = decision
-
-    fw = "firmware-inline"
-    k[(fw, "mode")] = _inc("measured_best", f"{_IN}: priced exhaustive, recursive (A5; R3 "
-                           "+1.06% pooled against O4-r1)", params={"mode": "exhaustive"},
-                           arm="o4_pwhopr", marginal="PROVEN_GAIN")
-    for name in ("private_member_cleanup", "private_member_layout"):
-        k[(fw, name)] = _inc("bundle", "O4.md#private-firmware-members: specialize and place "
-                             "private copies after region admission", params={name: True}, arm="O4-r6")
-    k[(fw, "private_branch_threading")] = _inc(
-        "default", "O4.md#private-firmware-members: redirect a private Jcc directly to its existing "
-        "internal branch destination. The isolated CRC loop improved, and the complete "
-        "Packet screening interval includes parity.", params={"private_branch_threading": False})
-    k[(fw, "private_read_forwarding")] = _inc(
-        "measured_best", "O4.md#private-read-translation-reuse: +1.27% full Packet throughput "
-        "with a linked helper catalog and identical cache bytes on Kernbench and Libbench.",
-        params={"private_read_forwarding": True}, arm="O4-private-reads", marginal="PROVEN_GAIN")
-    k[(fw, "nested")] = _inc("default", f"{_IN}: exhaustive always expands nested calls "
-                             "recursively (expand_nested=True, depth 5 / 5 / 5; 7,052 / 1,228 / "
-                             "1,470 members in A5's regions)")
-    k[(fw, "cost_model")] = _inc("measured_best", f"{_IN}: 'profile' prices each recursive "
-                                 "closure from the sealed steady profile (A5 against O4-r1, "
-                                 "H pooled +0.93%; the unpriced w7 arms, which also copied "
-                                 "unbounded helper graphs, were slower: s6/w7 0.85 / 0.69 / 0.91)",
-                                 params={"cost_model": "profile"}, arm="o4_pwhopr")
-    k[(fw, "m4_private_guard")] = _inc(
-        "default", f"{_IN}: enable the capture-bound Cortex-M4 private FP context guard explicitly.",
-        params={"m4_private_guard": False})
-    k[(fw, "call_coverage_percent")] = _inc(
-        "default", f"{_IN}: the sealed exhaustive policy considers every candidate. IRQ hot-loop "
-        "selection ranks observed calls by volume.", params={"call_coverage_percent": 100})
-    k[(fw, "min_call_count")] = _exc(
-        "superseded", f"{_CAND}: O4-r1's hot-loop gate (1000); priced exhaustive selection "
-        "prices every call instead (A7 at 2 on hot-loop: +0.10%, not shown)",
-        params={"min_call_count": 1000}, arm="o4_min2")
-    k[(fw, "residual_goto_tb")] = _inc(
-        "default", f"{_CAND}: 'auto' prices B3-grown members unchainable; A1 ('chained') is "
-        "workload dependent: A2 packet +1.82%, uart -0.99%, pooled -0.09%", arm="o4_chained")
-    k[(fw, "isb_boundary")] = _inc(
-        "default", f"{_CAND}: absent, so regions defer PendSV at their ISB edges under the "
-        "trusted contract; I1 o4_isb +0.19% alone (A2), but O4-r2 (A5 + I1 + X1 + X4) lost on "
-        "packet (B1 -1.21%), so the rule stays off", arm="o4_isb")
-    k[(fw, "planner")] = _inc(
-        "reference", f"{_CAND}: 'whopr' as c7b3; its partition order is the pricing order and "
-        "changes admission (legacy on O4-r1: packet roots differ, +0x82066 / -0x828da; uart and "
-        "cli O4-r1's bytes)",
-        params={"planner": "whopr"}, arm="o4_legacy")
-    k[(fw, "partitions")] = _inc("reference", f"{_CAND}: 4 as c7b3 (WHOPR planner)",
-                                 params={"partitions": 4}, arm="o4_legacy")
-    k[(fw, "workers")] = _inc("reference", f"{_CAND}: 4 as c7b3 (WHOPR planner; compile time)",
-                              params={"workers": 4}, arm="o4_legacy")
-    k[(fw, "member_slot_skip")] = _inc(
-        "required", f"{_IN}: 'on' refuses a QEMU without member skip at optimize time. "
-        "c7b3_noskip/c7b3 1.0131 / 1.0274 / 0.9769 within_noise; residual exits 10 to 1, 7,673 "
-        "to 2, 10,488 to 3 (NEUTRAL, enabling)", params={"member_slot_skip": "on"},
-        marginal="NEUTRAL")
-    for name, value in (("trust", "user"), ("interrupts", "disabled"), ("icount", "ignored")):
-        k[(fw, name)] = _inc("required", f"{_IN}: the trusted contract (Q1, F6; trusted / safe "
-                             "1.038x [1.021, 1.092] on boot)", params={name: value})
-    k[(fw, "phase")] = _inc("required", f"{_IN}: the sealed steady profile's phase (B9, F9)",
-                            params={"phase": "steady"})
-    k[(fw, "entry_chain")] = _inc("default", f"{_IN}: 'auto'; sealed captures are exact-PC, "
-                                  "so it has no effect (F13)")
-    put(fw, "cost_byte_ns cost_dispatch_ns cost_guard_ns cost_lookup_ns cost_margin "
-        "cost_min_net_per_call_ns cost_poll_ns", _inc("default", f"{_IN}: {_CAL}"))
 
     for cp in ("chain-returns", "chain-static"):
         k[(cp, "targets_per_exit")] = _inc(
@@ -329,8 +232,6 @@ def _knobs():
 KNOBS: Mapping[tuple[str, str], Decision] = _knobs()
 
 NON_SPEED: Mapping[tuple[str, str], str] = MappingProxyType({
-    ("firmware-inline", "policy_options"): "read only by the firmlooper modes and "
-                                           "hot-loop-tasks (task-loop discovery)",
     ("host-inline", "site_profile_path"): "input plumbing: set by --pgo-launch training",
     ("host-inline", "site_profile_sha256"): "input plumbing: set by --pgo-launch training",
     ("host-inline", "max_wall_s"): "a wall-clock guard on compile time",
@@ -382,7 +283,7 @@ REMOVED: Mapping[str, str] = MappingProxyType({})
 
 
 def all_decisions() -> list[Decision]:
-    return [*PASSES.values(), *FIRMWARE_MODES.values(), *KNOBS.values(), *RUNTIME.values()]
+    return [*PASSES.values(), *KNOBS.values(), *RUNTIME.values()]
 
 
 def matches_o4_receipt(o4: Mapping[str, Any], runtime_mode: str) -> bool:

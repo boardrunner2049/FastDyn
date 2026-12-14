@@ -95,9 +95,9 @@ def prepare(root, name, arms, optimized, oracle, recname, warm_root=None, refere
         files[arm] = Path(receipt['artifact_dir']) / 'cache.sc'
         regions = read(files[arm].parent / 'compile-receipt.json')['firmware_regions']
         if o4.get('lowering') == 'public-tbs' or o4.get('disabled_passes'):
-            public = [p.name for p in load_pipeline('O4').passes if p.name != 'firmware-inline']
+            public = [p.name for p in load_pipeline('O4').passes]
             lowering_valid = (o4.get('lowering') == 'public-tbs'
-                              and o4.get('disabled_passes') == ['firmware-inline']
+                              and o4.get('disabled_passes') in ([], ['firmware-inline'])
                               and o4.get('required_stages') == public and regions == 0
                               and {p['pass'] for p in passes} == set(public))
         else:

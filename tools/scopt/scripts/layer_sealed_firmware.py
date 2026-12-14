@@ -10,6 +10,7 @@ import struct
 import tempfile
 
 from scopt.formats.sc_records import SC_CODE_OFFSET, ScHeader, ScRecord, read_sc, sparse_copy, write_sc
+from scopt.formats.sc_semantic import KNOWN_FEATURES, SC7_SEMANTIC_MARKER, read_semantic_payload
 from scopt.formats.sealed_firmware import MANIFEST_SCHEMA, sha256_file
 from scopt.formats.supercache import SC7_FEATURE_FIRMWARE_REGIONS, decode_directory, read_region_directory
 
@@ -56,7 +57,9 @@ def write_hot_layer(path, coverage, header, last, body, hot_path, *, training_on
     expected = header.replace(reserved=hot.header.reserved, record_count=hot.count)
     if expected.to_bytes(fix_checksum=True) != hot.header_bytes:
         raise ValueError("hot and coverage cache runtime headers differ")
-    if hot.header.reserved not in (0, SC7_FEATURE_FIRMWARE_REGIONS):
+    features = hot.header.reserved
+    semantic = bool(features & SC7_SEMANTIC_MARKER) and not (features & ~(SC7_SEMANTIC_MARKER | KNOWN_FEATURES))
+    if not semantic and features not in (0, SC7_FEATURE_FIRMWARE_REGIONS):
         raise ValueError("this cache extension requires explicit public-slot rebinding")
     seeded = bool(hot.count and hot.record_bytes[0] == last.to_bytes() and hot.bodies[0] == body)
     if not hot.count or any(r.tb_offset < last.end_offset for r in hot.records[int(seeded):]):
@@ -65,10 +68,18 @@ def write_hot_layer(path, coverage, header, last, body, hot_path, *, training_on
         if not seeded or hot.count < 2 or hot.header.reserved:
             raise ValueError("expected an ordinary hot capture with its initial coverage record")
         # The producer never translated slot zero during SCM capture. Exclude
-        # it from helper-site profiling and WHOPR instead of inventing metadata.
+        # it from helper-site profiling instead of inventing metadata.
         write_sc(path, hot.header, zip(hot.records[1:], hot.bodies[1:], strict=True))
         return
-    if hot.header.reserved:
+    if semantic:
+        # Public slot owners and variant sources are identified by TB offset.
+        # Link indices address the extension arrays, which stay in place.
+        payload = read_semantic_payload(hot, include_bodies=False)
+        if payload.problem or payload.ext is None:
+            raise ValueError(f"invalid hot semantic table: {payload.problem}")
+        if any(v.tb_offset < last.end_offset for v in payload.ext.variants):
+            raise ValueError("semantic variant overlaps the coverage arena")
+    elif features:
         directory = read_region_directory(hot_path)
         if directory.trusted or directory.composed:
             raise ValueError("expected safe firmware regions with recoverable side exits")
@@ -86,7 +97,7 @@ def write_hot_layer(path, coverage, header, last, body, hot_path, *, training_on
         boundary = last.tb_offset if seeded else last.end_offset
         copy_range(coverage, dest, start, SC_CODE_OFFSET + boundary, start)
         # Newest public descriptor wins on restore. Retain hot duplicates at
-        # the end and leave all native code, recovery and WHOPR offsets intact.
+        # the end and leave all native code, recovery and extension offsets intact.
         copy_range(coverage, dest, header.records_offset, hot_pos, header.records_offset)
         copy_range(native, dest, header.records_offset, header.file_size_for(hot.count), hot_pos)
         dest.seek(0)

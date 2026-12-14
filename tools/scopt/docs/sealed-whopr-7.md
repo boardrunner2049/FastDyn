@@ -1,5 +1,8 @@
 # Configuration 7: trusted sealed PGO
 
+Historical scopt configuration and measurements. FirmBOLT now owns guest firmware inlining.
+
+
 The `sealed-pgo-7` pipeline collects fixed-input training data and applies two
 passes. The native pass selects helper instructions inside observed guest cycles
 by their actual call counts. The firmware pass embeds verified guest call edges in

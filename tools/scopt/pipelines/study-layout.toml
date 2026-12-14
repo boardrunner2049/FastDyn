@@ -1,8 +1,8 @@
 schema = "scopt.pipeline"
 version = 1
 name = "study-layout"
-description = "Study of uncapped static chaining and profile-guided public layout composed with private firmware regions."
-allowed_capabilities = ["INLINE_CALL", "EMIT_FIRMWARE_REGION", "CLONE", "REDIRECT_EXIT", "ADD_ENTRY", "ATTACH_FACT", "PURE_REWRITE", "ANNOTATE", "PIN", "LAYOUT_ORDER"]
+description = "Profile-guided public TB layout and uncapped static chaining."
+allowed_capabilities = ["INLINE_CALL", "CLONE", "REDIRECT_EXIT", "ADD_ENTRY", "ATTACH_FACT", "PURE_REWRITE", "ANNOTATE", "PIN", "LAYOUT_ORDER"]
 
 [[pass]]
 name = "host-inline"
@@ -53,8 +53,3 @@ params = { phase = "steady", kinds = ["chain0", "chain1", "lookup_hit"] }
 name = "order-cold"
 version = 1
 params = { hot_fallback = true }
-
-[[pass]]
-name = "firmware-inline"
-version = 1
-params = { mode = "exhaustive", cost_model = "profile", phase = "steady", trust = "user", interrupts = "disabled", icount = "ignored", planner = "whopr", partitions = 4, workers = 4, member_slot_skip = "on" }

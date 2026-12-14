@@ -19,7 +19,7 @@ spec.loader.exec_module(layer)
 def test_restore_whole_coverage_after_removing_unannotated_seed(tmp_path):
     cold, sentinel, hot = [SynthUnit(DEFAULT_KEY, offset, code, guest_bytes=b"\x00\xbf")
                            for offset, code in [(0x100, b"\x90"), (0x300, b"\xc3"),
-                                                (0x500, b"\x90\xc3")]]
+                                                (0x500, b"\x90" * 7 + b"\xc3")]]
     coverage = tmp_path / "coverage.sc"
     raw = tmp_path / "capture.sc"
     extracted = tmp_path / "hot.sc"
@@ -59,6 +59,37 @@ def test_restore_whole_coverage_after_removing_unannotated_seed(tmp_path):
         with pytest.raises(FileExistsError):
             run("compose", result, source)
         assert result.read_bytes() == expected
+
+    from scopt.canon import fnv1a64
+    from scopt.formats.sc_semantic import (EXIT_STATIC, KIND_SPEC, ExtTable, LinkEntry, SlotEntry,
+                                           VariantEntry, read_semantic_cache)
+    from scopt.formats.supercache import write_semantic_cache
+
+    src, = standalone.records
+    body, = standalone.bodies
+    src = src.replace(jmp_insn_offset=(0, 0xffff), jmp_reset_offset=(4, 0xffff))
+    src = src.from_bytes(src.to_bytes(fix_checksum=True))
+    guard = SlotEntry(src.tb_offset, 0, KIND_SPEC, EXIT_STATIC, src.page_addr0 & 0xfff,
+                      0, src.tc_size, fnv1a64(body[:src.tc_size]))
+    semantic = tmp_path / "semantic.sc"
+    for offset in (0x800, 0x100):
+        delta = offset - src.tb_offset
+        variant = VariantEntry(src.tb_offset, offset, src.tc_offset + delta, src.tc_size,
+                               src.end_offset + delta, fnv1a64(body), 0)
+        table = ExtTable(variants=(variant,), slots=(guard,), links=(LinkEntry(0, 0),),
+                         artifact_id8=b"semantic")
+        write_semantic_cache(semantic, standalone.header, [(src, body)], table, [body])
+        layered_path = tmp_path / f"layered-{offset}.sc"
+        if offset < sentinel.tb_offset:
+            with pytest.raises(ValueError, match="variant overlaps"):
+                run("compose", layered_path, semantic)
+            assert not layered_path.exists()
+            continue
+        run("compose", layered_path, semantic)
+        payload = read_semantic_cache(layered_path)
+        assert payload.problem is None and payload.ext.variants == (variant,)
+        assert payload.ext.artifact_id8 == table.artifact_id8 and payload.variant_bodies == (body,)
+        assert list(payload.sc.record_bytes) == [*read_sc(coverage).record_bytes, src.to_bytes()]
 
     overlap = tmp_path / "overlap.sc"
     overlap.write_bytes(build_sc([cold]))

@@ -59,8 +59,7 @@ taskset -c "$CPUS" "$treb" arducopter bench --o0-config "$O0_CONFIG" \
 The guest stage runs the FirmBOLT `-O4-emu` release pipeline and verifies the
 instructions at the existing peripheral bindings. The training stage captures
 ordinary translations and exact dispatch and helper-call profiles on separate
-complete flights. It runs scopt O4 with the IRQ-preserving four-partition WHOPR
-planner, then flies the resulting cache once. A failed stage or invalid landing
+complete flights. It runs scopt O4 on the public TBs with live IRQs, then flies the resulting cache once. A failed stage or invalid landing
 stops the run.
 
 The benchmark rotates four arms through each block. They are plain FastDyn,
@@ -154,7 +153,6 @@ When training with `--lookup-state-reuse`, the selected QEMU executable must con
 | Empty AioContext timer notifications at instruction-count deadlines | Build QEMU with `--enable-tcg-icount-aio-deadlines` and train the sealed cache on that executable. QEMU can skip waking an I/O context whose virtual timer list is empty. [Measurements and tests](../../results/2026-12-03-icount-aio-deadlines.md) | Use the default build or `--disable-tcg-icount-aio-deadlines`. |
 | Discover expired timers on the single-I/O-context icount runtime | Build QEMU with `--enable-tcg-icount-aio-scan`. This enables empty-list filtering and specializes the deadline scan when the registered virtual lists fit. [Option and measurements](../../results/2026-12-03-icount-deadline-scan.md) | Disable the scan and enable `--enable-tcg-icount-aio-deadlines` to compare against filtering alone. |
 | Instruction-counted sealed pre-JIT | Prepare the full coverage cache, use `arducopter train --sealed-icount` to compose it with hot O4 code, and set `QEMU_SC_SEALED=icount` for replay. | Leave `QEMU_SC_SEALED` unset and replay the matched hot O4 cache. The exact-PC producer settings for this control are described below. |
-| WHOPR firmware regions (`firmware-inline`) | The scopt `-O4 --o4-runtime irq` pipeline builds four partitions. Leave `QEMU_SC_V7_EXPERIMENT` unset for ordinary region entry. | Set `QEMU_SC_V7_EXPERIMENT=no-regions` when replaying the same optimized cache to isolate region entry. |
 | SuperCache placement near host helpers | Set `QEMU_SC_NEAR_HELPERS=1` when producing a fresh cache on x86-64 Linux. QEMU keeps the helper-call encoding used by scopt and falls back to ordinary placement if the preferred address is occupied. | Create a separate cache with the option unset. Restoring an existing cache always retains its recorded address. [ArduCopter placement measurements](../../results/2026-12-03-near-helper-cache.md) |
 | Immutable firmware restore | Set `QEMU_SC_IMMUTABLE_FIRMWARE=1` for a qualified fixed-ROM image to skip live guest-byte hashing. | Both optimized arms in this study use immutable restore. |
 
@@ -164,9 +162,8 @@ The direct-call pass and sealed replay can be enabled independently. With sealed
 
 The per-task comparison used scopt compiler revision `faca869d6ed7087de66671b021fed3e4cb48f9e5`. The producer, QEMU and FastDyn plugin must match the cache being staged. [Compiler source](https://github.com/boardrunner2049/FastDyn/tree/faca869d6ed7087de66671b021fed3e4cb48f9e5/tools/scopt)
 
-`arducopter train --sealed-icount` uses a verified immutable firmware image,
-`-O4 --o4-runtime irq` and four WHOPR partitions in `firmware-inline`. The
-runtime option is `QEMU_SC_SEALED=icount`. A missing guest PC or execution
+`arducopter train --sealed-icount` uses a verified immutable firmware image
+with `-O4 --o4-runtime irq`. The runtime option is `QEMU_SC_SEALED=icount`. A missing guest PC or execution
 context stops the sealed replay. IRQ polls, instruction deadlines and precise
 state recovery remain active. This contract requires a matching sealed-capable
 QEMU, its scopt envlayout and helper effects, and the producer's original

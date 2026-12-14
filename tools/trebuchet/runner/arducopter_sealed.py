@@ -112,9 +112,16 @@ class SealedProducer:
         return rebound / cold.name, rebound / warm.name
 
 
-def verify_qualification(optimization, runtime_stats):
+def verify_qualification(optimization, runtime_stats, semantic_stats=None):
     if not matches_o4_receipt(optimization.get("o4", {}), "irq"):
         raise ValueError("expected O4 publication for the IRQ runtime")
+    if optimization["o4"].get("lowering") == "public-tbs":
+        if (runtime_stats.get("sealed_runtime") != "icount" or runtime_stats.get("regions_loaded") != 0
+                or runtime_stats.get("immutable_firmware") is not True or runtime_stats.get("guest_hash_checks") != 0
+                or not semantic_stats or not semantic_stats.get("loaded") or not semantic_stats.get("sealed")
+                or not semantic_stats.get("activations")):
+            raise ValueError("the sealed-icount mission did not activate the public O4 cache")
+        return
     if not any(p["pass"] == "firmware-inline" and p["stats"].get("whopr_partitions") == 4
                for p in optimization["passes"]):
         raise ValueError("expected firmware-inline with four WHOPR partitions")

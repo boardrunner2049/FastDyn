@@ -16,7 +16,7 @@ from ..ids import TBKey
 
 __all__ = [
     "FirmwareCallSite", "FirmwareMemberPatch", "FirmwareRegionMember", "FirmwareRegionEdge",
-    "FirmwareOrigin", "FirmwareRegionPlan", "FirmwareInlineReceipt",
+    "FirmwareOrigin", "FirmwareRegionPlan",
 ]
 
 EdgeKind = Literal["branch", "call", "return", "side_exit"]
@@ -188,24 +188,3 @@ class FirmwareRegionPlan:
         if include_id:
             row["region_id"] = self.region_id
         return row
-
-
-@dataclass(frozen=True, slots=True)
-class FirmwareInlineReceipt:
-    discovered: tuple[FirmwareCallSite, ...]
-    embedded: tuple[str, ...]
-    residual: tuple[Mapping[str, Any], ...]
-    pending: tuple[Mapping[str, Any], ...]
-    actual_expansion_depth: int
-    emitted_size: int = 0
-    loaded_artifact_id: str | None = None
-
-    def to_json(self) -> dict[str, Any]:
-        return {"schema": "fastdyn.firmware_inline_receipt", "version": 1,
-                "discovered": [x.to_json() for x in self.discovered],
-                "embedded": list(self.embedded),
-                "residual": [dict(x) for x in self.residual],
-                "pending": [dict(x) for x in self.pending],
-                "actual_expansion_depth": self.actual_expansion_depth,
-                "emitted_size": self.emitted_size,
-                "loaded_artifact_id": self.loaded_artifact_id}

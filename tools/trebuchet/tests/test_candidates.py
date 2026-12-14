@@ -32,38 +32,13 @@ def test_layout_runs_after_growth(tmp_path):
     assert names[-1] == "order-cold"
 
 
-def test_firmware_region_candidates_bind_the_matching_loader_capability(tmp_path):
-    image = dict(profile="train", snapshot="ordinary", prep="capture", firmware="guest",
-                 admission_runtime="identity", runtime=__file__)
-    safe, _, _ = optimizer_args("firmware-inline", image, "parent", tmp_path, {}, [])
-    trusted, _, _ = optimizer_args("whopr7", image, "parent", tmp_path, {}, [])
-    assert "--v7-exe" in safe and "--v7-trusted-exe" not in safe
-    assert "--v7-trusted-exe" in trusted and "--v7-exe" not in trusted
-
-
-@pytest.mark.parametrize("stage", ["whopr7-b3", "pgo7-b3", "firmlooper-b3", "firmlooper-v2-b3"])
-def test_sealed_b3_candidates_enable_b3_and_bind_the_trusted_loader(tmp_path, stage):
+def test_sealed_pgo_selects_helpers_and_public_chains(tmp_path):
     image = dict(profile="train", snapshot="sealed", prep="capture", firmware="guest",
                  admission_runtime="identity", runtime=__file__, training_launch="launch")
-    args, names, requested = optimizer_args(stage, image, "sealed", tmp_path, {}, [])
-    assert args[args.index("--pipeline") + 1] == "sealed-" + stage.replace("7", "-7")
-    assert names == requested and names[-1] == "firmware-inline"
-    enabled = {args[i + 1] for i, flag in enumerate(args) if flag == "--enable"}
-    assert {"specialize-returns", "chain-returns", "chain-static"} <= enabled
-    assert "--disable" not in args
-    # B3 passes need the steady profile even for the static FirmLooper policies.
-    assert "--profile" in args and "--v7-trusted-exe" in args and "--v7-exe" not in args
-    assert ("--pgo-launch" in args) == (stage == "pgo7-b3")
-
-
-@pytest.mark.parametrize("mode", ["firmlooper", "firmlooper-v2"])
-def test_firmlooper_recipe_selects_static_policy_without_training(tmp_path, mode):
-    image = dict(snapshot="sealed", prep="capture", firmware="guest", admission_runtime="identity",
-                 runtime=__file__, training_launch="unused")
-    args, names, requested = optimizer_args(mode, image, "sealed", tmp_path, {}, [])
-    assert args[args.index("--pipeline") + 1] == "sealed-" + mode
-    assert names == requested == ["firmware-inline"]
-    assert "--v7-trusted-exe" in args and "--profile" not in args and "--pgo-launch" not in args
+    args, names, requested = optimizer_args("pgo7-b3", image, "sealed", tmp_path, {}, [])
+    assert names == requested
+    assert names[0] == "host-inline" and names[-1] == "chain-static"
+    assert "--profile" in args and "--pgo-launch" in args and "--v7-trusted-exe" not in args
 
 
 def test_identity_changes_with_guest_and_restore_metadata(tmp_path):

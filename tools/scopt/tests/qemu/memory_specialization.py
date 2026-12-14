@@ -64,7 +64,9 @@ def main() -> None:
     frontier = None
     if args.private_frontier:
         from scopt.analysis.firmware_calls import discover_firmware_calls
-        from scopt.analysis.firmware_regions import build_firmware_region
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        from tests.synth.firmware_regions import build_firmware_region
         from scopt.guard import GuardOffsets
         from scopt.link import B3Plan, NativeLinkerV2, TRUSTED_ENTRY_OFFSET
         from scopt.private_memory_bl import link_private_frontier

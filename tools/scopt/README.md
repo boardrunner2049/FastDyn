@@ -9,6 +9,8 @@ preflight. Independent reimport, correspondence, recovery, provenance, symbolic,
 dynamic proof work is opt-in through `scopt audit`; a published artifact is not thereby
 audited.
 
+FirmBOLT owns guest firmware call inlining. scopt optimizes the captured host code and chains public translation blocks.
+
 Use `scopt prepare -O4` and `scopt optimize -O4` to build the production
 SuperCache for the matching QEMU and firmware. Pin the FastDyn Git commit
 to reproduce the configuration. [O4 configuration and options](docs/O4.md)

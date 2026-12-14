@@ -136,7 +136,7 @@ def archive(run, warm, controls, out):
             calls=receipt['chain_memory_bl']['stats']
             compiler.append(dict(workload=n,arm=arm,artifact_id=receipt['artifact_id'],guest_sha256=source['elf_sha256'],
                 native_helper_sites=sum(p['stats']['sites_applied'] for p in native),host_inline_rounds=len(native),
-                whopr_partitions=max(p['stats']['whopr_partitions'] for p in whopr),whopr_pass_rounds=len(whopr),
+                whopr_partitions=max((p['stats']['whopr_partitions'] for p in whopr), default=0),whopr_pass_rounds=len(whopr),
                 firmware_regions=emitted['firmware_regions'],public_memory_bl_sites=calls.get('public_sites',0),
                 relocated_memory_bl_sites=calls.get('relocated_public_sites',0),
                 runtime_helper_catalog=receipt['o4']['helper_spec']['enabled'],

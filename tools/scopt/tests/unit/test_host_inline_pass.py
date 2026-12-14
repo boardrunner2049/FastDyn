@@ -223,7 +223,7 @@ def hot_world(tmp_path, monkeypatch):
     from scopt.passes.host_inline_graph import HostInlineGraph
     from scopt.validate_sym.native_inline import NativeInlineError
 
-    from .test_firmware_inline import _fake_view
+    from .test_firmware_region_format import _fake_view
 
     names = ("a", "b", "isr", "c", "d", "e")
     units = {n: SimpleNamespace(

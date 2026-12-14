@@ -106,19 +106,8 @@ performance improvement. Reserve final scenarios and report measured outcomes,
 including regressions, before promoting a default. These configuration examples
 do not contain timing observations or assert a speedup.
 
-The `pgo7` recipe combines hot helper and guest call selection with trusted sealed
-firmware regions. The `whopr7` recipe retains exhaustive graph expansion.
-
-The `firmlooper` recipe uses the trusted sealed capture and matching firmware
-ELF to find calls in persistent task loops. The optimizer receives neither a
-training profile nor a training launch for this policy. The campaign registry
-still takes the common evaluation profile for its footprint report.
-[Selection rules and policy extensions](../../scopt/docs/firmware-inline-policies.md)
-
-The `hot-loop-inline` recipe profiles helper call instructions and
-`hot-loop-firmware-inline` selects guest calls in observed loops. Set
-`images.<variant>.training_launch` to that image's ordinary fixed-input
-`launch.json` to use the existing direct launcher. The helper stage can also
-compile a training launcher from the prepared run configuration using
-`fastdyn compile-launch` on PATH. See the scopt pass catalog for contracts
-and thresholds.
+The `pgo7` and `hot-loop-inline` recipes use profile counts for native helper
+inlining. `pgo7-b3` also chains public TBs. Set
+`images.<variant>.training_launch` to the ordinary fixed-input launcher or
+provide the prepared run configuration for training. FirmBOLT selects guest
+firmware calls before capture.

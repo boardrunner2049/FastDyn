@@ -135,22 +135,6 @@ def test_a_malformed_table_is_refused(monkeypatch, tmp_path):
             load(doc)
 
 
-def test_firmware_inline_on_refuses_a_known_incapable_exe_even_when_flagged(monkeypatch):
-    from .test_member_slot_skip_gate import _run_firmware_inline
-
-    result, detail, emitted = _run_firmware_inline(
-        monkeypatch, {"member_slot_skip": "on"}, runtime=_ri(A1BDEC6),
-        member_skip_exes=(A1BDEC6,))
-    assert (result.outcome.value, result.reason) == \
-        ("failed", "member_slot_skip_unsupported_runtime")
-    assert "known_incapable" in detail and "qemu_capabilities.json" in detail and not emitted
-    result, receipt, emitted = _run_firmware_inline(
-        monkeypatch, {}, runtime=_ri(A1BDEC6), member_skip_exes=(A1BDEC6,))
-    assert result.outcome.value == "candidate" and emitted
-    assert receipt["policy"]["member_slot_skip"]["reason"] == "known_incapable"
-    assert result.stats["member_slot_skip"] == 0.0
-
-
 def test_package_b3_refuses_a_flagged_known_incapable_exe(tmp_path):
     from scopt.link import B3Plan
     from scopt.validate import package_b3

@@ -1,8 +1,8 @@
 """The scopt O4 contract (docs/O4.md): every item Decided, O4 the Best, nothing left out.
 
-* Decided: every registered pass, every firmware-inline mode (built-in or installed),
+* Decided: every registered pass,
   every parameter of every pass O4 runs and every runtime setting QEMU reads has a
-  decision with evidence in scopt/o4.py.  A new pass, mode or parameter fails here until
+  decision with evidence in scopt/o4.py.  A new pass or parameter fails here until
   it gets one.
 * Inclusion: O4.toml carries exactly the included items, and contains the measured
   reference (sealed-pgo-7-b3) except where a decision supersedes it.
@@ -16,14 +16,12 @@ import json
 import os
 import re
 from fnmatch import fnmatch
-from importlib.metadata import entry_points
 from pathlib import Path
 
 import pytest
 
 from scopt import o4
 from scopt.manager import DEFAULT_DISABLED_PASSES, PIPELINES_DIR, default_pass_registry, load_pipeline
-from scopt.passes import firmware_policy
 from scopt.paths import fastdyn_root
 
 DOCS = Path(__file__).parents[2] / "docs"
@@ -41,11 +39,6 @@ def _schema(reg, name, by=None):
 
 def test_every_registered_pass_has_a_decision():
     assert set(default_pass_registry().names()) == set(o4.PASSES)
-
-
-def test_every_firmware_mode_has_a_decision():                 # built-in and installed
-    installed = {ep.name for ep in entry_points(group="scopt.firmware_inline_policies")}
-    assert set(firmware_policy._BUILTINS) | installed == set(o4.FIRMWARE_MODES)
 
 
 def test_every_param_of_an_included_pass_is_decided():          # a new speed knob fails CI
@@ -92,9 +85,6 @@ def test_o4_carries_every_included_item_and_no_excluded_one():
             assert by[name].enabled == (name in DEFAULT_DISABLED_PASSES) == d.enabled, name
         else:
             assert name not in by, name
-    fw = by["firmware-inline"].params.get("mode", "exhaustive")
-    assert o4.FIRMWARE_MODES[fw].status == o4.INCLUDED
-    assert [m for m, d in o4.FIRMWARE_MODES.items() if d.status == o4.INCLUDED] == [fw]
     for (p, k), d in o4.KNOBS.items():
         params = by[p].params if p in by else {}
         if d.status == o4.EXCLUDED:                             # unmeasured: no value yet

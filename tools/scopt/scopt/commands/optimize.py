@@ -173,13 +173,7 @@ def _inline_pipeline(pipeline, enable, only):
     return load_pipeline(pipeline, inline_options=options), enable, only
 
 
-def _user_trusted_pipeline(pipeline, params, disable):
-    return any(stage.name == "firmware-inline" and stage.name not in disable
-               and (params or {}).get(stage.name, {}).get("trust", stage.params.get("trust")) == "user"
-               for stage in pipeline.passes)
-
-
-def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, helpers, trusted=False,
+def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, trusted=False,
                         wanted_phase="steady", phase_arg="auto"):
     """Collect the training replay(s) and set ``options['phase']``.
 
@@ -194,7 +188,7 @@ def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, helpers, t
     import tempfile
     from ..canon import sha256_id
     from ..formats.profile_v1 import ProfileView, ingest, write_profile
-    from ..run.helper_pgo import (TrainingPhaseError, collect, collect_edges,
+    from ..run.helper_pgo import (TrainingPhaseError, collect,
                                   resolve_training_phases)
 
     store = Path(store).resolve()
@@ -222,12 +216,8 @@ def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, helpers, t
     if edges:
         training = resolve_training_phases(Path(launch), phase_arg, wanted_phase)
         phases = training["phases"]
-    if helpers:
-        collect(source, Path(launch), counts, edge_profile_path=edges, trusted=trusted,
-                phases=phases)
-        options.update(site_profile_path=str(counts), site_profile_sha256=sha256_id(counts.read_bytes()))
-    elif edges:
-        collect_edges(source, Path(launch), edges, trusted=trusted, phases=phases)
+    collect(source, Path(launch), counts, edge_profile_path=edges, trusted=trusted, phases=phases)
+    options.update(site_profile_path=str(counts), site_profile_sha256=sha256_id(counts.read_bytes()))
     if edges:
         meta = json.loads((source / "snapshot.json").read_bytes())
         profile = ingest(edges, source / "cache.sc", source, bundle_id=meta["bundle_id"],
@@ -258,7 +248,7 @@ def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, helpers, t
         if training["source"] == "whole_run_unmarked":
             # whole_run_explicit is a request (--pgo-phase boot or a boot pipeline).
             print(f"warning: training replay has no reached work-start marker "
-                  f"({training['source']}); firmware selection uses the whole-run "
+                  f"({training['source']}); hot-site selection uses the whole-run "
                   f"'boot' phase instead of {wanted_phase!r}", file=sys.stderr)
         # An unmarked replay occupies QEMU's phase zero, named "boot", through
         # exit; a marked one names the measured window.  An explicit --params
@@ -271,31 +261,11 @@ def _automatic_loop_pgo(snap, store, launch, prep, views, options, *, helpers, t
 
 # These experiments share O4's exact-input, runtime and required-stage checks.
 _O4_STUDIES = {"study-layout", "study-public", "study-arguments", "study-switches"}
-#: capability -> (flag, environment variable) of its explicit allowlist.
-_O4_ALLOWLISTS = {"semantic": ("--semantic-exe", "SCOPT_SEMANTIC_EXES"),
-                  "trusted_v7": ("--v7-trusted-exe", "SCOPT_V7_TRUSTED_EXES"),
-                  "member_skip": ("--v7-member-skip-exe", "SCOPT_V7_MEMBER_SKIP_EXES")}
 _O4_HELP = "see docs/O4.md, 'Using O4'"
 
 
 def is_o4_pipeline(pl) -> bool:
     return pl.name == "O4"
-
-
-def _o4_runtime_needs(pl) -> list[str]:
-    """The QEMU capabilities an artifact of ``pl`` needs at load time."""
-    from ..passes.base import EditKind
-
-    needs = []
-    if pl.allowed_capabilities & {EditKind.CLONE, EditKind.REDIRECT_EXIT, EditKind.ADD_ENTRY}:
-        needs.append("semantic")                      # the sc6 semantic extension
-    for entry in pl.passes:
-        if entry.name == "firmware-inline":
-            if entry.params.get("trust", "safe") == "user":
-                needs.append("trusted_v7")
-            if entry.params.get("member_slot_skip", "auto") == "on":
-                needs.append("member_skip")
-    return list(dict.fromkeys(needs))
 
 
 def _o4_profiles(paths, snap):
@@ -315,7 +285,7 @@ def _o4_profiles(paths, snap):
 
 
 def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_launch, exes,
-                  helper_site_profile=None, runtime_mode="sealed", public_only=False):
+                  helper_site_profile=None, runtime_mode="sealed"):
     """Fail fast, before any build work, when scopt O4 could not run as measured.
 
     ``customized``: the option names given that change what runs.  ``exes``:
@@ -330,8 +300,7 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
     from ..formats.enums import RunInfoFlag
     from ..manager import DEFAULT_MIN_PROFILE_MATCH, PIPELINES_DIR, PipelineError, load_pipeline
     from ..passes.base import EditKind
-    from ..validate import (_ri_exe, member_skip_capable_exes, qemu_capability,
-                            trusted_v7_capable_exes, semantic_capable_exes)
+    from ..validate import _ri_exe, qemu_capability, semantic_capable_exes
 
     problems = []
     path = PIPELINES_DIR / ("runtime/irq.toml" if runtime_mode == "irq" else f"{pl.name}.toml")
@@ -349,18 +318,10 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
         if not value:
             problems.append(f"{flag} is required")
 
-    phase = next((e.params.get("phase", "steady") for e in pl.passes
-                  if e.name == "firmware-inline"), "steady")
-    base_id = pl.pipeline_id
-    if public_only:
-        pl = replace(pl, passes=tuple(e for e in pl.passes if e.name != "firmware-inline"),
-                     allowed_capabilities=pl.allowed_capabilities - {EditKind.EMIT_FIRMWARE_REGION})
+    phase = "steady"
     report = {"pipeline": pl.name, "pipeline_id": pl.pipeline_id, "phase": phase}
     if is_o4_pipeline(pl):
-        report["lowering"] = "public-tbs" if public_only else "private-regions-enabled"
-        report["disabled_passes"] = ["firmware-inline"] if public_only else []
-        if public_only:
-            report["base_pipeline_id"] = base_id
+        report.update(lowering="public-tbs", disabled_passes=[])
     if profiles:
         views, bad = _o4_profiles(profiles, snap)
         problems += bad
@@ -418,26 +379,22 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
             problems.append(f"--runtime-identity {ri_file} does not describe the QEMU that "
                             f"captured this snapshot: qemu_sha256 {exe} against the "
                             f"snapshot's {snap_exe}")
-    allowlists = {"semantic": semantic_capable_exes, "trusted_v7": trusted_v7_capable_exes,
-                  "member_skip": member_skip_capable_exes}
-    for capability in _o4_runtime_needs(pl) if exe else ():
-        flag, env = _O4_ALLOWLISTS[capability]
-        verdict = qemu_capability(exe, capability)
+    if exe and pl.allowed_capabilities & {EditKind.CLONE, EditKind.REDIRECT_EXIT, EditKind.ADD_ENTRY}:
+        verdict = qemu_capability(exe, "semantic")
         if verdict is False:
-            problems.append(f"QEMU {exe} is marked incapable of {capability} in "
-                            "scopt/data/qemu_capabilities.json; no flag overrides that. O4 "
-                            "needs a QEMU with counters revision 4 and member skip (aacca05)")
-            runtime[capability] = "known_incapable"
+            problems.append(f"QEMU {exe} is marked incapable of semantic in "
+                            "scopt/data/qemu_capabilities.json; no flag overrides that.")
+            runtime["semantic"] = "known_incapable"
         elif verdict is True:
-            exes[capability] += ("sha256:" + exe,)
-            runtime[capability] = "capability_table"
-        elif exe in allowlists[capability](exes[capability]):
-            runtime[capability] = "allowlisted"
+            exes["semantic"] += ("sha256:" + exe,)
+            runtime["semantic"] = "capability_table"
+        elif exe in semantic_capable_exes(exes["semantic"]):
+            runtime["semantic"] = "allowlisted"
         else:
             problems.append(f"QEMU {exe} is not in scopt/data/qemu_capabilities.json and not "
-                            f"allowlisted for {capability}: confirm it has counters revision 4, "
-                            f"then pass {flag} sha256:{exe} (or set {env})")
-            runtime[capability] = "unknown"
+                            f"allowlisted for semantic: confirm it supports the semantic extension, "
+                            f"then pass --semantic-exe sha256:{exe} (or set SCOPT_SEMANTIC_EXES)")
+            runtime["semantic"] = "unknown"
     report["runtime"] = {"exe": exe, "runtime_signature": signature, "capabilities": runtime}
 
     # A workspace or environment calibration changes the B3 passes' costs (manager.py);
@@ -564,7 +521,7 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
                    "marker the replay never reaches is an error), boot (whole run), "
                    "NAME@0xADDR or NAME@SYMBOL.")
 @click.option("--disable", multiple=True,
-              help="Skip this pass. With -O4, use --disable firmware-inline to emit public TBs.")
+              help="Skip this pass.")
 @click.option("--enable", multiple=True,
               help="Opt a pipeline pass back in (repeatable). Accepts host-inline=<options>.")
 @click.option("--only", default=None,
@@ -588,8 +545,7 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
               help="--b3: trusted firmware-region-v7 exe sha256 (distinct unsafe ABI).")
 @click.option("--v7-member-skip-exe", "member_skip_exes", multiple=True,
               help="--b3: exe sha256 whose loader honours composed v7 member skip flags "
-                   "(repeatable; also SCOPT_V7_MEMBER_SKIP_EXES).  firmware-inline's "
-                   "member_slot_skip=auto enables them only for an allowlisted target exe.")
+                   "(repeatable; also SCOPT_V7_MEMBER_SKIP_EXES).")
 @click.option("--selftest", "selftest_file", type=click.Path(dir_okay=False),
               help="Deprecated optimize option; proof self-tests belong to explicit scopt audit.")
 @click.option("--prep", type=click.Path(exists=True, file_okay=False),
@@ -652,8 +608,10 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         raise click.UsageError("--helper-site-profile requires --profile and is exclusive with --pgo-launch")
     if named_o4:
         pipeline = str(PIPELINES_DIR / ("runtime/irq.toml" if o4_runtime == "irq" else "O4.toml"))
-    public_only = named_o4 and disable == ("firmware-inline",)
-    customized = [flag for flag, given in (("--disable", disable and not public_only), ("--enable", enable),
+    # Older O4 invocations explicitly requested public TBs with this switch.
+    if named_o4 and disable == ("firmware-inline",):
+        disable = ()
+    customized = [flag for flag, given in (("--disable", disable), ("--enable", enable),
                                            ("--only", only), ("--params", params_file),
                                            (f"--pgo-phase {pgo_phase}", pgo_phase != "auto"))
                   if given]
@@ -668,15 +626,13 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     o4 = None
     if is_o4_pipeline(pl) or pl.name in _O4_STUDIES:
         pl, exes, o4 = _o4_preflight(
-            snap, pl, customized=customized, public_only=public_only,
+            snap, pl, customized=customized,
             profiles=profiles, ri_file=ri_file, prep=prep,
             elf=elf, pgo_launch=helper_pgo_launch, helper_site_profile=helper_site_profile,
             runtime_mode=o4_runtime or "sealed",
             exes={"semantic": semantic_exes, "trusted_v7": trusted_v7_exes, "member_skip": member_skip_exes})
         semantic_exes, trusted_v7_exes, member_skip_exes = (
             exes["semantic"], exes["trusted_v7"], exes["member_skip"])
-        if public_only:
-            disable = ()  # The effective O4 pipeline already excludes this pass.
     from ..helper_spec import HELPER_SPEC_ENV, captured_helper_spec, check_capture_mode, resolve_helper_spec
     from ..run.launcher import file_sha256
 
@@ -762,7 +718,6 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                                         chain_conditional_branches=chain_conditional_b)
         except (KeyError, OSError, ValueError) as exc:
             raise click.UsageError(f"public linker pass: {exc}") from exc
-    trust_input = trust_input or _user_trusted_pipeline(pl, params, disable)
     if trust_input:
         from ..formats.sc_records import trusted_record_input
         click.get_current_context().with_resource(trusted_record_input())
@@ -787,38 +742,20 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                                "and its --prep directory for older imports, and --warm-stage for "
                                "any missing intermediate artifacts.")
     views, notes = _profiles(profiles, snap)
-    auto_loop_phase = None
     training_phase = None
-    firmware_needs_edges = False
     reused_helper_sites = False
     for hot in pl.passes:
         policy = {**hot.params, **(params or {}).get(hot.name, {})}
         if hot.name in disable or only not in (None, hot.name):
             continue
-        helpers = hot.name == "host-inline" and policy.get("hot_loop_only")
-        firmware = hot.name == "firmware-inline"
-        if firmware:
-            from ..passes.firmware_policy import PolicyError, firmware_policy
-            try:
-                firmware_needs_edges = (firmware_policy(policy.get("mode", "exhaustive")).requires_edges
-                                        or policy.get("cost_model") == "profile")
-            except PolicyError as e:
-                raise click.UsageError(str(e)) from e
-        if not (helpers or (firmware and firmware_needs_edges)):
+        if hot.name != "host-inline" or not policy.get("hot_loop_only"):
             continue
         if notes:
             raise click.UsageError("; ".join(notes))
-        if firmware and views:
-            if auto_loop_phase is not None:
-                params = dict(params or {})
-                overrides = dict(params.get(hot.name, {}))
-                overrides.setdefault("phase", auto_loop_phase)
-                params[hot.name] = overrides
-            continue
         params = dict(params or {})
         overrides = dict(params.get(hot.name, {}))
         collecting_edges = not views
-        if helpers and helper_site_profile:
+        if helper_site_profile:
             from ..analysis.helper_hot_loop import exact_loop_profile, load_site_counts
             from ..canon import sha256_id
 
@@ -837,7 +774,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         from ..run.helper_pgo import PhaseSpecError, TrainingPhaseError
         try:
             trained = _automatic_loop_pgo(snap, store, helper_pgo_launch, prep, views, overrides,
-                                          helpers=helpers, trusted=trust_input,
+                                          trusted=trust_input,
                                           wanted_phase=policy.get("phase", "steady"),
                                           phase_arg=pgo_phase)
         except (PhaseSpecError, TrainingPhaseError) as exc:
@@ -846,7 +783,6 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
             raise click.ClickException(f"training replay failed: {exc}") from exc
         params[hot.name] = overrides
         if collecting_edges:
-            auto_loop_phase = overrides["phase"]
             training_phase = trained
     if helper_site_profile and not reused_helper_sites:
         raise click.UsageError("--helper-site-profile requires an enabled hot-loop host-inline pass")
@@ -894,11 +830,11 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                     snap, native_stage = _splice_generation(source, standalone, store, views, stage_params)
                 except PipelineError as exc:
                     raise click.UsageError(str(exc)) from exc
-                if firmware_needs_edges:
-                    views = _helper_prefix_profiles(views, source, snap)
-                else:
+                if profiles:
                     views, stage_notes = _profiles(profiles, snap)
                     notes.extend(stage_notes)
+                else:
+                    views = _helper_prefix_profiles(views, source, snap)
             limits = dict(pl.fixed_point)
             if limits and native_stage:
                 limits["max_growth_bytes"] -= native_stage["convergence"]["growth_bytes"]

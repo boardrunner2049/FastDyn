@@ -134,9 +134,9 @@ def test_o4_resolves_to_the_packaged_pipeline_and_admits_the_table_exe(o4, monke
     assert call.pl.source == str(PIPELINES_DIR / "O4.toml")
     # aacca05 is capable in scopt/data/qemu_capabilities.json: no allowlist flag needed.
     want = ("sha256:" + AACCA05,)
-    assert (call.semantic, call.trusted, call.skip) == (want, want, want)
+    assert (call.semantic, call.trusted, call.skip) == (want, (), ())
     assert call.o4["runtime"]["capabilities"] == dict.fromkeys(
-        ("semantic", "trusted_v7", "member_skip"), "capability_table")
+        ("semantic",), "capability_table")
     assert call.o4["required_stages"] == O4_STAGES and call.o4["profile_match"] == 1.0
     assert call.o4["pgo_launch"] == "--pgo-launch"
     assert call.enable == () and call.disable == ()
@@ -219,16 +219,15 @@ def test_disable_firmware_inline_uses_public_stages_from_the_selected_runtime(o4
     assert result.exit_code == 0, result.output
     call, = o4.calls
     base = load_pipeline(PIPELINES_DIR / ("runtime/irq.toml" if irq else "O4.toml"))
-    assert call.o4["base_pipeline_id"] == base.pipeline_id
-    assert call.o4["pipeline_id"] != base.pipeline_id
+    assert call.o4["pipeline_id"] == base.pipeline_id
     assert call.o4["runtime_mode"] == ("irq" if irq else "sealed")
     assert call.o4["required_stages"] == [e.name for e in base.passes if e.name != "firmware-inline"]
     assert call.pl.passes == tuple(e for e in base.passes if e.name not in ("host-inline", "firmware-inline"))
     assert call.pl.fixed_point == base.fixed_point
-    assert EditKind.EMIT_FIRMWARE_REGION not in call.pl.allowed_capabilities
+    assert "EMIT_FIRMWARE_REGION" not in EditKind.__members__
     assert set(call.o4["runtime"]["capabilities"]) == {"semantic"}
     assert "helper_spec" in call.o4 and call.o4["pgo_launch"] == "--pgo-launch"
-    assert call.o4["lowering"] == "public-tbs" and call.o4["disabled_passes"] == ["firmware-inline"]
+    assert call.o4["lowering"] == "public-tbs" and call.o4["disabled_passes"] == []
     assert call.disable == ()
 
 
@@ -282,8 +281,8 @@ def test_an_arm_pipeline_is_not_o4(o4, tmp_path):
 def test_a_modified_file_named_o4_is_refused(o4, tmp_path):
     fake = tmp_path / "O4.toml"
     text = (PIPELINES_DIR / "O4.toml").read_text()
-    assert "partitions = 4" in text
-    fake.write_text(text.replace("partitions = 4", "partitions = 2"))
+    assert "targets_per_exit = 2" in text
+    fake.write_text(text.replace("targets_per_exit = 2", "targets_per_exit = 1"))
     _refused(o4.invoke("--pipeline", str(fake)), "is not the packaged", "O4 is fixed")
     same = tmp_path / "copy" / "O4.toml"
     same.parent.mkdir()
@@ -294,9 +293,9 @@ def test_a_modified_file_named_o4_is_refused(o4, tmp_path):
 @pytest.mark.parametrize("extra, flag", [
     (("--params", "params.json"), "--params"),
     (("--disable", "constant-propagation"), "--disable"),
-    (("--disable", "firmware-inline", "--disable", "constant-propagation"), "--disable"),
+    (("--disable", "chain-returns", "--disable", "constant-propagation"), "--disable"),
     (("--enable", "chain-static"), "--enable"),
-    (("--only", "firmware-inline"), "--only"),
+    (("--only", "chain-static"), "--only"),
     (("--pgo-phase", "boot"), "--pgo-phase boot"),
 ])
 def test_o4_cannot_be_customized(o4, tmp_path, extra, flag):
@@ -342,31 +341,17 @@ def test_o4_admits_ordinary_icount_off_and_refuses_unknown_run_info(o4):
     assert not o4.calls
 
 
-def test_a_known_incapable_qemu_is_refused_even_when_flagged(o4):
+def test_o4_admits_semantic_runtime_without_member_skip(o4):
     o4.runtime(A1BDEC6)
-    flags = [x for f in ("--semantic-exe", "--v7-trusted-exe", "--v7-member-skip-exe")
-             for x in (f, "sha256:" + A1BDEC6)]
-    _refused(o4.invoke("-O4", *flags), f"QEMU {A1BDEC6} is marked incapable of member_skip",
-             "no flag overrides that")
-    assert not o4.calls
+    assert o4.invoke("-O4", "--semantic-exe", A1BDEC6).exit_code == 0
 
 
-def test_an_unknown_qemu_needs_every_flag(o4, monkeypatch):
+def test_an_unknown_qemu_requires_semantic_allowlist(o4):
     o4.runtime(UNKNOWN)
-    result = o4.invoke("-O4")
-    _refused(result, "--semantic-exe sha256:" + UNKNOWN, "SCOPT_SEMANTIC_EXES",
-             "--v7-trusted-exe sha256:" + UNKNOWN, "--v7-member-skip-exe sha256:" + UNKNOWN,
-             "SCOPT_V7_MEMBER_SKIP_EXES", "counters revision 4")
-    result = o4.invoke("-O4", "--semantic-exe", UNKNOWN, "--v7-trusted-exe", UNKNOWN)
-    _refused(result, "--v7-member-skip-exe sha256:" + UNKNOWN)
-    assert "--semantic-exe sha256:" not in result.output
-    monkeypatch.setenv("SCOPT_V7_MEMBER_SKIP_EXES", UNKNOWN)
-    result = o4.invoke("-O4", "--semantic-exe", UNKNOWN, "--v7-trusted-exe", UNKNOWN)
+    _refused(o4.invoke("-O4"), "--semantic-exe sha256:" + UNKNOWN)
+    result = o4.invoke("-O4", "--semantic-exe", UNKNOWN)
     assert result.exit_code == 0, result.output
-    call = o4.calls[-1]
-    assert call.o4["runtime"]["capabilities"] == dict.fromkeys(
-        ("semantic", "trusted_v7", "member_skip"), "allowlisted")
-    assert call.skip == ()                     # the environment allowlists it downstream
+    assert o4.calls[-1].o4["runtime"]["capabilities"] == {"semantic": "allowlisted"}
 
 
 def _calibration(path, **costs):
@@ -457,7 +442,7 @@ _C7B3_ROUND2 = {
 @pytest.mark.parametrize("workload", sorted(_C7B3_ROUND2))
 def test_round2_c7b3_passes_the_gate(workload):
     rows = [_receipt(*row) for row in _C7B3_ROUND2[workload]]
-    assert [r["pass"] for r in rows] == O4_STAGES
+    assert [r["pass"] for r in rows] == [*O4_STAGES, "firmware-inline"]
     assert {gate_status(r) for r in rows} <= {EDITED, NO_CHANGE}
     assert required_stage_problems(rows, O4_STAGES) == []
 
@@ -501,8 +486,7 @@ def test_degraded_stages_are_named():
     rows[1] = _receipt("specialize-returns", "skipped_unsupported", "disabled_by_default", 0)
     assert required_stage_problems(rows[:-1], O4_STAGES) == [
         "specialize-returns: policy_disabled (disabled_by_default)",
-        "chain-static: incomplete (incomplete_lookup_profile)",
-        "firmware-inline: not_run"]
+        "chain-static: incomplete (incomplete_lookup_profile)"]
 
 
 def _record(index, name, outcome, reason, n_edits):
@@ -586,7 +570,7 @@ def test_o4_cli_gates_the_native_prefix_and_publishes_an_all_good_build(monkeypa
     o4 = _Env(tmp_path, monkeypatch, real_b3=True)
     monkeypatch.setattr(BI, "resolve_for_snapshot", lambda *a, **k: None)
     records = [_record(i, *r) for i, r in enumerate(_C7B3_ROUND2["uart"][1:])]
-    expected = [name for name in O4_STAGES if not public_only or name != "firmware-inline"]
+    expected = O4_STAGES
     records = [row for row in records if row.name in expected]
     seen = []
 

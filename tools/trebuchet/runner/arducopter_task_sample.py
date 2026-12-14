@@ -117,6 +117,7 @@ def run(args):
             env.update(mode_env)
             if args.diagnostic:
                 env["QEMU_SC_V7_STATS"] = str(output / "regions.json")
+                env["QEMU_SC_V6_STATS"] = str(output / "semantic.json")
 
         # instrument clears QEMU_SC_*; producer options have their own prefix.
         saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("QEMU_SCOPT_", "QEMU_TB_"))}
@@ -145,7 +146,17 @@ def run(args):
             if args.diagnostic:
                 stats = read(output / "regions.json")
                 check(stats.get("sealed_runtime", "off") == ("icount" if args.mode == "sealed" else "off")
-                      and stats["mode"] == "safe" and stats["loaded"] and stats["regions_loaded"] > 0, "incorrect diagnostic loader or O4 region mode")
+                      and stats["mode"] == "safe", "incorrect diagnostic loader or O4 region mode")
+                receipt = read(args.training / "optimization.json")
+                if receipt["o4"].get("lowering") == "public-tbs":
+                    semantic = read(output / "semantic.json")
+                    metadata = read(Path(receipt["artifact_dir"]) / "cache.sc.scopt.json")
+                    check(not no_regions and stats["regions_loaded"] == 0, "expected public O4 TBs")
+                    if metadata.get("x_ext_artifact_id8"):
+                        check(semantic["loaded"] and semantic["artifact_id8"] == metadata["x_ext_artifact_id8"],
+                              "incorrect public O4 semantic table")
+                else:
+                    check(stats["loaded"] and stats["regions_loaded"] > 0, "expected O4 firmware regions")
                 check(stats["experiment"]["no_regions"] == no_regions, "unexpected private-region routing")
                 if no_regions:
                     check(stats["try_region_calls"] > 0 and stats["region_activations"] == 0

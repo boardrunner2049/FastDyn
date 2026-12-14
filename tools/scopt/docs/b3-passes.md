@@ -100,6 +100,9 @@ skip flags, below) and carries both `x_ext_artifact_id8` and `x_firmware_artifac
 Deploy recomputes the requirement from the file, and deploy and the post-run proof check
 both identities.
 
+**Archived private-region pipelines.** The configuration and measurements below describe older caches. Current scopt O4 applies B3 chaining to public TBs.
+
+
 Five pipelines add the six `b3` passes (with `b3.toml`'s parameters) between the
 host-inline prefix, if any, and `firmware-inline`, which stays last with its original
 parameters: `sealed-pgo-7-b3`, `sealed-whopr-7-b3`, `sealed-whopr-7-bounded-b3`,

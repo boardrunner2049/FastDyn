@@ -295,11 +295,12 @@ def train(config, repo, work, output, runtime_source, immutable_firmware=True, s
         env = restore_environment(restore, immutable_firmware=immutable_firmware)
         if sealed_producer:
             stats = output / "optimized-flight/regions.json"
-            env.update(QEMU_SC_SEALED="icount", QEMU_SC_V7_STATS=stats)
+            semantic_stats = output / "optimized-flight/semantic.json"
+            env.update(QEMU_SC_SEALED="icount", QEMU_SC_V7_STATS=stats, QEMU_SC_V6_STATS=semantic_stats)
         run("optimized-flight", strict=bool(sealed_producer), **env)
         verify_restore(restore, immutable_firmware=immutable_firmware)
         if sealed_producer:
-            sealed.verify_qualification(result, json.loads(stats.read_bytes()))
+            sealed.verify_qualification(result, json.loads(stats.read_bytes()), json.loads(semantic_stats.read_bytes()))
             write_json(artifact / "qualification.json", {
                 "schema": "trebuchet.arducopter-sealed-icount/1",
                 "cache": sealed.sha256_file(artifact / "cache.sc"),

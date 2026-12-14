@@ -313,8 +313,7 @@ class B3State:
 
     def grown_uids(self) -> frozenset[str]:
         """Units whose exits B3 guards (grown; the materialized plan registers
-        their guard slots).  firmware-inline prices trusted regions with such
-        a member source as unchainable."""
+        their guard slots)."""
         return frozenset(u for u, _ in self.exits)
 
     def edited_uids(self) -> frozenset[str]:
@@ -374,35 +373,12 @@ class B3State:
         rewrites = {k: tuple(v) for k, v in self.rewrites.items()}
         unit_code = dict(self.unit_code)
         facts = {k: tuple(v) for k, v in self.facts.items()}
-        firmware_regions = dict(self.firmware_regions)
         by_kind: dict[EditKind, list[Any]] = {}
         for e in edits:
             by_kind.setdefault(e.kind, []).append(e)
 
         def refuse(code: str, detail: str = "") -> tuple[None, B3Refusal]:
             return None, B3Refusal(code, detail)
-
-        # ---- EMIT_FIRMWARE_REGION ---------------------------------------------
-        for e in by_kind.get(EditKind.EMIT_FIRMWARE_REGION, ()):
-            plan = e.payload
-            if plan.region_id in firmware_regions:
-                return refuse("edit_precondition", f"region {plan.region_id} emitted twice")
-            if not plan.complete:
-                return refuse("firmware_region_incomplete",
-                              f"{plan.region_id}: {len(plan.pending)} pending item(s)")
-            for m in plan.members:
-                unit = units.get(m.source_uid)
-                if unit is None:
-                    return refuse("unknown_unit", m.source_uid)
-                if unit.content_hash != m.source_hash or unit.key != m.source_key:
-                    return refuse("stale_fact", f"firmware member {m.source_uid} changed")
-                if unit.meta_status != "ok":
-                    return refuse("no_meta", m.source_uid)
-                if not unit.reloc.relocatable:
-                    return refuse("unit_not_relocatable", m.source_uid)
-                if unit.origin != "elf_verified":
-                    return refuse("ram_resident", m.source_uid)
-            firmware_regions[plan.region_id] = plan
 
         clones = {e.payload.variant_id: e.payload for e in by_kind.get(EditKind.CLONE, ())}
         entries: dict[str, SpecEntry] = {}
@@ -625,7 +601,7 @@ class B3State:
                     variants[vid2] = replace(v2, code=bytes(vc))
         new_state = B3State(MappingProxyType(exits), MappingProxyType(variants),
                             MappingProxyType(rewrites), MappingProxyType(unit_code),
-                            MappingProxyType(facts), MappingProxyType(firmware_regions),
+                            MappingProxyType(facts), self.firmware_regions,
                             max_growth if clones else self.max_code_growth_bytes,
                             max_per_c if clones else self.max_variants_per_c,
                             max_variants if clones else self.max_variants)
@@ -1056,12 +1032,6 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
     m.plan.order_private_by_predecessor = any(
         record.outcome == Outcome.CANDIDATE and record.params.get("order_private_by_predecessor")
         for record in cand.passes)
-    # The member-skip capability is resolved once, by firmware-inline (pass
-    # stat ``member_slot_skip``); package_b3 re-checks it against the exe.
-    firmware = [record for record in cand.passes
-                if record.name == "firmware-inline" and record.outcome == Outcome.CANDIDATE]
-    m.plan.member_slot_skip = bool(firmware) and all(
-        record.stats.get("member_slot_skip") == 1 for record in firmware)
     cid = candidate_id or cand.candidate_id
     if has_public_pass:
         from .canon import canonical_json, sha256_id

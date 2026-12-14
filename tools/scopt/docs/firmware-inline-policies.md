@@ -1,5 +1,8 @@
 # Firmware inlining policies
 
+Historical scopt configuration and measurements. FirmBOLT now owns guest firmware inlining.
+
+
 The `firmware-inline` pass takes a `mode` that chooses which captured guest calls become private region roots. All policies use the same Thumb BL discovery, context matching, region builder, and linker.
 
 | Mode | Region roots | Calls inside an admitted callee |

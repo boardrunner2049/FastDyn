@@ -6,7 +6,7 @@ range, then runs the training input to append ordinary multi-instruction hot
 TBs.  Replay prefers the hot duplicate and retains the one-instruction record
 as exhaustive fallback coverage.
 
-Use `--icount` during coverage preparation and `QEMU_SC_SEALED=icount` for firmware that uses instruction counting. This mode retains IRQ polling, instruction debits and precise in-TB guest-state recovery. ArduCopter's `--sealed-icount` training option layers its hot O4-IRQ / four-partition WHOPR translations over the verified firmware coverage. [ArduCopter preparation and replay](../../trebuchet/firmware/arducopter/README.md#qualify-sealed-icount-with-scopt-o4)
+Use `--icount` during coverage preparation and `QEMU_SC_SEALED=icount` for firmware that uses instruction counting. This mode retains IRQ polling, instruction debits and precise in-TB guest-state recovery. ArduCopter's `--sealed-icount` training option layers its optimized public O4-IRQ translations over the verified firmware coverage. [ArduCopter preparation and replay](../../trebuchet/firmware/arducopter/README.md#qualify-sealed-icount-with-scopt-o4)
 
 Both sealed modes reserve a flat array across the firmware span (up to 512 MiB).
 The guest PC offset indexes one slot. A PC with one captured execution context
@@ -105,7 +105,9 @@ A first version that replayed only one-instruction coverage records took
 into one TB per guest instruction.  Retaining ordinary hot TBs reduced dynamic
 chain installs from 10,299 to about 1,340 in diagnostic runs.
 
-## Configuration 7: sealed WHOPR
+## Historical configuration 7: sealed WHOPR
+
+This section describes artifacts built before guest inlining moved exclusively to the firmware toolchain.
 
 `sealed-whopr-7` implements the whole-program structure without treating the
 exhaustive one-instruction coverage layer as observed control flow.  Its LGEN

@@ -173,10 +173,3 @@ def test_incomplete_capture_or_invalid_slow_extent_keeps_full_lookup():
     src.ldst = [access]
     src.code = src.code[:40]
     assert routes() == {}
-
-
-def test_production_emulator_pipeline_enables_private_read_forwarding():
-    from scopt.manager import load_pipeline
-
-    firmware = next(e for e in load_pipeline("O4").passes if e.name == "firmware-inline")
-    assert firmware.params["private_read_forwarding"] is True

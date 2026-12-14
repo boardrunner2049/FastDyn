@@ -26,26 +26,16 @@ from scopt.run.pass_policy import PolicyMismatch, check_requested, policy_argume
 B3 = "b3"
 CHAINS = ("chain-static", "chain-returns")
 PIPELINES = {
-    "firmware-inline": "firmware-inline",
-    "whopr7": "sealed-whopr-7",
-    "pgo7": "sealed-pgo-7",
-    "firmlooper": "sealed-firmlooper",
-    "firmlooper-v2": "sealed-firmlooper-v2",
-    # Sealed firmware regions composed with B3 (composed canonical v7).
-    "whopr7-b3": "sealed-whopr-7-b3",
-    "pgo7-b3": "sealed-pgo-7-b3",
-    "firmlooper-b3": "sealed-firmlooper-b3",
-    "firmlooper-v2-b3": "sealed-firmlooper-v2-b3",
+    "whopr7": "sealed-whopr-7", "whopr7-b3": "sealed-whopr-7-b3",
+    "firmlooper-b3": "sealed-firmlooper-b3", "firmlooper-v2-b3": "sealed-firmlooper-v2-b3",
+    "pgo7": "sealed-pgo-7", "pgo7-b3": "sealed-pgo-7-b3",
     "hot-loop-inline": "hot-loop-inline",
-    "hot-loop-firmware-inline": "hot-loop-firmware-inline",
     "b3-ph": "b3-ph", "b3-llvm": "b3-llvm", "llvm": "b2-llvm-layout", "page-local": "b2-page-local", "b3": B3, "static": B3, "returns": B3, "general": B3,
     "dominant": "dominant-return", "ph": "b2-layout", "slide": "b2-arena-slide",
     "pc": "exit-pc-fold", "native": "host-inline-splice",
     "scalar": "local-scalar", "global-region": "global-region",
     "native-1": "host-inline-splice", "native-2": "host-inline-splice",
 }
-TRUSTED_FIRMWARE_STAGES = ("whopr7", "pgo7", "firmlooper", "firmlooper-v2",
-                           "whopr7-b3", "pgo7-b3", "firmlooper-b3", "firmlooper-v2-b3")
 PACKAGES = {"sfb", "sfb-hot", "b4", "b4-coalesce", "b4-absorb"}
 CORE = ["warm", "b3", "sfb", "sfb+b3"]
 STAGES = PACKAGES | PIPELINES.keys()
@@ -170,14 +160,8 @@ def optimizer_args(stage, image, parent, root, params, ancestry, pipeline_dir=No
             "--warm-baseline", image["snapshot"], "--prep", image["prep"],
             "--elf", image["firmware"], "--runtime-identity", image["admission_runtime"],
             "--v6-exe", file_sha256(image["runtime"]), *policy_arguments(names, requested)]
-    static_modes = {"firmlooper", "firmlooper-v2"}
-    if stage not in static_modes or params.get("firmware-inline", {}).get("mode", stage) not in static_modes:
-        args += ["--profile", image["profile"]]
-    if stage in ("firmware-inline", "hot-loop-firmware-inline"):
-        args += ["--v7-exe", file_sha256(image["runtime"])]
-    elif stage in TRUSTED_FIRMWARE_STAGES:
-        args += ["--v7-trusted-exe", file_sha256(image["runtime"])]
-    if stage in ("pgo7", "pgo7-b3", "hot-loop-inline", "hot-loop-firmware-inline") and \
+    args += ["--profile", image["profile"]]
+    if stage in ("pgo7", "pgo7-b3", "hot-loop-inline") and \
             image.get("training_launch"):
         args += ["--pgo-launch", image["training_launch"]]
     for path in ancestry:

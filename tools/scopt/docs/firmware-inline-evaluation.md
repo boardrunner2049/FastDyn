@@ -1,5 +1,8 @@
 # Firmware-inline evaluation
 
+Historical scopt configuration and measurements. FirmBOLT now owns guest firmware inlining.
+
+
 `firmware-inline@1` is active and behavior-correct on the bounded FreeRTOS
 `RTOSDemo.axf` boot workload.  Its first trusted implementation regressed to
 0.757x ordinary warm speed because region activation performed a nested linear

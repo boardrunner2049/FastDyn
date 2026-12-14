@@ -47,15 +47,16 @@ def training(tmp_path, monkeypatch):
     launch.write_text("{}")
     state = SimpleNamespace(calls=[], reached={"boot": True}, resolved=None)
 
-    def collect_edges(source, launch_path, edges, *, trusted=False, phases=None):
+    def collect(source, launch_path, counts, *, edge_profile_path, trusted=False, phases=None):
+        counts.write_text("{}")
         state.calls.append(phases)
-        edges.write_bytes(b"")
+        edge_profile_path.write_bytes(b"")
 
     def resolve(launch_path, spec, wanted):
         assert spec == state.spec and wanted == state.wanted
         return state.resolved
 
-    monkeypatch.setattr(H, "collect_edges", collect_edges)
+    monkeypatch.setattr(H, "collect", collect)
     monkeypatch.setattr(H, "resolve_training_phases", resolve)
     monkeypatch.setattr(P, "ingest", lambda *a, **k: _Profile(state))
     monkeypatch.setattr(P, "write_profile", lambda path, prof: None)
@@ -67,7 +68,7 @@ def training(tmp_path, monkeypatch):
         views = []
         snap = SimpleNamespace(path=str(snap_dir), runtime=None)
         record = _automatic_loop_pgo(snap, tmp_path / "store", launch, None, views, options,
-                                     helpers=False, wanted_phase=wanted, phase_arg=spec)
+                                     wanted_phase=wanted, phase_arg=spec)
         return options, record, views
     state.run = run
     return state
@@ -146,21 +147,24 @@ def test_explicit_boot_is_the_whole_run_opt_in(training, capsys):
     assert "warning" not in capsys.readouterr().err
 
 
-def _firmware_pipeline(tmp_path, phase="steady"):
-    """A firmware-inline-only hot-loop pipeline (it needs training edges)."""
+def _helper_pipeline(tmp_path, phase="steady"):
+    """A helper-PGO pipeline followed by public TB chaining."""
     pipeline = tmp_path / f"fw-{phase}.toml"
     pipeline.write_text('schema = "scopt.pipeline"\nversion = 1\nname = "fw"\n'
-                        'allowed_capabilities = ["EMIT_FIRMWARE_REGION"]\n'
-                        '[[pass]]\nname = "firmware-inline"\nversion = 1\n'
-                        f'params = {{ mode = "hot-loop", phase = "{phase}" }}\n')
+                        'allowed_capabilities = ["INLINE_CALL", "REDIRECT_EXIT"]\n'
+                        '[[pass]]\nname = "host-inline"\nversion = 1\n'
+                        f'params = {{ mode = "splice", hot_loop_only = true, phase = "{phase}" }}\n'
+                        '[[pass]]\nname = "chain-static"\nversion = 1\n')
     return pipeline
 
 
 def _capture_b3(monkeypatch):
     seen = {}
+    monkeypatch.setattr(command, "_splice_generation", lambda snap, *a: (snap, {}))
+    monkeypatch.setattr(command, "_helper_prefix_profiles", lambda views, *a: views)
 
     def optimize_b3(snap, pl, store, views, notes, *args, training_phase=None, **kwargs):
-        # firmware-inline (EMIT_FIRMWARE_REGION) pipelines package through _optimize_b3,
+        # Chaining pipelines package through _optimize_b3,
         # which copies ``notes`` and ``training_phase`` into its JSON document.
         seen.update(views=views, notes=list(notes), training_phase=training_phase)
 
@@ -170,13 +174,13 @@ def _capture_b3(monkeypatch):
 
 @pytest.fixture
 def supplied_profile_cli(tmp_path, monkeypatch):
-    """optimize_cmd with a supplied --profile on a firmware-inline-only pipeline."""
+    """optimize_cmd with a supplied --profile on a public chaining pipeline."""
     monkeypatch.setattr(command, "_open_snapshot", lambda *args: SimpleNamespace(units=lambda: ()))
     monkeypatch.setattr(command, "_profiles", lambda paths, snap: (["view"] if paths else [], []))
     monkeypatch.setattr(command, "_automatic_loop_pgo",
-                        lambda *a, **k: pytest.fail("supplied views must not train"))
+                        lambda *a, **k: None)
     seen = _capture_b3(monkeypatch)
-    pipeline = _firmware_pipeline(tmp_path)
+    pipeline = _helper_pipeline(tmp_path)
     profile = tmp_path / "merged.profile.json"
     profile.write_text("{}")
 
@@ -190,7 +194,7 @@ def supplied_profile_cli(tmp_path, monkeypatch):
 
 
 def test_supplied_profile_notes_an_ignored_pgo_phase(supplied_profile_cli):
-    # cli c7b3 shape: --profile plus an explicit --pgo-phase on a firmware-inline pipeline.
+    # cli c7b3 shape: --profile plus an explicit --pgo-phase on a public chaining pipeline.
     result, seen = supplied_profile_cli("--pgo-phase", "steady@0x82fc4")
     assert result.exit_code == 0, result.output
     assert seen["views"] == ["view"] and seen["training_phase"] is None
@@ -232,7 +236,7 @@ def test_training_run_notes_only_an_ignored_pgo_phase(tmp_path, monkeypatch, pip
     launch = tmp_path / "launch.json"
     launch.write_text("{}")
     result = CliRunner().invoke(command.optimize_cmd, [
-        str(tmp_path), "--pipeline", str(_firmware_pipeline(tmp_path, pipeline_phase)),
+        str(tmp_path), "--pipeline", str(_helper_pipeline(tmp_path, pipeline_phase)),
         "--store", str(tmp_path / "store"), "--json", "--pgo-launch", str(launch),
         "--pgo-phase", spec])
     assert result.exit_code == 0, result.output
@@ -262,7 +266,7 @@ def test_training_phase_errors_are_reported_as_such(tmp_path, monkeypatch, error
     monkeypatch.setattr(command, "_automatic_loop_pgo", fail)
     monkeypatch.setattr(command, "_optimize_b3",
                         lambda *a, **k: pytest.fail("a failed training replay must not package"))
-    pipeline = _firmware_pipeline(tmp_path)
+    pipeline = _helper_pipeline(tmp_path)
     launch = tmp_path / "launch.json"
     launch.write_text("{}")
     result = CliRunner().invoke(command.optimize_cmd, [

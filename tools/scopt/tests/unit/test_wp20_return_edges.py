@@ -390,7 +390,7 @@ def test_m4_dynamic_return_cannot_use_the_m3_continuation_guard():
     from scopt.analysis.return_edges import build_return_edges
     from scopt.formats.enums import OpMarkKind
     from scopt.model.unit import OpMark
-    from .test_firmware_inline import _snapshot
+    from .test_firmware_region_format import _snapshot
 
     snapshot, image = _snapshot()
     ret = next(unit for unit in snapshot.units() if 0x1100 in unit.vaddrs)

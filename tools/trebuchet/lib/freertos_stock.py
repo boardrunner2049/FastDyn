@@ -54,9 +54,12 @@ def qualification(spec, qemu_hash):
     require(receipt['status'] == 'published' and not receipt.get('downgraded') and
             receipt['artifact_id'] == 'sha256:' + artifact.name and
             matches_o4_receipt(receipt['o4'], 'sealed') and
-            receipt['o4']['helper_spec']['enabled'] and sidecar.get('x_helper_spec') is True and
-            any(p['pass'] == 'firmware-inline' and p['stats'].get('whopr_partitions') == 4 for p in receipt['passes']),
-            'expected published O4 with helper specialization and four WHOPR partitions')
+            receipt['o4']['helper_spec']['enabled'] and sidecar.get('x_helper_spec') is True,
+            'expected published O4 with helper specialization')
+    if receipt['o4'].get('lowering') == 'public-tbs':
+        return artifact / 'cache.sc', sidecar['x_ext_artifact_id8']
+    require(any(p['pass'] == 'firmware-inline' and p['stats'].get('whopr_partitions') == 4
+                for p in receipt['passes']), 'expected four WHOPR partitions in the legacy artifact')
     return artifact / 'cache.sc', sidecar['x_firmware_artifact_id8']
 
 
@@ -163,6 +166,9 @@ def run(manifest, output, core):
                 if diagnostic:
                     stats.unlink(missing_ok=True)
                     settings['QEMU_SC_V7_STATS'] = str(stats)
+                    semantic = work/'semantic.json'
+                    semantic.unlink(missing_ok=True)
+                    settings['QEMU_SC_V6_STATS'] = str(semantic)
             args = qemu_args(qemu[arm], spec['optimized_elf' if fast else 'original_elf'], case['path'],
                              optimized=fast, cache=cache if fast else None)
             if arm not in hardware:
@@ -172,13 +178,22 @@ def run(manifest, output, core):
             ns = trial(args, settings, case['expected'])
             if fast and diagnostic:
                 st = read(stats)
-                require(st['loaded'] and st['artifact_id8'] == artifacts[name][1] and st['immutable_firmware'] and
-                        st['sealed_runtime'] == 'legacy' and st['mode'] == 'trusted' and st['user_trusted_input'] and
-                        st['guest_hash_checks'] == 0 and st['trusted_region_activations'] > 0,
-                        'qualification did not execute the expected trusted, sealed O4 artifact')
-                qualification_runs.append({'workload': name, 'input_id': case['id'], **{k: st[k] for k in (
-                    'artifact_id8', 'mode', 'sealed_runtime', 'loaded', 'immutable_firmware', 'user_trusted_input',
-                    'guest_hash_checks', 'trusted_region_activations', 'regions_loaded')}})
+                require(st['sealed_runtime'] == 'legacy' and st['immutable_firmware']
+                        and st['guest_hash_checks'] == 0, 'expected immutable sealed execution')
+                if st['loaded']:
+                    require(st['artifact_id8'] == artifacts[name][1] and st['mode'] == 'trusted'
+                            and st['user_trusted_input'] and st['trusted_region_activations'] > 0,
+                            'sealed execution did not activate the expected region artifact')
+                    counters = st
+                else:
+                    counters = read(semantic)
+                    require(counters['loaded'] and counters['sealed_activation'] and counters['activations'] > 0
+                            and counters['artifact_id8'] == artifacts[name][1],
+                            'sealed execution did not activate the expected public artifact')
+                qualification_runs.append({'workload': name, 'input_id': case['id'],
+                                           'sealed_runtime': st['sealed_runtime'],
+                                           'artifact_id8': counters['artifact_id8'],
+                                           'regions_loaded': st['regions_loaded']})
             return ns
         pairs = [(n, i) for n in workloads for i in range(3)]
         for name, i in pairs:

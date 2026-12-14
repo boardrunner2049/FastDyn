@@ -56,3 +56,11 @@ def test_capture_geometry_part_of_timed_artifact(tmp_path, pipeline):
     write(artifact / 'runtime_identity.json', {'normalized_config_sha256': bench.normalized_config_sha256(capture.read_text()),
                                                'qemu_sha256': 'q', 'runtime_identity_id': 'r'})
     assert bench.qualification(spec, 'q') == (artifact / 'cache.sc', '123')
+    published = json.loads(receipt.read_text())
+    published['o4']['lowering'] = 'public-tbs'
+    published['passes'] = [{'pass': 'chain-static'}]
+    write(receipt, published)
+    metadata = json.loads((artifact / 'cache.sc.scopt.json').read_text())
+    metadata.pop('x_firmware_artifact_id8')
+    write(artifact / 'cache.sc.scopt.json', {**metadata, 'x_ext_artifact_id8': '456'})
+    assert bench.qualification(spec, 'q') == (artifact / 'cache.sc', '456')

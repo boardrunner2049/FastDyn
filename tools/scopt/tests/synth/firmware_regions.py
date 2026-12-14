@@ -1,19 +1,19 @@
-"""Fixed-point construction of private firmware call regions."""
+"""Construct legacy private region fixtures for cache format and linker tests."""
 
 from __future__ import annotations
 
 from collections import deque
 from typing import Any
 
-from ..decode.guest_symbols import unit_guest_bytes
-from ..decode.thumb_sem import decode_unit, direct_call_target, is_return_insn
-from ..formats.enums import ExitKind
-from ..formats.region_v1 import unit_exits
-from ..model.firmware_region import (
+from scopt.decode.guest_symbols import unit_guest_bytes
+from scopt.decode.thumb_sem import decode_unit, direct_call_target, is_return_insn
+from scopt.formats.enums import ExitKind
+from scopt.formats.region_v1 import unit_exits
+from scopt.model.firmware_region import (
     FirmwareCallSite, FirmwareRegionEdge, FirmwareRegionMember, FirmwareRegionPlan,
 )
-from .rtos_boundaries import ExpansionSite, residual_reason
-from .firmware_calls import (CompatibilityIndex, FirmwareCalls, compatible_units,
+from scopt.analysis.rtos_boundaries import ExpansionSite, residual_reason
+from scopt.analysis.firmware_calls import (CompatibilityIndex, FirmwareCalls, compatible_units,
                              firmware_compatibility_index)
 
 __all__ = ["build_firmware_region"]

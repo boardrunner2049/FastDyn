@@ -186,3 +186,13 @@ def test_qualification_checks_whopr_and_strict_runtime(o4):
     opt["passes"][0]["stats"]["whopr_partitions"] = 1
     with pytest.raises(ValueError, match="four WHOPR partitions"):
         sealed.verify_qualification(opt, stats)
+
+
+def test_public_o4_qualifies_on_its_semantic_activations():
+    receipt = {"o4": {"pipeline": "O4", "runtime_mode": "irq", "lowering": "public-tbs"}}
+    counters = {"sealed_runtime": "icount", "regions_loaded": 0,
+                "immutable_firmware": True, "guest_hash_checks": 0}
+    semantic = {"loaded": True, "sealed": True, "activations": 5}
+    sealed.verify_qualification(receipt, counters, semantic)
+    with pytest.raises(ValueError, match="activate the public O4"):
+        sealed.verify_qualification(receipt, counters, semantic | {"activations": 0})

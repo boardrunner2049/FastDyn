@@ -34,7 +34,7 @@ from scopt.formats.supercache import (LOADER_V7_TRUSTED, LOADER_V7_TRUSTED_SC6,
                                  write_semantic_cache)
 from scopt.link import B3Plan, NativeLinkerV2, relocate_unit, round_up
 
-from .test_firmware_inline import (_TRUSTED_PREFIX, _b3_grown_unit, _link_trusted, _snapshot,
+from .test_firmware_region_format import (_TRUSTED_PREFIX, _b3_grown_unit, _link_trusted, _snapshot,
                                    _trusted_member_unit, _trusted_two_member_region)
 
 _DIR_CHECKSUM = 64  # offset of the checksum in the 80-byte directory header
@@ -416,46 +416,6 @@ def test_private_rewrite_rejects_metadata_preimage_and_overlap():
                                       (first, replace(second, patches=patches))})
         with pytest.raises(LinkError, match=reason):
             _link_trusted(fx.snapshot, changed, u)
-
-
-def test_b3_grown_regions_are_priced_unchainable(monkeypatch):
-    from scopt.analysis.firmware_profit import ProfitModel, resolve_residual_goto_tb
-    from scopt.manager_b3 import B3State
-
-    fx = _fixture()
-    assert resolve_residual_goto_tb("auto", fx.region) == "chained"
-    assert resolve_residual_goto_tb("auto", fx.region, {fx.unit.uid}) == "unchained"
-    # An explicit mode overrides the conservative rule.
-    assert resolve_residual_goto_tb("chained", fx.region, {fx.unit.uid}) == "chained"
-    # Rewrites and variants keep the record: only grown units block pricing.
-    state = B3State(rewrites={"r": ()},
-                    variants={"v": SimpleNamespace(src_uid="c")})
-    assert state.edited_uids() == {"r", "c"} and state.grown_uids() == frozenset()
-    rewrite_only = SimpleNamespace(**{**vars(fx.region)})
-    assert resolve_residual_goto_tb("auto", rewrite_only, state.grown_uids()) == "chained"
-    # Pricing never reads the member-skip capability.
-    assert "member_slot_skip" not in {f for f in ProfitModel.__dataclass_fields__}
-    monkeypatch.setenv("SCOPT_V7_MEMBER_SKIP_EXES", "ab" * 32)
-    assert resolve_residual_goto_tb("auto", fx.region, {fx.unit.uid}) == "unchained"
-
-
-@pytest.mark.parametrize("base", ["sealed-pgo-7", "sealed-whopr-7", "sealed-whopr-7-bounded",
-                                  "sealed-firmlooper", "sealed-firmlooper-v2"])
-def test_sealed_b3_pipelines_compose_b3_before_firmware_inline(base):
-    from scopt.manager import load_pipeline
-    from scopt.passes.base import EditKind
-
-    original = load_pipeline(base)
-    composed = load_pipeline(base + "-b3")
-    b3 = [p.name for p in load_pipeline("b3").passes]
-    prefix = [p for p in original.passes if p.name != "firmware-inline"]
-    assert [p.name for p in composed.passes] == [p.name for p in prefix] + b3 + \
-        ["firmware-inline"]
-    assert composed.passes[-1].params == original.passes[-1].params
-    assert [p.params for p in composed.passes[:len(prefix)]] == [p.params for p in prefix]
-    assert composed.allowed_capabilities == original.allowed_capabilities | {
-        EditKind.CLONE, EditKind.REDIRECT_EXIT, EditKind.ADD_ENTRY, EditKind.ATTACH_FACT,
-        EditKind.PURE_REWRITE}
 
 
 # -- member skip flags (B3-registered slots of pre-B3 member copies) --------
