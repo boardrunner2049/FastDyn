@@ -4,6 +4,8 @@
 
 On the five-waypoint ArduCopter mission, default O4 measured **−0.80% [−5.52%, +4.15%]** against ordinary warm across six paired flights per arm. The aggregate throughput difference is unresolved. [Mission results and readiness sensitivity](#default-o4-versus-ordinary-warm-on-the-arducopter-mission)
 
+A separate six-block ArduCopter comparison with all 24 flights ready before AUTO measured default O4 at **+0.70% [−0.60%, +2.02%]** versus ordinary warm. The helper-wrapper folding configuration gained **0.86% [0.09%, 1.64%]** versus ordinary warm. Its incremental gain over default O4 was **0.16% [−1.55%, +1.90%]**. [Four configurations and per-task results](2026-12-14-arducopter-lookup-reduction.md#paired-task-throughput-on-the-release-qemu)
+
 | Firmware configuration | Default O4 throughput gain | Paired 95% interval | Blocks |
 |---|---:|---:|---:|
 | Compute with FastDyn plugin | 10.12% | 8.61% to 12.53% | 8 |
