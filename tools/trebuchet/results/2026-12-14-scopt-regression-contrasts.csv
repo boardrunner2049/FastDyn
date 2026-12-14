@@ -1,0 +1,78 @@
+experiment,readiness,blocks,reference,candidate,callback,throughput_pct,ci95_low_pct,ci95_high_pct,block_1_pct,block_2_pct,block_3_pct,block_4_pct
+archived,all,"0,1,2,3",warm,pre-inline,All matched callbacks,1.49617,-1.73146,4.8298,2.02996,3.60048,1.72283,-1.30602
+archived,all,"0,1,2,3",warm,pre-inline,Copter::update_precland,-25.38267,-29.83035,-20.65308,-24.44887,-26.46665,-28.6089,-21.83913
+archived,all,"0,1,2,3",warm,pre-inline,AP_InertialSensor::periodic,-16.61528,-27.1151,-4.60284,-25.85155,-9.85781,-16.66593,-13.2053
+archived,all,"0,1,2,3",warm,pre-inline,AP_Beacon::update,-12.12065,-21.88525,-1.13544,-4.9113,-15.27188,-8.34655,-19.23149
+archived,all,"0,1,2,3",warm,pre-inline,Copter::arm_motors_check,-15.1813,-24.7469,-4.39981,-24.20641,-11.61394,-12.61596,-11.58662
+archived,all,"0,1,2,3",warm,pre-inline,AP_Notify::update,-11.4191,-24.7071,4.21403,-8.89593,-1.33082,-11.29115,-22.78989
+archived,all,"0,1,2,3",warm,pre-inline,GCS::update_send,-2.43062,-9.86615,5.6183,-0.15471,2.67689,-3.31071,-8.57276
+archived,all,"0,1,2,3",pre-inline,public,All matched callbacks,0.42939,-2.93822,3.91385,-0.70718,-1.83668,1.3016,3.02912
+archived,all,"0,1,2,3",pre-inline,public,Copter::update_precland,2.17099,-7.7054,13.10426,2.75626,-3.46614,11.51664,-1.48942
+archived,all,"0,1,2,3",pre-inline,public,AP_InertialSensor::periodic,1.23131,-10.52595,14.53351,5.57249,-7.09627,10.21627,-2.85292
+archived,all,"0,1,2,3",pre-inline,public,AP_Beacon::update,0.88445,-16.01261,21.18097,-11.37833,4.46846,16.09021,-3.62237
+archived,all,"0,1,2,3",pre-inline,public,Copter::arm_motors_check,0.05334,-6.1141,6.62591,-0.93508,1.49735,-4.78278,4.67337
+archived,all,"0,1,2,3",pre-inline,public,AP_Notify::update,3.92541,-9.31368,19.09725,-2.35365,1.56379,-0.23562,17.90076
+archived,all,"0,1,2,3",pre-inline,public,GCS::update_send,1.62019,-6.56664,10.52437,-1.68406,-3.24212,3.02398,8.81065
+archived,all,"0,1,2,3",warm,public,All matched callbacks,1.93198,0.72815,3.15021,1.30843,1.69766,3.04685,1.68354
+archived,all,"0,1,2,3",warm,public,Copter::update_precland,-23.76273,-29.55615,-17.49285,-22.36649,-29.01542,-20.38705,-23.00327
+archived,all,"0,1,2,3",warm,public,AP_InertialSensor::periodic,-15.58855,-23.94572,-6.31306,-21.71964,-16.25455,-8.15229,-15.68148
+archived,all,"0,1,2,3",warm,public,AP_Beacon::update,-11.3434,-28.21307,9.49059,-15.73081,-11.48583,6.40068,-22.15722
+archived,all,"0,1,2,3",warm,public,Copter::arm_motors_check,-15.13606,-26.8144,-1.59419,-24.91514,-10.29048,-16.79534,-7.45474
+archived,all,"0,1,2,3",warm,public,AP_Notify::update,-7.94193,-16.04342,0.94133,-11.0402,0.21216,-11.50016,-8.9687
+archived,all,"0,1,2,3",warm,public,GCS::update_send,-0.84981,-1.90961,0.22145,-1.83617,-0.65201,-0.38685,-0.51743
+factorial,all,"0,1,2,3",generic,direct,All matched callbacks,-0.32959,-2.46729,1.85495,0.92758,-0.83709,-1.99704,0.6159
+factorial,all,"0,1,2,3",generic,direct,Copter::update_precland,-10.72515,-19.8484,-0.56346,-14.37835,-1.22451,-13.69585,-12.9734
+factorial,all,"0,1,2,3",generic,direct,AP_InertialSensor::periodic,0.23773,-16.24507,19.96432,10.51029,3.5528,-14.84122,3.59312
+factorial,all,"0,1,2,3",generic,direct,AP_Beacon::update,-22.5175,-26.36878,-18.46477,-19.5939,-21.73131,-23.12194,-25.50365
+factorial,all,"0,1,2,3",generic,direct,Copter::arm_motors_check,-19.11988,-27.22114,-10.11684,-17.31607,-13.74842,-26.25939,-18.62853
+factorial,all,"0,1,2,3",generic,direct,AP_Notify::update,0.95908,-9.96312,13.20622,8.17634,4.55646,-8.4146,0.29335
+factorial,all,"0,1,2,3",generic,direct,GCS::update_send,1.28464,-1.02901,3.65237,0.94589,1.05085,-0.17252,3.34646
+factorial,all,"0,1,2,3",generic,specialized,All matched callbacks,-1.78466,-8.57508,5.5101,-8.19648,0.5527,0.52234,0.27706
+factorial,all,"0,1,2,3",generic,specialized,Copter::update_precland,0.05713,-23.28022,30.49346,-17.96178,9.9382,-6.70141,19.11111
+factorial,all,"0,1,2,3",generic,specialized,AP_InertialSensor::periodic,-8.63473,-28.5742,16.87112,-25.9448,5.87392,-9.85617,-1.40745
+factorial,all,"0,1,2,3",generic,specialized,AP_Beacon::update,-30.39602,-36.7018,-23.46206,-33.24318,-24.3193,-30.25625,-33.38836
+factorial,all,"0,1,2,3",generic,specialized,Copter::arm_motors_check,-11.9934,-25.13245,3.45153,-22.52467,-5.32893,-15.08026,-3.68994
+factorial,all,"0,1,2,3",generic,specialized,AP_Notify::update,-6.85866,-15.40947,2.55651,-6.68507,-1.8119,-3.96502,-14.46764
+factorial,all,"0,1,2,3",generic,specialized,GCS::update_send,-5.17324,-13.76754,4.27761,-13.15736,-3.1963,-0.78814,-3.05283
+factorial,all,"0,1,2,3",generic,both,All matched callbacks,-2.77158,-10.1702,5.23641,-9.48744,-0.473,-2.09709,1.32756
+factorial,all,"0,1,2,3",generic,both,Copter::update_precland,0.18827,-20.38912,26.08439,-16.95083,14.41636,-3.44646,9.8186
+factorial,all,"0,1,2,3",generic,both,AP_InertialSensor::periodic,5.10768,-6.80671,18.54528,16.90101,3.42123,-2.25285,3.2775
+factorial,all,"0,1,2,3",generic,both,AP_Beacon::update,4.67335,-3.18578,13.17047,6.34695,8.11038,-2.6841,7.29223
+factorial,all,"0,1,2,3",generic,both,Copter::arm_motors_check,-7.9011,-22.51499,9.46901,-3.98092,-0.33788,-21.56792,-4.14023
+factorial,all,"0,1,2,3",generic,both,AP_Notify::update,0.84123,-9.40061,12.24087,0.40695,9.57131,-7.06684,1.13959
+factorial,all,"0,1,2,3",generic,both,GCS::update_send,-21.96554,-60.02626,52.33442,-58.43372,-5.36314,-4.79497,-0.98881
+factorial,all,"0,1,2,3",specialized,both,All matched callbacks,-1.00485,-3.38786,1.43693,-1.40623,-1.02006,-2.60582,1.04759
+factorial,all,"0,1,2,3",specialized,both,Copter::update_precland,0.13106,-8.45003,9.51647,1.23229,4.07334,3.48875,-7.80155
+factorial,all,"0,1,2,3",specialized,both,AP_InertialSensor::periodic,15.04117,-18.3363,62.06063,57.85658,-2.31661,8.43465,4.75183
+factorial,all,"0,1,2,3",specialized,both,AP_Beacon::update,50.38415,33.74836,69.08912,59.305,42.85066,39.53349,61.07129
+factorial,all,"0,1,2,3",specialized,both,Copter::arm_motors_check,4.64999,-14.20525,27.64907,23.93504,5.272,-7.63975,-0.46755
+factorial,all,"0,1,2,3",specialized,both,AP_Notify::update,8.26689,-5.3278,23.81375,7.60009,11.59327,-3.22989,18.24717
+factorial,all,"0,1,2,3",specialized,both,GCS::update_send,-17.7084,-53.75722,46.44248,-52.13609,-2.23838,-4.03867,2.12902
+factorial,all,"0,1,2,3",direct,both,All matched callbacks,-2.45006,-10.79072,6.67041,-10.31931,0.36717,-0.10208,0.7073
+factorial,all,"0,1,2,3",direct,both,Copter::update_precland,12.22452,-5.73559,33.60656,-3.00448,15.83477,11.8759,26.18969
+factorial,all,"0,1,2,3",direct,both,AP_InertialSensor::periodic,4.8584,-5.63633,16.5203,5.78291,-0.12705,14.78223,-0.30467
+factorial,all,"0,1,2,3",direct,both,AP_Beacon::update,35.09289,23.65613,47.58742,32.26229,38.12724,26.58475,44.02346
+factorial,all,"0,1,2,3",direct,both,Copter::arm_motors_check,13.87088,5.7983,22.5594,16.12785,15.54817,6.36212,17.80513
+factorial,all,"0,1,2,3",direct,both,AP_Notify::update,-0.11673,-8.00936,8.45308,-7.18215,4.79631,1.47159,0.84377
+factorial,all,"0,1,2,3",direct,both,GCS::update_send,-22.95529,-60.3699,49.78229,-58.82321,-6.34729,-4.63044,-4.19489
+replication,all,"0,1,2,3",generic,both,All matched callbacks,0.7464,-2.8293,4.45367,1.54453,3.61943,-0.5755,-1.52479
+replication,all,"0,1,2,3",generic,both,Copter::update_precland,12.93128,6.697,19.52983,10.47021,16.93243,8.68349,15.85459
+replication,all,"0,1,2,3",generic,both,AP_InertialSensor::periodic,21.4559,2.75018,43.56701,9.64361,37.47678,27.52275,13.20723
+replication,all,"0,1,2,3",generic,both,AP_Beacon::update,0.07867,-9.79343,11.03115,1.72377,-7.44144,8.23474,-1.56256
+replication,all,"0,1,2,3",generic,both,Copter::arm_motors_check,22.00095,4.26749,42.75046,9.23705,20.88068,20.78583,38.90249
+replication,all,"0,1,2,3",generic,both,AP_Notify::update,-0.55763,-13.27178,14.02039,9.14146,3.96137,-4.1205,-10.11269
+replication,all,"0,1,2,3",generic,both,GCS::update_send,0.08466,-11.62066,13.34029,2.1368,10.7482,-4.69252,-6.9269
+recapture,all,"0,1,2,3",capture_a,capture_b,All matched callbacks,-1.73264,-11.75819,9.43196,1.86694,6.17273,-6.89099,-7.40251
+recapture,all,"0,1,2,3",capture_a,capture_b,Copter::update_precland,-18.77574,-32.26364,-2.60209,-17.59937,-5.40358,-23.04581,-27.43862
+recapture,all,"0,1,2,3",capture_a,capture_b,AP_InertialSensor::periodic,9.20653,-7.86427,29.44018,-2.80113,25.85352,8.94739,6.72127
+recapture,all,"0,1,2,3",capture_a,capture_b,AP_Beacon::update,18.46701,-0.65572,41.27067,17.01975,37.64981,5.42842,15.98378
+recapture,all,"0,1,2,3",capture_a,capture_b,Copter::arm_motors_check,-21.49103,-39.19105,1.36103,-21.39416,-15.8082,-8.65656,-37.15437
+recapture,all,"0,1,2,3",capture_a,capture_b,AP_Notify::update,-12.62982,-27.26872,4.95551,-4.40451,-2.55724,-20.61179,-21.20294
+recapture,all,"0,1,2,3",capture_a,capture_b,GCS::update_send,-4.37488,-23.09015,18.89457,7.30907,7.43107,-11.75518,-17.80745
+restore,all,"0,1,2,3",checked,immutable,All matched callbacks,2.35042,-4.32826,9.49533,2.74617,-1.16787,8.50689,-0.40501
+restore,all,"0,1,2,3",checked,immutable,Copter::update_precland,4.38251,-12.82157,24.98169,16.71273,-8.7967,12.26568,-0.65749
+restore,all,"0,1,2,3",checked,immutable,AP_InertialSensor::periodic,2.74435,-16.85555,26.96458,17.37009,-14.48422,3.87245,6.88769
+restore,all,"0,1,2,3",checked,immutable,AP_Beacon::update,4.52078,-6.93713,17.3894,7.73176,0.09969,14.07057,-2.98016
+restore,all,"0,1,2,3",checked,immutable,Copter::arm_motors_check,-2.01144,-26.51896,30.66987,20.71767,-11.65001,6.79199,-19.05585
+restore,all,"0,1,2,3",checked,immutable,AP_Notify::update,1.26734,-17.83349,24.80845,-1.78096,-4.97306,22.77619,-8.22571
+restore,all,"0,1,2,3",checked,immutable,GCS::update_send,4.38127,-3.36753,12.75144,5.03492,-0.70697,11.2843,2.28311

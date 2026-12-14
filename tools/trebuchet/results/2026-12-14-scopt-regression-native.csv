@@ -1,0 +1,43 @@
+reference,candidate,group,matched_normal_count_TBs,same_body_hash,same_instruction_mnemonics,same_resolved_calls,same_page_offset,same_static_exits
+ordinary,optimized-input,callbacks and immediate static callees,151,20,145,145,21,145
+ordinary,optimized-input,AP_Notify::update(),7,0,7,7,0,7
+ordinary,optimized-input,Copter::arm_motors_check(),8,0,8,8,0,8
+ordinary,optimized-input,Copter::update_precland(),6,0,6,6,0,6
+ordinary,optimized-input,AP_Beacon::update(),5,0,5,5,0,5
+ordinary,optimized-input,AP_InertialSensor::periodic(),2,0,2,2,0,2
+generic,specialized,callbacks and immediate static callees,145,20,145,145,23,145
+generic,specialized,AP_Notify::update(),8,0,8,8,0,8
+generic,specialized,Copter::arm_motors_check(),8,0,8,8,0,8
+generic,specialized,Copter::update_precland(),3,0,3,3,0,3
+generic,specialized,AP_Beacon::update(),3,0,3,3,0,3
+generic,specialized,AP_InertialSensor::periodic(),2,0,2,2,0,2
+generic,direct,callbacks and immediate static callees,147,28,140,140,34,140
+generic,direct,AP_Notify::update(),7,7,7,7,7,7
+generic,direct,Copter::arm_motors_check(),8,0,8,8,0,8
+generic,direct,Copter::update_precland(),5,0,5,5,0,5
+generic,direct,AP_Beacon::update(),3,0,3,3,0,3
+generic,direct,AP_InertialSensor::periodic(),3,0,3,3,2,3
+generic,both,callbacks and immediate static callees,144,20,137,137,22,137
+generic,both,AP_Notify::update(),7,0,7,7,0,7
+generic,both,Copter::arm_motors_check(),8,0,8,8,0,8
+generic,both,Copter::update_precland(),3,0,3,3,0,3
+generic,both,AP_Beacon::update(),3,0,3,3,0,3
+generic,both,AP_InertialSensor::periodic(),2,0,2,2,0,2
+generic,repeat-generic,callbacks and immediate static callees,147,28,147,147,28,147
+generic,repeat-generic,AP_Notify::update(),9,7,9,9,7,9
+generic,repeat-generic,Copter::arm_motors_check(),8,0,8,8,0,8
+generic,repeat-generic,Copter::update_precland(),5,0,5,5,0,5
+generic,repeat-generic,AP_Beacon::update(),3,0,3,3,0,3
+generic,repeat-generic,AP_InertialSensor::periodic(),2,0,2,2,0,2
+both,repeat-both,callbacks and immediate static callees,141,28,141,141,29,141
+both,repeat-both,AP_Notify::update(),7,7,7,7,7,7
+both,repeat-both,Copter::arm_motors_check(),8,0,8,8,0,8
+both,repeat-both,Copter::update_precland(),3,0,3,3,0,3
+both,repeat-both,AP_Beacon::update(),3,0,3,3,0,3
+both,repeat-both,AP_InertialSensor::periodic(),2,0,2,2,0,2
+capture_a,capture_b,callbacks and immediate static callees,145,28,145,145,28,145
+capture_a,capture_b,AP_Notify::update(),7,7,7,7,7,7
+capture_a,capture_b,Copter::arm_motors_check(),8,0,8,8,0,8
+capture_a,capture_b,Copter::update_precland(),3,0,3,3,0,3
+capture_a,capture_b,AP_Beacon::update(),3,0,3,3,0,3
+capture_a,capture_b,AP_InertialSensor::periodic(),3,0,3,3,0,3
