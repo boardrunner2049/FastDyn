@@ -270,3 +270,8 @@ time. Run each with a fresh paused guest using `smoke.py --mode budget` or
 `--mode runtime`; all repeated control stays in C. This comparison includes
 QMP round trips and exact-stop overhead in both modes, excludes guest startup,
 and does not establish a general simulator throughput improvement.
+
+Both timing modes format their observation lines after the measured loop. To
+measure a particular Tempo build, set `LD_LIBRARY_PATH` to that build's library
+directory for the native probe; `TEMPO_LIB` alone selects only the Python CFFI
+loader and does not override a native executable's SDK runtime path.

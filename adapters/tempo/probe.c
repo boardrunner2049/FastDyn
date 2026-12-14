@@ -21,15 +21,19 @@ static int probe_budget(const char *socket_path) {
     char error[512];
     int rc = fastdyn_budget_open(socket_path, 10000, &client, error, sizeof(error));
     if (rc < 0) { fprintf(stderr, "%s\n", error); return 1; }
+    uint64_t observed[12] = {0};
     double started = wall_seconds();
     for (unsigned tick = 1; !rc && tick <= 12; tick++) {
         rc = fastdyn_budget_grant(client, tick * 500000);
         if (!rc) rc = fastdyn_budget_wait(client, &state);
         if (!rc && state.current_ns != tick * 500000) rc = FASTDYN_BUDGET_CONTRACT;
-        if (!rc) printf("grant_ns=%u reached_ns=%llu\n", tick * 500000,
-                        (unsigned long long)state.current_ns);
+        if (!rc) observed[tick - 1] = state.current_ns;
     }
-    printf("run_wall_seconds=%.9f\n", wall_seconds() - started);
+    double elapsed = wall_seconds() - started;
+    if (!rc) for (unsigned tick = 1; tick <= 12; tick++)
+        printf("grant_ns=%u reached_ns=%llu\n", tick * 500000,
+               (unsigned long long)observed[tick - 1]);
+    printf("run_wall_seconds=%.9f\n", elapsed);
     if (rc < 0) fprintf(stderr, "budget: %s (%d)\n", fastdyn_budget_error(client), rc);
     fastdyn_budget_close(client);
     return rc < 0;
