@@ -284,8 +284,8 @@ Normalized direct calls accounted for one of the 28 cross-link matches. The two 
 
 A separate sealed capture of the stripped `-O0` guest produced zero regions with ordinary symbol discovery. Supplying its matching `-O0` companion admitted 22 private regions. Each input activated seven regions during the work window. Six randomized process blocks checked 16 output words on each of 24 runs and verified the loaded cache identity. The median time for 6,000 mixed commands went from 731.2 to 709.0 ms, and the 4,000-line help mix went from 345.2 to 322.1 ms. The paired baseline/candidate ratio across both windows was **1.036× (95% bootstrap interval 1.014–1.080)**. This measures enabling FirmLooper on that stripped guest. Matching runs offline and is excluded from the timed window.
 
-## Host-PC recovery for trusted firmware regions
+## Host-PC recovery for firmware regions
 
-FastDyn’s QEMU loader computes the address bounds of the private native code once when loading the cache. On a host-PC lookup, an address outside those bounds skips the private-member scan. Addresses within the bounds retain the exact per-member recovery rules, including exclusions for poll prefixes and gaps. This applies automatically when a cache contains trusted private regions.
+At cache load, QEMU indexes private members by native code address. A host PC outside the private code bounds returns immediately. Inside the bounds, a binary search identifies the member whose code contains the PC. Addresses in gaps return no private descriptor.
 
-For a same-file performance comparison, set `QEMU_SC_V7_EXPERIMENT=linear-host-recovery` in the QEMU environment to restore the linear scan. Omit that token to use the bounded lookup. `QEMU_SC_V7_STATS` reports the control under `experiment.linear_host_recovery`. Enable statistics on a separate qualification run when measuring active guest throughput. [Compute measurements](../../trebuchet/results/2026-12-14-warm-cache-throughput.md#fixing-host-pc-recovery-in-the-runtime)
+In safe regions, recovery uses the matching member’s descriptor while it is prepared. In trusted regions, the poll prefix is excluded. A PC in the member body triggers the existing fatal recovery diagnostic for its owning region. [Historical Compute measurements](../../trebuchet/results/2026-12-14-warm-cache-throughput.md#fixing-host-pc-recovery-in-the-runtime)
