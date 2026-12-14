@@ -347,3 +347,91 @@ Compute (plugin),composite file routing on vs off,7,o4,3018144636
 Compute (plugin),composite file routing on vs off,7,routeoff,2971178772
 Compute (plugin),composite file routing on vs off,8,o4,2974386457
 Compute (plugin),composite file routing on vs off,8,routeoff,2924491958
+Compute (plugin),late JIT placement on earlier runtime,1,off,2893304534
+Compute (plugin),late JIT placement on earlier runtime,1,placed,2586056627
+Compute (plugin),late JIT placement on earlier runtime,1,public,2576405884
+Compute (plugin),late JIT placement on earlier runtime,2,off,2917586537
+Compute (plugin),late JIT placement on earlier runtime,2,placed,2590598873
+Compute (plugin),late JIT placement on earlier runtime,2,public,2596787236
+Compute (plugin),late JIT placement on earlier runtime,3,off,2899787756
+Compute (plugin),late JIT placement on earlier runtime,3,placed,2568048181
+Compute (plugin),late JIT placement on earlier runtime,3,public,2571888109
+Compute (plugin),late JIT placement on earlier runtime,4,off,2911972403
+Compute (plugin),late JIT placement on earlier runtime,4,placed,2585678042
+Compute (plugin),late JIT placement on earlier runtime,4,public,2586779123
+Compute (plugin),late JIT placement on earlier runtime,5,off,2910204455
+Compute (plugin),late JIT placement on earlier runtime,5,placed,2595496634
+Compute (plugin),late JIT placement on earlier runtime,5,public,2580764678
+Compute (plugin),late JIT placement on earlier runtime,6,off,2914211423
+Compute (plugin),late JIT placement on earlier runtime,6,placed,2592606212
+Compute (plugin),late JIT placement on earlier runtime,6,public,2594593117
+Compute (plugin),late JIT placement on earlier runtime,7,off,2958990054
+Compute (plugin),late JIT placement on earlier runtime,7,placed,2612408684
+Compute (plugin),late JIT placement on earlier runtime,7,public,2612125348
+Compute (plugin),late JIT placement on earlier runtime,8,off,2909811552
+Compute (plugin),late JIT placement on earlier runtime,8,placed,2567192424
+Compute (plugin),late JIT placement on earlier runtime,8,public,2575364586
+Compute (plugin),bounded recovery same-file controls,1,bypass,2617794955
+Compute (plugin),bounded recovery same-file controls,1,default,2699731285
+Compute (plugin),bounded recovery same-file controls,1,linear,3016123261
+Compute (plugin),bounded recovery same-file controls,1,linear-bypass,2934622515
+Compute (plugin),bounded recovery same-file controls,2,bypass,2610066946
+Compute (plugin),bounded recovery same-file controls,2,default,2685185778
+Compute (plugin),bounded recovery same-file controls,2,linear,2991670994
+Compute (plugin),bounded recovery same-file controls,2,linear-bypass,2923659620
+Compute (plugin),bounded recovery same-file controls,3,bypass,2599168248
+Compute (plugin),bounded recovery same-file controls,3,default,2667615338
+Compute (plugin),bounded recovery same-file controls,3,linear,3002395338
+Compute (plugin),bounded recovery same-file controls,3,linear-bypass,2910355449
+Compute (plugin),bounded recovery same-file controls,4,bypass,2615907979
+Compute (plugin),bounded recovery same-file controls,4,default,2697015626
+Compute (plugin),bounded recovery same-file controls,4,linear,3004194404
+Compute (plugin),bounded recovery same-file controls,4,linear-bypass,2924234761
+Compute (plugin),bounded recovery same-file controls,5,bypass,2685150353
+Compute (plugin),bounded recovery same-file controls,5,default,2672286676
+Compute (plugin),bounded recovery same-file controls,5,linear,2997498906
+Compute (plugin),bounded recovery same-file controls,5,linear-bypass,3038202749
+Compute (plugin),bounded recovery same-file controls,6,bypass,2649960565
+Compute (plugin),bounded recovery same-file controls,6,default,2655584450
+Compute (plugin),bounded recovery same-file controls,6,linear,2984148939
+Compute (plugin),bounded recovery same-file controls,6,linear-bypass,2967120682
+Compute (plugin),bounded recovery same-file controls,7,bypass,2600358188
+Compute (plugin),bounded recovery same-file controls,7,default,2675812094
+Compute (plugin),bounded recovery same-file controls,7,linear,2974266966
+Compute (plugin),bounded recovery same-file controls,7,linear-bypass,2883102868
+Compute (plugin),bounded recovery same-file controls,8,bypass,2580892309
+Compute (plugin),bounded recovery same-file controls,8,default,2652367681
+Compute (plugin),bounded recovery same-file controls,8,linear,2983063731
+Compute (plugin),bounded recovery same-file controls,8,linear-bypass,2886569378
+Compute (plugin),repaired default vs ordinary warm,1,scopt,3154802970
+Compute (plugin),repaired default vs ordinary warm,1,warm,3426426064
+Compute (plugin),repaired default vs ordinary warm,2,scopt,3122341893
+Compute (plugin),repaired default vs ordinary warm,2,warm,3409425598
+Compute (plugin),repaired default vs ordinary warm,3,scopt,3146612459
+Compute (plugin),repaired default vs ordinary warm,3,warm,3540732039
+Compute (plugin),repaired default vs ordinary warm,4,scopt,3144349770
+Compute (plugin),repaired default vs ordinary warm,4,warm,3420884170
+Compute (plugin),repaired default vs ordinary warm,5,scopt,3442252426
+Compute (plugin),repaired default vs ordinary warm,5,warm,3889333734
+Compute (plugin),repaired default vs ordinary warm,6,scopt,3503921042
+Compute (plugin),repaired default vs ordinary warm,6,warm,3890985679
+Compute (plugin),repaired default vs ordinary warm,7,scopt,3717801086
+Compute (plugin),repaired default vs ordinary warm,7,warm,3932678621
+Compute (plugin),repaired default vs ordinary warm,8,scopt,3452793932
+Compute (plugin),repaired default vs ordinary warm,8,warm,3840704027
+Compute (plugin),repaired public vs composed,1,composed,3076303993
+Compute (plugin),repaired public vs composed,1,public,2980931756
+Compute (plugin),repaired public vs composed,2,composed,3046524082
+Compute (plugin),repaired public vs composed,2,public,2969795968
+Compute (plugin),repaired public vs composed,3,composed,3062807277
+Compute (plugin),repaired public vs composed,3,public,2974937158
+Compute (plugin),repaired public vs composed,4,composed,3055104842
+Compute (plugin),repaired public vs composed,4,public,2966843735
+Compute (plugin),repaired public vs composed,5,composed,3068247529
+Compute (plugin),repaired public vs composed,5,public,2981847166
+Compute (plugin),repaired public vs composed,6,composed,3056580971
+Compute (plugin),repaired public vs composed,6,public,2993541431
+Compute (plugin),repaired public vs composed,7,composed,3098230320
+Compute (plugin),repaired public vs composed,7,public,3020581033
+Compute (plugin),repaired public vs composed,8,composed,3068824902
+Compute (plugin),repaired public vs composed,8,public,3009763424
