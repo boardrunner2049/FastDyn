@@ -315,3 +315,35 @@ Libbench,cost model experiment,11,public-only,1476790014
 Libbench,cost model experiment,12,O4,1577567821
 Libbench,cost model experiment,12,corrected,1572947957
 Libbench,cost model experiment,12,public-only,1471971021
+Compute (plugin),public file vs composite with routing disabled,1,o4,2889332040
+Compute (plugin),public file vs composite with routing disabled,1,public,2567331247
+Compute (plugin),public file vs composite with routing disabled,2,o4,2882200879
+Compute (plugin),public file vs composite with routing disabled,2,public,2569508010
+Compute (plugin),public file vs composite with routing disabled,3,o4,2879394132
+Compute (plugin),public file vs composite with routing disabled,3,public,2585759185
+Compute (plugin),public file vs composite with routing disabled,4,o4,2905988854
+Compute (plugin),public file vs composite with routing disabled,4,public,2583624385
+Compute (plugin),public file vs composite with routing disabled,5,o4,2942784951
+Compute (plugin),public file vs composite with routing disabled,5,public,2624675117
+Compute (plugin),public file vs composite with routing disabled,6,o4,2921789899
+Compute (plugin),public file vs composite with routing disabled,6,public,2589424857
+Compute (plugin),public file vs composite with routing disabled,7,o4,2935125526
+Compute (plugin),public file vs composite with routing disabled,7,public,2596232674
+Compute (plugin),public file vs composite with routing disabled,8,o4,2926078717
+Compute (plugin),public file vs composite with routing disabled,8,public,2601779685
+Compute (plugin),composite file routing on vs off,1,o4,2988991219
+Compute (plugin),composite file routing on vs off,1,routeoff,2909259027
+Compute (plugin),composite file routing on vs off,2,o4,2966776339
+Compute (plugin),composite file routing on vs off,2,routeoff,2925165686
+Compute (plugin),composite file routing on vs off,3,o4,2990574869
+Compute (plugin),composite file routing on vs off,3,routeoff,2914909272
+Compute (plugin),composite file routing on vs off,4,o4,3019806602
+Compute (plugin),composite file routing on vs off,4,routeoff,2923620364
+Compute (plugin),composite file routing on vs off,5,o4,2961850168
+Compute (plugin),composite file routing on vs off,5,routeoff,2901727671
+Compute (plugin),composite file routing on vs off,6,o4,2989330675
+Compute (plugin),composite file routing on vs off,6,routeoff,2925103710
+Compute (plugin),composite file routing on vs off,7,o4,3018144636
+Compute (plugin),composite file routing on vs off,7,routeoff,2971178772
+Compute (plugin),composite file routing on vs off,8,o4,2974386457
+Compute (plugin),composite file routing on vs off,8,routeoff,2924491958
