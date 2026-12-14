@@ -8,6 +8,7 @@ from pathlib import Path
 import shlex
 import socket
 import subprocess
+import sys
 import threading
 
 import pytest
@@ -264,3 +265,88 @@ def test_native_statistics_abi_and_observation(native_library, tmp_path):
     finally:
         library.fastdyn_tempo_free(instance[0])
         peer.close()
+
+
+@pytest.mark.parametrize('failure', [None, 'old', 'overshoot'])
+def test_owned_guest_configuration_lifetime(native_library, tmp_path, monkeypatch, failure):
+    from tempo.config import from_dict, ConfigError
+    from tempo.errors import TempoError
+    import fastdyn.tempo_guest
+    peers = []
+    class Guest:
+        def __init__(self, machine, base, timeout, logs, work_root=None):
+            case = machine['Machine'].get('test_case', 'normal')
+            self.peer = Peer(tmp_path / f'owned-{len(peers)}.sock', case)
+            self.socket = Path(self.peer.path)
+            self.closed = False
+            peers.append(self)
+        def close(self):
+            assert not self.closed
+            self.closed = True
+            self.peer.close()
+    monkeypatch.setattr(fastdyn.tempo_guest, 'ManagedGuest', Guest)
+    raw = {'runtime': {'end_time': '1ms', 'plugins': ['fastdyn.tempo']},
+           'regions': [{'execution': 'event'}],
+           'coordination': {'mode': 'conservative', 'window': '0.5ms'},
+           'participants': [dict(name=f'guest{i}', type='fastdyn', library=str(native_library),
+                                 launch={'machine': {'Machine': {'test_case': failure if i==1 and failure else 'normal'}}})
+                            for i in range(3)]}
+    with from_dict(raw) as sim:
+        if failure:
+            with pytest.raises((ConfigError, TempoError)): sim.run()
+        else:
+            sim.run()
+            assert sim.finished and sim.now == 1000000
+        assert peers and all(p.closed for p in peers)
+    assert all(p.closed for p in peers)
+
+
+def test_managed_guest_process_and_files(tmp_path, monkeypatch):
+    import fastdyn.tempo_guest as module
+    original = subprocess.Popen
+    processes = []
+    def start(command, **kwargs):
+        # Real owned process and Unix endpoint, independent of QEMU availability.
+        code = ('import socket,sys; s=socket.socket(socket.AF_UNIX); '
+                's.bind(sys.argv[1]); s.listen(); sys.stdin.buffer.read(); s.close()')
+        process = original([sys.executable, '-c', code, str(Path(command[-1])/'qmp.sock')], **kwargs)
+        processes.append(process)
+        return process
+    monkeypatch.setattr(module.subprocess, 'Popen', start)
+    guest = module.ManagedGuest({'Machine': {}}, tmp_path, 2000)
+    assert guest.socket.exists()
+    guest.close()
+    guest.close()
+    assert processes[0].poll() is not None and not guest.work.exists()
+
+
+def test_managed_startup_exit_is_reaped(tmp_path, monkeypatch):
+    import fastdyn.tempo_guest as module
+    original = subprocess.Popen
+    processes, directories = [], []
+    def start(command, **kwargs):
+        directories.append(Path(command[-1]))
+        process = original([sys.executable, '-c', 'raise SystemExit(17)'], **kwargs)
+        processes.append(process)
+        return process
+    monkeypatch.setattr(module.subprocess, 'Popen', start)
+    with pytest.raises(RuntimeError, match='startup.*17'):
+        module.ManagedGuest({'Machine': {}}, tmp_path, 2000)
+    assert all(p.poll() is not None for p in processes)
+    assert all(not p.exists() for p in directories)
+
+
+def test_managed_startup_timeout_cleans_session(tmp_path, monkeypatch):
+    import fastdyn.tempo_guest as module
+    original = subprocess.Popen
+    processes, directories = [], []
+    def start(command, **kwargs):
+        directories.append(Path(command[-1]))
+        process = original([sys.executable, '-c', 'import sys; sys.stdin.buffer.read()'], **kwargs)
+        processes.append(process)
+        return process
+    monkeypatch.setattr(module.subprocess, 'Popen', start)
+    with pytest.raises(RuntimeError, match='startup timed out'):
+        module.ManagedGuest({'Machine': {}}, tmp_path, 50)
+    assert all(p.poll() is not None for p in processes)
+    assert all(not p.exists() for p in directories)

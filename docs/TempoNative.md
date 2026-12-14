@@ -293,3 +293,65 @@ excluded from those deltas. The deterministic peer fragments every frame into
 seven-byte writes and independently verifies native counts against its actual
 commands, frames and byte totals, including STOP-before-reply ordering. CFFI
 layout and repeated nonmutating observation are also tested.
+
+## Managed guests in a single Tempo configuration
+
+The setup plugin accepts `launch` as an alternative to attaching to `qmp_socket`:
+
+```toml
+[runtime]
+end_time = "6ms"
+plugins = ["fastdyn.tempo"]
+[[regions]]
+execution = "event"
+[coordination]
+mode = "conservative"
+window = "0.5ms"
+[[participants]]
+name = "controller{index}"
+count = 20
+type = "fastdyn"
+library = "/absolute/fastdyn-build/adapters/tempo/libfastdyn_tempo.so"
+[participants.launch]
+configuration = "controller-machine.toml"
+timeout_ms = 20000
+log_directory = "guest-logs"
+```
+
+Alternatively, embed the complete FastDyn configuration under
+`participants.launch.machine` (`Machine`, `CPU`, `Memory`, `Device`, etc.) in that
+same experiment file. `library` is optional when the adapter is installed on the
+loader path or `FASTDYN_TEMPO_LIB` is set. Reference paths resolve relative to
+the experiment; paths inside a machine file resolve relative to that file.
+Standard QEMU/firmware/plugin paths are made absolute before rendering a private
+configuration. Other FastDyn-relative paths use the machine source directory as
+working directory.
+
+Each managed instance uses public `run_config` in a separate process session,
+with private QMP socket and file-backed RAM. Monitor port and writable endpoint
+settings are overridden to avoid accidental cross-instance sharing. The guest
+must start paused with exact budget stopping; false settings fail setup. QMP
+handshake and every time request remain in the native adapter. Python handles
+only launch/readiness and process cleanup, not simulation steps.
+
+A completed run or failed execution shuts down owned guests automatically, while
+partial runs retain them. Context exit and partial initialization failure also
+stop/reap every successfully launched guest. Controller pipe EOF interrupts the
+private launcher group if the controller exits unexpectedly. Normal shutdown
+reaps QEMU through FastDyn's launch path; bounded fallback kills surviving helper
+processes. Temporary files are removed. `log_directory` optionally preserves
+uniquely named logs, rendered configuration and timing data. Attach-only
+`qmp_socket` instances retain their original ownership: the guest is not killed.
+
+This requires the Tempo setup lifecycle extension (`NativeInstance.shutdown`)
+and its pre-compilation `count` expansion. It adds no firmware input or snapshot
+capability: the existing source-only conservative restrictions still apply.
+The Tempo delivery's `integrations/fastdyn/fleet/fleet.toml` embeds a complete
+machine definition with 200 FMUs and 20 managed firmware instances. Its optional
+`verify.py` checks reached times, launcher/QEMU reaping and temporary file cleanup.
+
+Optional `launch.work_root` selects an existing scratch directory for private
+socket/RAM/work files. It defaults to the system temporary directory; a suitably
+sized tmpfs can avoid host disk contention for large fleets. This has no effect
+on modeled time or physical connection delay. Startup and QMP wall-clock timeouts
+remain separately configurable.
