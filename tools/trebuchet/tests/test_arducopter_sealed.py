@@ -127,6 +127,27 @@ def test_phase_environment_preserves_direct_bl(monkeypatch):
         assert os.environ["QEMU_SCOPT_SEALED_CONTEXT_PAGES"] == "1"
 
 
+@pytest.mark.parametrize("key", ["QEMU_SC_NEAR_HELPERS", "QEMU_SC_STABLE_PLUGIN_LAYOUT"])
+def test_phase_environment_keeps_requested_layout_across_capture_and_replay(monkeypatch, key):
+    monkeypatch.delenv(key, raising=False)
+    with training.instrument():
+        assert key not in os.environ
+    monkeypatch.setenv(key, "1")
+    monkeypatch.setenv("QEMU_SC_PROFILE", "previous.qprof")
+    with training.instrument(QEMU_SC_CAPTURE="cold.scm"):
+        assert os.environ[key] == "1"
+        assert "QEMU_SC_PROFILE" not in os.environ
+        with training.instrument(**{key: "0"}):
+            assert os.environ[key] == "0"
+            assert "QEMU_SC_CAPTURE" not in os.environ
+        assert os.environ[key] == "1"
+        assert os.environ["QEMU_SC_CAPTURE"] == "cold.scm"
+    with training.instrument(QEMU_SC_RESTORE_STATS="replay.json"):
+        assert os.environ[key] == "1"
+        assert "QEMU_SC_CAPTURE" not in os.environ
+    assert os.environ["QEMU_SC_PROFILE"] == "previous.qprof"
+
+
 def test_cli_requires_complete_input_and_preserves_default(tmp_path):
     parser = argparse.ArgumentParser()
     parser.set_defaults(immutable_firmware=True)

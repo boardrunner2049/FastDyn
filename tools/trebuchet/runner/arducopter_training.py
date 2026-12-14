@@ -80,11 +80,13 @@ def trained_helper_spec_env(receipt, requested=None):
 
 @contextmanager
 def instrument(*, clean_sealed_producer=False, **settings):
-    # A capture and an exact edge profile use different QEMU execution modes.
+    # Capture, profiling and replay modes are phase-specific. QEMU and plugin
+    # placement belong to the whole campaign, from cold capture through replay.
     saved = {k: v for k, v in os.environ.items() if k.startswith("QEMU_SC_") or
              (clean_sealed_producer and k.startswith("QEMU_SCOPT_SEALED_"))}
     for key in saved:
-        del os.environ[key]
+        if key not in ("QEMU_SC_NEAR_HELPERS", "QEMU_SC_STABLE_PLUGIN_LAYOUT"):
+            del os.environ[key]
     os.environ.update({k: str(v) for k, v in settings.items()})
     try:
         yield

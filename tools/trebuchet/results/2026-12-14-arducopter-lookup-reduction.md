@@ -21,3 +21,11 @@ The final candidate retains all 12 private regions and all 24 accepted helper in
 The recorded hits measure how often the old path ran during training. Actual retired lookups depend on whether QEMU installs and retains each link during replay. The candidate has a separate per-task throughput comparison against ordinary warm and default O4. Until that comparison completes, the default stays unchanged.
 
 The guest SHA-256 starts with `d40074bccdea`, the QEMU SHA-256 with `5829863d744b` and the training snapshot ID with `1075ce2b5504`. The O4 candidate adds only `--chain-multi-bl` to the IRQ-safe default. Its cache SHA-256 is `513ef9cd3c89071827d8969607b567826e634cf01033017f6990789f97dc3eca`.
+
+## Preserving helper and plugin placement in the mission runner
+
+The ArduCopter runner cleared all `QEMU_SC_*` environment variables between phases. This inadvertently discarded two campaign settings, `QEMU_SC_NEAR_HELPERS=1` and `QEMU_SC_STABLE_PLUGIN_LAYOUT=1`. A direct five-byte x86 call needs its target within signed 32-bit displacement range. Clearing the first setting placed the cache far outside that range. It prevented a fair evaluation of offline rewriting from a pooled helper call to a direct call.
+
+On the same Cortex-M4 QEMU executable (`f67f6ae24511`), the original ordinary cold capture put the cache at `0x7fff70000000`. Neither setting appeared in the QEMU child. Preserving the settings placed the new cache at `0x555565600000`. The child had both settings enabled, and its mapping agreed with the capture header. The distance from the start of the arena to `helper_lookup_tb_ptr` was **266,107,216 bytes**, within reach for a direct call at the start of the arena. Individual call sites still require a displacement check by the offline writer.
+
+Both ordinary warm and O4 now inherit the requested placement through capture, profiling and replay. Each phase still scopes its own diagnostic options. The change adds no guest execution overhead. These address checks establish eligibility for the new experiment. They do not quantify task throughput. [QEMU placement option](2026-12-03-near-helper-cache.md) · [Plugin layout option](2026-12-03-supercache-plugin-layout.md)
