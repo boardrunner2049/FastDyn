@@ -134,11 +134,11 @@ class Peer:
         assert not self.thread.is_alive()
 
 
-@pytest.mark.parametrize("case", ["normal", "stop_first", "early", "retarget"])
+@pytest.mark.parametrize("case", ["normal", "stop_first", "early", "retarget", "budget"])
 def test_native_progress(native_probe, tmp_path, case):
     peer = Peer(tmp_path / "qmp.sock", case)
     try:
-        mode = case if case in ("early", "retarget") else "runtime"
+        mode = case if case in ("early", "retarget", "budget") else "runtime"
         result = subprocess.run([str(native_probe), mode, peer.path],
                                 text=True, capture_output=True, timeout=15)
         assert result.returncode == 0, result.stderr
@@ -149,6 +149,10 @@ def test_native_progress(native_probe, tmp_path, case):
             assert "early_ns=300000" in result.stdout
         elif case == "early":
             assert "reached_ns=300000" in result.stdout
+        elif case == "budget":
+            assert result.stdout.count("reached_ns=") == 12
+            assert "reached_ns=6000000" in result.stdout
+            assert "run_wall_seconds=" in result.stdout
         else:
             assert "grants=12" in result.stdout
     finally:

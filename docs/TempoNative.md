@@ -259,3 +259,14 @@ passed 369 tests with 21 skips. The live configuration run recorded all twelve
 exact deadlines, saved 36 V2 diagnostic records and left no running guest group.
 The plugin requires the Tempo branch exposing `tempo.native`; older Python
 control planes fail the explicit plugin import instead of substituting a loop.
+
+## Repeated native timing probe
+
+`fastdyn_tempo_probe budget QMP_SOCKET` performs the same twelve 500000 ns
+absolute grants directly through FastDyn's native budget client. `runtime`
+performs them through Tempo with diagnostic observations. Both print monotonic
+`run_wall_seconds` after initialization, and validate every observed reached
+time. Run each with a fresh paused guest using `smoke.py --mode budget` or
+`--mode runtime`; all repeated control stays in C. This comparison includes
+QMP round trips and exact-stop overhead in both modes, excludes guest startup,
+and does not establish a general simulator throughput improvement.

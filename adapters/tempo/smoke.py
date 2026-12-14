@@ -30,7 +30,7 @@ def main() -> None:
     parser.add_argument("--probe", type=Path)
     parser.add_argument("--tempo-config", type=Path)
     parser.add_argument("--work-dir", type=Path, required=True)
-    parser.add_argument("--mode", choices=("runtime", "retarget", "configuration"), default="runtime")
+    parser.add_argument("--mode", choices=("runtime", "retarget", "configuration", "budget"), default="runtime")
     args = parser.parse_args()
     if args.mode == "configuration" and args.tempo_config is None:
         parser.error("configuration mode requires --tempo-config")

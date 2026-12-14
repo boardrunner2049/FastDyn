@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 /* Native integration probe. Timing constants are test cases, not user settings. */
 #include "fastdyn/tempo.h"
 #include "fastdyn/budget_client.h"
@@ -5,9 +6,34 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <tempo/tempo.h>
 
+static double wall_seconds(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
+}
+static int probe_budget(const char *socket_path) {
+    FastdynBudgetClient *client = NULL;
+    FastdynBudgetState state = {0};
+    char error[512];
+    int rc = fastdyn_budget_open(socket_path, 10000, &client, error, sizeof(error));
+    if (rc < 0) { fprintf(stderr, "%s\n", error); return 1; }
+    double started = wall_seconds();
+    for (unsigned tick = 1; !rc && tick <= 12; tick++) {
+        rc = fastdyn_budget_grant(client, tick * 500000);
+        if (!rc) rc = fastdyn_budget_wait(client, &state);
+        if (!rc && state.current_ns != tick * 500000) rc = FASTDYN_BUDGET_CONTRACT;
+        if (!rc) printf("grant_ns=%u reached_ns=%llu\n", tick * 500000,
+                        (unsigned long long)state.current_ns);
+    }
+    printf("run_wall_seconds=%.9f\n", wall_seconds() - started);
+    if (rc < 0) fprintf(stderr, "budget: %s (%d)\n", fastdyn_budget_error(client), rc);
+    fastdyn_budget_close(client);
+    return rc < 0;
+}
 static int probe_retarget(const char *socket_path) {
     FastdynBudgetClient *client = NULL;
     FastdynBudgetState state = {0};
@@ -135,7 +161,9 @@ static int probe_runtime(const char *socket_path, bool early_fixture) {
     tempo_conservative_config_t policy = {TEMPO_V2_INIT(tempo_conservative_config_t),
         .window = 500000, .stall_limit = 100};
     PROBE_TRY(tempo_runtime_start(runtime, tempo_conservative_policy(), &policy));
+    double started = wall_seconds();
     PROBE_TRY(tempo_runtime_run(runtime));
+    printf("run_wall_seconds=%.9f\n", wall_seconds() - started);
     if (rc != TEMPO_COMPLETE) {
         rc = TEMPO_ERR_STATE;
         goto done;
@@ -182,10 +210,11 @@ done:
     return rc < 0;
 }
 int main(int argc, char **argv) {
-    if (argc != 3 || (strcmp(argv[1], "runtime") && strcmp(argv[1], "retarget") && strcmp(argv[1], "early"))) {
-        fprintf(stderr, "usage: %s runtime|retarget|early QMP_SOCKET\n", argv[0]);
+    if (argc != 3 || (strcmp(argv[1], "runtime") && strcmp(argv[1], "retarget") && strcmp(argv[1], "early") && strcmp(argv[1], "budget"))) {
+        fprintf(stderr, "usage: %s runtime|retarget|early|budget QMP_SOCKET\n", argv[0]);
         return 2;
     }
+    if (!strcmp(argv[1], "budget")) return probe_budget(argv[2]);
     return !strcmp(argv[1], "retarget") ? probe_retarget(argv[2]) :
         probe_runtime(argv[2], !strcmp(argv[1], "early"));
 }
