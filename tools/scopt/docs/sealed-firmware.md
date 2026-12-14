@@ -8,11 +8,23 @@ as exhaustive fallback coverage.
 
 Use `--icount` during coverage preparation and `QEMU_SC_SEALED=icount` for firmware that uses instruction counting. This mode retains IRQ polling, instruction debits and precise in-TB guest-state recovery. ArduCopter's `--sealed-icount` training option layers its hot O4-IRQ / four-partition WHOPR translations over the verified firmware coverage. [ArduCopter preparation and replay](../../trebuchet/firmware/arducopter/README.md#qualify-sealed-icount-with-scopt-o4)
 
+Both sealed modes reserve a flat array across the firmware span (up to 512 MiB).
+The guest PC offset indexes one slot. A PC with one captured execution context
+selects its record directly. When a PC has several contexts, the loader builds
+a radix index over the ARM translation flags, compilation flags, context base
+and physical code address. Dispatch follows at most 48 four-bit branches per
+context lookup and checks the full key. Holes and uncaptured contexts fail
+closed. Dispatch never scans TBs or probes hash buckets to select a record.
+
+Each exact context has a preferred ordinary TB and, when captured, a separate
+one-instruction TB. Sealed icount first checks the exact deadline key. An
+ordinary positive instruction limit can also use the singleton from the
+matching unbounded context. Invalidation and cache flush update these choices
+before the next dispatch.
+
 ## Legacy replay with `QEMU_SC_SEALED=1`
 
-The loader uses an exact-PC direct index.  A missing translation key is fatal;
-sealed replay never compiles a replacement TB or appends to the cache.  It
-omits the guest-byte hash check and QEMU in-TB fault-recovery contract while
+Legacy replay omits the guest-byte hash check and QEMU in-TB fault-recovery contract while
 retaining the normal per-TB interrupt poll by default.  The producer encodes
 `can_do_io=true` in captured multi-instruction TBs, so replay does not mutate
 every executable page and an access that required rewind is not recoverable.

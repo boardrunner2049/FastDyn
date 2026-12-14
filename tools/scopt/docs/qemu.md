@@ -32,8 +32,9 @@ use canonical v7.
 
 The `treb-wip` runtime also supports `QEMU_SC_SEALED=1` for a verified
 whole-firmware cache.  Production uses `QEMU_SCOPT_SEALED_RANGES` and
-`QEMU_SCOPT_SEALED_TRACE`; replay uses a direct exact-PC index and fails on a
-missing key instead of invoking the JIT.  This opt-in contract removes guest
+`QEMU_SCOPT_SEALED_TRACE`. Replay indexes the guest PC directly and uses a
+bounded radix lookup when the PC has multiple execution contexts. A missing
+key stops execution.  This opt-in contract removes guest
 hash validation and in-QEMU fault recovery.  It retains per-TB interrupt polls
 by default; `QEMU_SC_SEALED_SKIP_IRQ=1` is a separate unsafe opt-out.  Full
 commands and limitations are in [`sealed-firmware.md`](sealed-firmware.md).
