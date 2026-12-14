@@ -1639,7 +1639,7 @@ static int core_parse_arguments(int argc, char ** argv) {
     filename = utils_get_arg("exact_budget_stop", argc, argv);
     if (!arg_is_disabled(filename) &&
         (strcasecmp(filename, "true") == 0 || strcmp(filename, "1") == 0)) {
-        // qemu_plugin_set_budget_exact_stop(true);
+        qemu_plugin_set_budget_exact_stop(true);
     }
 
 	return 0;

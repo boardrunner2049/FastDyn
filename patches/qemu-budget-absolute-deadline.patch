@@ -1,0 +1,81 @@
+diff --git a/qapi/qom.json b/qapi/qom.json
+index 9d91205..9334ee7 100644
+--- a/qapi/qom.json
++++ b/qapi/qom.json
+@@ -77,8 +77,8 @@
+ ##
+ # @Budget:
+ #
+-# @totalbudget: cumulative virtual-time deadline, in nanoseconds, that the
+-#     guest has been granted since startup.
++# @totalbudget: current virtual-time deadline in nanoseconds. run-for adds
++#     to this deadline; run-until replaces it while the guest is paused.
+ #
+ # @currenttime: the guest's virtual time, in nanoseconds, at the moment this
+ #     command returned.  `run-for` is asynchronous: it grants budget, resumes
+@@ -166,6 +166,25 @@
+   'returns': 'Budget',
+   'allow-preconfig': true }
+ 
++##
++# @run-until:
++#
++# Replace the outstanding virtual-time budget with an absolute deadline and
++# resume a paused or prelaunch guest. Unlike run-for, an unused old budget is
++# discarded. A running guest, a non-future deadline, or a value outside the
++# signed virtual-clock range is rejected without changing the old deadline.
++#
++# @deadline: Absolute virtual time in nanoseconds, greater than currenttime.
++#
++# Returns: The installed budget and observed current virtual time. Completion
++#     remains asynchronous: wait for STOP, then query-budget.
++#
++# Since: 1.2
++##
++{ 'command': 'run-until',
++  'data': { 'deadline': 'uint64' },
++  'returns': 'Budget' }
++
+ ##
+ # @qom-get:
+ #
+diff --git a/qom/qom-qmp-cmds.c b/qom/qom-qmp-cmds.c
+index f4b9885..34fec65 100644
+--- a/qom/qom-qmp-cmds.c
++++ b/qom/qom-qmp-cmds.c
+@@ -178,6 +178,35 @@ Budget *qmp_set_budget_mode(bool exact, Error **errp) {
+ 	return qmp_query_budget(errp);
+ }
+ 
++Budget *qmp_run_until(uint64_t deadline, Error **errp)
++{
++    uint64_t now;
++
++    /* QMP runs on the main loop with BQL. Requiring a paused guest makes
++     * replacement atomic with respect to instruction progress and old timers. */
++    if (!runstate_check(RUN_STATE_PAUSED) &&
++        !runstate_check(RUN_STATE_PRELAUNCH)) {
++        error_setg(errp, "run-until requires a paused or prelaunch guest");
++        return NULL;
++    }
++    budget_system_ensure_init();
++    qemu_mutex_lock(&bc_tcb.lock);
++    now = budget_current_time_ns();
++    if (deadline <= now || deadline > INT64_MAX) {
++        qemu_mutex_unlock(&bc_tcb.lock);
++        error_setg(errp, "run-until deadline must be future signed virtual time");
++        return NULL;
++    }
++    timer_del(&bc_tcb.budget_timer);
++    bc_tcb.total_budget = deadline;
++    bc_tcb.vm_old_state = RUN_STATE_RUNNING;
++    /* Arm before resuming: no instruction may execute against the old timer. */
++    timer_mod_ns(&bc_tcb.budget_timer, deadline);
++    qemu_mutex_unlock(&bc_tcb.lock);
++    vm_resume(RUN_STATE_RUNNING);
++    return qmp_query_budget(errp);
++}
++
+ ObjectPropertyInfoList *qmp_qom_list(const char *path, Error **errp)
+ {
+     Object *obj;
