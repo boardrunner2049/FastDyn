@@ -240,7 +240,9 @@ scopt deploy --selection "$RUN/selection/selection.json" -c "$CONFIG" \
     --qemu "$QEMU" --run-dir "$RUN/deployment"
 ```
 
-For an existing artifact, `scopt select-warm "$SNAPSHOT" "$CANDIDATE" --cases cases.json --out "$RUN/selection" --qemu "$QEMU" --pairs 24` performs the same comparison. Run inside the intended runtime and RAM configuration. Specify each workload’s inputs and an expected normalized guest transcript from a separate reference run. Paths in the following example are relative to the cases file.
+For an existing artifact, `scopt select-warm "$SNAPSHOT" "$CANDIDATE" --cases cases.json --out "$RUN/selection" --qemu "$QEMU" --pairs 24` performs the same comparison. Run inside the intended runtime and RAM configuration. Specify each workload’s inputs and an expected normalized guest transcript from a separate reference run.
+
+Each published cache replays with the TCG helper specialization mode recorded in its sidecar. This allows an ordinary warm capture and a candidate with specialized helpers to use the same catalog-equipped QEMU executable. Paths in the following example are relative to the cases file.
 
 ```json
 {

@@ -114,6 +114,12 @@ The throughput endpoint is completed callbacks per active host second at a fixed
 | Dec 13 | Cortex-M3 hflags specialization and O4-r8 on Packet | The original catalog retained all 99 scalar variants. Its 100-entry counterpart gained **1.37% [0.62%, 1.47%]** on r7. Combining the model and r8 gained **1.77% [1.41%, 2.13%]** over the original r7 control in 300 verified guest windows. At fixed native placement the model body gained **0.81% [0.70%, 1.19%]** over the generic helper. [Builds, controls and dynamic coverage](2026-12-13-packet-helper-throughput.md) |
 | Dec 13 | Cortex-M3 hflags specialization on Kernbench | Adding the model helper to the full O4-r8 catalog gained **3.86% [3.70%, 3.95%]**. Holding the executable and all 102 call-site positions fixed gave **2.43% [2.34%, 2.56%]**. All 216 guest windows matched stock output. The training workload called this rebuild about 3.02 million times. [Timings and call-site evidence](2026-12-13-packet-helper-throughput.md#kernbench-and-libbench) |
 
+## Ordinary warm cache comparison
+
+| Date | Experiment | Result |
+|---|---|---|
+| Dec 14 | Compare published scopt O4 with separately trained ordinary warm caches on one QEMU build | Throughput increased **23.83% on Packet**, **23.14% on Kernbench** and **49.22% on Libbench**. The unchanged sealed compiler input isolated offline gains of **18.72%** on Packet and **39.94%** on Libbench. On Libbench, routing through nine private WHOPR regions cost **6.33%** against the public TB paths in the same O4 cache. [Measurements and paired controls](2026-12-14-warm-cache-throughput.md) |
+
 ### Earlier campaigns
 
 | Campaign | What was tried and measured |

@@ -143,6 +143,8 @@ def main():
     p.add_argument('--stock-qemu', required=True, type=Path, help='stock qemu-system-arm executable')
     p.add_argument('--input', action='append', type=Path, required=True)
     p.add_argument('--arm', action='append', required=True, metavar='NAME=CACHE', help='first arm is the baseline')
+    p.add_argument('--ordinary-warm', metavar='NAME',
+                   help='replay this separately trained ordinary cache with default FastDyn settings')
     p.add_argument('--cpu', required=True, type=int)
     p.add_argument('--blocks', type=int, default=12)
     p.add_argument('--seed', type=int, default=20261212)
@@ -155,6 +157,8 @@ def main():
             p.error(f'invalid or repeated arm name in {spec!r}')
         arms[name] = Path(path).resolve(strict=True)
     inputs = [path.resolve(strict=True) for path in args.input]
+    if args.ordinary_warm is not None and args.ordinary_warm not in arms:
+        p.error('--ordinary-warm must name a supplied arm')
     if len(set(inputs)) != len(inputs) or len(arms) < 2 or args.blocks < 2:
         p.error('supply distinct inputs, at least two arms and at least two paired blocks')
     os.sched_setaffinity(0, {args.cpu})
@@ -177,6 +181,11 @@ def main():
                 or digest(launch.firmware) != digest(default.firmware)):
             p.error(f'{name} launch differs in firmware bytes, machine settings or environment')
         launches[name] = launch
+    if args.ordinary_warm is not None:
+        # A cache comparison isolates the optimizer on a single emulator build.
+        runtimes = {digest((launch.cwd / launch.argv[0]).resolve()) for launch in launches.values()}
+        if len(runtimes) != 1:
+            p.error('--ordinary-warm requires the same QEMU executable on all arms')
     def identity(launch):
         return dict(launch_sha256=digest(launch.path), runtime_sha256=digest((launch.cwd / launch.argv[0]).resolve()))
     design = dict(cpu=args.cpu, sibling_cpus=sorted(siblings), seed=args.seed, blocks=args.blocks,
@@ -184,6 +193,7 @@ def main():
                   inputs={str(i): digest(i) for i in inputs},
                   arms={arm: dict(cache=str(cache), sha256=digest(cache), launch=str(launches[arm].path),
                                   **identity(launches[arm])) for arm, cache in arms.items()})
+    design['ordinary_warm'] = args.ordinary_warm
     save(out / 'design.json', design)
     refs = {}
     for path in inputs:
@@ -203,15 +213,27 @@ def main():
         launch = launches[arm]
         argv = launch.argv.copy()
         argv[launch.loader] = f'loader,file={path},addr={INPUT_ADDRESS:#x},force-raw=on'
-        run_env = launch.env if stats is None else dict(launch.env, QEMU_SC_V7_STATS=str(stats))
+        ordinary = arm == args.ordinary_warm
+        run_env = launch.env.copy()
+        if ordinary:
+            for key in ('QEMU_SC_SEALED', 'QEMU_SC_TRUSTED', 'QEMU_SC_IMMUTABLE_FIRMWARE'):
+                run_env.pop(key, None)
+            run_env['QEMU_TCG_HELPER_SPECIALIZE'] = 'off'
+        elif args.ordinary_warm is not None:
+            run_env['QEMU_SC_IMMUTABLE_FIRMWARE'] = '1'
+        if stats is not None:
+            run_env['QEMU_SC_RESTORE_STATS' if ordinary else 'QEMU_SC_V7_STATS'] = str(stats)
         start = time.monotonic_ns()
         ticks0, busy0 = sibling_ticks(siblings)
         elapsed, _ = run(argv, launch.cwd, run_env, refs[path])
         ticks1, busy1 = sibling_ticks(siblings)
         if stats is not None:
             counters = json.loads(stats.read_bytes())
-            if not (counters['loaded'] and counters['sc6_composed'] and counters['user_trusted_input']
-                    and counters['regions_loaded'] > 0 and counters['region_entries'] > 0):
+            if ordinary:
+                if counters['records_validated'] <= 0:
+                    raise ValueError(f'ordinary warm cache failed to restore: {stats}')
+            elif not (counters['loaded'] and counters['sc6_composed'] and counters['user_trusted_input']
+                      and counters['regions_loaded'] > 0 and counters['region_entries'] > 0):
                 raise ValueError(f'full-O4 activation failed: {stats}')
         return dict(guest_ns=elapsed, process_start_monotonic_ns=start,
                     process_end_monotonic_ns=time.monotonic_ns(),
@@ -219,7 +241,8 @@ def main():
 
     for arm in arms:
         for i, path in enumerate(inputs):
-            trial(arm, path, out / f'{arm}-{i}.v7.json')
+            kind = 'restore' if arm == args.ordinary_warm else 'v7'
+            trial(arm, path, out / f'{arm}-{i}.{kind}.json')
     rng = random.Random(args.seed)
     rows = []
     for block, arm_order in enumerate(orders(arms, args.blocks, rng)):

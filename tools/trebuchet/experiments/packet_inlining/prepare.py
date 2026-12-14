@@ -25,6 +25,8 @@ def main():
     parser.add_argument('--elf', type=Path, required=True)
     parser.add_argument('--qemu', type=Path, required=True)
     parser.add_argument('--train', type=Path, nargs='+', required=True)
+    parser.add_argument('--ordinary-warm', action='store_true',
+                        help='also train ordinary.sc on the same firmware with default FastDyn settings')
     parser.add_argument('--out', type=Path, required=True, help='new output directory')
     args = parser.parse_args()
     qemu = args.qemu.resolve(strict=True)
@@ -44,8 +46,16 @@ def main():
             '-monitor', 'none', '-serial', 'none', '-semihosting', '-accel',
             f'tcg,thread=single,tb-size=32,supercache={cache}', '-device', '']
 
-    def command(path):
-        return [*argv[:-1], f'loader,file={path},addr={INPUT_ADDRESS:#x},force-raw=on']
+    def command(path, *, target=cache):
+        cmd = [*argv[:-1], f'loader,file={path},addr={INPUT_ADDRESS:#x},force-raw=on']
+        accel = cmd.index('-accel') + 1
+        cmd[accel] = cmd[accel].split(',supercache=')[0] + f',supercache={target}'
+        return cmd
+
+    if args.ordinary_warm:
+        ordinary = out / 'ordinary.sc'
+        for path in inputs:
+            run(command(path, target=ordinary), out, dict(base_env, QEMU_TCG_HELPER_SPECIALIZE='off'))
 
     run(command(inputs[0]), out, dict(base_env, QEMU_SC_CAPTURE=str(scm), QEMU_SCOPT_SEALED_TRACE=str(trace),
                                       QEMU_SCOPT_SEALED_RANGES=range_argument(executable_ranges(elf))))

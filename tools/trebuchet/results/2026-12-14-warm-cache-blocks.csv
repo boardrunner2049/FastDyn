@@ -1,0 +1,177 @@
+workload,comparison,block,arm,three_input_active_ns
+Packet,"ordinary warm, O4",1,O4,3342967959
+Packet,"ordinary warm, O4",1,ordinary warm,4116526092
+Packet,"ordinary warm, O4",2,O4,3414948578
+Packet,"ordinary warm, O4",2,ordinary warm,4236043221
+Packet,"ordinary warm, O4",3,O4,3475163200
+Packet,"ordinary warm, O4",3,ordinary warm,4658777152
+Packet,"ordinary warm, O4",4,O4,3296823747
+Packet,"ordinary warm, O4",4,ordinary warm,4101340570
+Packet,"ordinary warm, O4",5,O4,3348213642
+Packet,"ordinary warm, O4",5,ordinary warm,4088770373
+Packet,"ordinary warm, O4",6,O4,3313759031
+Packet,"ordinary warm, O4",6,ordinary warm,4098559346
+Packet,"ordinary warm, O4",7,O4,3314579952
+Packet,"ordinary warm, O4",7,ordinary warm,4105328547
+Packet,"ordinary warm, O4",8,O4,3366797684
+Packet,"ordinary warm, O4",8,ordinary warm,4167239023
+Packet,"ordinary warm, O4",9,O4,3392686964
+Packet,"ordinary warm, O4",9,ordinary warm,4203950029
+Packet,"ordinary warm, O4",10,O4,3370321858
+Packet,"ordinary warm, O4",10,ordinary warm,4172730980
+Kernbench,"ordinary warm, O4",1,O4,3036231257
+Kernbench,"ordinary warm, O4",1,ordinary warm,3739043462
+Kernbench,"ordinary warm, O4",2,O4,3043205834
+Kernbench,"ordinary warm, O4",2,ordinary warm,3891493088
+Kernbench,"ordinary warm, O4",3,O4,3000937600
+Kernbench,"ordinary warm, O4",3,ordinary warm,3691910621
+Kernbench,"ordinary warm, O4",4,O4,2976976759
+Kernbench,"ordinary warm, O4",4,ordinary warm,3683431171
+Kernbench,"ordinary warm, O4",5,O4,2993997584
+Kernbench,"ordinary warm, O4",5,ordinary warm,3689569615
+Kernbench,"ordinary warm, O4",6,O4,3021485068
+Kernbench,"ordinary warm, O4",6,ordinary warm,3702851963
+Kernbench,"ordinary warm, O4",7,O4,3048659353
+Kernbench,"ordinary warm, O4",7,ordinary warm,3696872265
+Kernbench,"ordinary warm, O4",8,O4,3040321128
+Kernbench,"ordinary warm, O4",8,ordinary warm,3710446598
+Kernbench,"ordinary warm, O4",9,O4,3043312728
+Kernbench,"ordinary warm, O4",9,ordinary warm,3747233088
+Kernbench,"ordinary warm, O4",10,O4,3043337327
+Kernbench,"ordinary warm, O4",10,ordinary warm,3695110851
+Kernbench,"ordinary warm, O4",11,O4,2959421819
+Kernbench,"ordinary warm, O4",11,ordinary warm,3677729877
+Kernbench,"ordinary warm, O4",12,O4,2939603082
+Kernbench,"ordinary warm, O4",12,ordinary warm,3680242504
+Packet,"sealed source, O4",1,O4,3430647528
+Packet,"sealed source, O4",1,sealed source,4006200777
+Packet,"sealed source, O4",2,O4,3369239785
+Packet,"sealed source, O4",2,sealed source,3988953744
+Packet,"sealed source, O4",3,O4,3404690862
+Packet,"sealed source, O4",3,sealed source,4022110674
+Packet,"sealed source, O4",4,O4,3337233025
+Packet,"sealed source, O4",4,sealed source,3973618037
+Packet,"sealed source, O4",5,O4,3345309970
+Packet,"sealed source, O4",5,sealed source,3983647612
+Packet,"sealed source, O4",6,O4,3325683137
+Packet,"sealed source, O4",6,sealed source,3944740561
+Packet,"sealed source, O4",7,O4,3311400524
+Packet,"sealed source, O4",7,sealed source,3933771901
+Packet,"sealed source, O4",8,O4,3302400633
+Packet,"sealed source, O4",8,sealed source,3920042861
+Packet,"sealed source, O4",9,O4,3308696255
+Packet,"sealed source, O4",9,sealed source,3928767164
+Packet,"sealed source, O4",10,O4,3324351043
+Packet,"sealed source, O4",10,sealed source,3983412228
+Packet,"sealed source, O4",11,O4,3302224851
+Packet,"sealed source, O4",11,sealed source,4024739664
+Packet,"sealed source, O4",12,O4,3327146712
+Packet,"sealed source, O4",12,sealed source,3934154901
+Libbench,"ordinary immutable, sealed source, O4",1,O4,1575932646
+Libbench,"ordinary immutable, sealed source, O4",1,ordinary immutable,2372612132
+Libbench,"ordinary immutable, sealed source, O4",1,sealed source,2204067339
+Libbench,"ordinary immutable, sealed source, O4",2,O4,1580254616
+Libbench,"ordinary immutable, sealed source, O4",2,ordinary immutable,2376202693
+Libbench,"ordinary immutable, sealed source, O4",2,sealed source,2227476693
+Libbench,"ordinary immutable, sealed source, O4",3,O4,1597299414
+Libbench,"ordinary immutable, sealed source, O4",3,ordinary immutable,2396690905
+Libbench,"ordinary immutable, sealed source, O4",3,sealed source,2224976107
+Libbench,"ordinary immutable, sealed source, O4",4,O4,1581205442
+Libbench,"ordinary immutable, sealed source, O4",4,ordinary immutable,2373779594
+Libbench,"ordinary immutable, sealed source, O4",4,sealed source,2225468644
+Libbench,"ordinary immutable, sealed source, O4",5,O4,1576901864
+Libbench,"ordinary immutable, sealed source, O4",5,ordinary immutable,2384357960
+Libbench,"ordinary immutable, sealed source, O4",5,sealed source,2233115838
+Libbench,"ordinary immutable, sealed source, O4",6,O4,1727775945
+Libbench,"ordinary immutable, sealed source, O4",6,ordinary immutable,2963375498
+Libbench,"ordinary immutable, sealed source, O4",6,sealed source,2924890060
+Libbench,"ordinary immutable, sealed source, O4",7,O4,2005870000
+Libbench,"ordinary immutable, sealed source, O4",7,ordinary immutable,2756334766
+Libbench,"ordinary immutable, sealed source, O4",7,sealed source,2358288036
+Libbench,"ordinary immutable, sealed source, O4",8,O4,1767513554
+Libbench,"ordinary immutable, sealed source, O4",8,ordinary immutable,2525948172
+Libbench,"ordinary immutable, sealed source, O4",8,sealed source,2488143911
+Libbench,"ordinary immutable, sealed source, O4",9,O4,1705672784
+Libbench,"ordinary immutable, sealed source, O4",9,ordinary immutable,2513303119
+Libbench,"ordinary immutable, sealed source, O4",9,sealed source,2360793537
+Libbench,"ordinary immutable, sealed source, O4",10,O4,1606589176
+Libbench,"ordinary immutable, sealed source, O4",10,ordinary immutable,2389447130
+Libbench,"ordinary immutable, sealed source, O4",10,sealed source,2212395115
+Libbench,"ordinary immutable, sealed source, O4",11,O4,1565688777
+Libbench,"ordinary immutable, sealed source, O4",11,ordinary immutable,2347037443
+Libbench,"ordinary immutable, sealed source, O4",11,sealed source,2192401194
+Libbench,"ordinary immutable, sealed source, O4",12,O4,1565143535
+Libbench,"ordinary immutable, sealed source, O4",12,ordinary immutable,2377924431
+Libbench,"ordinary immutable, sealed source, O4",12,sealed source,2188252483
+Libbench,private region routing,1,O4,1589656949
+Libbench,private region routing,1,O4 with public TBs,1556594225
+Libbench,private region routing,1,sealed source,2269785671
+Libbench,private region routing,2,O4,1604861757
+Libbench,private region routing,2,O4 with public TBs,1496265195
+Libbench,private region routing,2,sealed source,2244094864
+Libbench,private region routing,3,O4,1588555509
+Libbench,private region routing,3,O4 with public TBs,1573761400
+Libbench,private region routing,3,sealed source,2222412753
+Libbench,private region routing,4,O4,1575687713
+Libbench,private region routing,4,O4 with public TBs,1515984171
+Libbench,private region routing,4,sealed source,2256028695
+Libbench,private region routing,5,O4,1608523384
+Libbench,private region routing,5,O4 with public TBs,1494403225
+Libbench,private region routing,5,sealed source,2234801427
+Libbench,private region routing,6,O4,1616946530
+Libbench,private region routing,6,O4 with public TBs,1496930332
+Libbench,private region routing,6,sealed source,2254498181
+Libbench,private region routing,7,O4,1641443553
+Libbench,private region routing,7,O4 with public TBs,1592812628
+Libbench,private region routing,7,sealed source,2379316934
+Libbench,private region routing,8,O4,1611494057
+Libbench,private region routing,8,O4 with public TBs,1496207598
+Libbench,private region routing,8,sealed source,2246500670
+Libbench,private region routing,9,O4,1599621555
+Libbench,private region routing,9,O4 with public TBs,1503503842
+Libbench,private region routing,9,sealed source,2243374229
+Libbench,private region routing,10,O4,1608252808
+Libbench,private region routing,10,O4 with public TBs,1499848169
+Libbench,private region routing,10,sealed source,2234053960
+Libbench,private region routing,11,O4,1596368393
+Libbench,private region routing,11,O4 with public TBs,1499631815
+Libbench,private region routing,11,sealed source,2233909282
+Libbench,private region routing,12,O4,1617104673
+Libbench,private region routing,12,O4 with public TBs,1510322567
+Libbench,private region routing,12,sealed source,2268346362
+Libbench,ordinary restore setting,1,O4,1602334563
+Libbench,ordinary restore setting,1,ordinary warm,2390561783
+Libbench,ordinary restore setting,1,ordinary immutable,2419642319
+Libbench,ordinary restore setting,2,O4,1680884784
+Libbench,ordinary restore setting,2,ordinary warm,2427885439
+Libbench,ordinary restore setting,2,ordinary immutable,2411809324
+Libbench,ordinary restore setting,3,O4,1593622330
+Libbench,ordinary restore setting,3,ordinary warm,2414095768
+Libbench,ordinary restore setting,3,ordinary immutable,2378308549
+Libbench,ordinary restore setting,4,O4,1588911324
+Libbench,ordinary restore setting,4,ordinary warm,2371481318
+Libbench,ordinary restore setting,4,ordinary immutable,2374904641
+Libbench,ordinary restore setting,5,O4,1624421593
+Libbench,ordinary restore setting,5,ordinary warm,2393182664
+Libbench,ordinary restore setting,5,ordinary immutable,2387731156
+Libbench,ordinary restore setting,6,O4,1600204624
+Libbench,ordinary restore setting,6,ordinary warm,2400370804
+Libbench,ordinary restore setting,6,ordinary immutable,2391810382
+Libbench,ordinary restore setting,7,O4,1592220505
+Libbench,ordinary restore setting,7,ordinary warm,2401392131
+Libbench,ordinary restore setting,7,ordinary immutable,2410558429
+Libbench,ordinary restore setting,8,O4,2059835013
+Libbench,ordinary restore setting,8,ordinary warm,3062608048
+Libbench,ordinary restore setting,8,ordinary immutable,3023726247
+Libbench,ordinary restore setting,9,O4,2958240949
+Libbench,ordinary restore setting,9,ordinary warm,4697892661
+Libbench,ordinary restore setting,9,ordinary immutable,4724803926
+Libbench,ordinary restore setting,10,O4,1564701671
+Libbench,ordinary restore setting,10,ordinary warm,2345053086
+Libbench,ordinary restore setting,10,ordinary immutable,2324660156
+Libbench,ordinary restore setting,11,O4,1566556283
+Libbench,ordinary restore setting,11,ordinary warm,2331671515
+Libbench,ordinary restore setting,11,ordinary immutable,2324038522
+Libbench,ordinary restore setting,12,O4,1580132996
+Libbench,ordinary restore setting,12,ordinary warm,2347138062
+Libbench,ordinary restore setting,12,ordinary immutable,2351913913

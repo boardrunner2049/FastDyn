@@ -145,7 +145,10 @@ def _trial(
             or not identity.get("runtime_identity_id") or identity.get("reasons")):
         raise RunDirError("identity_unchecked", str(root))
     stats_path = root / "restore-stats.json"
-    env = {HELPER_SPEC_ENV: "on" if helper_spec else "off"}
+    # Imported warm snapshots can lack a sidecar. Published artifacts carry their
+    # own translation mode, which the launcher checks against this environment.
+    replay_mode = deployment.get("artifact_checks", {}).get("helper_spec", helper_spec)
+    env = {HELPER_SPEC_ENV: "on" if replay_mode else "off"}
     if restore_probe:
         env["QEMU_SC_RESTORE_STATS"] = str(stats_path)
     doc = launch(rd, timeout_s=timeout_s, prove=True, inputs=case.bank_inputs, extra_env=env)

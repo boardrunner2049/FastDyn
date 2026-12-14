@@ -77,6 +77,27 @@ The experimental TOMLs are copies of the indicated base pipeline with distinct n
 
 For a read-forwarding sham with the same layout, replace `python3 -m scopt` in the candidate build with `python3 "$experiment/read_control.py"` and choose a fresh `--store`. This control preserves the thunks and restores their jumps to the original lookup paths. Compare the published baseline, a duplicate baseline, candidate and control together.
 
+### Ordinary warm baseline
+
+Add `--ordinary-warm` to the preparation command to train
+`$training/ordinary.sc` on the same Packet ELF and training inputs with
+ordinary FastDyn translation. This is a separate capture from the sealed
+input to the optimizer. Set `O4_ARTIFACT` to the `artifact_dir` in the O4 compile receipt. The command measures
+the two caches with one QEMU executable and verifies each output against
+the stock guest. The O4 arm uses sealed replay with immutable firmware.
+The warm arm uses default restore. An untimed run for each input checks
+ordinary cache restoration and entry into the optimized regions.
+
+```sh
+python3 "$experiment/replay.py" --launch "$prep/launch.json" \
+  --stock-qemu "$STOCK_QEMU" --cpu "$CPU" --blocks 12 \
+  --ordinary-warm warm --arm "warm=$training/ordinary.sc" \
+  --arm "O4=$O4_ARTIFACT/cache.sc" \
+  --input "$corpus/final/compute/final-1.bin" \
+  --input "$corpus/final/compute/final-2.bin" \
+  --input "$corpus/final/compute/final-3.bin" --out "$out/warm-vs-o4"
+```
+
 ## Replay and analysis
 
 ```sh

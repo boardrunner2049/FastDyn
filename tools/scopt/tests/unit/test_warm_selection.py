@@ -223,6 +223,26 @@ def test_trial_refuses_invalid_launch_evidence(tmp_path, monkeypatch, patch, rea
 
 
 
+@pytest.mark.parametrize("warm_mode,candidate_mode", [(False, True), (True, False)])
+def test_trial_replays_candidate_with_its_published_helper_mode(tmp_path, monkeypatch, warm_mode, candidate_mode):
+    from types import SimpleNamespace
+
+    case = gate._Case(tmp_path / "config.toml", {}, {}, ["expected"])
+    identity = {"checked": True, "bundle_id": "bundle", "runtime_identity_id": "runtime", "reasons": []}
+    deployment = {"identity": identity, "artifact_checks": {"helper_spec": candidate_mode}}
+    monkeypatch.setattr(gate, "create_run_dir", lambda *a, **kw: SimpleNamespace(meta={}))
+    monkeypatch.setattr(gate, "deploy", lambda *a, **kw: deployment)
+
+    def launch(*args, extra_env, **kwargs):
+        assert extra_env[gate.HELPER_SPEC_ENV] == ("on" if candidate_mode else "off")
+        return {"exit_code": 0, "timed_out": False, "verdict": "PASS", "appended": 0,
+                "guest_norm": ["expected"], "inputs": {}, "bench": [{"elapsed_ns": 1}],
+                "qemu_sha256": "sha256:runtime"}
+
+    monkeypatch.setattr(gate, "launch", launch)
+    gate._trial("candidate", case, tmp_path / "run", qemu=None, timeout_s=3, helper_spec=warm_mode)
+
+
 def test_auxiliary_hint_with_identical_native_code_must_be_measured(tmp_path, monkeypatch):
     args, kwargs = _fixture(tmp_path)
     warm, candidate, _ = args
