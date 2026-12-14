@@ -303,6 +303,32 @@ scopt deploy --selection "$RUN/tuning/confirmation/selection.json" \
 
 Both case files use the `select-warm` format. For cases with input banks, give each phase its own bank data and list the original profile inputs under `training_inputs`. For a fixed workload without banks, the two phases use separate launches. The tuning directory records the candidate order, training scores and frozen artifact identity.
 
+#### Ordinary caches that can translate missing TBs
+
+Pass `--ordinary-replay replay.json` to `tune-warm` or `select-warm` when new inputs can legitimately generate TBs. Supply a directory with the original ordinary cache, its deployment bundle and its runtime identity. Each compiled candidate also needs its published sidecar. Name the exact captured binary with `--qemu`.
+
+```json
+{
+  "schema": "scopt.ordinary_replay/1",
+  "artifacts": {
+    "sha256:<ordinary cache digest>": {
+      "source": "ordinary/capture.json",
+      "immutable_firmware": false,
+      "trusted": false
+    },
+    "sha256:<candidate cache digest>": {
+      "source": "compiled/launch.json",
+      "immutable_firmware": true,
+      "trusted": true
+    }
+  }
+}
+```
+
+Use the SHA-256 of each complete logical cache file for its key. Add a row for every candidate. Source paths are relative to this declaration. The ordinary capture receipt supplies the unprefixed hex digests `cache_sha256`, `qemu_sha256`, `plugin_sha256` and `elf_sha256`, and the booleans `direct_bl`, `helper_specialization`, `immutable` and `sealed`. For a compiled candidate, the FastDyn compiled-launch record supplies the captured direct-BL and helper settings, QEMU path, kernel, plugin and source cache. The selector checks these against the bundle, runtime identity and sidecar. Retain these sources with the selection evidence. Enable immutable or trusted replay only for the firmware and artifacts covered by that contract. A runtime with stable plugin placement can record `stable_plugin_layout: true` in the ordinary capture and `QEMU_SC_STABLE_PLUGIN_LAYOUT=1` in the compiled launch. Both arms must agree.
+
+Each timing run starts with a fresh copy and checks its complete original contents after QEMU exits. New TBs can occupy previously unused arena space and append valid record descriptors. The selector requires positive QEMU restores inside the benchmark interval, the expected guest output and the same benchmark marker on both arms. Each sample records the initial, final and appended TB counts. Deploying a winning receipt rechecks the counts, original cache bytes, restore counters and capture modes against these runs. Later launches inherit the selected replay modes. Sealed caches and restore hints use the existing zero-append protocol.
+
 ### Bounded compaction and offline import reuse
 
 `scopt compact-nops SNAPSHOT --profile PROFILE --out OUT --max-units N` considers

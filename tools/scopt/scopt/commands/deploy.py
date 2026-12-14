@@ -36,8 +36,12 @@ def _selected_cache(path, config):
         raise ValueError("selected artifact disagrees with recorded source")
     if selected == "candidate":
         verify_candidate_receipt(path, doc, config)
-    runtime = doc["runtime"] if selected == "candidate" else None
-    return chosen["path"], chosen["cache_sha256"], runtime, chosen.get("restore_hints", {}).get("sha256")
+    elif "ordinary_replay" in chosen:
+        from ..run.selection_receipt import _arm_receipt
+        _arm_receipt(selected, chosen)
+    runtime = doc.get("runtime") if selected == "candidate" or "ordinary_replay" in chosen else None
+    return (chosen["path"], chosen["cache_sha256"], runtime, chosen.get("restore_hints", {}).get("sha256"),
+            chosen.get("ordinary_replay"))
 
 
 @click.command("deploy")
@@ -72,17 +76,17 @@ def deploy_cmd(artifact, selection, base_toml, run_dir, check, method, quiet, qe
 
     if bool(artifact) == bool(selection):
         raise click.UsageError("Supply one of ARTIFACT or --selection.")
-    cache_digest = measured_runtime = hint_digest = None
+    cache_digest = measured_runtime = hint_digest = replay = None
     if selection:
         try:
-            artifact, cache_digest, measured_runtime, hint_digest = _selected_cache(selection, base_toml)
+            artifact, cache_digest, measured_runtime, hint_digest, replay = _selected_cache(selection, base_toml)
         except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
             raise click.ClickException(f"Invalid cache selection: {exc}") from exc
     try:
         rd, doc = deploy_new(artifact, base_toml, run_dir, check=check, method=method,
                              quiet=quiet, qemu=qemu, timeout_s=timeout_s,
                              manifest_override=manifest_override, expected_sc_sha256=cache_digest,
-                             measured_runtime=measured_runtime, expected_hint_sha256=hint_digest)
+                             measured_runtime=measured_runtime, expected_hint_sha256=hint_digest, ordinary_replay=replay)
     except DeployError as e:
         click.echo(f"deploy refused: {e.code}: {e.detail}", err=True)
         sys.exit(2)

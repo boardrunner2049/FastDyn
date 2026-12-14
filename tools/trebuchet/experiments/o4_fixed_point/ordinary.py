@@ -103,6 +103,8 @@ def main():
         doc = json.loads(launch.read_text())
         doc['env_set']['QEMU_TB_DIRECT_BL'] = 'on'
         doc['env_set'][HELPER_SPEC_ENV] = helper_mode
+        if env.get('QEMU_SC_STABLE_PLUGIN_LAYOUT') == '1':
+            doc['env_set']['QEMU_SC_STABLE_PLUGIN_LAYOUT'] = '1'
         doc['helper_pgo_runtime'] = 'ordinary'
         doc['helper_pgo_oracle'] = {'completion_pattern': rf'^\[BENCH\]\[{name}\]'}
         launch.write_text(json.dumps(doc, indent=2)+'\n')

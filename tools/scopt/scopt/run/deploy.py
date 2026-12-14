@@ -385,7 +385,8 @@ def deploy(artifact: str | os.PathLike, rd: RunDir, *, check: bool = False,
            enforce_identity: bool = True, allow_negative_control: bool = False,
            test_policies: Any = (), expected_sc_sha256: str | None = None,
            measured_runtime: dict[str, str] | None = None,
-           expected_hint_sha256: str | None = None) -> dict[str, Any]:
+           expected_hint_sha256: str | None = None,
+           ordinary_replay: dict | None = None) -> dict[str, Any]:
     """Deploy ``artifact`` into the fresh run directory ``rd``; writes ``deploy.json``.
 
     ``manifest_override`` replaces the oracle's manifest with the given file
@@ -423,7 +424,16 @@ def deploy(artifact: str | os.PathLike, rd: RunDir, *, check: bool = False,
         write_json(rd.root / "deploy.json", {**doc, "refused": reasons})
         raise DeployError(reasons[0], "; ".join(reasons), artifact_checks=ainfo)
     try:
-        replay_env = helper_replay_env(ainfo.get("helper_spec"), None)
+        if ordinary_replay is not None:
+            from .ordinary_replay import replay_environment, verify_binding
+            try:
+                verify_binding(art, ordinary_replay["cache_sha256"], ordinary_replay)
+                replay_env = replay_environment(ordinary_replay)
+            except (ValueError, KeyError, OSError) as exc:
+                raise DeployError("ordinary_replay_changed", str(exc)) from exc
+            doc["artifact_checks"]["ordinary_replay"] = ordinary_replay
+        else:
+            replay_env = helper_replay_env(ainfo.get("helper_spec"), None)
     except RunDirError as exc:
         raise DeployError(exc.code, exc.detail) from exc
     oracle_env = {"extra_env": replay_env} if replay_env else {}
@@ -506,6 +516,8 @@ def deploy(artifact: str | os.PathLike, rd: RunDir, *, check: bool = False,
         shutil.copyfile(manifest_override, rd.manifest)
         doc["manifest_override"] = str(manifest_override)
     doc["state"] = deployed_state(rd.cache, rd.manifest)
+    if ordinary_replay is not None:
+        doc["state"]["ordinary_source"] = art["sc"]
     doc["deploy_seconds"] = time.monotonic() - t0
     write_json(rd.root / "deploy.json", doc)
     return doc

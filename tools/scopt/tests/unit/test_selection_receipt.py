@@ -182,3 +182,45 @@ def test_cli_rejects_claim_without_archive_before_creating_run_dir(campaign):
                                             "--run-dir", str(target)])
     assert result.exit_code != 0 and "Invalid cache selection" in result.output
     assert not target.exists()
+
+
+def test_deployment_revalidates_jit_cache_and_measured_replay(campaign):
+    from scopt.run.selection_receipt import _trial_evidence
+    from tests.synth.builders import build_sc, simple_units
+
+    run_campaign, receipt, _, warm, _, _ = campaign
+    report = run_campaign()
+    trial = receipt.parent / "trial-00"
+    art = resolve_artifact(warm)
+    units = simple_units(2)
+    build_sc(units[:1], path=art["sc"])
+    build_sc(units, path=str(trial / "cache/test.sc"))
+    modes = {"direct_bl": False, "helper_spec": False, "immutable_firmware": False,
+             "trusted": False, "sealed": False, "stable_plugin_layout": False}
+    contract = {"modes": modes, "qemu_sha256": report["runtime"]["qemu_sha256"]}
+    deploy = json.loads((trial / "deploy.json").read_text())
+    deploy["artifact_checks"] = {"ordinary_replay": contract}
+    deploy["state"]["ordinary_source"] = art["sc"]
+    write_json(trial / "deploy.json", deploy)
+    run = json.loads((trial / "run.json").read_text())
+    run.update(replay_modes=modes, appended=1, env_diff={"set": {}, "unset": []})
+    run["proof"].update(appended=1, record_count_after=2)
+    run["proof"]["checks"].append({"check": "immutable_starting_cache", "ok": True})
+    write_json(trial / "run.json", run)
+    write_json(trial / "restore-stats.json", {"schema": "fastdyn.supercache_restore_stats/1",
+               "records_validated": 2, "hint_file_valid": False, "guest_hash_checks": 1,
+               "immutable_firmware": False, "all": {"attempted": 1}, "benchmark": {"attempted": 1}})
+    case = report["plan"]["timing_inputs"]["case"]
+    banks = {k: v["sha256"] for k, v in case["bank_inputs"].items()}
+    def verify():
+        return _trial_evidence(trial, art, case, banks, run["guest_norm"], report["runtime"],
+                               "bundle", contract)
+    assert verify()[2]["appended"] == 1
+    run["replay_modes"] = {**modes, "direct_bl": True}
+    write_json(trial / "run.json", run)
+    with pytest.raises(ValueError, match="replay modes"):
+        verify()
+    run.update(replay_modes=modes, appended=0)
+    write_json(trial / "run.json", run)
+    with pytest.raises(ValueError, match="appended"):
+        verify()

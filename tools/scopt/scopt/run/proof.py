@@ -228,6 +228,15 @@ def prove(state: dict[str, Any]) -> dict[str, Any]:
                 oke = es["ext_sha256"] == state["ext_sha256"]
                 add("ext", oke, "" if oke else
                     "extension bytes [0x100, 0x10000) changed during the run")
+            ordinary_prefix = False
+            if "ordinary_source" in state:
+                from .ordinary_replay import unchanged_start
+                try:
+                    counts = unchanged_start(state["ordinary_source"], sc)
+                    ordinary_prefix = counts["initial_records"] == n and counts["record_count_after"] == record_count_after
+                    add("immutable_starting_cache", ordinary_prefix)
+                except (OSError, ValueError) as exc:
+                    add("immutable_starting_cache", False, str(exc))
             if state.get("firmware_snapshot_id") is not None:
                 if post is None:
                     add("v7_header", False, "no header after the run")
@@ -241,7 +250,11 @@ def prove(state: dict[str, Any]) -> dict[str, Any]:
                         from ..formats.supercache import read_region_directory, region_snapshot_id
 
                         directory = read_region_directory(sc)
-                        sid = region_snapshot_id(sc)
+                        # The normal snapshot ID includes the public table. A JIT
+                        # append intentionally changes it. The full-prefix proof
+                        # above already covers the complete original directory and bodies.
+                        sid = (state["firmware_snapshot_id"] if ordinary_prefix and record_count_after > n
+                               else region_snapshot_id(sc))
                         okr = (directory.artifact_id8.hex() ==
                                state.get("firmware_artifact_id8") and
                                sid == state["firmware_snapshot_id"])

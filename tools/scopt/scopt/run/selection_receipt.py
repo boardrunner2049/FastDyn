@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import random
 
-from ..formats.sc_records import data_extents, sha256_sparse
+from ..formats.sc_records import sha256_sparse
 from .deploy import resolve_artifact
 from .launcher import file_sha256, norm_b0, norm_guest, parse_bench
 from .warm_selection import ARMS, DEFAULT_ALPHA, MIN_PAIRS, _paired_evidence, _paired_orders
@@ -24,22 +24,12 @@ def _read(path):
 
 def _same_cache(left, right):
     """Compare full logical bytes, avoiding simultaneous sparse holes."""
+    from .ordinary_replay import equal_sparse_ranges
+
     with open(left, "rb") as lhs, open(right, "rb") as rhs:
-        src, dst = lhs.fileno(), rhs.fileno()
-        size = os.fstat(src).st_size
-        if os.fstat(dst).st_size != size:
-            return False
-        extents = sorted([*data_extents(src, size), *data_extents(dst, size)])
-        end = 0
-        for lo, hi in extents:
-            for off in range(max(lo, end), hi, 1 << 20):
-                count = min(hi - off, 1 << 20)
-                a = os.pread(src, count, off)
-                b = os.pread(dst, count, off)
-                if len(a) != count or a != b:
-                    return False
-            end = max(end, hi)
-        return True
+        size = os.fstat(lhs.fileno()).st_size
+        return (os.fstat(rhs.fileno()).st_size == size
+                and equal_sparse_ranges(lhs.fileno(), rhs.fileno(), size, [(0, size)]))
 
 
 def _arm_receipt(arm, receipt):
@@ -60,6 +50,9 @@ def _arm_receipt(arm, receipt):
         else:
             _require(recorded is not None and source == recorded["path"]
                      and file_sha256(source) == recorded["sha256"], f"{arm} {key} changed")
+    if "ordinary_replay" in receipt:
+        from .ordinary_replay import verify_binding
+        verify_binding(artifact, receipt["cache_sha256"], receipt["ordinary_replay"])
     return artifact
 
 
@@ -82,7 +75,8 @@ def _case_inputs(case, excluded):
     return banks, guest
 
 
-def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runtime, bundle_id):
+def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runtime, bundle_id,
+                    ordinary_replay=None):
     deploy = _read(path / "deploy.json")
     run = _read(path / "run.json")
     rundir = _read(path / "rundir.json")
@@ -105,7 +99,17 @@ def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runti
              and Path(deploy["state"]["sc_path"]).name == cache_name,
              f"{path.name}: invalid deployed cache path")
     actual_cache = path / "cache" / cache_name
-    _require(_same_cache(artifact["sc"], actual_cache), f"{path.name}: measured cache differs")
+    ordinary_use = None
+    observed = deploy.get("artifact_checks", {}).get("ordinary_replay")
+    _require(observed == ordinary_replay, f"{path.name}: measured replay contract differs")
+    if ordinary_replay is None:
+        _require(_same_cache(artifact["sc"], actual_cache), f"{path.name}: measured cache differs")
+    else:
+        from .ordinary_replay import trial_proof, unchanged_start
+        _require(deploy["state"].get("ordinary_source") == artifact["sc"],
+                 f"{path.name}: starting cache source changed")
+        counts = unchanged_start(artifact["sc"], actual_cache)
+        ordinary_use = trial_proof(path, run, deploy["state"], ordinary_replay, counts)
     hint = artifact.get("restore_hints")
     actual_hint = actual_cache.with_name(actual_cache.name + ".restore-hints")
     _require(bool(hint) == actual_hint.is_file()
@@ -117,18 +121,21 @@ def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runti
     _require(deploy["state"]["file_version"] == 7,
              f"{path.name}: deployed cache is not canonical v7")
     kind = deploy["state"].get("v7_kind")
-    _require(kind in ("public", "semantic", "firmware"),
+    _require(kind in ("public", "semantic", "firmware", "composed"),
              f"{path.name}: deployed cache has no canonical-v7 subtype")
-    if kind == "semantic":
+    if kind in ("semantic", "composed"):
         required.update(("semantic_header", "ext"))
-    elif kind == "firmware":
+    if kind in ("firmware", "composed"):
         required.update(("v7_header", "firmware_regions"))
+    if ordinary_use is not None:
+        required.add("immutable_starting_cache")
+    appended = ordinary_use["appended"] if ordinary_use is not None else 0
     _require(run["exit_code"] == 0 and run["timed_out"] is False
              and run["verdict"] == proof["verdict"] == "PASS"
-             and type(run["appended"]) is int and run["appended"] == proof["appended"] == 0
+             and type(run["appended"]) is int and run["appended"] == proof["appended"] == appended
              and not proof["failed"] and all(checks.get(key) is True for key in required)
-             and proof["n"] == proof["record_count_after"] == deploy["state"]["n"],
-             f"{path.name}: warm cache use or zero appends not proved")
+             and proof["n"] == deploy["state"]["n"] and proof["record_count_after"] == proof["n"] + appended,
+             f"{path.name}: warm cache use or appended records not proved")
     _require({bank: record["sha256"] for bank, record in run["inputs"].items()} == expected_inputs,
              f"{path.name}: measured inputs disagree")
     stdout = (path / "stdout.log").read_text(encoding="utf-8", errors="replace")
@@ -141,7 +148,7 @@ def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runti
     _require(timers == run["bench"] and len(timers) == 1
              and type(timers[0]["elapsed_ns"]) is int and timers[0]["elapsed_ns"] > 0,
              f"{path.name}: missing or inconsistent benchmark timer")
-    return timers[0], (ids["bundle_id"], ids["runtime_identity_id"])
+    return timers[0], (ids["bundle_id"], ids["runtime_identity_id"]), ordinary_use
 
 
 def _restore_probe(path, index, case, document, runtime, artifacts, expected_inputs, expected_guest,
@@ -194,6 +201,11 @@ def verify_candidate_receipt(path, doc, config):
     _require(set(runtime) == {"qemu_sha256", "ram_storage"} and runtime["qemu_sha256"],
              "missing measured runtime")
     artifacts = {arm: _arm_receipt(arm, doc["artifacts"][arm]) for arm in ARMS}
+    modes = {arm: doc["artifacts"][arm].get("ordinary_replay") for arm in ARMS}
+    if any(modes.values()):
+        _require(all(modes.values()) and modes["warm"]["source_kind"] == "ordinary_capture"
+                 and modes["warm"]["modes"]["stable_plugin_layout"] is modes["candidate"]["modes"]["stable_plugin_layout"],
+                 "inconsistent ordinary replay contracts")
     bundle_ids = {_read(Path(a["bundle"]))["bundle_id"] for a in artifacts.values()}
     _require(len(bundle_ids) == 1, "artifact bundles differ")
     bundle_id = bundle_ids.pop()
@@ -236,6 +248,7 @@ def verify_candidate_receipt(path, doc, config):
         samples = []
         ids = {}
         tags = set()
+        appended = {arm: [] for arm in ARMS}
         for block, order in enumerate([ARMS, *orders], start=-1):
             sample = {"first": order[0], "second": order[1]}
             for arm in order:
@@ -244,7 +257,12 @@ def verify_candidate_receipt(path, doc, config):
                 i += 1
                 _require((row["input"], row["block"], row["arm"], row["trial"])
                          == (name, block, arm, trial), "paired trial does not match the plan")
-                timer, identity = _trial_evidence(root / trial, artifacts[arm], case, banks, guest, runtime, bundle_id)
+                timer, identity, use = _trial_evidence(root / trial, artifacts[arm], case, banks, guest,
+                                                      runtime, bundle_id, modes[arm])
+                if use is not None:
+                    _require(row.get("ordinary_use") == use and row.get("workload") == timer["tag"],
+                             "ordinary replay counters or workload differ")
+                    appended[arm].append(use["appended"])
                 _require(all(row[key] == value for key, value in runtime.items())
                          and (row["bundle_id"], row["runtime_identity_id"]) == identity
                          and row["elapsed_ns"] == timer["elapsed_ns"]
@@ -259,4 +277,5 @@ def verify_candidate_receipt(path, doc, config):
         _require(evidence["passes"] and doc["inputs"][name] == {
             **evidence, "bundle_id": ids["warm"][0],
             "runtime_identity_ids": {arm: pair[1] for arm, pair in ids.items()},
+            **({"workload": next(iter(tags)), "appended": appended} if modes["warm"] else {}),
         }, "paired trials do not establish the recorded speedup")

@@ -124,7 +124,8 @@ def scrub_env(base: Mapping[str, str] | None = None, *, qemu: str | os.PathLike 
     """
     base = dict(os.environ if base is None else base)
     env = {k: v for k, v in base.items()
-           if not k.startswith(_SCRUB_PREFIXES) or k in _KEEP}
+           if not k.startswith(_SCRUB_PREFIXES) or k in _KEEP
+           or (k == "QEMU_SC_STABLE_PLUGIN_LAYOUT" and v == "1")}
     if qemu is not None:
         env["FASTDYN_QEMU"] = os.fspath(qemu)
     for k, v in (extra or {}).items():
@@ -161,6 +162,12 @@ def deployed_replay_env(root: Path, extra: Mapping[str, str | None] | None
     if not deployment.is_file():
         return extra
     checks = json.loads(deployment.read_text()).get("artifact_checks", {})
+    if "ordinary_replay" in checks:
+        from .ordinary_replay import replay_environment
+        try:
+            return replay_environment(checks["ordinary_replay"], extra)
+        except ValueError as exc:
+            raise RunDirError("replay_mode_conflict", str(exc)) from exc
     return helper_replay_env(checks.get("helper_spec"), extra)
 
 
@@ -646,6 +653,10 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
     rjson = rd.root / run_json
     if rjson.exists() and not allow_rerun:
         raise RunDirError("run_dir_used", f"{rjson} exists; use a fresh run directory")
+    if immutable_firmware:
+        receipt = rjson.with_suffix(".restore.json")
+        receipt.unlink(missing_ok=True)
+        extra_env = {**(extra_env or {}), **restore_environment(receipt, immutable_firmware=True)}
     extra_env = deployed_replay_env(rd.root, extra_env)
     if rd.work.exists():
         shutil.rmtree(rd.work)
@@ -654,10 +665,6 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
     reset_end = time.monotonic_ns()
     loaded = load_inputs(rd, inputs) if inputs else {}
     inputs_ready = time.monotonic_ns()
-    if immutable_firmware:
-        receipt = rjson.with_suffix(".restore.json")
-        receipt.unlink(missing_ok=True)
-        extra_env = {**(extra_env or {}), **restore_environment(receipt, immutable_firmware=True)}
     env, env_diff = scrub_env(qemu=rd.qemu, extra=extra_env)
     cmd = ["setarch", "x86_64", "-R", "timeout", "--signal=TERM", "--kill-after=10",
            f"{timeout_s:g}", str(FASTDYN_BIN), *fastdyn_args(rd)]
@@ -743,6 +750,11 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
         "stray_capture_files": stray,
         "cache_invalidated_by_frontend": "Invalidated stale QEMU supercache" in text,
     }
+    if (rd.root / "deploy.json").is_file():
+        checks = json.loads((rd.root / "deploy.json").read_text()).get("artifact_checks", {})
+        if "ordinary_replay" in checks:
+            from .ordinary_replay import observed_modes
+            doc["replay_modes"] = observed_modes(env)
     if reference_norm is not None:
         ref = norm_b0(Path(reference_norm).read_text())
         doc["reference_norm"] = {"path": str(reference_norm), "equal": ref == nb0}

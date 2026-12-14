@@ -30,10 +30,11 @@ def tune_warm_cache(
     confirmation: Sequence[TimingInput], earlier_inputs: Sequence[Path] = (), qemu: Path | None = None,
     confirmation_exclusions: Sequence[Path] = (),
     training_pairs: int = MIN_PAIRS, pairs: int = MIN_PAIRS, seed: int = 193483,
-    timeout_s: float = 90, alpha: float = DEFAULT_ALPHA,
+    timeout_s: float = 90, alpha: float = DEFAULT_ALPHA, ordinary_replay: Path | None = None,
 ) -> dict:
     """Keep warm when each changed candidate loses a training case or the final comparison."""
     warm = Path(warm).resolve(strict=True)
+    ordinary_replay = Path(ordinary_replay).resolve(strict=True) if ordinary_replay is not None else None
     paths = [Path(p).resolve(strict=True) for p in candidates]
     if not paths or len(set(paths)) != len(paths):
         raise ValueError("supply one or more distinct candidate paths")
@@ -52,6 +53,12 @@ def tune_warm_cache(
         frozen_files[qemu] = _fingerprint(qemu)
     input_artifacts = (warm, *paths)
     inventory = _artifact_files(input_artifacts)
+    if ordinary_replay is not None:
+        from .ordinary_replay import load_replay
+        frozen_files[ordinary_replay] = _fingerprint(ordinary_replay)
+        for declaration in load_replay(ordinary_replay).values():
+            source = Path(declaration["source"])
+            frozen_files[source] = _fingerprint(source)
     frozen_files.update({p: _fingerprint(p) for p in inventory})
 
     def check_sources():
@@ -79,8 +86,15 @@ def tune_warm_cache(
         result = select_warm_cache(warm, paths[index], output / "training" / str(index),
                                    inputs=training, training_inputs=earlier, qemu=qemu,
                                    pairs=training_pairs, seed=seeds[index], timeout_s=timeout_s,
-                                   training_only=True, expected_cases=train_inputs)
+                                   training_only=True, expected_cases=train_inputs, ordinary_replay=ordinary_replay)
         summaries[str(index)] = {"reason": result["reason"], "score": None}
+        if ordinary_replay is not None:
+            summaries[str(index)].update(
+                comparison=str(output / "training" / str(index) / "selection.json"),
+                replay={arm: entry["ordinary_replay"] for arm, entry in result.get("artifacts", {}).items()
+                        if "ordinary_replay" in entry},
+                appended={name: entry["appended"] for name, entry in result["inputs"].items()},
+            )
         if result["status"] == "error":
             raise ValueError(f"training comparison {index} failed: {result['reason']}")
         if result["reason"] not in ("speedup_established", "insufficient_speedup_evidence"):
@@ -98,7 +112,7 @@ def tune_warm_cache(
     result = select_warm_cache(warm, warm if best is None else paths[best], output / "confirmation",
                                inputs=confirmation, training_inputs=held_out_exclusions, qemu=qemu,
                                pairs=pairs, seed=confirmation_seed, timeout_s=timeout_s, alpha=alpha,
-                               expected_artifacts=best_artifacts, expected_cases=confirm_inputs)
+                               expected_artifacts=best_artifacts, expected_cases=confirm_inputs, ordinary_replay=ordinary_replay)
     report = {"schema": "scopt.warm_tuning/1", "status": result["status"], "training_winner": best,
               "reason": "no_training_winner" if best is None and result["status"] == "ok" else result["reason"],
               "selected": result["selected"], "selected_artifact": result["selected_artifact"],

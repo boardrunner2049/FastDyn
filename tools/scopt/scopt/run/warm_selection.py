@@ -136,10 +136,11 @@ def _paired_evidence(samples: list[dict[str, int | str]], *,
 
 def _trial(
     artifact: str, case: _Case, root: Path, *, qemu: Path | None, timeout_s: float,
-    restore_probe: bool = False, helper_spec: bool = False,
+    restore_probe: bool = False, helper_spec: bool = False, ordinary_replay: dict | None = None,
 ) -> dict[str, Any]:
     rd = create_run_dir(case.config, root, qemu=qemu, label="trial")
-    deployment = deploy(artifact, rd, timeout_s=timeout_s)
+    replay_args = {"ordinary_replay": ordinary_replay} if ordinary_replay is not None else {}
+    deployment = deploy(artifact, rd, timeout_s=timeout_s, **replay_args)
     identity = deployment["identity"]
     if (identity["checked"] is not True or not identity.get("bundle_id")
             or not identity.get("runtime_identity_id") or identity.get("reasons")):
@@ -149,12 +150,14 @@ def _trial(
     # own translation mode, which the launcher checks against this environment.
     replay_mode = deployment.get("artifact_checks", {}).get("helper_spec", helper_spec)
     env = {HELPER_SPEC_ENV: "on" if replay_mode else "off"}
-    if restore_probe:
+    if ordinary_replay is not None:
+        env = {}  # Deployment supplies all captured modes, including the warm control's.
+    if restore_probe or ordinary_replay is not None:
         env["QEMU_SC_RESTORE_STATS"] = str(stats_path)
     doc = launch(rd, timeout_s=timeout_s, prove=True, inputs=case.bank_inputs, extra_env=env)
     if doc["exit_code"] != 0 or doc["timed_out"]:
         raise RunDirError("launch_failed", str(root))
-    if doc["verdict"] != "PASS" or doc["appended"] != 0:
+    if doc["verdict"] != "PASS" or (ordinary_replay is None and doc["appended"] != 0):
         raise RunDirError("cache_proof_failed", str(root))
     if doc["guest_norm"] != case.guest_lines:
         raise RunDirError("guest_output_mismatch", str(root))
@@ -168,6 +171,15 @@ def _trial(
     result = {"elapsed_ns": timers[0]["elapsed_ns"], "qemu_sha256": doc["qemu_sha256"],
             "ram_storage": rd.meta.get("ram_storage", "as-configured"),
             "bundle_id": identity["bundle_id"], "runtime_identity_id": identity["runtime_identity_id"]}
+    if ordinary_replay is not None:
+        from .ordinary_replay import trial_proof
+        counts = {"initial_records": doc["proof"]["n"], "record_count_after": doc["proof"]["record_count_after"],
+                  "appended": doc["proof"]["appended"]}
+        try:
+            result["ordinary_use"] = trial_proof(root, doc, deployment["state"], ordinary_replay, counts)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise RunDirError("ordinary_replay_not_proved", str(exc)) from exc
+        result["workload"] = timers[0]["tag"]
     if restore_probe:
         result["restore"] = None
         if stats_path.is_file():
@@ -193,6 +205,7 @@ def select_warm_cache(
     seed: int = 193483, timeout_s: float = 90, alpha: float = DEFAULT_ALPHA,
     training_only: bool = False, expected_artifacts: Mapping[str, Any] | None = None,
     expected_cases: Mapping[str, Any] | None = None, expected_warm_sha256: str | None = None,
+    ordinary_replay: Path | None = None,
 ) -> dict[str, Any]:
     """Run a predeclared paired campaign; retain warm on weak or invalid candidate evidence.
 
@@ -250,7 +263,7 @@ def select_warm_cache(
         report["deployment_inputs_identical"] = same and hints["warm"] == hints["candidate"]
         if not _sources_unchanged(frozen):
             return finish("error", None, "source_changed")
-        if report["deployment_inputs_identical"]:
+        if report["deployment_inputs_identical"] and ordinary_replay is None:
             if expected_artifacts is not None:
                 return finish("error", None, "frozen_candidate_changed")
             return finish("ok", "warm", "identical_cache_bytes")
@@ -268,6 +281,30 @@ def select_warm_cache(
             for name, path in documents.items():
                 frozen[path] = _fingerprint(path)
                 report["artifacts"][arm][name] = {"path": str(path), "sha256": file_sha256(path)}
+        if ordinary_replay is not None:
+            from .ordinary_replay import bind_replay, load_replay
+            ordinary_replay = Path(ordinary_replay).resolve(strict=True)
+            frozen[ordinary_replay] = _fingerprint(ordinary_replay)
+            declarations = load_replay(ordinary_replay)
+            for arm in ARMS:
+                receipt = report["artifacts"][arm]
+                digest = receipt["cache_sha256"]
+                contract = bind_replay(artifacts[arm], digest, declarations.get(digest))
+                receipt["ordinary_replay"] = contract
+                frozen[Path(contract["source"])] = _fingerprint(Path(contract["source"]))
+            controls = [report["artifacts"][arm]["ordinary_replay"] for arm in ARMS]
+            if controls[0]["source_kind"] != "ordinary_capture":
+                raise ValueError("the warm control requires the original ordinary capture")
+            if controls[0]["modes"]["stable_plugin_layout"] != controls[1]["modes"]["stable_plugin_layout"]:
+                raise ValueError("ordinary replay arms have different plugin-layout contracts")
+            if any(controls[0][k] != controls[1][k] for k in ("qemu_sha256", "plugin_sha256", "bundle_id", "image_hash")):
+                raise ValueError("ordinary replay arms differ in QEMU, plugin or firmware identity")
+            if qemu is None or file_sha256(qemu) != controls[0]["qemu_sha256"]:
+                raise ValueError("ordinary replay needs the exact captured --qemu")
+            if report["deployment_inputs_identical"]:
+                if expected_artifacts is not None:
+                    return finish("error", None, "frozen_candidate_changed")
+                return finish("ok", "warm", "identical_cache_bytes")
         if expected_artifacts is not None and report["artifacts"] != expected_artifacts:
             return finish("error", None, "frozen_candidate_changed")
         if qemu is not None:
@@ -276,7 +313,7 @@ def select_warm_cache(
         cases, specifications = _preflight(inputs, training_inputs, frozen)
         if expected_cases is not None and specifications != expected_cases:
             return finish("error", None, "frozen_timing_inputs_changed")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         return finish("error", None, "preflight_failed", detail=str(exc))
 
     rng = random.Random(seed)
@@ -301,6 +338,8 @@ def select_warm_cache(
             # live warm reference on the affected input.
             for case_index, (case_name, case) in enumerate(cases.items()):
                 samples = []
+                appended = {arm: [] for arm in ARMS}
+                workload = None
                 case_ids.clear()
                 if same:
                     probes = {}
@@ -330,8 +369,15 @@ def select_warm_cache(
                     for arm in order:
                         run_path = output / f"trial-{trial_id:0{width}d}"
                         trial_id += 1
+                        replay = report["artifacts"][arm].get("ordinary_replay")
+                        replay_args = {"ordinary_replay": replay} if replay is not None else {}
                         trial = _trial(artifacts[arm]["path"], case, run_path,
-                                       qemu=qemu, timeout_s=timeout_s, helper_spec=helper_spec)
+                                       qemu=qemu, timeout_s=timeout_s, helper_spec=helper_spec, **replay_args)
+                        if replay is not None:
+                            if workload is not None and trial["workload"] != workload:
+                                return finish("error", None, "compared_workloads_differ")
+                            workload = trial["workload"]
+                            appended[arm].append(trial["ordinary_use"]["appended"])
                         observed_runtime = {key: trial[key] for key in ("qemu_sha256", "ram_storage")}
                         if runtime is None:
                             runtime = observed_runtime
@@ -352,6 +398,7 @@ def select_warm_cache(
                 report["inputs"][case_name] = {
                     **_paired_evidence(samples, alpha=alpha), "bundle_id": case_ids["warm"][0],
                     "runtime_identity_ids": {arm: ids[1] for arm, ids in case_ids.items()},
+                    **({"workload": workload, "appended": appended} if ordinary_replay is not None else {}),
                 }
     except (DeployError, RunDirError) as exc:
         if not _sources_unchanged(frozen):
