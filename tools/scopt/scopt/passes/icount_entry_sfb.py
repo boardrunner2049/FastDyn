@@ -77,7 +77,7 @@ from typing import Any
 
 from ..canon import canonical_json, fnv1a64, hexaddr, sha256_id
 from ..decode.search import SearchRow, decode_search, encode_search, is_pcrel
-from ..decode.x86 import sweep
+from ..decode.x86 import DecodeMemo, sweep
 from ..formats.sc_records import ScRecord
 from .base import Budgets, EditKind, Outcome, PassDescriptor, PassResult
 
@@ -137,10 +137,10 @@ class EntryShape:
     jl_field: int  # tc-relative offset of the jl rel32 field
 
 
-def parse_entry(u: Any) -> EntryShape | None:
+def parse_entry(u: Any, *, memo: DecodeMemo | None = None) -> EntryShape | None:
     """The 5-insn icount entry of ``u`` (None: another shape, e.g. CF_NOIRQ)."""
     end = min(u.insn0_start, len(u.code))
-    ins = sweep(u.code, 0, end)
+    ins = sweep(u.code, 0, end, memo=memo)
     if len(ins) < 5:
         return None
     i0, i1, i2, i3, i4 = ins[:5]
@@ -217,9 +217,10 @@ def encode_sfb_entry(reg: str, n: int, exit_target_new: int, total: int
     raise SfbError(SfbReason.NO_ENCODING, f"{reg} n={n} total={total}")
 
 
-def check_sfb_entry(new: bytes, e: EntryShape, shift: int = SFB_SHIFT) -> list[str]:
+def check_sfb_entry(new: bytes, e: EntryShape, shift: int = SFB_SHIFT, *,
+                    memo: DecodeMemo | None = None) -> list[str]:
     """Decode the new entry back and compare with the intended form."""
-    ins = sweep(new, 0, len(new))
+    ins = sweep(new, 0, len(new), memo=memo)
     if any(i.bad for i in ins) or len(ins) != 6:
         return ["sfb_decode"]
     m = [i.mnemonic for i in ins]
@@ -328,13 +329,13 @@ class SfbUnit:
         return len(self.prefix) - self.shape.length
 
 
-def _code_refs(u: Any) -> list[tuple[int, int, int, int]]:
+def _code_refs(u: Any, memo: DecodeMemo | None) -> list[tuple[int, int, int, int]]:
     """``(insn_addr, field_off, target_off, width)`` of every rel/RIP field in ``[0, pool)``;
     targets relative to tc (signed)."""
     end = u.pool_start if u.pool_start is not None else u.tc_size
     out = []
     sx = lambda v: v - (1 << 64) if v >= 1 << 63 else v  # noqa: E731
-    for i in sweep(u.code, 0, end):
+    for i in sweep(u.code, 0, end, memo=memo):
         if i.bad:
             raise SfbError(SfbReason.UNIT_NOT_RELOCATABLE, f"undecodable @{i.address:#x}")
         if i.branch_target is not None and i.imm_size:
@@ -344,7 +345,7 @@ def _code_refs(u: Any) -> list[tuple[int, int, int, int]]:
     return out
 
 
-def sfb_rebuild(u: Any, code_address: int) -> SfbUnit:
+def sfb_rebuild(u: Any, code_address: int, *, memo: DecodeMemo | None = None) -> SfbUnit:
     """The SFB form of ``u`` at its own ``tb_offset`` (raises :class:`SfbError`)."""
     R = SfbReason
     if u.key.cflags & CF_NOIRQ:
@@ -353,19 +354,19 @@ def sfb_rebuild(u: Any, code_address: int) -> SfbUnit:
         raise SfbError(R.NOT_ICOUNT, f"cflags {u.key.cflags:#x}")
     if u.meta_status != "ok" or not u.reloc.relocatable:
         raise SfbError(R.UNIT_NOT_RELOCATABLE, u.meta_status)
-    e = parse_entry(u)
+    e = parse_entry(u, memo=memo)
     if e is None:
         raise SfbError(R.ENTRY_SHAPE)
     D = SFB_SHIFT
     pl = e.length
     prefix, jf = encode_sfb_entry(e.reg, e.n, e.exit_target + D, pl + D)
-    probs = check_sfb_entry(prefix, e, D)
+    probs = check_sfb_entry(prefix, e, D, memo=memo)
     if probs:
         raise SfbError(R.SEMANTICS_MISMATCH, ",".join(probs))
     code = bytearray(u.code)
     fix_fields = {f.field_off for f in u.reloc.fixups}
     struct_span = u.tc_offset - u.tb_offset
-    for insn, fo, tgt, width in _code_refs(u):
+    for insn, fo, tgt, width in _code_refs(u, memo):
         if insn < pl:
             continue  # the replaced entry
         intra = 0 <= tgt < u.tc_size
@@ -798,10 +799,11 @@ class IcountEntrySfb:
         stats: Counter[str] = Counter()
         affected = []
         max_units = ctx.params.get("max_units")
+        memo = DecodeMemo()
         for u in snap.units():
             ctx.budget()
             try:
-                su = sfb_rebuild(u, ca)
+                su = sfb_rebuild(u, ca, memo=memo)
             except SfbError as e:
                 skips[u.uid] = e.reason
                 stats[f"skip:{e.reason}"] += 1
@@ -967,9 +969,10 @@ def package_sfb(snapshot: Any, prop: SfbProposal, store: str | os.PathLike, *,
         return SfbPackageResult("rejected", candidate_id, reason, path=str(p), validation=val,
                                 link=link)
 
+    memo = DecodeMemo()
     for uid, ann in prop.units.items():
         try:
-            su = sfb_rebuild(by[uid], ca)
+            su = sfb_rebuild(by[uid], ca, memo=memo)
         except SfbError as e:
             return reject(f"failed:{e.reason}", f"{uid}: {e.detail}")
         if su.prefix.hex() != ann.get("prefix"):

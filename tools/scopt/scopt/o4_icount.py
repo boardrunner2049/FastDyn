@@ -9,6 +9,7 @@ from elftools.elf.elffile import ELFFile
 
 from .analysis.envlayout import envlayout_for_runtime
 from .canon import canonical_json, sha256_id
+from .decode.x86 import DecodeMemo
 from .formats.enums import RunInfoFlag
 from .link import _artifact_id8, arena_limit
 from .run.launcher import file_sha256
@@ -73,6 +74,7 @@ def rewrite_public_icount(link, binding):
     outputs = list(link.units)
     reasons = Counter()
     rows = []
+    memo = DecodeMemo()
     for i, linked in enumerate(outputs):
         u = source.unit(linked.uid)
         if not u.key.cflags & CF_USE_ICOUNT or u.key.cflags & CF_NOIRQ:
@@ -98,7 +100,7 @@ def rewrite_public_icount(link, binding):
             reasons["arena_helper_target"] += 1
             continue
         try:
-            rebuilt = sfb_rebuild(u, base)
+            rebuilt = sfb_rebuild(u, base, memo=memo)
         except SfbError as exc:
             reasons[exc.reason] += 1
             continue
