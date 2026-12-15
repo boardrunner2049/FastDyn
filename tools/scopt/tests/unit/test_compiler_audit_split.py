@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 from pathlib import Path
 
@@ -112,6 +113,30 @@ def test_explicit_audit_reconstructs_evidence_not_shipped_by_compiler(compiled):
     # Audit evidence is temporary: the compiler artifact remains unchanged.
     assert not list(artifact.glob("*.scm"))
     assert not (artifact / A.VALIDATION).exists()
+
+
+def test_cross_device_audit_keeps_cache_sparse(compiled, monkeypatch):
+    snap, _, artifact = compiled
+    cache = artifact / "cache.sc"
+    source = cache.stat()
+    if source.st_blocks * 512 >= source.st_size:
+        pytest.skip("test filesystem did not create a sparse cache")
+
+    def cross_device(src, dst):
+        assert src == cache
+        raise OSError(errno.EXDEV, "cross-device link")
+
+    validate = V.validate_static
+
+    def check_staged_cache(snapshot, link, art_dir, **kwargs):
+        staged = (art_dir / "cache.sc").stat()
+        assert staged.st_size == source.st_size
+        assert staged.st_blocks * 512 < staged.st_size
+        return validate(snapshot, link, art_dir, **kwargs)
+
+    monkeypatch.setattr(V.os, "link", cross_device)
+    monkeypatch.setattr(V, "validate_static", check_staged_cache)
+    assert V.validate_artifact(artifact, snap)["verdict"] == "accepted"
 
 
 def test_frozen_compiler_ir_opens_without_reimport(tmp_path, monkeypatch):

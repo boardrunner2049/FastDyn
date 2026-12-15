@@ -76,6 +76,12 @@ Pinning only the vCPU to the benchmark core reduced median involuntary switches 
 
 On the firmware's native QEMU board (`mps2-an385`), plain treb-wip's elapsed time differed from main by −4.07% [−5.73%, +1.16%]. SC-enabled treb-wip without a file differed from plain treb-wip by +0.41% [−2.62%, +5.96%]. These 36 pairs used the same firmware. The SHA-256 prefixes of the main, plain treb-wip and SC-enabled executables were `539f9e17`, `12a624fa` and `a199408c`, respectively. The wide intervals leave small losses or gains plausible. The vCPU-time comparisons above use the thread CPU clock. Wall time includes intervals when the host descheduled the vCPU.
 
+### MMIO logging in no-file Compute
+
+I tested whether formatting and writing the plugin's MMIO trace accounted for the no-file build difference. The test used the same diagnostic plugin in both builds, with a private log per core. For the logging control, one byte at the entry of `dev_log_printf` was changed to return immediately. Every other plugin byte and its file path stayed the same. The test ran 48 counterbalanced four-way blocks, split across two cores and three held-out inputs, at the diagnostic 250 Hz board clock. All 192 runs matched the 16 oracle words and recorded zero guest ticks inside the benchmark.
+
+With logging on, each run produced 14.6–15.0 MB. Suppressing those writes reduced guest-window elapsed time by **4.10% [1.34%, 6.85%]** on plain treb-wip and **4.08% [1.09%, 6.71%]** on the SC-enabled executable. The median count of involuntary vCPU context switches dropped from 889 to 10. With logging on, the SC-enabled build spent **2.85% more vCPU time** than plain [+0.29%, +5.19%]. After bypassing the logger it spent **2.54% more** [−0.44%, +5.83%]. The paired change in that build ratio was −0.31% [−3.75%, +3.46%]. Logging therefore explains a measurable cost shared by both builds. Its contribution to the remaining build difference is unresolved. The intervals use geometric mean ratios and resample whole blocks within core and input. [Per-run CPU and wall time, switches and trace size](2026-12-15-compute-mmio-logging.csv)
+
 ### Correcting a shared output path in the comparisons
 
 Some concurrent diagnostics in this report, including the matched no-file lookup series, inherited one `FASTDYN_WORK_DIR` from a compiled launch. Each QEMU process collected its own timer and oracle words, but opening `io.log` in write mode could truncate another process's log. Those timings include possible interference on the shared file. SCOPT's FreeRTOS comparison driver also inherited that directory when staging its reference and candidate. It now sets the plugin work directory for each staged arm and input. Two simultaneous real launches produced separate 15,483,894-byte and 15,275,735-byte logs, preserved the source log and each returned its 16 expected words. [Comparison driver](../../scopt/experiments/hot-loop-inline/compare_rtos.py)
@@ -311,6 +317,12 @@ The native-stage and published caches, pass edits, outcomes and detailed diagnos
 Strict sealed Compute was measured separately on the same unedited coverage cache and Cortex-M3 QEMU in both arms. Across eight balanced blocks and three inputs, sealed throughput rose **3.73% [+3.40%, +4.07%]**. All 48 runs matched all 16 expected words per invocation. Sealed appended zero TBs in every run. Open replay appended 1,099 TBs in every run. This comparison includes the cost of different TB admission and translation behavior. It does not isolate the cost of one dispatch lookup or qualify a composed O4 cache. [Per-input times and admission counts](2026-12-14-scopt-regression-sealed.csv)
 
 
+### Sparse caches in the offline SCOPT auditor
+
+When the audit scratch directory was on another filesystem, SCOPT fell back from a hard link to an ordinary file copy. That wrote every hole in the cache arena as zero bytes. For a synthetic two-TB identity artifact of 33,620,176 logical bytes, the source occupied 12,288 bytes and the old temporary copy occupied 33,624,064 bytes. The auditor now uses SCOPT's existing sparse-copy routine for that fallback. The new temporary copy occupied 12,288 bytes and passed the same nine audit checks. It also audited a 134,283,472-byte logical cache in a 64 MiB temporary filesystem.
+
+In 12 paired end-to-end audits of the smaller fixture, the sparse fallback reduced elapsed time by **22.80% [20.57%, 25.48%]**. Run order was balanced. Both arms audited the same read-only artifact on disk using scratch space in tmpfs. This result applies to offline audits across filesystems. [Per-audit sizes and timings](2026-12-15-sparse-audit.csv)
+
 ## Runtime identities and startup
 
 The flight timings use Cortex-M4 release QEMU `5829863d744b0219bd1bbbaf1f2c55314c4e3dd9ebeea72d169a8cdaa0c6371f` and firmware `d40074bccdeacdf3996d53617b7fd70ee174bcdb64ac149d118a71b7517701e8`. The sealed Compute timing uses Cortex-M3 QEMU `602e5e1b270e4e2274b5d5e28eda0c9bf8af54cb4b2669cc9bb00989ef77b1b3`. A separate M4 launch with that Compute binary completed generic cold and warm flights. Enabling its M3-specific helper catalog correctly refused the realized M4 at startup. There is no M4 specialization timing for the Compute binary.
@@ -333,3 +345,5 @@ The comparison-driver fix passed all 10 protocol tests. The full rerun had 2,478
 After the SCOPT pool-rebinding change, the full run had 2,483 passes, 698 skips and the same 23 failing test IDs as the parent. Five new cases cover preserving a verified pool update and refusing an undocumented edit, an incorrect original target, an unrelated byte change and an arena target. The counted Cortex-M4 recovery replay also passed.
 
 The ordinary warm-selection fixes passed the full run with 2,487 passes, 698 skips and the same 23 failing test IDs as the parent.
+
+The sparse audit regression test passed. The full FastDyn environment reported 2,488 passes, 698 skips and the same 23 failing test IDs.

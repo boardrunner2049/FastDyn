@@ -91,7 +91,7 @@ from .helper_spec import captured_helper_spec
 from .formats import artifact as A
 from .formats.region_v1 import build_region, validate_region
 from .formats.sc_records import (ScFile, ScFormatError, ScRecord, read_sc, sha256_sparse,
-                            structural_findings, write_sc)
+                                sparse_copy, structural_findings, write_sc)
 from .ids import bundle_id as _bundle_id
 from .ledger import Ledger, LedgerRow, utc_now
 from .paths import fastdyn_root
@@ -1482,13 +1482,12 @@ def validate_artifact(art_dir: str | os.PathLike, snapshot: Any, *,
     initial_link = artifact_link(snapshot, root)
     with tempfile.TemporaryDirectory(prefix="scopt-audit-") as td:
         audit_root = Path(td)
-        # Do not materialize the potentially multi-gigabyte cache in Python.
-        # A hard link is safe because the auditor and importer are read-only;
-        # cross-device temporary directories fall back to a streamed copy.
+        # The audit only reads the cache. Preserve its sparse arena when the
+        # temporary directory is on another filesystem and a hard link fails.
         try:
             os.link(root / "cache.sc", audit_root / "cache.sc")
         except OSError:
-            shutil.copyfile(root / "cache.sc", audit_root / "cache.sc")
+            sparse_copy(root / "cache.sc", audit_root / "cache.sc", fsync=False)
         for name in ("bundle.json", "runtime_identity.json", A.SIDECAR):
             src = root / name
             if src.is_file():
