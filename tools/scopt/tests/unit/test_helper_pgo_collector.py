@@ -110,13 +110,16 @@ def test_training_launch_isolates_ram_preserving_aliases(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("trusted", [False, True])
-def test_profile_launch_uses_selected_trust_policy(tmp_path, monkeypatch, trusted):
+@pytest.mark.parametrize("icount,mode", [(False, "1"), (True, "icount")])
+def test_profile_launch_uses_selected_trust_policy(tmp_path, monkeypatch, trusted, icount, mode):
     monkeypatch.delenv("QEMU_SC_TRUSTED", raising=False)
     launch = {"cwd": str(tmp_path), "argv": ["qemu", "-accel", "tcg,supercache=old.sc"],
               "env_set": {}}
+    if icount:
+        launch["argv"].extend(["-icount", "shift=0"])
     for edge_prof in (None, tmp_path / "edges.qprof"):
         _, env, _ = _launch(launch, tmp_path, tmp_path / "input.sc", qprof=edge_prof, trusted=trusted)
-        assert env["QEMU_SC_SEALED"] == "1"
+        assert env["QEMU_SC_SEALED"] == mode
         assert env.get("QEMU_SC_TRUSTED") == ("1" if trusted else None)
 
 

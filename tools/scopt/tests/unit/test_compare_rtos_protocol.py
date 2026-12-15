@@ -29,10 +29,11 @@ def _load():
 _M = _load()
 
 
-def test_stage_keeps_plugin_outputs_in_each_replay_directory(tmp_path):
+@pytest.mark.parametrize("count_args,mode", [([], "1"), (["-icount", "shift=0"], "icount")])
+def test_stage_keeps_plugin_outputs_in_each_replay_directory(tmp_path, count_args, mode):
     source = tmp_path / "source.json"
     source.write_text(json.dumps({
-        "argv": ["qemu-system-arm", "-object", "memory-backend-file,id=input,size=1M,share=off,mem-path=old"],
+        "argv": ["qemu-system-arm", *count_args, "-object", "memory-backend-file,id=input,size=1M,share=off,mem-path=old"],
         "cwd": str(tmp_path),
         "env_set": {"FASTDYN_WORK_DIR": str(tmp_path / "training")},
     }))
@@ -40,10 +41,22 @@ def test_stage_keeps_plugin_outputs_in_each_replay_directory(tmp_path):
     sample.write_bytes(b"input")
     for name, cache in [("uncached", None), ("candidate", tmp_path / "cache.sc")]:
         directory = tmp_path / name
-        _M.stage({"launch": str(source)}, sample, directory, cache)
+        _M.stage({"launch": str(source), "sealed": cache is not None}, sample, directory, cache)
         env = json.loads((directory / "launch.json").read_text())["env_set"]
+        assert env.get("QEMU_SC_SEALED") == (mode if cache else None)
         assert Path(env["FASTDYN_WORK_DIR"]) == directory
         assert Path(env["FASTDYN_TIMING_FILE"]) == directory / "window.jsonl"
+
+
+def test_execute_times_the_selected_guest_marker(tmp_path, monkeypatch):
+    from subprocess import CompletedProcess
+
+    log = "Reg 0:0x1\n" * 16 + "[BENCH][fw] elapsed_ns=73\n[BENCH][compute] elapsed_ns=49\n"
+    monkeypatch.setattr(_M.subprocess, "run", lambda *a, **kw: CompletedProcess([], 0, log, ""))
+    assert _M.execute(tmp_path, "default")[0] == 73
+    assert _M.execute(tmp_path, "counted", benchmark_tag="compute")[0] == 49
+    with pytest.raises(RuntimeError):
+        _M.execute(tmp_path, "missing", benchmark_tag="absent")
 
 
 def _plan(comparisons, **extra):

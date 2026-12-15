@@ -52,9 +52,8 @@ def register(group: click.Group) -> None:
 @click.option("--watch", multiple=True, type=click.Path(exists=True),
               help="Extra files/dirs that must be unchanged after profiling (T-B1-7).")
 @click.option("--sealed", is_flag=True,
-              help="Replay with QEMU_SC_SEALED=1: required for a sealed exact-PC capture "
-                   "(CF_PCREL clear), e.g. to give the B3 passes a steady profile of "
-                   "configuration 6. Misses are fatal, so replay the captured input.")
+              help="Replay an exact-PC cache using its captured instruction-counting mode. "
+                   "The cache must cover every PC and context the input executes.")
 @click.option("--trusted", is_flag=True,
               help="Also set QEMU_SC_TRUSTED=1 (skip runtime integrity checks), as the "
                    "trusted sealed launches do.")

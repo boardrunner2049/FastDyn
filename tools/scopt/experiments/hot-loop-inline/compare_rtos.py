@@ -1,4 +1,7 @@
-"""Compare compiled FreeRTOS launches against the same per-input output oracle."""
+"""Compare compiled FreeRTOS launches against the same per-input output oracle.
+
+The plan's optional benchmark_tag selects the guest timing marker (default: fw).
+"""
 
 import argparse
 from collections import Counter
@@ -107,15 +110,15 @@ def stage(spec, input_path, directory, cache):
     elif any("supercache=" in arg for arg in argv):
         raise ValueError("uncached variant has a cached launch")
     if spec.get("sealed"):
-        if cache is None or "-icount" in argv:
-            raise ValueError("sealed variants require a matching icount-off cache")
-        env["QEMU_SC_SEALED"] = "1"
+        if cache is None:
+            raise ValueError("sealed variants require a cache")
+        env["QEMU_SC_SEALED"] = "icount" if "-icount" in argv else "1"
     emit_bundle(
         directory, argv, launch["cwd"], env, allow_existing=True, disable_aslr=True
     )
 
 
-def execute(directory, label, extra=None):
+def execute(directory, label, extra=None, *, benchmark_tag="fw"):
     env = os.environ.copy()
     for key in tuple(env):
         if key.startswith(("QEMU_SC_", "QEMU_SCOPT_")):
@@ -127,7 +130,7 @@ def execute(directory, label, extra=None):
     log = proc.stdout + proc.stderr
     (directory / f"{label}.log").write_text(log)
     words = [int(x, 16) for x in re.findall(r"^Reg [0-3]:0x([a-fA-F0-9]+)$", log, re.M)]
-    times = re.findall(r"^\[BENCH\]\[fw\] elapsed_ns=(\d+)", log, re.M)
+    times = re.findall(rf"^\[BENCH\]\[{re.escape(benchmark_tag)}\] elapsed_ns=(\d+)", log, re.M)
     if proc.returncode or len(words) != 16 or len(times) != 1:
         raise RuntimeError(
             f"{directory}/{label}.log: exit {proc.returncode}, received {words}"
@@ -135,8 +138,8 @@ def execute(directory, label, extra=None):
     return int(times[0]), words
 
 
-def replay(directory, expected, label, extra=None):
-    elapsed, words = execute(directory, label, extra)
+def replay(directory, expected, label, extra=None, *, benchmark_tag="fw"):
+    elapsed, words = execute(directory, label, extra, benchmark_tag=benchmark_tag)
     if words != expected:
         raise RuntimeError(
             f"{directory}/{label}.log: received {words}, expected {expected}"
@@ -289,11 +292,12 @@ def main():
     (out / "host.json").write_text(json.dumps(host, indent=2) + "\n")
     rng = random.Random(plan["seed"])
     cases, arms = plan["cases"], plan["arms"]
+    benchmark_tag = plan.get("benchmark_tag", "fw")
     for case, sample in cases.items():
         if "words" not in sample:
             directory = out / f"oracle-{case}"
             stage({"launch": plan["oracle_launch"]}, sample["input"], directory, None)
-            _, sample["words"] = execute(directory, "unmodified")
+            _, sample["words"] = execute(directory, "unmodified", benchmark_tag=benchmark_tag)
     (out / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
     calibration, caches, identities, region_counters = {}, {}, {}, {}
     hashes = {}
@@ -337,7 +341,8 @@ def main():
             if cache:
                 prof = directory / "warm.qprof"
                 replay(
-                    directory, sample["words"], "public", {"QEMU_SC_PROFILE": str(prof)}
+                    directory, sample["words"], "public", {"QEMU_SC_PROFILE": str(prof)},
+                    benchmark_tag=benchmark_tag,
                 )
                 qh = read_qprof(prof).header
                 h = caches[name][1]
@@ -355,7 +360,7 @@ def main():
                         directory,
                         sample["words"],
                         "regions",
-                        {"QEMU_SC_V7_STATS": str(path)},
+                        {"QEMU_SC_V7_STATS": str(path)}, benchmark_tag=benchmark_tag,
                     )
                     evidence = json.loads(path.read_text())
                     if not (
@@ -375,7 +380,7 @@ def main():
                         evidence
                     )
             else:
-                replay(directory, sample["words"], "warmup")
+                replay(directory, sample["words"], "warmup", benchmark_tag=benchmark_tag)
 
     if aa:
         check_aa_identity(identities, aa)
@@ -385,7 +390,7 @@ def main():
         sample = cases[case]
         spec = arms[name]
         if "stock" not in spec:
-            return replay(out / name / case, sample["words"], label)
+            return replay(out / name / case, sample["words"], label, benchmark_tag=benchmark_tag)
         packet = plan["application"] == "packet"
         result = stock.run(
             spec["stock"],

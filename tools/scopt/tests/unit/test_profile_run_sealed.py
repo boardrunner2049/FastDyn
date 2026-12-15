@@ -21,11 +21,11 @@ from scopt.run.profile_run import ProfileRunError, profile_env, profile_run, tar
 from tests.synth import builders as B
 
 
-def _sc(path: Path, *, exact_pc: bool, n: int = 3, mixed: bool = False) -> Path:
+def _sc(path: Path, *, exact_pc: bool, n: int = 3, mixed: bool = False, icount: bool = False) -> Path:
     key = B.DEFAULT_KEY
     if exact_pc:
         key = replace(key, cflags=key.cflags & ~B.CF_PCREL)
-    units = B.simple_units(n, key=key)
+    units = B.simple_units(n, key=key, icount_entry=icount)
     if mixed:
         other = B.simple_units(1, start=units[-1].tb_offset + 4096,
                                key=replace(key, cflags=key.cflags ^ B.CF_PCREL,
@@ -84,11 +84,24 @@ def test_key_mode_refusals_before_any_run(tmp_path, exact_pc, sealed, code):
     assert not (tmp_path / "o").exists()
 
 
-def test_sealed_run_launches_with_sealed_env_and_records_it(tmp_path, monkeypatch):
+def test_sealed_refuses_mixed_instruction_counting_before_launch(tmp_path):
+    base, b, r = _docs(tmp_path)
+    key = replace(B.DEFAULT_KEY, cflags=B.DEFAULT_KEY.cflags & ~B.CF_PCREL)
+    units = B.simple_units(1, key=key) + B.simple_units(
+        1, start=0x4000, key=key, icount_entry=True)
+    path = tmp_path / "mixed.sc"
+    B.build_sc(units, path=str(path))
+    with pytest.raises(ProfileRunError, match="mixed_sealed_icount"):
+        profile_run(base, path, tmp_path / "o", bundle=b, runtime_identity=r, sealed=True)
+    assert not (tmp_path / "o").exists()
+
+
+@pytest.mark.parametrize("icount,mode", [(False, "1"), (True, "icount")])
+def test_sealed_run_launches_with_sealed_env_and_records_it(tmp_path, monkeypatch, icount, mode):
     from scopt.run import deploy as D
 
     base, b, r = _docs(tmp_path)
-    sc = _sc(tmp_path / "x.sc", exact_pc=True)
+    sc = _sc(tmp_path / "x.sc", exact_pc=True, icount=icount)
     seen = []
 
     class _Rd:
@@ -112,14 +125,14 @@ def test_sealed_run_launches_with_sealed_env_and_records_it(tmp_path, monkeypatc
                       phases=("steady@0x2990",), reps=2, sealed=True, trusted=True)
     assert len(seen) == 2
     for env in seen:
-        assert env["QEMU_SC_SEALED"] == "1" and env["QEMU_SC_TRUSTED"] == "1"
+        assert env["QEMU_SC_SEALED"] == mode and env["QEMU_SC_TRUSTED"] == "1"
         assert env["QEMU_SC_PROFILE_PHASES"] == "steady@0x2990"
         assert env["QEMU_SC_PROFILE"].endswith("run.qprof")
     assert doc["verdict"] == "FAIL"
     saved = json.loads((tmp_path / "o" / "profile_run.json").read_text())
     assert saved["sealed"] is True and saved["trusted"] is True
     assert saved["target_key_mode"] == "exact_pc"
-    assert saved["replay_env"] == {"QEMU_SC_SEALED": "1", "QEMU_SC_TRUSTED": "1"}
+    assert saved["replay_env"] == {"QEMU_SC_SEALED": mode, "QEMU_SC_TRUSTED": "1"}
 
 
 def test_ordinary_run_records_no_sealed_switches(tmp_path, monkeypatch):

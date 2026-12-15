@@ -333,7 +333,7 @@ def _launch(launch, rd, cache, *, qprof=None, trusted=False, phases=None):
         raise ValueError("helper_pgo_runtime must be sealed or ordinary")
     env.pop("QEMU_SC_SEALED", None)
     if mode == "sealed":
-        env["QEMU_SC_SEALED"] = "1"
+        env["QEMU_SC_SEALED"] = "icount" if "-icount" in argv else "1"
     env.update({"FASTDYN_TIMING_FILE": str(rd / "timing.jsonl"),
                 "FASTDYN_WORK_DIR": str(rd)})
     if trusted:

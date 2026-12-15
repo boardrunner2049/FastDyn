@@ -10,11 +10,12 @@ the run's staged ``.sc`` (§3.6). The per-run profiles are merged into
 
 Sealed snapshots (``sealed=True``, ``scopt profile run --sealed``): a sealed
 exact-PC capture (every record has ``CF_PCREL`` clear) only matches its records
-under ``QEMU_SC_SEALED=1``; an ordinary replay misses every record and the
-profile cannot join (PROFILE_INCOMPATIBLE). ``sealed`` sets that switch, and
+under sealed replay (``QEMU_SC_SEALED=icount`` for counted TBs, ``1`` for
+uncounted TBs). An ordinary replay misses every record and the profile cannot
+join (PROFILE_INCOMPATIBLE). ``sealed`` sets that switch, and
 ``trusted`` also ``QEMU_SC_TRUSTED=1``, after the scrub; ``QEMU_SC_PROFILE``
 (which never chains and refuses sc6 arming) is unchanged. A sealed miss is
-fatal, so the run must replay the input the snapshot was captured with. The
+fatal, so the cache must cover every PC and execution context of the input. The
 key mode is checked before any run: ``sealed_needs_exact_pc`` when ``sealed``
 targets a ``CF_PCREL`` record, ``exact_pc_needs_sealed`` when an all-exact-PC
 target is profiled without it.
@@ -41,11 +42,6 @@ from .launcher import write_json
 __all__ = ["ProfileRunError", "profile_env", "profile_run", "target_key_mode", "tree_hashes"]
 
 SCHEMA = "scopt.profile_run/1"
-
-#: ``QEMU_SC_*`` switches a sealed profile run sets after the scrub.
-SEALED_ENV = {"QEMU_SC_SEALED": "1"}
-TRUSTED_ENV = {"QEMU_SC_TRUSTED": "1"}
-
 
 class ProfileRunError(RuntimeError):
     def __init__(self, code: str, detail: str = ""):
@@ -89,23 +85,24 @@ def _load_json(p: str | os.PathLike) -> dict[str, Any]:
     return json.loads(Path(p).read_text())
 
 
-def target_key_mode(target: str | os.PathLike) -> str | None:
-    """``"exact_pc"`` when every valid record of the target's ``.sc`` has
-    ``CF_PCREL`` clear (a sealed capture), ``"pcrel"`` when every one has it set,
-    ``"mixed"`` otherwise; ``None`` when there is no readable ``.sc`` or no record
-    (deploy then reports the problem)."""
-    from ..decode.search import is_pcrel
+def _target_cflags(target: str | os.PathLike) -> set[int]:
     from ..formats.sc_records import ScFormatError, read_sc
     from .deploy import resolve_artifact
 
     sc = Path(resolve_artifact(target)["sc"])
     if not sc.is_file():
-        return None
+        return set()
     try:
         f = read_sc(sc)
     except (OSError, ScFormatError):
-        return None
-    modes = {is_pcrel(f.records[i].cflags) for i in f.valid_slots}
+        return set()
+    return {f.records[i].cflags for i in f.valid_slots}
+
+
+def _key_mode(flags: set[int]) -> str | None:
+    from ..decode.search import is_pcrel
+
+    modes = {is_pcrel(cflags) for cflags in flags}
     if not modes:
         return None
     if len(modes) == 2:
@@ -113,17 +110,30 @@ def target_key_mode(target: str | os.PathLike) -> str | None:
     return "pcrel" if modes == {True} else "exact_pc"
 
 
+def target_key_mode(target: str | os.PathLike) -> str | None:
+    """``"exact_pc"`` when every valid record of the target's ``.sc`` has
+    ``CF_PCREL`` clear (a sealed capture), ``"pcrel"`` when every one has it set,
+    ``"mixed"`` otherwise; ``None`` when there is no readable ``.sc`` or no record
+    (deploy then reports the problem)."""
+    return _key_mode(_target_cflags(target))
+
+
+def _replay_env(sealed: bool, trusted: bool, icount: bool) -> dict[str, str]:
+    env = {}
+    if sealed:
+        env["QEMU_SC_SEALED"] = "icount" if icount else "1"
+    if trusted:
+        env["QEMU_SC_TRUSTED"] = "1"
+    return env
+
+
 def profile_env(qprof: str | os.PathLike, phase_spec: str = "", *, sealed: bool = False,
-                trusted: bool = False) -> dict[str, str]:
+                trusted: bool = False, icount: bool = False) -> dict[str, str]:
     """The ``extra_env`` of one profile launch (applied after the scrub)."""
     env = {"QEMU_SC_PROFILE": str(qprof)}
     if phase_spec:
         env["QEMU_SC_PROFILE_PHASES"] = phase_spec
-    if sealed:
-        env.update(SEALED_ENV)
-    if trusted:
-        env.update(TRUSTED_ENV)
-    return env
+    return env | _replay_env(sealed, trusted, icount)
 
 
 def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
@@ -138,12 +148,12 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
                 trusted: bool = False) -> dict[str, Any]:
     """Profile ``target`` (store snapshot dir, artifact dir or ``.sc``) into ``out``.
 
-    ``sealed``/``trusted`` replay with ``QEMU_SC_SEALED=1``/``QEMU_SC_TRUSTED=1``
-    (see the module docstring); both are recorded in ``profile_run.json``.
+    The selected replay switches are recorded in ``profile_run.json``.
     """
     from ..formats.profile_v1 import (ProfileError, check_flow, ingest, merge,
                                       publish_profile, write_profile)
     from ..formats.qprof_v1 import QprofFormatError
+    from ..formats.sealed_firmware import CF_USE_ICOUNT
     from .deploy import DeployError, deploy_new
     from .launcher import launch
 
@@ -167,7 +177,8 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
     out = Path(out).resolve()
     if out.exists() and any(out.iterdir()):
         raise ProfileRunError("out_not_fresh", f"{out} exists and is not empty")
-    key_mode = target_key_mode(tgt)
+    flags = _target_cflags(tgt)
+    key_mode = _key_mode(flags)
     if sealed and key_mode in ("pcrel", "mixed"):
         raise ProfileRunError("sealed_needs_exact_pc",
                               f"{tgt} has CF_PCREL records; a sealed replay misses them "
@@ -176,6 +187,11 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
         raise ProfileRunError("exact_pc_needs_sealed",
                               f"{tgt} is an exact-PC (sealed) capture; an ordinary replay "
                               "matches none of its records (use --sealed)")
+    counted = {bool(value & CF_USE_ICOUNT) for value in flags} if sealed else set()
+    if len(counted) > 1:
+        raise ProfileRunError("mixed_sealed_icount",
+                              f"{tgt} contains both counted and uncounted TBs")
+    replay_env = _replay_env(sealed, trusted, counted == {True})
     out.mkdir(parents=True, exist_ok=True)
     phase_spec = ",".join(phases)
     watched = [tgt, *[Path(w).resolve() for w in watch]]
@@ -199,7 +215,7 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
                 fails.append(f"{name}: deploy refused {e.code}: {e.detail}")
                 continue
             qprof = rd.root / "run.qprof"
-            env = profile_env(qprof, phase_spec, sealed=sealed, trusted=trusted)
+            env = profile_env(qprof, phase_spec) | replay_env
             doc = launch(rd, timeout_s=timeout_s, extra_env=env, capture_files_ok=True,
                          inputs={input_bank: inp} if inp else None, **({"peer": peer} if peer is not None else {}))
             rec.update(verdict=doc["verdict"], exit_code=doc["exit_code"],
@@ -246,8 +262,7 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
         "phases": list(phases), "reps": reps, "inputs": plan if inputs else [],
         "sealed": sealed, "trusted": trusted, "target_key_mode": key_mode,
         # the replay switches beyond QEMU_SC_PROFILE{,_PHASES} (``phases`` above)
-        "replay_env": {k: v for k, v in profile_env("", sealed=sealed, trusted=trusted).items()
-                       if k != "QEMU_SC_PROFILE"},
+        "replay_env": replay_env,
         "qemu": None if qemu is None else str(qemu), "runs": runs,
         "isolation": {"watched": [str(w) for w in watched], "files": len(before),
                       "changed": changed, "ok": not changed, "before": before},
