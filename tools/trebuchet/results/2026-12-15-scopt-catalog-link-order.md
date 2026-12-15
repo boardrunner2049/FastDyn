@@ -397,3 +397,47 @@ SCOPT’s existing `b2-layout` pipeline also took the new raw capture and its ow
 A separate no-file Compute cohort included the archived uncached main executable on the same default board. Plain treb-wip versus main changed guest time by +0.25% [−4.35, +5.59] and process CPU by +0.27% [−4.15, +5.36]. The SC-enabled catalog executable versus main changed guest time by +1.53% [−3.18, +6.40]. These intervals are too wide to establish parity with main to within one percent.
 
 Each end-to-end comparison uses 24 paired blocks on two cores or core pairs and three held-out inputs. The 95% intervals use 20,000 paired bootstrap resamples within core and input. The no-file Compute runs use ordinary host address randomization. The FreeRTOS comparisons and the Compute directory-size experiment use fixed host addresses. [Per-launch measurements](2026-12-15-sc7-recovery-and-placement.csv)
+
+### Fixed-address replay could fail before the firmware started
+
+On the previous loader, one of 5,600 pinned Libbench startup trials failed under ordinary scheduling. The system-call trace showed QEMU allocating a 1,052,672-byte monitor coroutine stack at `0x7fffefeff000` while the RCU worker’s first glibc allocation temporarily occupied the usual stack location. The loader then requested its recorded 2 GiB arena at `0x7fff70000000`. Linux returned `EEXIST` because that arena now overlapped the stack. On a successful launch the stack landed above the arena. This failure preceded the first guest instruction.
+
+Linux SC builds already support an explicit `QEMU_SC_STABLE_PLUGIN_LAYOUT=1` setting. QEMU now waits for the worker before allocating monitor stacks. A daemon child also waits for its replacement worker after the fork. The recorded addresses and generic TB code stay the same. In the SC-disabled build the affected object’s disassembly differed only in a source-line immediate used by an existing cold assertion. FastDyn preserves the explicitly enabled setting when compiling a cached launch, so both `run.sh` and SCOPT’s ordinary replay binding can recover it from the bundle. [QEMU startup change](https://github.com/boardrunner2049/qemu/commit/ecf7f1703871836ef246a77658852395d3ab836f)
+
+| Startup check at the recorded address | Successful starts |
+|---|---:|
+| Previous executable, stable setting, ordinary scheduling | 5,599 / 5,600 |
+| Updated executable, stable setting, ordinary scheduling | 5,600 / 5,600 |
+| Previous executable, stable setting, forced worker delay | 0 / 50 |
+| Updated executable, setting unset, same forced delay | 0 / 50 |
+| Updated executable, stable setting, same forced delay | 50 / 50 |
+| Updated executable, stable setting, daemon fork and QMP handshake | 8 / 8 |
+
+The delay used Linux strace with `-f -e trace=mmap,munmap -e inject=munmap:delay_enter=30ms:when=2`. A separate end-to-end check started compiled launches with the capture shell’s SC variables removed. All three raw and three O4 runs with the saved setting restored 556–558 TBs, matched the full guest result and appended zero records. All six runs compiled without the setting hit the forced collision. A no-file bundle compiled with the setting in the parent environment omitted it. The arena address remains a replay requirement. Raising the stack limit from the capture host’s 8 MiB to 64 MiB created a persistent conflict on this host in eight of eight attempts, including with synchronization enabled.
+
+An alternative capture policy that moved the arena to 1 TiB avoided that conflict but changed throughput. Two captures made by the same diagnostic executable contained the same 558 Libbench records in order, with every native TB body byte-identical. At the lower address guest time increased 3.86% [+0.27, +8.03]. In an independent repeat it changed by −1.31% [−4.94, +2.34]. Only the startup-order fix shipped.
+
+### Throughput after the startup change
+
+Positive percentages mean more time. Each FreeRTOS row uses 24 paired blocks across two cores and three held-out inputs. The 95% intervals resample paired blocks within core and input. Warm runs checked the full firmware result and required zero appends. Restore probes are separate from timed runs.
+
+| Guest time | Libbench | Kernbench |
+|---|---:|---:|
+| Updated raw vs same executable with no file | +0.42% [−7.12, +8.58] | **+1.18% [+0.12, +2.36]** |
+| Updated SCOPT O4 vs its raw input | **−33.91% [−36.05, −31.35]** | **−13.37% [−18.20, −8.47]** |
+| Updated O4 vs previous executable’s O4 | +3.92% [−2.17, +11.91] | +3.84% [−3.45, +12.11] |
+| Updated raw vs previous executable’s raw, O4 comparison cohort | +1.24% [−5.89, +8.92] | +4.94% [+0.80, +10.66] |
+| Updated raw vs previous executable’s raw, no-file comparison cohort | −3.22% [−10.61, +4.08] | −0.35% [−3.32, +1.55] |
+
+The cross-executable raw comparisons involve a relink and fresh captures. Their different results leave the Kernbench cross-version effect unresolved. In a separate same-executable comparison using the same cache, enabling the startup setting changed raw guest time by −0.59% [−5.92, +5.32] on Libbench and −1.26% [−4.89, +2.59] on Kernbench. For O4 those values were −8.19% [−14.70, −2.16] and +1.26% [−4.44, +7.97].
+
+| No-file Compute, updated SC-enabled executable | Guest elapsed | Whole-process CPU |
+|---|---:|---:|
+| vs SC-disabled treb-wip, setting unset | −0.02% [−0.70, +0.65] | **+1.31% [+0.75, +1.88]** |
+| vs archived uncached main, setting unset | −1.42% [−4.79, +0.92] | −0.82% [−4.15, +1.42] |
+| vs SC-disabled treb-wip, setting enabled | +0.04% [−1.86, +1.87] | −1.08% [−2.43, +0.16] |
+| vs archived uncached main, setting enabled | +1.10% [−0.98, +3.47] | +0.38% [−0.28, +1.00] |
+
+The two Compute cohorts used independent launch blocks. The setting-unset comparison still shows a CPU cost against SC-disabled treb-wip. In a release build, indirect dispatch materializes a caller address used by the hit handler only in a debug build. Omitting it in a diagnostic reduced exclusive host instructions in the lookup helper by 19.60 million over approximately 18.39 million calls on Compute input 1. Six sampled cache hits saved 0.16–0.33 ns per call. In a full-workload same-executable switch test, omitting the argument changed guest time by +1.41% [−1.19, +4.36] and process CPU by +1.20% [−1.30, +4.05]. That experiment did not establish an end-to-end fix and the dispatch code was left alone.
+
+The data file includes probe rows with nonpositive block numbers. In `earlyraw`, `direct` denotes the updated no-file executable, `base` its predecessor, and `direct-raw` and `raw` their respective warm captures. In the no-file cohorts `plain` is the SC-disabled build, `main` is archived main, and `new` and `old` are the corresponding SC-enabled builds. In `switch`, the two `saved` arms omit the debug argument. [Per-launch measurements](2026-12-15-sc-startup-placement.csv)

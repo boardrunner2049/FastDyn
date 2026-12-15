@@ -313,6 +313,8 @@ def compile_config(
             }
             if qemu_env.get("LD_LIBRARY_PATH"):
                 env_set["LD_LIBRARY_PATH"] = qemu_env["LD_LIBRARY_PATH"]
+            if staged_cache and qemu_env.get("QEMU_SC_STABLE_PLUGIN_LAYOUT") == "1":
+                env_set["QEMU_SC_STABLE_PLUGIN_LAYOUT"] = "1"
             bridge = os.environ.get("FASTDYN_BRIDGE_BOOT")
             if bridge is not None:
                 env_set["FASTDYN_BRIDGE_BOOT"] = bridge
