@@ -30,6 +30,21 @@ Callgrind isolated work inside `helper_lookup_tb_ptr` on input 1. The guest made
 
 The hooks explain extra host instructions. Their share of elapsed time is less certain. Removing the caller-PC argument changed elapsed time by −0.22% [−0.83%, +1.27%] and +0.07% [−0.56%, +0.37%] on the two cores. Disabling the hooks saved 1.05% in the first 21 pairs, then 0.01% [−0.76%, +1.48%] in the 31-pair repeat. Neither experiment justified changing production QEMU.
 
+Summing Callgrind's instruction counts across every process thread on Compute input 1 gives 15,896,596,463 instructions for plain QEMU and 16,006,743,564 for SC-enabled QEMU without a file. Of the 110,147,101 extra instructions, 95,451,392 (86.7%) ran inside `helper_lookup_tb_ptr` itself. This helper runs when the guest jumps to a target that requires lookup. It checks whether to record the outcome for a training profile. Removing the unused caller PC in a diagnostic build left 39,252,282 extra instructions in the helper. Compiling out the hit and miss observations left 2,343,594. A further 8,689,671 instructions (7.9%) came from `tb_htable_lookup`, which handles misses in the per-CPU jump cache and checks whether a loaded cache can supply the block. On x86-64 the SC-enabled hash lookup also saves and restores two additional registers, and tests the exact-PC flag after translating the guest address. These are exclusive instruction counts. Neither experiment loaded a cache, and instruction counts alone cannot assign a percentage of the wall time to either function.
+
+Two isolated, 30-block comparisons measured no-file Compute with fixed host addresses and with normal Linux address randomization. Each block rotated through one of three held-out inputs. Every run matched all 16 expected words. Each executable used one text base in its fixed runs and 30 distinct bases in its randomized runs. The core 10 board used a 25 MHz clock and 32 IRQs. Core 15 used the board defaults shared with main.
+
+| Change in benchmark time | Fixed addresses | Randomized addresses |
+|---|---:|---:|
+| Core 10, SC-enabled vs plain treb-wip | +0.93% [+0.43, +2.50] | +1.31% [+0.56, +2.37] |
+| Core 10, remove the two profile checks in place vs SC-enabled | −0.29% [−0.76, +0.28] | +0.04% [−0.63, +0.55] |
+| Core 15, SC-enabled vs plain treb-wip | +1.68% [+1.23, +2.49] | +2.35% [+2.02, +3.23] |
+| Core 15, plain treb-wip vs plain main | −0.56% [−1.02, +0.08] | −0.69% [−1.28, +0.29] |
+
+The in-place diagnostic replaced the load/compare and conditional jump at both dormant observation points with equal-length no-ops (22 bytes total). The rest of the executable, including function addresses and the helper catalog, was byte-identical. Removing those checks alone did not recover the measured elapsed time. A separate recompiled diagnostic removed all lookup-profile observations and used a bare executable without the helper catalog. With fixed addresses, its time changed −1.26% on core 10 and −1.43% on core 15 against the SC-enabled production binary. With randomized addresses, it changed −0.26% [−1.28, +0.20] and −0.70% [−1.22, +0.01]. Those rebuilds also alter generated host code and its placement. All table entries are medians of paired elapsed-time ratios with 95% block-bootstrap intervals. [Per-run measurements and executable load addresses](2026-12-15-uncached-compute-address-pairs.csv)
+
+The release-only caller-PC change was tested again with the identical helper catalog, compiler flags and link inputs in both executables. The rebuilt control matched the deployed binary byte for byte in its text, PLT, read-only data, writable data and catalog sections. On core 15 with board defaults, 30 paired blocks gave −0.33% [−0.88, +0.27] with fixed addresses and −0.63% [−0.94, +0.37] with randomized addresses. Comparing the bare diagnostic against the production catalog build on core 10 had suggested a larger saving. The matched build leaves the wall-time effect unresolved. [Matched-build observations](2026-12-15-uncached-compute-caller-pairs.csv)
+
 ### Why changing the sealed cache globally would regress Compute
 
 A diagnostic build retained the same direct, full-PC-and-context index in both arms. One arm loaded exact-PC native TBs and the other loaded PC-relative native TBs. QEMU produced independent raw captures with equivalent keys after masking the addressing-mode bit. On shift, PC-relative raw replay saved 1.14% [0.72%, 2.24%] in 30 pairs. The repeat on a second core saved 1.78% [1.10%, 2.99%] in 25 pairs. After SCOPT made the same 18 helper edits on both captures, their difference narrowed to −0.26% [−0.83%, +0.25%].
@@ -54,6 +69,8 @@ The original ELF had SHA-256 `d40074bc…`. Two local rebuilds had different who
 
 The current QEMU and Courbet plugin captured one generic cold/warm mission. QEMU captured with helper specialization off. SCOPT consumed that snapshot and published public O4 with offline specialization enabled. Both file headers report 51,119 TBs. In the four historically affected callback bodies, all 30 raw TBs had unique counterparts in O4 with identical host bytes and arena offsets, including separately captured execution contexts. There were nine precision-landing TBs, six inertial-sensor TBs, five beacon TBs and ten motor-arm TBs. The 91 uniquely matched TBs in 11 immediate direct callees also had identical native bytes and offsets. These static comparisons cover the captured bodies. Indirect callees, downstream execution and runtime links can still differ.
 
+The training flight recorded 387,949,851 helper invocations across 242,220 call sites. SCOPT's 18 host-helper inlines covered 559,680 invocations (0.14%). The 1,422 specialized call sites accounted for 30,527,408 invocations (7.87%). Comparing the intermediate and final machine code identified all 1,404 changed constant-pool slots and their 1,422 users. The training flight executed 1,065 of those sites and recorded zero calls at the other 357. These fractions measure calls. A helper can occupy a very different fraction of CPU time. The default O4 receipt recorded zero edits from both chaining passes for this capture.
+
 Eight paired trials alternated raw-first and O4-first order. Each pair used a shared observer seed and interval (3.5 or 7 microseconds). The observer ran on core 13, with the flight restricted to cores 2–6. Both arms started from a fresh copy of the appropriate immutable cache. All 16 flights reached AUTO ready, completed all five waypoints and landed. From AUTO to landing, O4 throughput changed **−0.70%** (paired 95% bootstrap interval **−1.73% to +0.17%**, two-sided paired sign-flip p = 0.258). This used the same captured input for both arms.
 
 | Historically affected callback | O4 throughput change vs raw | Paired 95% bootstrap interval | Slower pairs | Adjusted p |
@@ -64,6 +81,20 @@ Eight paired trials alternated raw-first and O4-first order. Each pair used a sh
 | Motor-arm check | +9.41% | −6.63% to +32.02% | 4/8 | 0.859 |
 
 Callback throughput uses sampled active host time per invocation. The table shows geometric mean paired throughput ratios, unadjusted intervals from 12,000 paired bootstrap draws and exact sign-flip p-values with Holm correction across the four historical callbacks. Their earlier 14-pair losses did not reproduce at their original magnitudes. The current inertial-sensor and beacon estimates are negative, and eight pairs leave limited precision, particularly for motor-arm checks. An exploratory comparison of the 82 callbacks with nonzero samples and calls in every pair found no additional slowdown meeting the 5% familywise threshold. One sparse callback lacked comparable data in all pairs. [All callback observations, counts and flight timings](2026-12-15-arducopter-callback-pairs.csv)
+
+### Inlining and specialization on the same raw capture
+
+Six additional blocks exercised all six orders of three inputs: the raw cache, the intermediate cache after 18 host-helper inlines, and the published O4 cache after specialization. The same binary loaded all three using immutable restore. Each flight was ready at AUTO, reached waypoint five and landed. The first two attempted blocks overlapped another benchmark. Their orders were rerun with the other benchmark stopped and new paired seeds. The table uses only the six isolated blocks (18 flights).
+
+| Throughput measurement | Inline vs raw | O4 vs inline | O4 vs raw |
+|---|---:|---:|---:|
+| AUTO to landing | +0.62% [−0.20, +1.40] | +0.27% [−0.29, +0.87] | +0.89% [+0.13, +1.78] |
+| Precision landing | −1.69% [−4.55, +1.17] | −0.95% [−5.68, +2.50] | −2.62% [−5.17, +0.49] |
+| Inertial-sensor periodic | −2.06% [−7.10, +1.71] | +1.15% [−2.27, +4.88] | −0.93% [−5.05, +3.47] |
+| Beacon update | −1.42% [−4.42, +1.55] | −0.41% [−4.51, +3.36] | −1.83% [−5.39, +1.87] |
+| Motor-arm check | +5.61% [−4.78, +16.43] | +3.25% [−6.99, +15.54] | +9.04% [−2.68, +27.59] |
+
+Entries are geometric mean paired throughput changes and individual 95% bootstrap intervals. With six blocks, the exact two-sided sign-flip p-value for whole-mission O4 vs raw was 0.125. Neither incremental pass contrast established a slowdown in these callbacks. All 14 raw/O4 pairs across the two campaigns give **−0.02% [−0.71%, +0.60%]** whole-mission throughput (p = 0.958). The combined estimates are +0.85% [−1.14, +3.10] for precision landing, −1.68% [−3.99, +0.62] for the inertial sensor, −1.77% [−4.63, +1.71] for beacon and +9.26% [−1.96, +23.66] for motor-arm checks. Combined intervals resample whole pairs within each campaign. These comparisons repeat one capture and leave smaller callback losses unresolved. [Per-stage timing, edit-stage cache hashes, call counts and observer samples](2026-12-15-arducopter-pass-ablation.csv)
 
 ## Where ArduCopter loses time
 
