@@ -26,7 +26,7 @@ main() {
         reuse=(--reuse-build "$SCOPT_RUNTIME_BUILD_EVIDENCE")
     fi
     python "$here/bootstrap_host_inline.py" "${reuse[@]}" --source-lock tools/scopt/fixtures/host-inline/source-lock.json --work-dir "$dest"
-    export SCOPT_RUNTIME_QEMU="$repo/third_party/common/qemu/build/qemu-system-arm"
+    export SCOPT_RUNTIME_QEMU="$repo/third_party/common/qemu/build-sc/qemu-system-arm"
     SCOPT_RUNTIME_QEMU_SHA256=$(sha256sum "$SCOPT_RUNTIME_QEMU" | cut -d" " -f1)
     export SCOPT_RUNTIME_QEMU_SHA256
     arms=(b3 b4 host-inline-splice frame compact-frame)
@@ -39,7 +39,7 @@ main() {
 
     # Exercise a real specialization, including an independently reachable general entry.
     firmware="$dest/state-forward"
-    qemu="$repo/third_party/common/qemu/build/qemu-system-arm"
+    qemu="$repo/third_party/common/qemu/build-sc/qemu-system-arm"
     export SCOPT_LLVM_LAYOUT_BRIDGE="$SCOPT_HOST_INLINE_BRIDGE"
     python "$here/bootstrap_global_specialization.py" --fixture state-forward \
         --work-dir "$firmware" --qemu "$qemu" --plugin "$repo/build/libfastdyn.so"

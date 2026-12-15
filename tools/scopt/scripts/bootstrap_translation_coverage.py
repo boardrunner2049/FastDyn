@@ -34,17 +34,17 @@ def build_probe_qemu(source: Path, target: Path, *, revocation: bool = False) ->
                                        text=True).strip()
     pinned = subprocess.check_output(
         ["git", "-C", ROOT, "rev-parse", "HEAD:third_party/common/qemu"], text=True).strip()
-    if revision != pinned or not (source / "build/qemu-system-arm").is_file():
+    if revision != pinned or not (source / "build-sc/qemu-system-arm").is_file():
         raise ValueError(f"producer requires arm-softmmu built at FastDyn's QEMU pin {pinned}")
     command("git", "diff", "--quiet", "HEAD", "--", "accel/tcg/cpu-exec.c",
             "tcg/supercache.c", "include/tcg/supercache.h", cwd=source)
-    shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+    shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(".git", "build"))
     command("patch", "--forward", "--batch", "--fuzz=0", "-p1", "-i", PATCH, cwd=target)
     outputs = ["libsystem.a.p/accel_tcg_cpu-exec.c.o"]
     if revocation:
         command("patch", "--forward", "--batch", "--fuzz=0", "-p1", "-i", REVOCATION_PATCH, cwd=target)
         outputs.append("libsystem.a.p/tcg_supercache.c.o")
-    build = target / "build"
+    build = target / "build-sc"
     # Recompile the modified sources and relink with the existing flags. This retains
     # debug info and avoids touching the normal FastDyn QEMU binary.
     commands = json.loads(subprocess.check_output(

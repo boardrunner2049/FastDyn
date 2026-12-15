@@ -10,7 +10,7 @@ fi
 export SCOPT_ENVLAYOUT_PATH="$W/envlayouts"
 repo=$(git rev-parse --show-toplevel)
 export FASTDYN_ROOT="$repo" SCOPT_FASTDYN_SRC="$repo"
-export SCOPT_RUNTIME_QEMU="${SCOPT_RUNTIME_QEMU:-$repo/third_party/common/qemu/build/qemu-system-arm}"
+export SCOPT_RUNTIME_QEMU="${SCOPT_RUNTIME_QEMU:-$repo/third_party/common/qemu/build-sc/qemu-system-arm}"
 export SCOPT_V6_EXES=$(sha256sum "$SCOPT_RUNTIME_QEMU" | cut -d' ' -f1)
 : "${SCOPT_HOST_INLINE_BRIDGE:?set to the built scopt-native executable}"
 read_json() { python3 -c 'import sys,json;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"; }

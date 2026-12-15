@@ -1,8 +1,10 @@
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+index fb8ed4f..da44453 100644
 --- a/accel/tcg/cpu-exec.c
 +++ b/accel/tcg/cpu-exec.c
-@@ -403,6 +403,11 @@
+@@ -389,6 +389,11 @@ lookup_tb_ptr_with_state(CPUState *cpu, TCGTBCPUState s, uintptr_t retaddr)
      }
-
+ 
      tb = tb_lookup(cpu, s);
 +    if (unlikely(tcg_supercache_v6_check_coverage(&s, tb))) {
 +        /* Fall back to the dispatcher before using the selected pointer. */
@@ -12,9 +14,9 @@
      if (tb == NULL) {
          if (unlikely(scp_active)) {
              scp_lookup_miss();          /* P3 miss */
-@@ -1197,6 +1202,11 @@
+@@ -1396,6 +1401,11 @@ cpu_exec_loop(CPUState *cpu, SyncClocks *sc)
              }
-
+ 
              tb = tb_lookup(cpu, s);
 +            if (unlikely(tcg_supercache_v6_check_coverage(&s, tb))) {
 +                /* No incoming edge may be patched on the violating dispatch. */
@@ -24,23 +26,50 @@
              if (tb == NULL) {
                  CPUJumpCache *jc;
                  uint32_t h;
+diff --git a/include/tcg/supercache.h b/include/tcg/supercache.h
+index 5abbeb9..03e5c9c 100644
+--- a/include/tcg/supercache.h
++++ b/include/tcg/supercache.h
+@@ -80,6 +80,7 @@ extern bool tcg_sc6_stats_active;
+ extern bool tcg_sc7_stats_active;
+ void tcg_supercache_mapping_changed(CPUState *cpu);
+ void tcg_supercache_v6_one_insn_per_tb(void);
++bool tcg_supercache_v6_check_coverage(TCGTBCPUState *state, TranslationBlock *tb);
+ void tcg_supercache_v6_note_exit(TranslationBlock *tb, int tb_exit);
+ void tcg_supercache_v6_note_restore(TranslationBlock *tb);
+ #else
+@@ -216,6 +217,12 @@ static inline void tcg_supercache_v6_one_insn_per_tb(void)
+ {
+ }
+ 
++static inline bool tcg_supercache_v6_check_coverage(TCGTBCPUState *state,
++                                                     TranslationBlock *tb)
++{
++    return false;
++}
++
+ static inline void tcg_supercache_v6_note_exit(TranslationBlock *tb,
+                                                int tb_exit)
+ {
+diff --git a/tcg/supercache.c b/tcg/supercache.c
+index 28c3901..208d94b 100644
 --- a/tcg/supercache.c
 +++ b/tcg/supercache.c
-@@ -789,6 +789,7 @@
+@@ -998,6 +998,7 @@ enum {
      SC6_FORBID_ONE_INSN,
      SC6_FORBID_PLUGIN,
      SC6_FORBID_TLB_BUDGET,
 +    SC6_FORBID_COVERAGE,
  };
-
+ 
  static const char *const sc6_forbid_names[] = {
-@@ -796,7 +797,22 @@
+@@ -1005,8 +1006,23 @@ static const char *const sc6_forbid_names[] = {
      [SC6_FORBID_ONE_INSN] = "one_insn_per_tb",
      [SC6_FORBID_PLUGIN] = "plugin_reset",
      [SC6_FORBID_TLB_BUDGET] = "tlb_disarm_budget",
 +    [SC6_FORBID_COVERAGE] = "coverage_violation",
  };
-+
+ 
 +typedef struct Sc6CoverageKey {
 +    uint64_t pc, page0, page1, cs_base;
 +    uint32_t flags, cflags;
@@ -54,10 +83,11 @@
 +    uint64_t variant_exits_at_revocation;
 +} sc6_coverage;
 +
-
++
  /* Set once QEMU_SC_V6_STATS was accepted; read by cpu-exec/translate-all. */
  bool tcg_sc6_stats_active;
-@@ -2049,6 +2065,71 @@
+ bool tcg_sc7_stats_active;
+@@ -2282,6 +2298,71 @@ static bool sc6_ranges_overlap(uint64_t a0, uint64_t a1,
   * loaded_max_end is set.  Every failure exits.
   * The two code hashes are checked later, after the code pread (Q4).
   */
@@ -129,20 +159,18 @@
  static void sc6_load_ext(uint32_t features, uint64_t arrays_limit)
  {
      const SupercacheHeader *h = &supercache.header;
-@@ -2336,6 +2417,7 @@
-
+@@ -2569,6 +2650,7 @@ static void sc6_load_ext(uint32_t features, uint64_t arrays_limit)
+ 
      /* Q4: variant code is loaded and never overwritten by translations. */
      supercache.max_end = MAX(supercache.max_end, max_end);
 +    sc6_configure_coverage(&x);
      sc6.loaded = true;
      sc6.st.ext_load_ns = (g_get_monotonic_time() - t0) * 1000;
  }
-@@ -2651,6 +2733,50 @@
-     if (!qatomic_xchg(&sc6.forbidden, true)) {
-         qatomic_set(&sc6.forbid_reason, reason);
+@@ -2886,6 +2968,50 @@ static void sc6_forbid(int reason)
      }
-+}
-+
+ }
+ 
 +/*
 + * Called on the single vCPU at dispatch, before executing the selected TB.
 + * Treat a missing translation as a violation as well; appending it cannot
@@ -185,10 +213,12 @@
 +        sc6.st.disarm_forbid_links += sc6_unlink_all();
 +    }
 +    return true;
- }
-
++}
++
  /* Q7: end of every vCPU TLB-flush worker (cputlb.c). */
-@@ -2814,6 +2940,12 @@
+ void tcg_supercache_mapping_changed(CPUState *cpu)
+ {
+@@ -3046,6 +3172,12 @@ static void sc6_write_stats(void)
          sc6.st.variant_slots_unlinked, sc6.st.variant_exits,
          sc6.st.variant_entry_exits, sc6.st.variant_restores,
          sc6.st.invariant_checks, sc6.st.invariant_violations);
@@ -201,10 +231,10 @@
      g_string_append(j, "  \"links\": [");
      for (uint32_t i = 0; i < sc6.n_links; i++) {
          g_string_append_printf(j, "%s{\"armed\": %s, \"disarmed_epoch\": %s}",
-@@ -2885,6 +3017,12 @@
+@@ -3117,6 +3249,12 @@ int tcg_supercache_alloc_code_buffer(size_t size, void **buffer,
          }
      }
-
+ 
 +    if (getenv("QEMU_SCOPT_COVERAGE_GUARD") &&
 +        (!reuse || !(disk_header.reserved & SC7_FEAT_SC6_EXTENSION) ||
 +         (disk_header.reserved & SC7_FEAT_SC6_FIRMWARE_REGIONS) ||
@@ -214,10 +244,10 @@
      supercache.size = size;
      if (supercache.sealed && !reuse) {
          error_setg(errp, "sealed supercache requires an existing complete cache");
-@@ -4734,6 +4872,11 @@
+@@ -5023,6 +5161,11 @@ void tcg_supercache_v6_forbid(void)
  {
  }
-
+ 
 +bool tcg_supercache_v6_check_coverage(TCGTBCPUState *state, TranslationBlock *tb)
 +{
 +    return false;
@@ -226,26 +256,3 @@
  void tcg_supercache_v6_note_exit(TranslationBlock *tb, int tb_exit)
  {
  }
---- a/include/tcg/supercache.h
-+++ b/include/tcg/supercache.h
-@@ -66,6 +66,7 @@
- extern bool tcg_sc7_stats_active;
- void tcg_supercache_mapping_changed(CPUState *cpu);
- void tcg_supercache_v6_one_insn_per_tb(void);
-+bool tcg_supercache_v6_check_coverage(TCGTBCPUState *state, TranslationBlock *tb);
- void tcg_supercache_v6_note_exit(TranslationBlock *tb, int tb_exit);
- void tcg_supercache_v6_note_restore(TranslationBlock *tb);
- #else
-@@ -193,6 +194,12 @@
-
- static inline void tcg_supercache_v6_one_insn_per_tb(void)
- {
-+}
-+
-+static inline bool tcg_supercache_v6_check_coverage(TCGTBCPUState *state,
-+                                                     TranslationBlock *tb)
-+{
-+    return false;
- }
-
- static inline void tcg_supercache_v6_note_exit(TranslationBlock *tb,
