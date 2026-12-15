@@ -11,7 +11,7 @@ from capstone import arm as A
 
 from ..decode.guest_symbols import GuestImage
 from .rtos_cfg import predicated
-from .rtos_instances import Program, TERMINATE, discover_instances, value_states
+from .rtos_instances import INSTANCE_APIS, Program, TERMINATE, discover_instances, value_states
 
 
 @dataclass
@@ -312,6 +312,13 @@ def discover_task_loops(image: GuestImage, task_entries: Iterable[str | int] = (
     """
     if task_end and revision < 2:
         raise ValueError("task_end requires analysis revision 2")
+    task_entries = tuple(task_entries)
+    # Instance discovery needs a named FreeRTOS API to seed even its object
+    # and handle reports. Explicit entries can seed loops in any firmware.
+    if (revision in (1, 2) and not task_entries
+            and not any(f.name in INSTANCE_APIS for f in image.funcs)):
+        return TaskLoops(frozenset(), frozenset(), registrations=[], tasks=[], objects=[],
+                         uses=[], handle_stores=[], revision=revision, task_end=task_end)
     program = Program(image, revision=revision)
     instances = discover_instances(program)
     roots = {t.entry for t in instances.task_instances}

@@ -42,7 +42,7 @@ _USES = {"xQueueReceive", "xQueuePeek", "xQueueGenericSend", "xQueueSend",
          "xStreamBufferReceiveFromISR", "xStreamBufferSetTriggerLevel", "vStreamBufferDelete"}
 _QUEUE_KINDS = {0: "queue", 1: "mutex", 2: "semaphore", 3: "semaphore", 4: "mutex", 5: "queue_set"}
 _STREAM_KINDS = {0: "stream_buffer", 1: "message_buffer", 2: "batching_stream_buffer"}
-_INSTANCE_APIS = _TASK_CREATE | _OBJECT_CREATE.keys() | _USES
+INSTANCE_APIS = _TASK_CREATE | _OBJECT_CREATE.keys() | _USES
 TERMINATE = {"vTaskDelete", "abort", "_exit", "exit", "__assert_func",
              "__assert_fail", "__stack_chk_fail", "k_panic"}
 _ARGS = (A.ARM_REG_R0, A.ARM_REG_R1, A.ARM_REG_R2, A.ARM_REG_R3)
@@ -363,14 +363,14 @@ def discover_instances(program):
                     pending.append((caller, states[pc].get(_ARGS[fact.index]), (*context, pc)))
 
     for owner, calls in program.calls.items():
-        if not any(program.api.get(pc) in _INSTANCE_APIS for pc in calls):
+        if not any(program.api.get(pc) in INSTANCE_APIS for pc in calls):
             continue
         func = program.funcs[owner]
         insns, states = facts(owner)
         previous = {i.address + i.size: i for i in insns.values()}
         for pc in sorted(calls):
             api = program.api.get(pc)
-            if api not in _INSTANCE_APIS:
+            if api not in INSTANCE_APIS:
                 continue
             state = states.get(pc)
             row = dict(registrar=func.name, call_pc=hex(pc), api_entry=hex(calls[pc]))

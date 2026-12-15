@@ -106,3 +106,21 @@ def test_dead_registration_does_not_add_a_root():
     loops = discover_task_loops(image)
     assert not loops.tasks and not loops.call_pcs
     assert loops.registrations[0]["status"] == "unreachable_or_unresolved_registration"
+
+def test_image_without_instance_apis_needs_an_explicit_entry(monkeypatch):
+    from scopt.analysis import task_loops
+    from scopt.analysis.rtos_instances import INSTANCE_APIS
+
+    image = _image(_FOREVER)
+    image = replace(image, funcs=tuple(f for f in image.funcs if f.name not in INSTANCE_APIS),
+                    _starts=[])
+    assert discover_task_loops(image, iter(["task"])).tasks
+    with monkeypatch.context() as patch:
+        def unexpected_decode(*args, **kwargs):
+            raise AssertionError("built a call graph without any discovery roots")
+
+        patch.setattr(task_loops, "Program", unexpected_decode)
+        loops = discover_task_loops(image, iter(()), include_terminal=True, revision=2, task_end=True)
+    assert not any((loops.call_pcs, loops.instruction_pcs, loops.registrations, loops.tasks,
+                    loops.objects, loops.uses, loops.handle_stores))
+    assert loops.report()["task_end"] and loops.report()["analysis_revision"] == 2
