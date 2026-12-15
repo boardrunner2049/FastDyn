@@ -40,7 +40,7 @@ def digest(path):
 
 #: Variables the driver sets itself; an arm's ``env`` may not override them.
 _DRIVER_ENV = frozenset((
-    "QEMU_SC_TRUSTED", "QEMU_SC_SEALED", "QEMU_SC_PROFILE",
+    "QEMU_SC_TRUSTED", "QEMU_SC_SEALED", "QEMU_SC_PROFILE", "QEMU_SC_PROFILE_PHASES",
     "QEMU_SC_V7_STATS", "QEMU_SC_V6_STATS",
 ))
 
@@ -96,8 +96,8 @@ def stage(spec, input_path, directory, cache):
     for i, arg in enumerate(argv):
         if arg.startswith("unix:"):
             argv[i] = f"unix:{directory}/qmp,server,nowait"
-    env = dict(launch["env_set"], FASTDYN_WORK_DIR=str(directory),
-               FASTDYN_TIMING_FILE=str(directory / "window.jsonl"))
+    env = {k: v for k, v in launch["env_set"].items() if k not in _DRIVER_ENV}
+    env.update(FASTDYN_WORK_DIR=str(directory), FASTDYN_TIMING_FILE=str(directory / "window.jsonl"))
     env.update(arm_env(spec))
     if cache is not None:
         if "-accel" in argv:

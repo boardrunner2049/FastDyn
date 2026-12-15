@@ -35,7 +35,11 @@ def test_stage_keeps_plugin_outputs_in_each_replay_directory(tmp_path, count_arg
     source.write_text(json.dumps({
         "argv": ["qemu-system-arm", *count_args, "-object", "memory-backend-file,id=input,size=1M,share=off,mem-path=old"],
         "cwd": str(tmp_path),
-        "env_set": {"FASTDYN_WORK_DIR": str(tmp_path / "training")},
+        "env_set": {"FASTDYN_WORK_DIR": str(tmp_path / "training"),
+                    "QEMU_SC_SEALED": "icount", "QEMU_SC_TRUSTED": "1",
+                    "QEMU_SC_PROFILE": "training.qprof", "QEMU_SC_PROFILE_PHASES": "training@0x20",
+                    "QEMU_SC_V7_STATS": "training.json",
+                    "QEMU_SC_STABLE_PLUGIN_LAYOUT": "1"},
     }))
     sample = tmp_path / "sample"
     sample.write_bytes(b"input")
@@ -44,6 +48,9 @@ def test_stage_keeps_plugin_outputs_in_each_replay_directory(tmp_path, count_arg
         _M.stage({"launch": str(source), "sealed": cache is not None}, sample, directory, cache)
         env = json.loads((directory / "launch.json").read_text())["env_set"]
         assert env.get("QEMU_SC_SEALED") == (mode if cache else None)
+        assert env.get("QEMU_SC_TRUSTED") == ("1" if cache else None)
+        assert not {"QEMU_SC_PROFILE", "QEMU_SC_PROFILE_PHASES", "QEMU_SC_V7_STATS"} & env.keys()
+        assert env["QEMU_SC_STABLE_PLUGIN_LAYOUT"] == "1"
         assert Path(env["FASTDYN_WORK_DIR"]) == directory
         assert Path(env["FASTDYN_TIMING_FILE"]) == directory / "window.jsonl"
 
