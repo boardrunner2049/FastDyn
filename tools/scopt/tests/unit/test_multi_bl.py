@@ -215,6 +215,32 @@ def test_receipt_times_guarded_planning(tmp_path, monkeypatch):
     assert result.chain_multi_bl["duration_s"] == 2.5
 
 
+@pytest.mark.parametrize("composed", [False, True])
+def test_guarded_planner_keeps_generic_exit_when_extension_is_full(monkeypatch, composed):
+    from scopt.formats import layouts, sc_semantic
+    from scopt.link import B3Plan
+    from scopt.multi_bl import plan_guarded_static
+
+    u, binding = candidate()
+    link = linked(binding)
+    # Model an existing variant/link and space for exactly one GENERAL slot.
+    link.variants = (SimpleNamespace(src_uid="existing"),)
+    link.ext = SimpleNamespace(links=(object(),))
+    limit = sc_semantic.ARRAYS_OFFSET + 64 + 16 + 32
+    if composed:
+        link.firmware_regions = (SimpleNamespace(members=()),)
+        monkeypatch.setattr(sc_semantic, "COMPOSED_DIR_OFFSET", limit)
+    else:
+        monkeypatch.setattr(layouts, "SC_CODE_OFFSET", limit)
+    admitted, stats = plan_guarded_static(B3Plan(), link, binding)
+    assert stats["affected"] == [u.uid]
+    # A previous pass has reserved the remaining slot for a different source.
+    pending = B3Plan(grow={"earlier": admitted.grow[u.uid]})
+    result, stats = plan_guarded_static(pending, link, binding)
+    assert result == pending
+    assert stats["public_sites"] == 0 and stats["refusals"] == {"extension_slot_capacity": 1}
+
+
 def test_ambiguous_physical_alias_and_two_page_target_keep_lookup():
     u, b = candidate()
     dest = b.source.units()[1]

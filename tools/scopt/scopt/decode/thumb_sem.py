@@ -220,29 +220,31 @@ def _immediate_target(g: GInsn, mnemonic: str, opcode: int) -> int | None:
 
 
 def decode_at(code: bytes, vaddr: int, *, words1: Sequence[int | None] | None = None,
-              lengths: Sequence[int] | None = None) -> list[GInsn] | None:
+              lengths: Sequence[int] | None = None, last_only: bool = False) -> list[GInsn] | None:
     """Decode ``code`` (exactly the guest bytes) as consecutive Thumb instructions.
 
     With ``lengths`` (from the insn_start words) the decode must agree with them
     (else None). ``words1[i]`` is the Tier-0 condexec value of insn ``i``.
+    With ``last_only``, verify the whole block but collect operand and register
+    effects only for its final instruction. Capstone sees the full IT sequence.
     """
     out: list[GInsn] = []
     off = 0
     cis = list(_md().disasm(code, vaddr))
-    if sum(c.size for c in cis) != len(code):
+    if sum(c.size for c in cis) != len(code) or (lengths is not None and len(cis) != len(lengths)):
         return None
     for i, ci in enumerate(cis):
-        if lengths is not None and (i >= len(lengths) or lengths[i] != ci.size):
+        if lengths is not None and lengths[i] != ci.size:
             return None
-        w1 = None if words1 is None or i >= len(words1) else words1[i]
-        out.append(_ginsn(ci, code[off:off + ci.size], i, w1))
+        if not last_only or i == len(cis) - 1:
+            w1 = None if words1 is None or i >= len(words1) else words1[i]
+            out.append(_ginsn(ci, code[off:off + ci.size], i, w1))
         off += ci.size
-    if lengths is not None and len(out) != len(lengths):
-        return None
     return out
 
 
-def decode_unit(unit, code: bytes | None, page_bits: int = 10) -> list[GInsn] | None:
+def decode_unit(unit, code: bytes | None, page_bits: int = 10, *,
+                last_only: bool = False) -> list[GInsn] | None:
     """Decode a TB unit's guest bytes, joined with its insn rows (None if unavailable
     or if the decode disagrees with the Tier-0 instruction lengths)."""
     from .thumb import lengths_from_words
@@ -253,7 +255,7 @@ def decode_unit(unit, code: bytes | None, page_bits: int = 10) -> list[GInsn] | 
     w0 = [r.words[0] for r in rows]
     lens = lengths_from_words(w0, unit.guest_size, page_bits) if rows else None
     w1 = [r.words[1] for r in rows] if rows else None
-    return decode_at(code, unit.vaddrs[0], words1=w1, lengths=lens)
+    return decode_at(code, unit.vaddrs[0], words1=w1, lengths=lens, last_only=last_only)
 
 
 def imm_defs(g: GInsn) -> dict[str, int | None] | None:
