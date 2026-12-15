@@ -4,7 +4,7 @@ Four ArduCopter callbacks lost throughput on the published Cortex-M4 public O4 c
 
 ## December 15 follow-up on ordinary QEMU and public cache replay
 
-On the final loader revision `d120922c`, ordinary raw replay recovered the earlier 7.56% shift slowdown. Sealed raw replay still took 1.81% longer than plain QEMU. SCOPT's output beat plain QEMU on both shift captures and on held-out FreeRTOS Compute. These measurements use fresh raw captures from generic QEMU. The four ArduCopter callback results below come from an earlier firmware and runtime and have not been requalified on this build.
+On the final loader revision `d120922c`, ordinary raw replay recovered the earlier 7.56% shift slowdown. Sealed raw replay still took 1.81% longer than plain QEMU. SCOPT's output beat plain QEMU on both shift captures and on held-out FreeRTOS Compute. These measurements use fresh raw captures from generic QEMU. The later ArduCopter comparison below rechecks the four historically affected callbacks on the current runtime using the reconstructed firmware.
 
 | Measured execution time relative to plain treb-wip | Ordinary shift | Sealed shift | FreeRTOS Compute |
 |---|---:|---:|---:|
@@ -46,7 +46,24 @@ The original pass timer also started after guarded planning completed. It report
 
 SCOPT's helper-inlining pass accepts loop nominations from the runtime trace and from static task discovery. ArduCopter uses ChibiOS. Its 19,071 ELF function symbols included none of the FreeRTOS registration, object-creation or use APIs recognized by that analysis. With no explicit task entry either, the old analysis still decoded functions throughout the image and built a call graph. A 25-second sampling window during O4 compilation put 481 of 499 samples in this analysis.
 
-SCOPT now checks the existing API-name set first. Explicit task entries and images with recognized APIs still take the full analysis path, including object and handle reporting. On this firmware, the same discovery invocation took **63.685 seconds before and 0.00133 seconds after**, measured after ELF loading. Every field of the task-discovery report matched, including the empty sets of selected calls and instructions. These timings cover one compiler analysis. The focused suite passed 270 tests with 16 skips. The full suite returned 2,472 passes, 699 skips and the same 24 failures reproduced on the unmodified compiler.
+SCOPT now checks the existing API-name set first. Explicit task entries and images with recognized APIs still take the full analysis path, including object and handle reporting. On this firmware, the same discovery invocation took **63.685 seconds before and 0.00133 seconds after**, measured after ELF loading. Every field of the task-discovery report matched, including the empty sets of selected calls and instructions. Recompiling the entire captured program took 1,410.71 seconds in the host-inlining pass versus 1,482.13 seconds previously, one invocation per version. Most host-inlining time remains. Samples outside task discovery showed SCOPT computing and hashing per-TB host-operation facts. Both versions made the same 18 host inlines and 1,422 helper specializations. Both the intermediate and final caches matched byte for byte. The final cache SHA-256 is `965b448541295a4cd569f84af1e99cb4520cd4fda9530c174792c3055305f051`. The published package IDs differed. The final compile receipts differed only in the helper-specialization duration. The focused suite passed 270 tests with 16 skips. The full suite returned 2,472 passes, 699 skips and the same 24 failures reproduced on the unmodified compiler.
+
+## ArduCopter on the current loader
+
+The original ELF had SHA-256 `d40074bc…`. Two local rebuilds had different whole-file hashes from the archive. One used the pinned, unmodified FirmBOLT toolchain. Its seven loadable segments matched the timed reconstruction in addresses, sizes, flags and bytes. The only differing ELF section between the local builds was the non-loaded BOLT command-line note. Against the historical raw cache, all 51,025 guest-byte hashes matched the reconstruction at their recorded virtual addresses (40,190 distinct guest PCs). The resolved Courbet virtuals and modifiers also matched the input bindings. These checks establish equivalence for the captured guest instructions. The original whole-file identity remains unavailable.
+
+The current QEMU and Courbet plugin captured one generic cold/warm mission. QEMU captured with helper specialization off. SCOPT consumed that snapshot and published public O4 with offline specialization enabled. Both file headers report 51,119 TBs. In the four historically affected callback bodies, all 30 raw TBs had unique counterparts in O4 with identical host bytes and arena offsets, including separately captured execution contexts. There were nine precision-landing TBs, six inertial-sensor TBs, five beacon TBs and ten motor-arm TBs. The 91 uniquely matched TBs in 11 immediate direct callees also had identical native bytes and offsets. These static comparisons cover the captured bodies. Indirect callees, downstream execution and runtime links can still differ.
+
+Eight paired trials alternated raw-first and O4-first order. Each pair used a shared observer seed and interval (3.5 or 7 microseconds). The observer ran on core 13, with the flight restricted to cores 2–6. Both arms started from a fresh copy of the appropriate immutable cache. All 16 flights reached AUTO ready, completed all five waypoints and landed. From AUTO to landing, O4 throughput changed **−0.70%** (paired 95% bootstrap interval **−1.73% to +0.17%**, two-sided paired sign-flip p = 0.258). This used the same captured input for both arms.
+
+| Historically affected callback | O4 throughput change vs raw | Paired 95% bootstrap interval | Slower pairs | Adjusted p |
+|---|---:|---:|---:|---:|
+| Precision landing | +3.53% | +0.81% to +6.96% | 1/8 | 0.125 |
+| Inertial-sensor periodic | −2.24% | −4.67% to +0.07% | 7/8 | 0.398 |
+| Beacon update | −1.72% | −5.76% to +3.80% | 5/8 | 0.859 |
+| Motor-arm check | +9.41% | −6.63% to +32.02% | 4/8 | 0.859 |
+
+Callback throughput uses sampled active host time per invocation. The table shows geometric mean paired throughput ratios, unadjusted intervals from 12,000 paired bootstrap draws and exact sign-flip p-values with Holm correction across the four historical callbacks. Their earlier 14-pair losses did not reproduce at their original magnitudes. The current inertial-sensor and beacon estimates are negative, and eight pairs leave limited precision, particularly for motor-arm checks. An exploratory comparison of the 82 callbacks with nonzero samples and calls in every pair found no additional slowdown meeting the 5% familywise threshold. One sparse callback lacked comparable data in all pairs. [All callback observations, counts and flight timings](2026-12-15-arducopter-callback-pairs.csv)
 
 ## Where ArduCopter loses time
 
