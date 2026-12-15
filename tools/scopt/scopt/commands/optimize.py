@@ -490,6 +490,8 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
               help="Reuse the proven ARM translation context on RAM hits for stack returns.")
 @click.option("--chain-ram-bl", is_flag=True,
               help="Chain proven RAM-load paths before direct Thumb calls on Cortex-M4.")
+@click.option("--rank-guarded-slots", is_flag=True,
+              help="Prioritize proved public chains by exact steady lookup counts when the slot table fills.")
 @click.option("--relocate-packed-bl", is_flag=True,
               help="Enable --chain-multi-bl and relocate eligible callers that lack space for a direct slot.")
 @click.option("--chain-pure-static", is_flag=True,
@@ -568,7 +570,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                  helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None,
                  o4_runtime=None, helper_site_profile=None, helper_spec=None, lookup_state_reuse=False,
                  lookup_ram_returns=False, lookup_multi_ram_returns=False, group_stack_loads=False, fold_helper_tails=False, relax_helper_calls=False, relax_region_helper_calls=False, icount_entry_sfb=False,
-                 chain_multi_bl=False, chain_pure_static=False, chain_ram_bl=False, chain_memory_bl=False, chain_private_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False,
+                 rank_guarded_slots=False, chain_multi_bl=False, chain_pure_static=False, chain_ram_bl=False, chain_memory_bl=False, chain_private_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False,
                  chain_direct_b=False, chain_page_fallthrough=False, chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False):
     """Run PIPELINE on SNAPSHOT, link, check loadability, and publish the artifact.
 
@@ -593,6 +595,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         raise click.UsageError("--preserve-memory-bl-layout requires --chain-memory-bl")
     public_calls = any((chain_multi_bl, chain_pure_static, chain_ram_bl, chain_memory_bl, chain_direct_b,
                         chain_page_fallthrough, chain_conditional_b, chain_fp_bl))
+    if rank_guarded_slots and not (public_calls and profiles):
+        raise click.UsageError("--rank-guarded-slots requires a public chaining pass and --profile")
     any_ram_returns = lookup_ram_returns or lookup_multi_ram_returns
     if relax_region_helper_calls and not relax_helper_calls:
         raise click.UsageError("--relax-region-helper-calls requires --relax-helper-calls")
@@ -866,6 +870,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                      selftest_file, prep, elf, as_json, native_stage=native_stage,
                      selection=(original_snapshot, select_with, selection_out, timing), enable=enable,
                      training_phase=training_phase, member_skip_exes=member_skip_exes, o4=o4,
+                     rank_guarded_slots=rank_guarded_slots,
                      lookup_bindings=lookup_bindings, multi_bl=multi_bl, pure_static=pure_static, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, multi_ram_returns=multi_ram_returns, grouped_loads=grouped_loads, icount_entries=icount_entries,
                      helper_tails=helper_tails, helper_calls=helper_calls,
                      region_calls=helper_calls if relax_region_helper_calls else None, offline_helpers=offline_helpers)
@@ -915,7 +920,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
 def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
                  semantic_exes, v7_exes, trusted_v7_exes,
                  selftest_file, prep, elf, as_json, native_stage=None, selection=None, enable=(),
-                 training_phase=None, member_skip_exes=(), o4=None, lookup_bindings=None, multi_bl=None, pure_static=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
+                 training_phase=None, member_skip_exes=(), o4=None, rank_guarded_slots=False, lookup_bindings=None, multi_bl=None, pure_static=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
                  memory_bl=None, helper_tails=None, helper_calls=None, region_calls=None, offline_helpers=None):
     from ..analysis.b3_inputs import resolve_for_snapshot
     from ..manager import PipelineError
@@ -935,6 +940,7 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
         "prior_stages": native_stage["passes"] if native_stage else ()}
     try:
         r = optimize_b3(snap, pl, store, env=env, profiles=views, params=params,
+                        rank_guarded_slots=rank_guarded_slots,
                         disable=disable, only=only, enable=enable, lookup_bindings=lookup_bindings,
                         multi_bl=multi_bl, pure_static=pure_static, ram_bl=ram_bl, memory_bl=memory_bl, ram_returns=ram_returns, multi_ram_returns=multi_ram_returns, grouped_loads=grouped_loads, icount_entries=icount_entries, helper_tails=helper_tails, helper_calls=helper_calls, region_calls=region_calls, offline_helpers=offline_helpers, **gate)
     except PipelineError as e:

@@ -3521,7 +3521,8 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                ledger_rows: Iterable[LedgerRow] = (),
                sidecar_extra: Mapping[str, Any] | None = None,
                placement: Any = None, compile_only: bool = True, lookup_bindings=None, multi_bl=None, pure_static=None, ram_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
-               memory_bl=None, helper_tails=None, helper_calls=None, region_calls=None, offline_helpers=None, **vkw: Any) -> B3PackageResult:
+               memory_bl=None, helper_tails=None, helper_calls=None, region_calls=None, offline_helpers=None,
+               guarded_profiles=(), **vkw: Any) -> B3PackageResult:
     """Link ``plan`` (NativeLinker v2), check compiler/linker invariants and
     publish into ``store`` or write ``store/rejections/<candidate>.json``.
 
@@ -3600,11 +3601,19 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                 (memory_bl.chain_spills, "chain-spill-bl", "spill_call")):
             if enabled:
                 guarded_passes.append((name, memory_bl, kind))
-    memory_contract = None
+    guarded_passes = [(name, binding, kind) for name, binding, kind in guarded_passes
+                      if binding is not None and binding.witness is None]
+    from .analysis.helper_hot_loop import exact_loop_profile
+
+    source = guarded_passes[0][1].source if guarded_passes else None
+    guarded_profile = None
+    if source is not None and plan.register_slots and all(b.source is source for _, b, _ in guarded_passes):
+        guarded_profile = next((view for view in guarded_profiles
+                                if view.profile is not None and view.target.snapshot_id == source.snapshot_id
+                                and exact_loop_profile(view, source.snapshot_id, "steady")), None)
+    initial_plan = plan
     guarded_index = None
     for name, binding, kind in guarded_passes:
-        if binding is None or binding.witness is not None:
-            continue
         from .multi_bl import GuardedStaticIndex, plan_guarded_static
 
         if not compile_only or snapshot.runtime != binding.source.runtime or ri != binding.source.runtime:
@@ -3612,10 +3621,19 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         started = time.monotonic()
         if guarded_index is None or guarded_index.source is not binding.source:
             guarded_index = GuardedStaticIndex(binding.source, link)
-        plan, stats = plan_guarded_static(plan, link, binding, kind=kind, index=guarded_index)
+        plan, stats = plan_guarded_static(plan, link, binding, kind=kind, index=guarded_index,
+                                          defer_capacity=guarded_profile is not None)
         guarded_rows[name] = stats, time.monotonic() - started
-        if stats["public_sites"] and getattr(binding, "specialization", None):
-            memory_contract = binding.specialization.receipt()
+    if guarded_profile is not None:
+        from .multi_bl import rank_guarded_slots
+
+        plan, ranked = rank_guarded_slots(initial_plan, plan, guarded_index, guarded_profile, guarded_rows)
+        if ranked:
+            pid = guarded_profile.profile.profile_id
+            used = {row["profile_id"]: dict(row) for row in profile_ids}
+            used.setdefault(pid, {"profile_id": pid})["verdict"] = "used"
+            profile_ids = tuple(used.values())
+            candidate_id = sha256_id(canonical_json([candidate_id, "guarded-slot-ranking", 1, pid]))
     del guarded_index
     if any(row["public_sites"] for row, _ in guarded_rows.values()):
         link = NativeLinkerV2(snapshot, plan, offsets=off, placement=placement,
@@ -3623,8 +3641,9 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         if not link.ok:
             fail = link.failures[0]
             return _reject_b3(store, candidate_id, f"failed:{fail.reason}", led, link, None)
-    if memory_contract:
-        link.memory_specialization = memory_contract
+    for name, binding, _ in guarded_passes:
+        if guarded_rows[name][0]["public_sites"] and getattr(binding, "specialization", None):
+            link.memory_specialization = binding.specialization.receipt()
     private_frontier = None
     if memory_bl is not None and memory_bl.private_frontier:
         from .private_memory_bl import link_private_frontier

@@ -227,6 +227,16 @@ guard bytes plus variant body bytes. The bound covers these additions to
 translated code and variant data. Capture metadata and total artifact size
 are separate measurements. Omitting both options retains the original policy.
 
+The public linker passes, such as `--chain-multi-bl` and `--chain-pure-static`,
+can also compete for slots in the cache extension table. Add
+`--rank-guarded-slots --profile steady.json` to rank their proved source/target
+pairs together when the table fills. SCOPT reserves earlier pipeline slots,
+then sorts by exact steady-phase `lookup_hit` counts. Ties follow pass and
+capture order. Without a complete matching unchained profile and an exact
+count for every candidate, admission follows its original order. The pass
+receipts identify the profile and covered training hits when ranking ran.
+Measure replay on the intended workload to determine its effect on throughput.
+
 ## Choose a cache for deployment
 
 A successful package contains a candidate that passed the optimizer’s correctness checks. Its artifact ID identifies content and provenance. For offline optimization, `artifact_dir` identifies the generated candidate. The default deployment choice in `selected_artifact` is the ordinary warm cache recorded by `scopt prepare`. New snapshot imports record cold-capture digests and links from reimported artifacts to their parent snapshot IDs. If scopt cannot establish the original capture, `selected_artifact` is null and `selection_reason` is `warm_baseline_unverified`.

@@ -71,10 +71,15 @@ SC6PARSE = Path(os.environ.get(
     "SCOPT_SC6PARSE", Path(__file__).resolve().parents[2] / "independent/sc6parse.py"))
 
 
+def ext_slot_capacity(nv: int, nl: int, *, limit: int = SC_CODE_OFFSET) -> int:
+    """Slots available after reserving space for all variants and links."""
+    return (limit - ARRAYS_OFFSET - _VARIANT.size * nv - _LINK.size * nl) // _SLOT.size
+
+
 def max_ext_entries(nv: int, ns: int, nl: int, *, limit: int = SC_CODE_OFFSET) -> bool:
     """True when the arrays fit before ``limit`` (``ext_table_too_large`` otherwise):
     the arena, or :data:`COMPOSED_DIR_OFFSET` in a composed file."""
-    return ARRAYS_OFFSET + 64 * nv + 32 * ns + 16 * nl <= limit
+    return ns <= ext_slot_capacity(nv, nl, limit=limit)
 
 
 # ---------------------------------------------------------------------------

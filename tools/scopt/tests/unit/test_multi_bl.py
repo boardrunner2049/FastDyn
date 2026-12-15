@@ -259,6 +259,85 @@ def test_guarded_planner_keeps_generic_exit_when_extension_is_full(monkeypatch, 
     assert stats["public_sites"] == 0 and stats["refusals"] == {"extension_slot_capacity": 1}
 
 
+@pytest.mark.parametrize("capacity,counts,retained,ranked", [
+    (3, (1, 1, 9), ("first", "hot"), True),
+    (3, (1, None, 9), ("first", "second"), False),
+    (4, (), ("first", "second", "hot"), False),
+    (1, (), (), False),
+])
+def test_guarded_passes_share_remaining_slots(monkeypatch, capacity, counts, retained, ranked):
+    from scopt.canon import canonical_json, sha256_id
+    from scopt.formats import layouts, sc_semantic
+    from scopt.link import B3Plan
+    from scopt.multi_bl import GuardedStaticIndex, plan_guarded_static, rank_guarded_slots
+
+    u, binding = candidate()
+    link = linked(binding)
+    plan, _ = plan_guarded_static(B3Plan(), link, binding)
+    spec, = plan.grow[u.uid]
+    names = ("first", "second", "hot")
+    index = GuardedStaticIndex(binding.source, link)
+    index.source = SimpleNamespace(unit=lambda uid: u)
+    monkeypatch.setattr(layouts, "SC_CODE_OFFSET", sc_semantic.ARRAYS_OFFSET + 32 * capacity)
+    initial = B3Plan(grow={"reserved": (spec,)})
+    proposed = replace(initial, grow={**initial.grow, **dict.fromkeys(names, (spec,))})
+    rows = {k: ({"affected": list(ids), "refusals": {}, "public_sites": len(ids)}, 0.0)
+            for k, ids in (("calls", names[:2]), ("branches", names[2:]))}
+
+    def edge_count(uid, dst, phase, kinds):
+        assert dst == binding.source.units()[1].uid
+        assert (phase, kinds) == ("steady", ("lookup_hit",))
+        value = counts[names.index(uid)]
+        return SimpleNamespace(exact=value is not None, value=value)
+
+    profile = SimpleNamespace(profile=SimpleNamespace(profile_id="trained"), edge_count=edge_count)
+    result, used = rank_guarded_slots(initial, proposed, index, profile, rows)
+    assert used == ranked
+    assert tuple(result.grow) == ("reserved", *retained)
+    if len(retained) == len(names):
+        assert result is proposed
+        return
+    for pass_name, members in (("calls", names[:2]), ("branches", names[2:])):
+        stats, _ = rows[pass_name]
+        keep = [uid for uid in members if uid in retained]
+        assert stats["affected"] == keep and stats["public_sites"] == len(keep)
+        assert stats["refusals"].get("extension_slot_capacity", 0) == len(members) - len(keep)
+        assert stats["edit_digest"] == sha256_id(canonical_json([(uid, TARGET, spec.tail_off) for uid in keep]))
+        if ranked:
+            assert stats["slot_profile_id"] == "trained"
+            assert stats["selected_steady_lookup_hits"] == sum(counts[names.index(uid)] for uid in keep)
+        else:
+            assert "slot_profile_id" not in stats
+
+
+def test_guarded_ranking_rejects_partial_or_rebased_profile(tmp_path, monkeypatch):
+    from scopt import multi_bl
+    from scopt.canon import sha256_id
+    from scopt.formats.profile_v1 import METHOD
+    from scopt.link import B3Plan
+    from scopt.validate import package_b3
+
+    _, binding = candidate(target=0x3006)
+    binding = replace(binding, witness=None)
+    sid = binding.source.snapshot_id
+    data = dict(snapshot_id=sid, method=METHOD, collection={"overflow": False, "chain_disabled": True},
+                phase_id=lambda phase: 1, phase_reached=lambda phase_id: True)
+    incomplete = SimpleNamespace(profile=SimpleNamespace(**data, complete=False),
+                                 target=SimpleNamespace(snapshot_id=sid, kind="snapshot"))
+    rebased = SimpleNamespace(profile=SimpleNamespace(**data, complete=True),
+                              target=SimpleNamespace(snapshot_id="another snapshot", kind="snapshot"))
+
+    def unexpected_ranking(*args):
+        pytest.fail("an incomplete or unrelated profile changed public slot admission")
+
+    monkeypatch.setattr(multi_bl, "rank_guarded_slots", unexpected_ranking)
+    result = package_b3(binding.source, B3Plan(force_semantic_table=True), tmp_path,
+                        candidate_id=sha256_id(b"original order"), multi_bl=binding,
+                        guarded_profiles=(incomplete, rebased))
+    assert result.status == "published"
+    assert "slot_profile_id" not in result.chain_multi_bl["stats"]
+
+
 def test_ambiguous_physical_alias_and_two_page_target_keep_lookup():
     u, b = candidate()
     dest = b.source.units()[1]

@@ -1,0 +1,25 @@
+executable,external_irq_lines,function,instructions,conditional_branches,caller,calls
+plain,32,ALL,15437348957,1415135284,,
+plain,32,nvic_recompute_state,87334776,29368648,nvic_irq_update,192812
+plain,32,nvic_rettobase,27119408,10025184,armv7m_nvic_complete_irq,64269
+plain,32,helper_lookup_tb_ptr,1457629452,162247677,,
+plain,32,tb_htable_lookup,65823884,2296182,,
+plain,32,JIT or unnamed,10071733962,774837448,,
+plain,240,ALL,15865506015,1575559329,,
+plain,240,nvic_recompute_state,408140664,149670856,nvic_irq_update,192812
+plain,240,nvic_rettobase,134054704,50125920,armv7m_nvic_complete_irq,64269
+plain,240,helper_lookup_tb_ptr,1457629452,162247677,,
+plain,240,tb_htable_lookup,65823884,2296182,,
+plain,240,JIT or unnamed,10071929046,774858266,,
+enabled,32,ALL,15547859362,1437241593,,
+enabled,32,nvic_recompute_state,87334776,29368648,nvic_irq_update,192812
+enabled,32,nvic_rettobase,27119408,10025184,armv7m_nvic_complete_irq,64269
+enabled,32,helper_lookup_tb_ptr,1552022400,181006492,,
+enabled,32,tb_htable_lookup,74245870,3827633,,
+enabled,32,JIT or unnamed,10071732950,774836859,,
+enabled,240,ALL,15975223993,1597648391,,
+enabled,240,nvic_recompute_state,408140664,149670856,nvic_irq_update,192812
+enabled,240,nvic_rettobase,134054704,50125920,armv7m_nvic_complete_irq,64269
+enabled,240,helper_lookup_tb_ptr,1552022400,181006492,,
+enabled,240,tb_htable_lookup,74245870,3827633,,
+enabled,240,JIT or unnamed,10071759495,774840222,,

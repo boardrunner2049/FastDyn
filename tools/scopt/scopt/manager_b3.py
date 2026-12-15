@@ -964,7 +964,7 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                 disable: Iterable[str] = (), only: str | None = None,
                 candidate_id: str | None = None,
                 required_stages: Iterable[str] | None = None,
-                prior_stages: Iterable[Mapping[str, Any]] = (),
+                prior_stages: Iterable[Mapping[str, Any]] = (), rank_guarded_slots: bool = False,
                 lookup_bindings=None, multi_bl=None, pure_static=None, ram_bl=None, memory_bl=None, ram_returns=None, multi_ram_returns=None, grouped_loads=None, icount_entries=None,
                 helper_tails=None, helper_calls=None, region_calls=None, offline_helpers=None, **manager_kw: Any) -> dict[str, Any]:
     """PassManager (B3 mode) -> :func:`materialize` -> :func:`scopt.validate.package_b3`
@@ -1072,6 +1072,7 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
         led.emit("unit", r["r"], "optimized", Outcome.CANDIDATE.value,
                  f"ADD_REGION multi_tb slot {r['slot']}", r["variant"])
     res = package_b3(snapshot, m.plan, store, candidate_id=cid,
+                     guarded_profiles=profiles if rank_guarded_slots else (),
                      placement=cand.working_set if cand.has_layout_changes else None,
                      pipeline=cand.pipeline_provenance(), profile_ids=cand.profile_rows(),
                      runtime=env.runtime, semantic_exes=env.semantic_exes, v7_exes=env.v7_exes,

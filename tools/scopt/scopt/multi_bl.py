@@ -533,10 +533,63 @@ class GuardedStaticIndex:
         self.external = _external_arena_targets(source, link=linked)
 
 
-def plan_guarded_static(plan, linked, binding, *, kind="call", index=None):
-    """Choose GENERAL slots in SCOPT. The existing cache loader owns invalidation."""
+def _free_guarded_slots(plan, linked):
     from .formats.layouts import SC_CODE_OFFSET
-    from .formats.sc_semantic import COMPOSED_DIR_OFFSET, max_ext_entries
+    from .formats.sc_semantic import COMPOSED_DIR_OFFSET, ext_slot_capacity
+
+    pending = sum(len(spec.targets) for exits in plan.grow.values() for spec in exits)
+    limit = COMPOSED_DIR_OFFSET if linked.firmware_regions else SC_CODE_OFFSET
+    links = len(linked.ext.links) if linked.ext else 0
+    return max(0, ext_slot_capacity(len(linked.variants), links, limit=limit) - pending)
+
+
+def _guarded_lookup_hits(candidates, plan, index, profile):
+    hits = {}
+    for uid in candidates:
+        u = index.source.unit(uid)
+        exit_spec, = plan.grow[uid]
+        target, = exit_spec.targets
+        dest, = index.destinations[target.vaddr, u.key.flags, u.key.cs_base, u.key.cflags]
+        count = profile.edge_count(uid, dest, "steady", ("lookup_hit",))
+        if not count.exact:
+            return {}
+        hits[uid] = count.value
+    return hits
+
+
+def rank_guarded_slots(initial, plan, index, profile, pass_rows):
+    """Spend the remaining table slots across all newly proved GENERAL exits."""
+    available = _free_guarded_slots(initial, index.linked)
+    candidates = [uid for stats, _ in pass_rows.values() for uid in stats["affected"]]
+    if len(candidates) <= available:
+        return plan, False
+
+    hits = _guarded_lookup_hits(candidates, plan, index, profile) if available else {}
+    ranked = bool(hits)
+    order = sorted(candidates, key=hits.__getitem__, reverse=True) if ranked else candidates
+    kept = set(order[:available])
+    grow = dict(plan.grow)
+    for stats, _ in pass_rows.values():
+        edits = []
+        for uid in stats["affected"]:
+            spec, = grow[uid]
+            if uid in kept:
+                edits.append((uid, spec.targets[0].vaddr, spec.tail_off))
+            else:
+                del grow[uid]
+        refused = len(stats["affected"]) - len(edits)
+        if refused:
+            stats["refusals"]["extension_slot_capacity"] = refused
+        stats.update(affected=[e[0] for e in edits], public_sites=len(edits),
+                     edit_digest=sha256_id(canonical_json(edits)))
+        if ranked:
+            stats.update(slot_profile_id=profile.profile.profile_id,
+                         selected_steady_lookup_hits=sum(hits[e[0]] for e in edits))
+    return replace(plan, grow=grow), ranked
+
+
+def plan_guarded_static(plan, linked, binding, *, kind="call", index=None, defer_capacity=False):
+    """Choose GENERAL slots in SCOPT. The existing cache loader owns invalidation."""
     from .guard import CS_M_FP_BITS, GuardError, GuardTarget, guard_key
     from .link import GuardedExitSpec, free_slots, tail_problem
 
@@ -552,10 +605,7 @@ def plan_guarded_static(plan, linked, binding, *, kind="call", index=None):
     grow = dict(plan.grow)
     # Several passes can add exits before the next link. Count their pending
     # slots as well as the variants and links already in the fixed-size table.
-    slot_count = sum(len(spec.targets) for exits in grow.values() for spec in exits)
-    variant_count = len(linked.variants)
-    link_count = len(linked.ext.links) if linked.ext else 0
-    limit = COMPOSED_DIR_OFFSET if linked.firmware_regions else SC_CODE_OFFSET
+    available = _free_guarded_slots(plan, linked)
     refusals = Counter()
     selected = []
     guest_kind = "call" if kind in ("ram_call", "memory_call", "spill_call") else kind
@@ -594,15 +644,13 @@ def plan_guarded_static(plan, linked, binding, *, kind="call", index=None):
         except GuardError as exc:
             refusals[exc.reason] += 1
             continue
-        if plan.register_slots and not max_ext_entries(variant_count, slot_count + 1, link_count,
-                                                       limit=limit):
+        if plan.register_slots and not defer_capacity and len(selected) >= available:
             refusals["extension_slot_capacity"] += 1
             continue
         slot = GuardTarget(target, free_slots(u)[0], "GENERAL", compact=True)
         grow[u.uid] = (GuardedExitSpec(tail.off, "static", (slot,), u.key.flags, u.key.cs_base,
                                        source_preserves_fp=True),)
         selected.append((u.uid, target, tail.off))
-        slot_count += 1
     return replace(plan, grow=grow), {
         "affected": [uid for uid, _, _ in selected], "public_sites": len(selected),
         "refusals": dict(refusals), "edit_digest": sha256_id(canonical_json(selected)),
