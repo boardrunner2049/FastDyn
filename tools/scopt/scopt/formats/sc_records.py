@@ -419,7 +419,10 @@ class ScFile:
 # --------------------------------------------------------------------------
 
 def _pread_exact(fd: int, n: int, off: int) -> bytes:
-    out = bytearray()
+    first = os.pread(fd, n, off)
+    if len(first) == n or not first:
+        return first
+    out = bytearray(first)
     while len(out) < n:
         b = os.pread(fd, n - len(out), off + len(out))
         if not b:

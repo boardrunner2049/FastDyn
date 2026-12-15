@@ -115,11 +115,11 @@ def test_training_replays_the_captured_key_mode(tmp_path, monkeypatch, flags, ov
 
     kernel = tmp_path / "test.elf"
     kernel.write_bytes(b"guest")
-    exe = tmp_path / "qemu-system-arm"
+    exe = tmp_path / "bench-qemu"
     exe.touch()
     st = exe.stat()
     launch = {"schema": "fastdyn.compiled-launch/1", "disable_aslr": True,
-              "cwd": str(tmp_path), "argv": [str(exe), "-kernel", str(kernel), "-accel",
+              "cwd": str(tmp_path), "argv": [exe.name, "-kernel", str(kernel), "-accel",
               "tcg,supercache=raw.sc"], "env_set": {"QEMU_SC_SEALED": "1"}}
     if override:
         launch["helper_pgo_runtime"] = override
@@ -133,8 +133,27 @@ def test_training_replays_the_captured_key_mode(tmp_path, monkeypatch, flags, ov
     monkeypatch.setattr(collector, "open_compiler_snapshot", lambda _: snap)
     raw, selected, _ = collector._inputs(tmp_path, path)
     assert raw == path.read_bytes()
-    _, env, _ = _launch(selected, tmp_path, tmp_path / "cache.sc")
+    replay, env, _ = _launch(selected, tmp_path, tmp_path / "cache.sc")
+    assert replay[0] == "./bench-qemu"
     assert env.get("QEMU_SC_SEALED") == ("1" if expected == "sealed" else None)
+
+    other = tmp_path / "qemu-system-arm"
+    other.write_bytes(exe.read_bytes())
+    launch["argv"][0] = str(other)
+    path.write_text(json.dumps(launch))
+    with pytest.raises(ValueError, match="qemu_exe_stat differs"):
+        collector._inputs(tmp_path, path)
+
+
+@pytest.mark.parametrize("argv", [None, [], [""], "qemu", [1]])
+def test_training_rejects_invalid_launch_argv(tmp_path, argv):
+    import scopt.run.helper_pgo as collector
+
+    path = tmp_path / "launch.json"
+    path.write_text(json.dumps({"schema": "fastdyn.compiled-launch/1",
+                                "disable_aslr": True, "argv": argv}))
+    with pytest.raises(ValueError, match="fixed-address compiled"):
+        collector._inputs(tmp_path, path)
 
 
 def test_training_launch_isolates_ram_preserving_aliases(tmp_path, monkeypatch):

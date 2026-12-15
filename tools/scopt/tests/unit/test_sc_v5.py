@@ -21,10 +21,20 @@ from scopt import canon
 from scopt.formats.sc_records import (
     HEADER_SIZE, RECORD_SIZE, SC_CODE_OFFSET, SC_RECORD_COMMIT, ScFormatError, ScHeader,
     ScRecord, ScUnit, identity_copy, read_sc, sha256_sparse, sparse_copy, structural_findings,
-    write_sc,
+    _pread_exact, write_sc,
 )
 
 N_MINIMAL = 163
+
+
+@pytest.mark.parametrize("requested,expected", [(4, b"data"), (8, b"data"), (0, b"")])
+def test_partial_reads_and_eof(tmp_path, monkeypatch, requested, expected):
+    path = tmp_path / "partial"
+    path.write_bytes(b"prefixdata")
+    pread = os.pread
+    monkeypatch.setattr(os, "pread", lambda fd, n, off: pread(fd, min(n, 2), off))
+    with path.open("rb") as f:
+        assert _pread_exact(f.fileno(), requested, 6) == expected
 
 
 def _patch(path, off, data):

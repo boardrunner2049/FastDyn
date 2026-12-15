@@ -368,11 +368,12 @@ def _run(argv, env, cwd, timeout):
 def _inputs(snapshot_path, launch_path):
     launch_bytes = launch_path.read_bytes()
     launch = json.loads(launch_bytes)
+    argv = launch.get("argv")
     if (launch.get("schema") != "fastdyn.compiled-launch/1" or not launch.get("disable_aslr")
-            or not Path(launch["argv"][0]).name.startswith("qemu-system-")):
+            or not isinstance(argv, list) or not argv or not all(isinstance(a, str) for a in argv)
+            or not argv[0]):
         raise ValueError("expected a fixed-address compiled FastDyn QEMU launch")
     snap = open_compiler_snapshot(snapshot_path)
-    argv = launch["argv"]
     exe = Path(argv[0])
     plugins = [Path(argv[i + 1].split(",")[0].removeprefix("file="))
                for i, arg in enumerate(argv[:-1]) if arg in ("--plugin", "-plugin")]
@@ -386,6 +387,9 @@ def _inputs(snapshot_path, launch_path):
         if (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns) != tuple(
                 expected[k] for k in ("dev", "ino", "size", "mtime_ns")):
             raise ValueError(f"helper PGO launch {key} differs from captured runtime")
+    # Replay the executable we just checked, including for a cwd-relative basename.
+    if "/" not in argv[0]:
+        argv[0] = "./" + argv[0]
     image_hash = (snap.bundle or {}).get("image_hash")
     if image_hash is None or "-kernel" not in argv:
         raise ValueError("helper PGO needs a firmware-bound snapshot and launch kernel")
