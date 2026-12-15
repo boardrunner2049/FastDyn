@@ -102,10 +102,10 @@ def bind_replay(artifact, digest, declaration):
         _require("QEMU_TB_DIRECT_BL" not in capture["env_set"]
                  or capture["env_set"]["QEMU_TB_DIRECT_BL"] in ("on", "off"),
                  "unknown captured direct-BL mode")
-        _require(capture["env_set"].get("QEMU_TCG_HELPER_SPECIALIZE") in ("on", "off"),
-                 "compiled launch lacks explicit helper mode")
+        _require(capture["env_set"].get("QEMU_TCG_HELPER_SPECIALIZE", "off") in ("on", "off"),
+                 "unknown captured helper specialization mode")
         sidecar = json.loads(Path(artifact["sc"] + ".scopt.json").read_text())
-        _require(sidecar.get("x_helper_spec") is modes["helper_spec"]
+        _require(sidecar.get("x_helper_spec", False) is modes["helper_spec"]
                  and sidecar.get("bundle_id") == bundle["bundle_id"]
                  and sidecar.get("runtime_identity_id") == runtime["runtime_identity_id"],
                  "compiled capture disagrees with artifact sidecar")
@@ -212,6 +212,7 @@ def trial_proof(path, run, state, contract, counts):
     attempted = stats["all"]["attempted"]
     benchmark = stats["benchmark"]["attempted"]
     checks = stats["guest_hash_checks"]
+    verify_guest_bytes = not (modes["immutable_firmware"] or modes["trusted"])
     diff = run["env_diff"]
     set_modes = observed_modes(diff["set"])
     for key, variable in MODE_ENV.items():
@@ -221,9 +222,11 @@ def trial_proof(path, run, state, contract, counts):
     _require(run.get("replay_modes") == modes and run["qemu_sha256"] == contract["qemu_sha256"]
              and stats["schema"] == "fastdyn.supercache_restore_stats/1"
              and stats["hint_file_valid"] is False and stats["immutable_firmware"] is modes["immutable_firmware"]
-             and type(checks) is int and (checks == 0 if modes["immutable_firmware"] else checks > 0)
+             and type(checks) is int and (checks > 0 if verify_guest_bytes else checks == 0)
              and all(type(i) is int for i in (stats["records_validated"], attempted, benchmark))
-             and 0 < benchmark <= attempted <= stats["records_validated"] and stats["records_validated"] >= initial
+             # A TB flush makes the same record eligible for restore again.
+             and 0 < benchmark <= attempted
+             and stats["records_validated"] == counts["record_count_after"]
              and all(type(v) is int for v in (run["appended"], state["n"], run["proof"]["appended"],
                                               run["proof"]["n"], run["proof"]["record_count_after"]))
              and counts["appended"] == run["appended"] == run["proof"]["appended"]

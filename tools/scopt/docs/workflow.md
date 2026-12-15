@@ -242,7 +242,7 @@ scopt deploy --selection "$RUN/selection/selection.json" -c "$CONFIG" \
 
 For an existing artifact, `scopt select-warm "$SNAPSHOT" "$CANDIDATE" --cases cases.json --out "$RUN/selection" --qemu "$QEMU" --pairs 24` performs the same comparison. Run inside the intended runtime and RAM configuration. Specify each workload’s inputs and an expected normalized guest transcript from a separate reference run.
 
-Each published cache replays with the TCG helper specialization mode recorded in its sidecar. This allows an ordinary warm capture and a candidate with specialized helpers to use the same catalog-equipped QEMU executable. Paths in the following example are relative to the cases file.
+The selector uses the capture mode recorded in each artifact's sidecar. A missing `x_helper_spec` field denotes generic capture. SCOPT can specialize helper calls offline and publish a candidate from that generic input. Paths in the following example are relative to the cases file.
 
 ```json
 {
@@ -327,7 +327,7 @@ Pass `--ordinary-replay replay.json` to `tune-warm` or `select-warm` when new in
 
 Use the SHA-256 of each complete logical cache file for its key. Add a row for every candidate. Source paths are relative to this declaration. The ordinary capture receipt supplies the unprefixed hex digests `cache_sha256`, `qemu_sha256`, `plugin_sha256` and `elf_sha256`, and the booleans `direct_bl`, `helper_specialization`, `immutable` and `sealed`. For a compiled candidate, the FastDyn compiled-launch record supplies the captured direct-BL and helper settings, QEMU path, kernel, plugin and source cache. The selector checks these against the bundle, runtime identity and sidecar. Retain these sources with the selection evidence. Enable immutable or trusted replay only for the firmware and artifacts covered by that contract. A runtime with stable plugin placement can record `stable_plugin_layout: true` in the ordinary capture and `QEMU_SC_STABLE_PLUGIN_LAYOUT=1` in the compiled launch. Both arms must agree.
 
-Each timing run starts with a fresh copy and checks its complete original contents after QEMU exits. New TBs can occupy previously unused arena space and append valid record descriptors. The selector requires positive QEMU restores inside the benchmark interval, the expected guest output and the same benchmark marker on both arms. Each sample records the initial, final and appended TB counts. Deploying a winning receipt rechecks the counts, original cache bytes, restore counters and capture modes against these runs. Later launches inherit the selected replay modes. Sealed caches and restore hints use the existing zero-append protocol.
+Each timing run starts with a fresh copy and checks its complete original contents after QEMU exits. New TBs can occupy previously unused arena space and append valid record descriptors. The selector requires positive QEMU restores inside the benchmark interval, the expected guest output and the same benchmark marker on both arms. Each sample records the initial, final and appended TB counts. After a TB flush, the same record can be restored again. Trusted and immutable replay report zero guest-byte hash checks. Deploying a winning receipt rechecks the counts, original cache bytes, restore counters and capture modes against these runs. Later launches inherit the selected replay modes. Sealed caches and restore hints use the existing zero-append protocol.
 
 ### Bounded compaction and offline import reuse
 

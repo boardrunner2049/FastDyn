@@ -80,7 +80,7 @@ def test_capture_preserves_only_an_explicit_stable_plugin_layout():
 
 
 def test_requires_measured_restores_exact_modes_and_appends(tmp_path):
-    modes = {"immutable_firmware": False}
+    modes = observed_modes({})
     counts = {"initial_records": 1, "record_count_after": 2, "appended": 1}
     contract = {"modes": modes, "qemu_sha256": "qemu"}
     run = {"replay_modes": modes, "qemu_sha256": "qemu", "appended": 1, "env_diff": {"set": {}, "unset": []},
@@ -92,10 +92,38 @@ def test_requires_measured_restores_exact_modes_and_appends(tmp_path):
     path.write_text(json.dumps(stats))
     assert trial_proof(tmp_path, run, {"n": 1}, contract, counts)["appended"] == 1
     for bad in ({"benchmark": {"attempted": 0}}, {"guest_hash_checks": 0},
-                {"immutable_firmware": True}, {"records_validated": False}):
+                {"immutable_firmware": True}, {"records_validated": False},
+                {"records_validated": 1}, {"records_validated": 3}, {"benchmark": {"attempted": 2}}):
         path.write_text(json.dumps({**stats, **bad}))
         with pytest.raises(ValueError):
             trial_proof(tmp_path, run, {"n": 1}, contract, counts)
+
+
+@pytest.mark.parametrize("trusted,immutable,hashes", [
+    (False, False, 34), (True, False, 0), (False, True, 0), (True, True, 0),
+])
+def test_repeated_restores_after_flush(tmp_path, trusted, immutable, hashes):
+    env = {}
+    if trusted:
+        env["QEMU_SC_TRUSTED"] = "1"
+    if immutable:
+        env["QEMU_SC_IMMUTABLE_FIRMWARE"] = "1"
+    modes = observed_modes(env)
+    counts = {"initial_records": 13, "record_count_after": 13, "appended": 0}
+    contract = {"modes": modes, "qemu_sha256": "qemu"}
+    run = {"replay_modes": modes, "qemu_sha256": "qemu", "appended": 0,
+           "env_diff": {"set": env, "unset": []}, "proof": {**counts, "n": 13}}
+    stats = {"schema": "fastdyn.supercache_restore_stats/1", "records_validated": 13,
+             "immutable_firmware": immutable, "guest_hash_checks": hashes, "hint_file_valid": False,
+             "all": {"attempted": 34}, "benchmark": {"attempted": 32}}
+    path = tmp_path / "restore-stats.json"
+    path.write_text(json.dumps(stats))
+    result = trial_proof(tmp_path, run, {"n": 13}, contract, counts)
+    assert result["restores_attempted"] == 34 and result["benchmark_restores_attempted"] == 32
+    stats["guest_hash_checks"] = 0 if hashes else 34
+    path.write_text(json.dumps(stats))
+    with pytest.raises(ValueError, match="not proved"):
+        trial_proof(tmp_path, run, {"n": 13}, contract, counts)
 
 
 def test_binds_compiled_translation_modes_to_the_capture_and_sidecar(tmp_path, monkeypatch, caches):
@@ -131,6 +159,18 @@ def test_binds_compiled_translation_modes_to_the_capture_and_sidecar(tmp_path, m
         verify_binding(artifact, digest, {**bound, "source_sha256": "wrong"})
     sidecar.write_text(json.dumps({**side, "x_helper_spec": False}))
     with pytest.raises(ValueError, match="sidecar"):
+        bind_replay(artifact, digest, declaration)
+    launch = json.loads(source.read_text())
+    launch["env_set"] = {}
+    source.write_text(json.dumps(launch))
+    side.pop("x_helper_spec")
+    sidecar.write_text(json.dumps(side))
+    generic = bind_replay(artifact, digest, declaration)
+    assert generic["modes"]["helper_spec"] is False
+    verify_binding(artifact, digest, generic)
+    launch["env_set"]["QEMU_TCG_HELPER_SPECIALIZE"] = "invalid"
+    source.write_text(json.dumps(launch))
+    with pytest.raises(ValueError, match="unknown captured helper"):
         bind_replay(artifact, digest, declaration)
     plugin.write_bytes(b"different runtime")
     with pytest.raises(ValueError, match="different capture"):

@@ -115,6 +115,31 @@ A fresh Cortex-M3 run captured 4,267 raw blocks with the guest's 25 MHz clock, 3
 
 Across 24 balanced blocks on three held-out inputs, both passes together took **6.32% less guest-window time than plain treb-wip** [−9.51%, −3.38%] and **5.71% less than raw replay** [−9.36%, −1.79%]. Adding the entry rewrite to specialization changed time by −2.10% [−4.59%, +0.92%]. Raw replay vs plain was −0.65% [−4.60%, +3.50%]. A separate 24-pair comparison of the new and previous implementations of both passes gave **−1.65% [−4.30%, +1.05%]**. Each experiment counterbalanced order within input and used per-treatment private plugin logs. The intervals resample whole blocks within each input. All 144 timed runs matched the 16 expected output words for their input, and each cache replay exercised restore callbacks during the guest window. [Held-out Compute measurements](2026-12-15-compute-counted-entry.csv)
 
+### Qualifying O4 from a generic QEMU capture
+
+The parent SCOPT selector stopped before timing the default O4 cache with `compiled launch lacks explicit helper mode`. The compiled launch used generic QEMU defaults, and SCOPT's publisher writes the legacy `x_helper_spec` field only when capture-time specialization is on. The selector had required an explicit setting in both places even for an ordinary generic capture. It now accepts the publisher's representation of the off state and still rejects an unknown value or a disagreement. This flag describes how the input was captured. Offline specialization of a helper call is SCOPT's decision.
+
+Two checks also rejected valid loader counters. After a TB flush, QEMU can restore an existing record again. The counter named `records_validated` gives the final count of records, including appends. SCOPT now checks that count against the measured archive and separately verifies positive restore activity inside the benchmark. QEMU checks guest instruction bytes on ordinary restores and skips those hashes in trusted or immutable firmware mode. SCOPT checks the corresponding counter for the declared mode.
+
+| Open replay of the same 13-record cache | Completed flushes | Restore attempts in window | Guest hash checks | Parent selector proof | Fixed proof |
+|---|---:|---:|---:|---|---|
+| Ordinary | 0 | 13 | 13 | Pass | Pass |
+| Trusted | 0 | 13 | 0 | Reject | Pass |
+| Ordinary | 6 | 34 | 34 | Reject | Pass |
+| Trusted | 6 | 34 | 0 | Reject | Pass |
+
+Every run completed 14.4 million Cortex-M4 shift checks. The original 13 records remained byte-identical in all four runs. A test plugin triggered the flushes through QEMU's plugin reset API.
+
+On held-out FreeRTOS Compute input 1, the public `select-warm --ordinary-replay` command compared a fresh raw training capture (1,091 records, SHA-256 prefix `91465154`) with the existing default O4 artifact (1,092 records, `224304ab`). Both used QEMU `a199408c`, open dispatch and ordinary guest hash checking. O4 won **11 of 12** measured pairs, with a median paired speedup of **1.139×** and one-sided randomization *p* = 7/924. Each run appended eight records, restored 530 blocks inside the benchmark and matched the held-out transcript. A fresh deployment verified the selection and reproduced all 16 oracle words. This qualifies these independently captured artifacts on one input. The earlier same-input-cache comparison across three held-out inputs isolates the O4 pipeline. [All 26 launches including the warm-up pair](2026-12-15-generic-warm-selection.csv)
+
+### No-file shift and the cost of sampling the vCPU
+
+With instruction counting off, a fresh 72-block test ran uncached main, plain treb-wip and SC-enabled treb-wip without a file. Each timing window covered the same 14.4 million shifts. Run order was balanced on each of two cores. A separate core sampled vCPU scheduling time and the kernel's average frequency every four milliseconds. SC-enabled elapsed time changed **−0.07% [−2.17%, +1.46%]** against plain treb-wip and **−1.14% [−3.36%, +0.53%]** against main. Relative to plain treb-wip, vCPU time changed −0.03% [−2.14%, +1.51%]. The intervals describe the geometric mean of paired ratios with 16,000 bootstrap resamples within core.
+
+A separate Callgrind comparison subtracted a 1,000-iteration run from a 2,000-iteration run. For the extra 48,000 checks, the vCPU executed 37,527,002 host instructions in plain treb-wip and 37,527,000 in the enabled binary. Both executed 8,149,000 data reads, 4,938,000 data writes and 192,000 indirect branches. A machine-code comparison of all 13 native TBs found differing offsets into the helper-address constant pools. Switching only the ordering of those pool entries in each executable reproduced the other ordering throughout the disassembly. It changed elapsed time by +0.24% [−1.10%, +1.63%] in the enabled binary and −0.04% [−1.17%, +1.06%] in the plain binary. Bypassing three dormant loader calls in the deployed executable changed time by −1.06% [−3.78%, +1.85%].
+
+Sampling the vCPU itself sometimes changed the answer. With a host signal timer disabled, enabled vs plain elapsed time changed +0.82% [−0.90%, +2.57%]. Using the same observer binary at a 67–89 microsecond period gave +5.61% [+3.78%, +7.66%]. Across the same 60 blocks, the paired change in the build ratio was **+4.75% [+1.94%, +7.87%]**. A separately compiled observer with a count-only handler option gave a much smaller paired change (+0.25% [−3.26%, +3.50%] with full sampling), and measured +2.77% [+0.16%, +6.17%] with its timer off. The observer can influence this measurement. Those experiments do not identify the cause of the earlier uninstrumented shift or Compute differences. Production QEMU and FastDyn received no changes from these controls. [Run order, sampler periods and timing counters](2026-12-15-no-file-shift-controls.csv)
+
 ### Why changing the sealed cache globally would regress Compute
 
 A diagnostic build retained the same direct, full-PC-and-context index in both arms. One arm loaded exact-PC native TBs and the other loaded PC-relative native TBs. QEMU produced independent raw captures with equivalent keys after masking the addressing-mode bit. On shift, PC-relative raw replay saved 1.14% [0.72%, 2.24%] in 30 pairs. The repeat on a second core saved 1.78% [1.10%, 2.99%] in 25 pairs. After SCOPT made the same 18 helper edits on both captures, their difference narrowed to −0.26% [−0.83%, +0.25%].
@@ -306,3 +331,5 @@ After guarded index reuse, the full FastDyn-environment run again returned 2,477
 The comparison-driver fix passed all 10 protocol tests. The full rerun had 2,478 passes, 698 skips and the same 23 failing test IDs as its parent revision.
 
 After the SCOPT pool-rebinding change, the full run had 2,483 passes, 698 skips and the same 23 failing test IDs as the parent. Five new cases cover preserving a verified pool update and refusing an undocumented edit, an incorrect original target, an unrelated byte change and an arena target. The counted Cortex-M4 recovery replay also passed.
+
+The ordinary warm-selection fixes passed the full run with 2,487 passes, 698 skips and the same 23 failing test IDs as the parent.
