@@ -118,3 +118,57 @@ def test_skips_interacting_link_edits(changed):
         other = SimpleNamespace(tb_offset=128, end_offset=256, sites=(site,), pool=())
         binding.source.units = lambda: (unit, other)
     assert not fold_helper_tails(link, binding)["public_sites"]
+
+
+@pytest.mark.parametrize("case", ["surviving_call", "different_input", "modified_body", "owned_by_b3", "foreign_fixup"])
+def test_specialization_follows_a_certified_splice(case):
+    from scopt.formats.sc_records import ScRecord
+    from scopt.helper_tail import rebind_helper_slots
+    from scopt.link import LinkResultV2, relocate_unit
+    from scopt.splice_layout import materialize_splices, splice_group_offsets
+    from tests.unit.test_native_splice_scm import _short_branch_fixture
+
+    _, source, request, base = _short_branch_fixture(())
+    call = 64
+    slot = 136
+    helper = source.bindings.helpers[0]
+    code = bytearray(source.code)
+    relative = slot - (call + 6)
+    code[call:call + 6] = b"\xff\x15" + relative.to_bytes(4, "little")
+    code[slot:slot + 8] = helper.func.to_bytes(8, "little")
+    site = Site(call + 2, call, 4, Encoding.POOL_INDIRECT, SiteKind.HELPER_CALL,
+                helper.id, helper.func, 0, relative)
+    source = replace(source, code=bytes(code), sites=(*source.sites, site), body_end=slot,
+                     ldst_end=slot, pool_start=slot, pool=(PoolEntry(call + 2, slot, 2, 1, -4, helper.func),))
+    native = materialize_splices(source, (request,), base)
+    placed = relocate_unit(native, source.tb_offset + 512)
+    rec = ScRecord.from_bytes(placed.record)
+    compiled = replace(native, record=placed.record, tb_offset=rec.tb_offset, tc_offset=rec.tc_offset,
+                       end_offset=rec.end_offset, code=placed.body[:rec.tc_size], search=placed.body[rec.tc_size:])
+    published = replace(placed, old_tb_offset=rec.tb_offset)
+    snapshot = SimpleNamespace(unit=lambda uid: source, units=lambda: (source,),
+                               header=SimpleNamespace(code_address=base, code_size=65536))
+    binding = HelperTailBindings(snapshot, helper.module, {})
+    if case == "different_input":
+        source = replace(source, content_hash="different")
+    elif case == "modified_body":
+        compiled = replace(compiled, code=bytes([compiled.code[0] ^ 1]) + compiled.code[1:])
+        published = replace(published, body=compiled.code + compiled.search)
+    link = LinkResultV2(ok=True, header=snapshot.header, units=(published,),
+                        effective={source.uid: compiled})
+    if case == "owned_by_b3":
+        link.rewritten = {source.uid}
+    elif case == "foreign_fixup":
+        from scopt.model.unit import Fixup
+
+        ref = Fixup(0, 4, "rel_minus_delta", 0, "other", base + compiled.tc_offset + 1)
+        other = replace(source, uid="other", reloc=replace(source.reloc, fixups=(ref,)))
+        link.effective[other.uid] = other
+    target = TailTarget(helper.symbol, "specialized", TARGET)
+    stats = rebind_helper_slots(link, binding, lambda unit: {call: target, request.call_off: target})
+    expected = int(case == "surviving_call")
+    assert stats["public_sites"] == expected
+    shifted_slot = splice_group_offsets((request,))(slot)
+    after, = link.units
+    word = TARGET if expected else helper.func
+    assert after.body == published.body[:shifted_slot] + word.to_bytes(8, "little") + published.body[shifted_slot + 8:]

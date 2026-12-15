@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from elftools.common.exceptions import ELFError
 from elftools.elf.elffile import ELFFile
 
 from .analysis.envlayout import envlayout_for_runtime
@@ -23,25 +24,35 @@ class PublicIcount:
     source: CacheSnapshot
 
 
+class IcountEntryUnavailable(ValueError):
+    """The capture lacks a supported executable or CPU layout for the rewrite."""
+
+
 def prepare_public_icount(snapshot, qemu=None):
     if snapshot.run_info is None or not snapshot.run_info.flags & RunInfoFlag.ICOUNT_ENABLED:
         raise ValueError("--icount-entry-sfb requires an instruction-counted capture")
     identity = snapshot.runtime or {}
     path = qemu or (identity.get("qemu_exe_stat") or {}).get("path")
-    if not path or file_sha256(Path(path)) != identity.get("qemu_sha256"):
+    if not path or not identity.get("qemu_sha256") or not Path(path).is_file():
+        raise IcountEntryUnavailable("--icount-entry-sfb requires the exact capturing QEMU executable")
+    if file_sha256(Path(path)) != identity["qemu_sha256"]:
         raise ValueError("--icount-entry-sfb requires the exact capturing QEMU executable")
-    with Path(path).open("rb") as stream:
-        if ELFFile(stream).header["e_machine"] != "EM_X86_64":
-            raise ValueError("--icount-entry-sfb supports x86-64 TCG output")
+    try:
+        with Path(path).open("rb") as stream:
+            machine = ELFFile(stream).header["e_machine"]
+    except ELFError as exc:
+        raise IcountEntryUnavailable("--icount-entry-sfb requires an x86-64 ELF executable") from exc
+    if machine != "EM_X86_64":
+        raise IcountEntryUnavailable("--icount-entry-sfb supports x86-64 TCG output")
     bound = envlayout_for_runtime(identity)
     if not bound["bound"]:
-        raise ValueError("--icount-entry-sfb requires the capturing QEMU's CPU layout")
+        raise IcountEntryUnavailable("--icount-entry-sfb requires the capturing QEMU's CPU layout")
     layout = bound["layout"]
     for disp, width, name in ((-8, 4, "neg.icount_decr.u32"), (-8, 2, "neg.icount_decr.u16.low"),
                               (-6, 2, "neg.icount_decr.u16.high")):
         field = layout.classify(disp, width)
         if field is None or not field.exact or field.name != name:
-            raise ValueError("--icount-entry-sfb requires the x86 TCG icount entry layout")
+            raise IcountEntryUnavailable("--icount-entry-sfb requires the x86 TCG icount entry layout")
     return PublicIcount(snapshot)
 
 

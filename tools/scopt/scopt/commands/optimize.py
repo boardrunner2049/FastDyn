@@ -151,12 +151,12 @@ def _helper_prefix_profiles(views, source, compiled):
                              input_snapshot_ids=(source.snapshot_id,)) for view in views]
 
 
-def _profiles(paths, snap):
-    from ..formats.profile_v1 import ProfileIncompatible, ProfileView, read_profile
+def _profiles(sources, snap):
+    from ..formats.profile_v1 import Profile, ProfileIncompatible, ProfileView, read_profile
 
     views, notes = [], []
-    for p in paths:
-        prof = read_profile(p)
+    for source in sources:
+        prof = source if isinstance(source, Profile) else read_profile(source)
         try:
             views.append(ProfileView.open(prof, snap))
         except ProfileIncompatible as e:
@@ -290,7 +290,8 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
 
     ``customized``: the option names given that change what runs.  ``exes``:
     ``{capability: allowlist flag tuple}``. Returns the effective pipeline, the resolved
-    allowlists and the preflight receipt. Raises one usage error naming every problem."""
+    allowlists and the preflight receipt, together with the validated profile views.
+    Raises one usage error naming every problem."""
     import shutil
     from ..analysis.helper_hot_loop import exact_loop_profile
     from ..analysis.profitability import calibration_params
@@ -322,6 +323,7 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
     report = {"pipeline": pl.name, "pipeline_id": pl.pipeline_id, "phase": phase}
     if is_o4_pipeline(pl):
         report.update(lowering="public-tbs", disabled_passes=[])
+    views = []
     if profiles:
         views, bad = _o4_profiles(profiles, snap)
         problems += bad
@@ -424,7 +426,7 @@ def _o4_preflight(snap, pl, *, customized, profiles, ri_file, prep, elf, pgo_lau
         raise click.UsageError("scopt O4 preflight failed (" + _O4_HELP + "):\n  - "
                                + "\n  - ".join(problems))
     report["required_stages"] = [e.name for e in pl.passes]
-    return pl, exes, report
+    return pl, exes, report, views
 
 
 def _select_output(doc, original_snapshot, cases_path, out, timing=None):
@@ -465,8 +467,9 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
               help="Runtime contract for -O4. Use irq for instruction-counted execution with live interrupts.")
 @click.option("--preserve-memory-bl-layout", is_flag=True,
               help="Keep otherwise relocated --chain-memory-bl callers in place when their local literal pool permits.")
-@click.option("--icount-entry-sfb", is_flag=True,
-              help="Rewrite eligible public icount entries after instruction-counted O4 linking using the split budget and IRQ checks.")
+@click.option("--icount-entry-sfb/--no-icount-entry-sfb", default=None,
+              help="Split the budget and IRQ checks in eligible public TBs. Counted O4 enables "
+                   "this with a verified x86-64 CPU layout. The positive flag requires that layout.")
 @click.option("--chain-private-memory-bl", is_flag=True,
               help="Route proved residual private memory callers through recoverable, chainable public TBs.")
 @click.option("--chain-memory-bl", is_flag=True,
@@ -569,7 +572,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                  qemu=None, pairs=12, seed=193483, timeout=90.0, alpha=0.05, warm_baseline=None, warm_stage=(),
                  helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None,
                  o4_runtime=None, helper_site_profile=None, helper_spec=None, lookup_state_reuse=False,
-                 lookup_ram_returns=False, lookup_multi_ram_returns=False, group_stack_loads=False, fold_helper_tails=False, relax_helper_calls=False, relax_region_helper_calls=False, icount_entry_sfb=False,
+                 lookup_ram_returns=False, lookup_multi_ram_returns=False, group_stack_loads=False, fold_helper_tails=False, relax_helper_calls=False, relax_region_helper_calls=False, icount_entry_sfb=None,
                  rank_guarded_slots=False, chain_multi_bl=False, chain_pure_static=False, chain_ram_bl=False, chain_memory_bl=False, chain_private_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False,
                  chain_direct_b=False, chain_page_fallthrough=False, chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False):
     """Run PIPELINE on SNAPSHOT, link, check loadability, and publish the artifact.
@@ -628,7 +631,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         raise click.UsageError(str(e)) from e
     o4 = None
     if is_o4_pipeline(pl) or pl.name in _O4_STUDIES:
-        pl, exes, o4 = _o4_preflight(
+        pl, exes, o4, views = _o4_preflight(
             snap, pl, customized=customized,
             profiles=profiles, ri_file=ri_file, prep=prep,
             elf=elf, pgo_launch=helper_pgo_launch, helper_site_profile=helper_site_profile,
@@ -666,13 +669,21 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         if not as_json:
             click.echo(f"helper specialization {('on' if decision.enabled else 'off')} ({decision.reason})")
     icount_entries = None
-    if icount_entry_sfb:
-        from ..o4_icount import prepare_public_icount
+    if named_o4 and o4_runtime == "irq":
+        from ..o4_icount import IcountEntryUnavailable, prepare_public_icount
 
-        try:
-            icount_entries = prepare_public_icount(snap, qemu)
-        except (OSError, ValueError) as exc:
-            raise click.UsageError(str(exc)) from exc
+        reason = "disabled_by_user"
+        if icount_entry_sfb is not False:
+            try:
+                icount_entries = prepare_public_icount(snap, target)
+                reason = "verified_icount_layout"
+            except IcountEntryUnavailable as exc:
+                if icount_entry_sfb:
+                    raise click.UsageError(str(exc)) from exc
+                reason = str(exc)
+            except (OSError, ValueError) as exc:
+                raise click.UsageError(str(exc)) from exc
+        o4["icount_entry_policy"] = {"enabled": icount_entries is not None, "reason": reason}
     lookup_bindings = helper_tails = helper_calls = ram_returns = multi_ram_returns = grouped_loads = None
     multi_bl = pure_static = ram_bl = memory_bl = None
     if lookup_state_reuse or any_ram_returns or group_stack_loads or public_calls or relax_helper_calls or fold_helper_tails:
@@ -755,7 +766,13 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         raise click.UsageError("Cannot establish the original warm baseline. Supply --warm-baseline "
                                "and its --prep directory for older imports, and --warm-stage for "
                                "any missing intermediate artifacts.")
-    views, notes = _profiles(profiles, snap)
+    if o4 is None:
+        views, notes = _profiles(profiles, snap)
+    else:
+        # Recheck compatibility with the native output using the same documents
+        # that passed preflight, even if a profile path is replaced during PGO.
+        profiles = tuple(view.profile for view in views)
+        notes = []
     training_phase = None
     reused_helper_sites = False
     for hot in pl.passes:

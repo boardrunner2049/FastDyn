@@ -13,7 +13,7 @@ from .decode.symbols import read_elf
 from .decode.x86 import sweep
 from .formats.enums import Encoding, SiteKind
 from .helper_spec.collect import check_host_abi, mapped_vaddr, signatures
-from .link import _artifact_id8
+from .link import LinkError, _artifact_id8, relocate_unit
 from .lookup_state_reuse import _external_arena_targets, _private_sources
 from .model.cache_snapshot import CacheSnapshot
 
@@ -104,9 +104,10 @@ def prepare_helper_tails(snapshot, qemu=None):
     return HelperTailBindings(snapshot, Path(module).name, _resolve(image, binary, module, maps, masks))
 
 
-def _slot_edits(unit, bindings, refusals, site_targets=None):
+def _slot_edits(unit, bindings, refusals, site_targets=None, *, verified_splice=False):
     """Require every captured and decoded reader of a pool word to be the same helper call."""
-    if (unit.meta_status != "ok" or not unit.reloc.relocatable or unit.native_fragments
+    if (unit.meta_status != "ok" or not unit.reloc.relocatable
+            or (unit.native_fragments and not verified_splice)
             or unit.stub_start is not None or unit.pool_start is None):
         return []
     if not unit.ldst_end or unit.ldst_end > unit.pool_start:
@@ -174,10 +175,43 @@ def fold_helper_tails(link, bindings):
     return rebind_helper_slots(link, bindings)
 
 
+def _residual_specializations(source, linked, effective, bindings, choose_sites):
+    """Carry a captured argument proof only to a surviving call in this native generation."""
+    from .splice_layout import materialize_splices, splice_group_offsets
+    from .validate_sym.native_inline import NativeInlineError
+
+    if (effective is None or not effective.splice_applied or not effective.native_fragments
+            or source.native_fragments or source.key != effective.key
+            or linked.new_tb_offset != effective.tb_offset or linked.record != effective.record
+            or linked.body != effective.code + effective.search):
+        return {}
+    requests = effective.native_fragments
+    if any(r.target != source.uid or r.unit_hash != source.content_hash or r.splice is None
+           for r in requests):
+        return {}
+    # Match the splicer's placement and bytes before using its offset map.
+    # A later B3 rewrite, a different input or an unrecorded edit invalidates it.
+    try:
+        offsets = splice_group_offsets(requests)
+        targets = {offsets(off): target for off, target in choose_sites(source).items()
+                   if not offsets.contains(off)}
+        if not targets:
+            return {}
+        materialized = materialize_splices(source, requests, bindings.source.header.code_address,
+                                           trust_internal_graphs=True)
+        placed = relocate_unit(materialized, linked.new_tb_offset)
+    except (NativeInlineError, LinkError):
+        return {}
+    if linked.record != placed.record or linked.body != placed.body:
+        return {}
+    return targets
+
+
 def rebind_helper_slots(link, bindings, choose_sites=None):
     src = bindings.source
     private = _private_sources(link)
     foreign = _external_arena_targets(src, link=link)
+    native_foreign = None
     refusals = Counter()
     callees = Counter()
     affected = []
@@ -190,16 +224,36 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
         except KeyError:
             output.append(linked)
             continue
-        if (linked.uid in private or linked.moved or linked.record != unit.record
-                or linked.body != unit.code + unit.search):
+        if linked.uid in private or linked.moved:
             output.append(linked)
             continue
-        targets = choose_sites(unit) if choose_sites is not None else None
-        edits = _slot_edits(unit, bindings, refusals, targets) if targets is None or targets else []
+        verified_splice = False
+        if linked.record == unit.record and linked.body == unit.code + unit.search:
+            targets = choose_sites(unit) if choose_sites is not None else None
+        elif choose_sites is not None and linked.uid not in link.grown and linked.uid not in link.rewritten:
+            effective = link.effective.get(linked.uid)
+            targets = _residual_specializations(unit, linked, effective, bindings, choose_sites)
+            if targets:
+                unit = effective
+                verified_splice = True
+        else:
+            targets = {}
+        edits = (_slot_edits(unit, bindings, refusals, targets, verified_splice=verified_splice)
+                 if targets is None or targets else [])
         if edits:
             low = src.header.code_address + unit.tc_offset
-            i = bisect_right(foreign, low)
-            if i < len(foreign) and foreign[i] < low + len(linked.body):
+            refs = foreign
+            if verified_splice:
+                if native_foreign is None:
+                    # Native graph calls can introduce relocations without a captured site.
+                    base = src.header.code_address
+                    end = base + src.header.code_size
+                    native_foreign = sorted(set(foreign).union(
+                        f.target_abs for other in link.effective.values() for f in other.reloc.fixups
+                        if f.target_abs is not None and base <= f.target_abs < end))
+                refs = native_foreign
+            i = bisect_right(refs, low)
+            if i < len(refs) and refs[i] < low + len(linked.body):
                 refusals["external_interior_reference"] += len(edits)
                 edits = []
         if edits:

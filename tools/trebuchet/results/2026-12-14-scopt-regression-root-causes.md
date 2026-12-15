@@ -1,6 +1,8 @@
 # SCOPT regression investigation
 
-On the current loader, default SCOPT O4 reduced held-out Compute execution time by **13.29%** against plain treb-wip and **11.38%** against its raw input in a 24-block repeat with separate plugin logs. On ArduCopter, O4 mission throughput changed **+0.64%** against uncached main [−2.25%, +3.50%] and **−0.37%** against uncached treb-wip [−2.27%, +2.14%] with the flight recorder on RAM. On the same uncached executable, moving only the flight recorder from disk to RAM increased mission throughput **50.81%** [+42.68%, +58.04%]. Two runtime losses remain. In a concurrent no-file comparison with board defaults and randomized host addresses, SC-enabled Compute took 2.30% longer than plain treb-wip. A zero-tick control still found 1.77% more vCPU time. At the fixture clock, the serial four-arm repeat could not resolve a no-file wall-time difference. Raw sealed shift took 1.35% and 1.14% longer than plain treb-wip on two cores. In a separate arithmetic variant of shift, sealed raw replay took 6.96% longer than plain. Applying the SCOPT instruction-budget rewrite and helper specialization to that same raw cache brought elapsed time 23.95% below plain. [Shift lookup counts](#how-often-sealed-shift-actually-uses-its-index) · [Matched shift instructions and layout](#separating-block-placement-exit-code-and-budget-loads) · [Counted sealed Compute](#counted-sealed-compute-on-held-out-inputs) · [No-file Compute layout controls](#does-no-file-compute-slow-down-because-it-emits-different-code) · [Isolated Compute replay](#correcting-a-shared-output-path-in-the-comparisons) · [ArduCopter controls](#uncached-main-raw-replay-o4-and-the-flight-recorder) · [Compute and shift controls](#december-15-follow-up-on-ordinary-qemu-and-public-cache-replay)
+On counted sealed captures, the revised default O4 cut execution time relative to plain treb-wip by **18.76% on held-out Compute** and **24.23% on arithmetic shift**. The previous default lost 5.48% on arithmetic shift. [Counted O4 comparisons](#full-o4-on-counted-sealed-captures)
+
+On the current loader, icount-off SCOPT O4 reduced held-out Compute execution time by **13.29%** against plain treb-wip and **11.38%** against its raw input in a 24-block repeat with separate plugin logs. On ArduCopter, O4 mission throughput changed **+0.64%** against uncached main [−2.25%, +3.50%] and **−0.37%** against uncached treb-wip [−2.27%, +2.14%] with the flight recorder on RAM. On the same uncached executable, moving only the flight recorder from disk to RAM increased mission throughput **50.81%** [+42.68%, +58.04%]. Two runtime losses remain. In a concurrent no-file comparison with board defaults and randomized host addresses, SC-enabled Compute took 2.30% longer than plain treb-wip. A zero-tick control still found 1.77% more vCPU time. At the fixture clock, the serial four-arm repeat could not resolve a no-file wall-time difference. Raw sealed shift took 1.35% and 1.14% longer than plain treb-wip on two cores. In a separate arithmetic variant of shift, sealed raw replay took 6.96% longer than plain. Applying the SCOPT instruction-budget rewrite and helper specialization to that same raw cache brought elapsed time 23.95% below plain. [Shift lookup counts](#how-often-sealed-shift-actually-uses-its-index) · [Matched shift instructions and layout](#separating-block-placement-exit-code-and-budget-loads) · [Counted sealed Compute](#counted-sealed-compute-on-held-out-inputs) · [No-file Compute layout controls](#does-no-file-compute-slow-down-because-it-emits-different-code) · [Isolated Compute replay](#correcting-a-shared-output-path-in-the-comparisons) · [ArduCopter controls](#uncached-main-raw-replay-o4-and-the-flight-recorder) · [Compute and shift controls](#december-15-follow-up-on-ordinary-qemu-and-public-cache-replay)
 
 ## Original regression
 
@@ -221,6 +223,42 @@ A separate run compared a fully covered, instruction-counted Cortex-M3 cache aga
 Each of eight blocks ran all five arms on all three held-out inputs in randomized order, one process at a time on core 9. The fifth arm repeated plain QEMU and gave a timing noise band of approximately ±1.25%. All 120 timed launches matched all 16 independently obtained result words. A separate profile of each sealed image and input confirmed a clean, warm replay against the 21,978-record cache. Both cache copies retained the source digest after timing. The table reports the median paired block ratio in elapsed-time units. This measures the two named passes on the sealed image. [Per-run times and image digests](2026-12-15-counted-sealed-compute.csv)
 
 The SCOPT comparison driver now takes its controlled environment switches from the benchmark plan. Previously, an uncached arm derived from a compiled launch carrying `QEMU_SC_SEALED=icount` inherited that setting and exited before running the guest. The corrected arm ran the same input uncached and returned all 16 expected words. The compiled launches for the table had no inherited QEMU switches.
+
+### Full O4 on counted sealed captures
+
+The old counted O4 pipeline selected native helper inlining, specialization and inter-TB passes. Its instruction-budget rewrite required an extra flag. On arithmetic shift, raw replay took 7.02% longer than plain QEMU and the other O4 passes recovered only part of the loss. QEMU's counted code stores a 16-bit budget at the end of the check and reads the overlapping 32-bit budget/IRQ word on the next entry. The wider load can stall on x86. SCOPT splits the read on public entries it can prove safe and updates the recovery table and jump offsets. The QEMU executable used to produce and replay the cache was identical across the cache arms.
+
+| Guest time, lower is better | Counted Cortex-M3 Compute | Counted Cortex-M4 arithmetic shift |
+|---|---:|---:|
+| Previous default O4 vs plain treb-wip | −11.24% [−12.37, −10.70] | +5.48% [+4.88, +6.07] |
+| Previous default O4 vs its raw input | −8.16% [−9.08, −7.23] | −1.44% [−1.90, −1.00] |
+| O4 with the entry rewrite vs previous default O4 | −8.32% [−9.01, −7.60] | −22.14% [−22.50, −21.77] |
+| O4 with the entry rewrite vs plain treb-wip | −18.76% [−19.28, −18.16] | −17.88% [−18.34, −17.41] |
+| O4 with the entry rewrite vs just specialization and the entry rewrite | −10.68% [−11.16, −10.39] | +9.28% [+8.70, +9.91] |
+
+Both timing files label the previous default `default` and the explicitly enabled rewrite `entry`. Enabling the entry rewrite by default initially reproduced the timed entry image byte for byte on each workload. Its SHA-256 was `e70a6bf63f8b4440883e09a47ecffc17215cfdaeb04f34b242cfcbca40eaa3ec` on Compute and `6d534dc3bc3d44393f0741b11f3e1f3e93e8f5df1b19a107e30cd27b483fc81c` on shift. An explicit opt-out also reproduced the former shift image.
+
+Compute ran eight counterbalanced blocks of six arms over three held-out inputs. All 144 launches passed the 16-word oracle. Each input exercised a verified warm restore from the 21,978-record training capture. The A/A noise band was ±0.87%. The compiler rewrote 15,889 entries, which accounted for 94,522,446 of the 124,191,328 steady training entries. [Compute measurements](2026-12-15-full-o4-counted-compute.csv)
+
+Shift ran 48 balanced six-arm blocks across two pinned cores. Each of the 288 launches checked 12 shift amounts and four initial flag values over 300,000 iterations. The A/A result was +0.46% [−0.06, +0.99]. SCOPT rewrote 72 entries in the 88-record capture. Native inlining spliced six calls into three public blocks. Those three received 14,403,702 of 47,105,570 steady dispatches and retained their original budget checks. The two-pass comparison above shows a remaining regression relative to an alternative compiler output. [Shift measurements](2026-12-15-full-o4-sealed-shift.csv)
+
+#### Why full O4 lost to two passes on arithmetic shift
+
+The initial full O4 build moved three hot TBs after inlining `helper_rbit` and `helper_shl_cc`. SCOPT also skipped a surviving `helper_v7m_mrs` call in each moved TB because its offsets and body no longer matched the raw capture. Both the inlines and the status-register reads executed inside the guest loop.
+
+Two controls distinguished the lost optimizations. A diagnostic applied the budget rewrite to the three moved blocks too. That increased elapsed time by **1.03% [+0.56, +1.48]** relative to full O4 with its 72 eligible entries. A separate diagnostic kept those same 72 entries and changed only the three surviving status-register call targets. That reduced time by **7.81% [−8.35, −7.26]**. Inlining either helper alone also caused the public linker to skip the surviving reads. Retargeting the remaining eligible helper calls reduced elapsed time by 8.35% with only bit-reversal inlined and 6.30% with only shift inlined.
+
+SCOPT now matches each native certificate to the raw TB, reproduces the placed code and recovery bytes, and maps the original constant-argument proof to each surviving call. It checks the linked call encoding, every reader of the pool slot, external references and private ownership. This restored all three status-register specializations, from 14 to 17 specialized sites overall. The production cache matched the measured three-word diagnostic byte for byte, with SHA-256 `9b117adf642a279b847188708e461378fbafb4584237b9b4162bd711a0838631`. The complete Compute compiler output remained byte-identical to its measured entry-rewrite image.
+
+| Final counted O4 on arithmetic shift | Elapsed-time change, 48 paired blocks on cores 8 and 9 |
+|---|---:|
+| vs plain treb-wip | −24.23% [−24.54, −23.91] |
+| vs the raw cache it consumed | −28.90% [−29.19, −28.61] |
+| vs the previous counted O4 default | −28.14% [−28.45, −27.83] |
+| vs full O4 with only the entry-default change | −7.47% [−7.99, −6.93] |
+| vs specialization and the entry rewrite alone | +0.81% [+0.27, +1.35] |
+
+A second 48-block series on cores 13 and 16 found −24.05% [−26.88, −20.82] against plain and −3.33% [−8.53, +2.24] against specialization and entry alone. Core 13 had unusually variable individual runs in that series. On cores 8 and 9, inlining only bit-reversal and allowing all surviving specializations was 0.79% faster than the full pipeline [0.27%, 1.27%]. Its difference from the two-pass result was −0.13% [−0.77, +0.53]. That experiment changes which helpers get inlined. Its result supports a workload-specific choice. [Timings, treatment order and cache hashes for all six comparisons](2026-12-15-shift-inline-interactions.csv)
 
 ### Qualifying O4 from a generic QEMU capture
 
@@ -443,6 +481,12 @@ On the counted 4,267-record Compute capture, the public instruction-budget pass 
 
 Uninstrumented paired runs measured **27.70% less pass CPU time** on Compute [27.38%, 28.04%] over six pairs (median times 9.01 and 6.52 seconds), and **16.53% less** on the 88-record shift capture [14.85%, 18.25%] over eight pairs. The emitted caches and full edit receipts matched byte for byte for every pair. Building both with the parent compiler sources independently reproduced the measured digests and the same 3,320 and 75 edits. On three held-out Compute inputs the revised cache returned all 48 expected words and restored blocks inside every timed window. The standalone packager also produced identical caches after rewriting all 88 shift entries on a fixture with a verified execution bundle. The output replay passed the full shift oracle and made 14 restore attempts. [Paired compiler times and output digests](2026-12-15-scopt-icount-compile.csv)
 
+### Repeated profile validation in O4
+
+O4 parsed the supplied profile during preflight, parsed it again before training and parsed it a third time after native helper inlining. Each read validated the schema, recomputed the profile ID and checked the canonical JSON. It also meant another process could replace a profile path between preflight and use. SCOPT now retains the validated document from preflight. The native output still goes through the profile compatibility and unit coverage checks.
+
+On the 21,978-record counted Compute capture, the 6 MB steady profile matched every steady entry. Six paired trials reduced median CPU time for these profile operations from **16.52 seconds to 5.56 seconds**. Each pair checked the same profile ID and unit set. The trials used the same target for both bindings to isolate profile handling. In separate complete O4 builds the parent collected helper counts and the revised compiler reused those counts. Their native-stage cache, final cache and edit counts matched. The published cache SHA-256 was `6a0d9943590f71ae8e9e21928f86780ae4517d46d08e97e56b59ffe3f768860b`. [Paired profile measurements](2026-12-15-o4-profile-binding.csv)
+
 ### Sparse caches in the offline SCOPT auditor
 
 When the audit scratch directory was on another filesystem, SCOPT fell back from a hard link to an ordinary file copy. That wrote every hole in the cache arena as zero bytes. For a synthetic two-TB identity artifact of 33,620,176 logical bytes, the source occupied 12,288 bytes and the old temporary copy occupied 33,624,064 bytes. The auditor now uses SCOPT's existing sparse-copy routine for that fallback. The new temporary copy occupied 12,288 bytes and passed the same nine audit checks. It also audited a 134,283,472-byte logical cache in a 64 MiB temporary filesystem.
@@ -481,3 +525,9 @@ The full SCOPT suite after the local helper-proof change reported 2,496 passes, 
 With operand reuse in the instruction-budget pass, the 38 focused tests passed and five fixture-dependent tests skipped. The complete suite with the FastDyn dependencies and the optional hook decoder reported 2,496 passes, 698 skips and the same 23 failing IDs as the parent.
 
 After the counted sealed profiling fix, 41 focused tests passed. The complete SCOPT suite had 2,502 passes, 698 skips and the same 23 failing test IDs as its parent.
+
+The O4 profile reuse change passed 76 focused pipeline and training-phase tests. The complete suite reported 2,503 passes, 698 skips and the same 23 failing IDs as the previous revision.
+
+With the counted O4 default enabled, the 96 focused tests passed. The full suite reported 2,507 passes, 698 skips and the same 23 failing test IDs as its parent.
+
+With surviving-call specialization, the 25 helper-pool tests passed, including a real remapped splice and refusals for a changed input, changed code, another linker pass owning the TB and a foreign relocation into the TB. The full suite reported **2,512 passes, 698 skips and the same 23 failing test IDs as the parent**.

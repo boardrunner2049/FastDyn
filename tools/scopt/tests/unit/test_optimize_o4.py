@@ -11,6 +11,7 @@ anything is published.
 from __future__ import annotations
 
 import json
+from copy import copy
 from types import SimpleNamespace
 
 import pytest
@@ -52,6 +53,7 @@ class _Env:
         self.exact = True
         self.match = 1.0
         self.profile_problems = []
+        self.profile = object()
         self.calls = []
         self.unit = SimpleNamespace(key=SimpleNamespace(cflags=0), inline_start=None)
         self.snap = SimpleNamespace(snapshot_id="sha256:" + "5" * 64, path=str(tmp_path),
@@ -60,7 +62,8 @@ class _Env:
                                     units=lambda: [self.unit], unit_ids=lambda: ("u0",))
         monkeypatch.setattr(command, "_open_snapshot", lambda *a, **k: self.snap)
         monkeypatch.setattr(command, "_o4_profiles",
-                            lambda paths, snap: (["view"] * len(paths), list(self.profile_problems)))
+                            lambda paths, snap: ([SimpleNamespace(profile=self.profile) for _ in paths],
+                                                 list(self.profile_problems)))
         monkeypatch.setattr(command, "_profiles", lambda paths, snap: (["view"] * len(paths), []))
         monkeypatch.setattr(HHL, "exact_loop_profile", lambda view, sid, phase: self.exact)
         monkeypatch.setattr(AS, "profile_phase_info",
@@ -77,7 +80,7 @@ class _Env:
                         **kwargs):
             self.calls.append(SimpleNamespace(pl=pl, semantic=semantic_exes, trusted=trusted_v7_exes,
                                               skip=member_skip_exes, o4=o4, enable=kwargs.get("enable"),
-                                              disable=disable))
+                                              disable=disable, icount_entries=kwargs.get("icount_entries")))
 
         if not real_b3:
             monkeypatch.setattr(command, "_optimize_b3", optimize_b3)
@@ -142,6 +145,27 @@ def test_o4_resolves_to_the_packaged_pipeline_and_admits_the_table_exe(o4, monke
     assert call.enable == () and call.disable == ()
 
 
+def test_o4_binds_the_preflight_document_to_the_native_output(o4, monkeypatch):
+    joined = []
+    output = copy(o4.snap)
+    output.snapshot_id = "sha256:" + "6" * 64
+    splice = command._splice_generation
+
+    def compile_prefix(*args, **kwargs):
+        _, receipt = splice(*args, **kwargs)
+        return output, receipt
+
+    def rejoin(sources, snapshot):
+        joined.append((tuple(sources), snapshot))
+        return [], []
+
+    monkeypatch.setattr(command, "_splice_generation", compile_prefix)
+    monkeypatch.setattr(command, "_profiles", rejoin)
+    result = o4.invoke("-O4")
+    assert result.exit_code == 0, result.output
+    assert joined == [((o4.profile,), output)]
+
+
 def test_reuse_counted_helper_sites_in_a_full_mission(o4, monkeypatch):
     from scopt.canon import sha256_id
 
@@ -200,6 +224,48 @@ def test_irq_o4_preserves_the_runtime_contract_and_steady_profile_gate(o4):
     call, = o4.calls
     assert call.pl.name == "O4" and call.o4["runtime_mode"] == "irq"
     assert not call.trusted and not call.skip
+
+
+@pytest.mark.parametrize("switches,expected", [((), True), (("--icount-entry-sfb",), True),
+                                               (("--no-icount-entry-sfb",), False)])
+def test_counted_o4_entry_default_and_override(o4, monkeypatch, switches, expected):
+    from scopt import o4_icount
+    from scopt.formats.enums import RunInfoFlag
+
+    binding = object()
+
+    def prepare(snap, exe):
+        assert expected and snap is o4.snap
+        return binding
+
+    o4.flags = int(RunInfoFlag.ICOUNT_ENABLED)
+    monkeypatch.setattr(o4_icount, "prepare_public_icount", prepare)
+    result = o4.invoke("-O4", "--o4-runtime", "irq", *switches)
+    assert result.exit_code == 0, result.output
+    call, = o4.calls
+    assert call.icount_entries is (binding if expected else None)
+    assert call.o4["icount_entry_policy"]["enabled"] is expected
+
+
+def test_automatic_entry_falls_back_only_for_unavailable_proof(o4, monkeypatch):
+    from scopt import o4_icount
+    from scopt.formats.enums import RunInfoFlag
+
+    o4.flags = int(RunInfoFlag.ICOUNT_ENABLED)
+    result = o4.invoke("-O4", "--o4-runtime", "irq")
+    assert result.exit_code == 0, result.output
+    policy = o4.calls[0].o4["icount_entry_policy"]
+    assert o4.calls[0].icount_entries is None and not policy["enabled"]
+    assert "capturing QEMU" in policy["reason"]
+    result = o4.invoke("-O4", "--o4-runtime", "irq", "--icount-entry-sfb")
+    assert result.exit_code == 2 and policy["reason"] in result.output
+
+    def mismatch(*args):
+        raise ValueError("wrong executable digest")
+
+    monkeypatch.setattr(o4_icount, "prepare_public_icount", mismatch)
+    result = o4.invoke("-O4", "--o4-runtime", "irq")
+    assert result.exit_code == 2 and "wrong executable digest" in result.output
 
 
 @pytest.mark.parametrize("irq", [False, True])
