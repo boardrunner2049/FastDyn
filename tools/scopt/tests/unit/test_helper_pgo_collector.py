@@ -1,10 +1,14 @@
 """Regression checks for fixed-width call-site counting in the sealed cache."""
 
+import hashlib
+import json
 import struct
+from types import SimpleNamespace
 from dataclasses import replace
 
 import pytest
 
+from scopt.decode.search import CF_PCREL
 from scopt.formats.enums import Encoding, SiteKind
 from scopt.formats.sc_records import ScRecord, read_sc
 from scopt.model.unit import PoolEntry, Site
@@ -54,6 +58,37 @@ def test_custom_guest_oracle_preserves_order_and_requires_completion():
         _guest_lines(launch, "UART:x")
     with pytest.raises(ValueError):
         _guest_lines(launch, "DONE")
+
+
+@pytest.mark.parametrize("flags,override,expected", [
+    ([0, 0], None, "sealed"), ([CF_PCREL], None, "ordinary"),
+    ([0, CF_PCREL], None, "ordinary"), ([0], "ordinary", "ordinary"),
+])
+def test_training_replays_the_captured_key_mode(tmp_path, monkeypatch, flags, override, expected):
+    import scopt.run.helper_pgo as collector
+
+    kernel = tmp_path / "test.elf"
+    kernel.write_bytes(b"guest")
+    exe = tmp_path / "qemu-system-arm"
+    exe.touch()
+    st = exe.stat()
+    launch = {"schema": "fastdyn.compiled-launch/1", "disable_aslr": True,
+              "cwd": str(tmp_path), "argv": [str(exe), "-kernel", str(kernel), "-accel",
+              "tcg,supercache=raw.sc"], "env_set": {"QEMU_SC_SEALED": "1"}}
+    if override:
+        launch["helper_pgo_runtime"] = override
+    path = tmp_path / "launch.json"
+    path.write_text(json.dumps(launch))
+    snap = SimpleNamespace(
+        runtime={"qemu_exe_stat": {k: getattr(st, "st_" + k)
+                 for k in ("dev", "ino", "size", "mtime_ns")}},
+        bundle={"image_hash": "sha256:" + hashlib.sha256(kernel.read_bytes()).hexdigest()},
+        units=lambda: [SimpleNamespace(key=SimpleNamespace(cflags=f)) for f in flags])
+    monkeypatch.setattr(collector, "open_compiler_snapshot", lambda _: snap)
+    raw, selected, _ = collector._inputs(tmp_path, path)
+    assert raw == path.read_bytes()
+    _, env, _ = _launch(selected, tmp_path, tmp_path / "cache.sc")
+    assert env.get("QEMU_SC_SEALED") == ("1" if expected == "sealed" else None)
 
 
 def test_training_launch_isolates_ram_preserving_aliases(tmp_path, monkeypatch):

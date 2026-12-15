@@ -90,17 +90,21 @@ def link_executable(build, bundle):
         compile_row, = (r for r in database if r["file"].endswith("/target/arm/tcg/hflags.c")
                         and "CONFIG_SOFTMMU" in r.get("command", " ".join(r.get("arguments", []))))
         cc = compile_row.get("arguments") or shlex.split(compile_row["command"])
-        lookup = Path(temp) / "arm-lookup.o"
-        cc[cc.index(compile_row["file"])] = str(Path(__file__).with_name("arm_lookup.c").resolve())
-        cc[cc.index("-o") + 1] = str(lookup)
         for flag in ("-MF", "-MQ", "-MT"):
             if flag in cc:
                 pos = cc.index(flag)
                 del cc[pos:pos + 2]
         cc = [arg for arg in cc if arg not in ("-MD", "-MMD")]
-        subprocess.run(cc, cwd=compile_row["directory"], check=True)
+        native = []
+        for source in ("arm_lookup.c", "arm_apsr.c"):
+            obj = Path(temp) / Path(source).with_suffix(".o")
+            command = cc.copy()
+            command[command.index(compile_row["file"])] = str(Path(__file__).with_name(source).resolve())
+            command[command.index("-o") + 1] = str(obj)
+            subprocess.run(command, cwd=compile_row["directory"], check=True)
+            native.append(str(obj))
         index = argv.index("-o")
-        argv[index:index + 2] = ["-o", str(output), str(lookup), str(Path(bundle).resolve(strict=True))]
+        argv[index:index + 2] = ["-o", str(output), *native, str(Path(bundle).resolve(strict=True))]
         subprocess.run(argv, cwd=row["directory"], check=True)
         output.replace(destination)
     return destination

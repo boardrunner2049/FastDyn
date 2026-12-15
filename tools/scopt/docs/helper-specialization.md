@@ -79,6 +79,8 @@ python3 -m scopt.helper_spec.link_catalog --manifest "$NEW_CATALOG_DIR/variants/
 
 Use `$QEMU_BUILD/scopt/qemu-system-arm` for capture, profiling and replay. It carries the helper bodies and a passive ELF catalog. A raw cache contains ordinary helper calls. Run `scopt optimize -O4 --helper-spec` and `--no-helper-spec` on the same snapshot and profile. SCOPT rewrites eligible pool slots when packaging the cache. The compilation receipt counts selected native sites under `specialize_helper_calls`. A new executable requires its own capture because the cache binds the executable digest.
 
+When a catalog selects M-profile status-register helpers, SCOPT can also bind a proved APSR read or NZCVQ-only write to a native entry. Reads include GE on CPUs with Thumb DSP support. Writes preserve GE. A catalog restricted to exact sites continues to use only its listed variants.
+
 ## Specialize ARM SoftFloat callees
 
 `scopt helper-softfloat` deepens frequently executed constant-argument VFP forms in an existing O4 catalog. It supports single-precision signaling and quiet compares, addition, subtraction, multiplication and division. The command sums the candidate profile by helper and argument tuple, builds the highest-weight forms on demand and copies every other catalog object with its original SHA-256. Existing exact-site and model selections carry into the new manifest. At compile time, `--helper-spec` uses the resulting catalog.

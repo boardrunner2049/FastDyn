@@ -40,7 +40,18 @@ def prepare_offline_helpers(snapshot, qemu):
         raise ValueError("inconsistent helper mappings in capture")
     bias = biases.pop()
     variants = defaultdict(list)
-    for row in catalog["variants"]:
+    rows = list(catalog["variants"])
+    if "selected_sites" not in catalog:
+        # A training image can use other system registers but omit APSR.
+        # Extend only helper families selected for this catalog. Older
+        # executables without these passive entries retain their own catalog.
+        helpers = {row["helper"] for row in rows}
+        names = {row["symbol"] for row in rows}
+        for helper, selector in (("helper_v7m_mrs", 0), ("helper_v7m_msr", 0x800)):
+            name = f"scopt_spec_{helper}_a1_i32_{selector:x}"
+            if helper in helpers and name not in names and image.symbol(name):
+                rows.append({"helper": helper, "symbol": name, "constants": {"1": selector}})
+    for row in rows:
         helper, name = row["helper"], row["symbol"]
         model = row.get("model_features", {})
         if model and model.get("admission") != "scopt_feature_guard_v1":

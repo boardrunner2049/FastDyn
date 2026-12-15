@@ -7,6 +7,21 @@
 .thumb_func
 .global reset
 reset:
+    @ Writing NZCVQ preserves the Cortex-M4 DSP GE bits on both paths.
+    ldr r0, =0x000a0000
+    msr APSR_g, r0
+    ldr r0, =0xf8000000
+    msr APSR_nzcvq, r0
+    mrs r1, apsr
+    ldr r0, =0xf80a0000
+    cmp r1, r0
+    bne fail
+    movs r0, #0
+    msr APSR_nzcvq, r0
+    mrs r1, apsr
+    ldr r0, =0x000a0000
+    cmp r1, r0
+    bne fail
     ldr r8, =cases
     movs r5, #0
 case_loop:

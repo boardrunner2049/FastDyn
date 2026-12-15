@@ -21,6 +21,7 @@ import tempfile
 from pathlib import Path
 
 from ..analysis.host_calls import _crosscheck
+from ..decode.search import is_pcrel
 from ..decode.x86 import decode_one
 from ..formats.enums import SiteKind
 from ..formats.qprof_v1 import read_qprof
@@ -395,6 +396,10 @@ def _inputs(snapshot_path, launch_path):
     if manifest.is_file():
         captured = json.loads(manifest.read_bytes())["inputs"]
         _check_execution_settings(launch, captured)
+    if "helper_pgo_runtime" not in launch:
+        launch["helper_pgo_runtime"] = (
+            "ordinary" if any(is_pcrel(u.key.cflags) for u in snap.units()) else "sealed"
+        )
     return launch_bytes, launch, snap
 
 
