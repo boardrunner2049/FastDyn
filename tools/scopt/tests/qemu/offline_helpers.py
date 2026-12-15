@@ -54,14 +54,15 @@ def exercise(qemu, work):
     assert restored["records_validated"] == len(snap.units()), restored
     symbol = "scopt_spec_helper_shl_cc_a1_i32_1"
     script = work / "hits.gdb"
-    script.write_text(f"set pagination off\nset $hits=0\nbreak *{symbol}\n"
-                      "commands\nsilent\nset $hits=$hits+1\ncontinue\nend\nrun\n"
-                      'printf "specialized calls=%d\\n", $hits\n')
-    for path, expected in ((cache, 0), (candidate, 48)):
+    script.write_text(f"set pagination off\nset $hits=0\nset $syncs=0\nbreak *{symbol}\n"
+                      "commands\nsilent\nset $hits=$hits+1\ncontinue\nend\n"
+                      "break fdatasync\ncommands\nsilent\nset $syncs=$syncs+1\ncontinue\nend\nrun\n"
+                      'printf "specialized calls=%d syncs=%d\\n", $hits, $syncs\n')
+    for path, expected, syncs in ((work / "fresh.sc", 0, 1), (cache, 0, 0), (candidate, 48, 0)):
         result = subprocess.run(["gdb", "-nx", "-batch", "-x", script, "--args", *argv[3:],
                                  "-accel", f"tcg,thread=single,tb-size=32,supercache={path}"],
                                 capture_output=True, text=True, check=True, timeout=45)
-        assert f"specialized calls={expected}\n" in result.stdout, result.stdout
+        assert f"specialized calls={expected} syncs={syncs}\n" in result.stdout, result.stdout
         assert "PASS shl x=1 48 calls" in result.stderr + result.stdout
 
     print(stats)
