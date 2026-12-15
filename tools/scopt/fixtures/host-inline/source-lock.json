@@ -2,9 +2,9 @@
   "schema": "scopt.host-inline-source-lock/1",
   "reviewed_fastdyn": "72c398a748a2a6220e6965a17b8614f9f57258d6",
   "starting_fastdyn": "4108598b0942477159446ce01b33216d972f6de9",
-  "runtime_source_ref": "5c63c7608063c32df9a036e6364512ff685655d3",
+  "runtime_source_ref": "d06dd96e27d94855aac707c2e8bd84247b69be96",
   "fastdyn_url": "https://github.com/boardrunner2049/FastDyn.git",
-  "qemu": "055e041cfc2e97a406a5602122132e4fd2806d7a",
+  "qemu": "d120922c78394932ae6433aabc0efd65550a4df0",
   "qemu_url": "https://github.com/boardrunner2049/qemu.git",
   "qemu_integrated_history": [
     "12f5e68",

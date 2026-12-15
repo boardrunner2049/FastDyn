@@ -2,13 +2,13 @@ diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
 index fb8ed4f..da44453 100644
 --- a/accel/tcg/cpu-exec.c
 +++ b/accel/tcg/cpu-exec.c
-@@ -389,6 +389,11 @@ lookup_tb_ptr_with_state(CPUState *cpu, TCGTBCPUState s, uintptr_t retaddr)
+@@ -389,6 +389,11 @@ lookup_tb_ptr_with_state(CPUState *cpu, TCGTBCPUState *s, uintptr_t retaddr)
      }
  
-     tb = tb_lookup(cpu, s);
-+    if (unlikely(tcg_supercache_v6_check_coverage(&s, tb))) {
+     tb = tb_lookup(cpu, *s);
++    if (unlikely(tcg_supercache_v6_check_coverage(s, tb))) {
 +        /* Fall back to the dispatcher before using the selected pointer. */
-+        cpu->cflags_next_tb = s.cflags;
++        cpu->cflags_next_tb = s->cflags;
 +        return tcg_code_gen_epilogue;
 +    }
      if (tb == NULL) {
