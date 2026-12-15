@@ -17,7 +17,7 @@ from tests.synth.fake_snapshot import fake_snapshot
 from tests.unit.test_icount_entry_sfb import _old_entry
 
 
-def fixture(flags=(CF_USE_ICOUNT, CF_USE_ICOUNT), *, bad_instruction=False):
+def fixture(flags=(CF_USE_ICOUNT, CF_USE_ICOUNT), *, bad_instruction=False, helper_slot=False):
     sources = []
     for index, bits in enumerate(flags):
         pc = 0x804000 + 8 * index
@@ -25,10 +25,18 @@ def fixture(flags=(CF_USE_ICOUNT, CF_USE_ICOUNT), *, bad_instruction=False):
         code = entry + bytes.fromhex("90 90 90 90 c3")
         if index == 0 and bad_instruction:
             code = bytes.fromhex("90") + code[1:]
+        meta = {"insn0_start": len(entry)}
+        if helper_slot and index == 0:
+            # RIP-relative call followed by its aligned eight-byte helper address.
+            slot = 32
+            disp = slot - (len(code) + 6)
+            code += b"\xff\x15" + disp.to_bytes(4, "little", signed=True)
+            code += b"\x90" * (slot - len(code)) + (4096).to_bytes(8, "little")
+            meta["pool_start"] = slot
         search = encode_search([((pc, 0, 0), len(code))], False, pc=pc)
         sources.append(SynthUnit(TBKey(pc, None, 0, 0, bits), 256 + 256 * index, code,
                                  search=search, guest_bytes=b"\x00\xbf", vaddr=pc,
-                                 meta={"insn0_start": len(entry)}))
+                                 meta=meta))
     data = fake_snapshot(sources)
     src = CacheSnapshot(data.snapshot_id, data.header, data.header.to_bytes(), data.units(),
                         run_info=SimpleNamespace(highwater_off=4096))
@@ -48,6 +56,34 @@ def test_mixed_icount_branches_and_search_rows():
     old_rows = decode_search(before[0].body[old.tc_size:], 1, False, pc=old.pc)
     new_rows = decode_search(link.units[0].body[new.tc_size:], 1, False, pc=new.pc)
     assert new_rows[0] == replace(old_rows[0], host_end=old_rows[0].host_end + SFB_SHIFT)
+
+
+@pytest.mark.parametrize("case", ["valid", "unwitnessed", "wrong_original", "other_edit", "arena"])
+def test_icount_preserves_only_verified_external_helper_rebindings(case):
+    binding, link = fixture(helper_slot=True)
+    first, second = link.units
+    unit = binding.source.unit(first.uid)
+    slot = unit.pool_start
+    target = binding.source.header.code_address + unit.tc_offset if case == "arena" else 8192
+    body = bytearray(first.body)
+    body[slot:slot + 8] = target.to_bytes(8, "little")
+    if case == "other_edit":
+        body[-1] ^= 1
+    original = 4097 if case == "wrong_original" else 4096
+    witness = () if case == "unwitnessed" else ((slot, original, target),)
+    first = replace(first, body=bytes(body), rebound_helper_slots=witness)
+    link.units = (first, second)
+    stats = rewrite_public_icount(link, binding)
+    if case == "valid":
+        shifted = slot + SFB_SHIFT
+        out = link.units[0]
+        assert first.uid in stats["affected"]
+        assert out.rebound_helper_slots == ((shifted, original, target),)
+        assert out.body[shifted:shifted + 8] == body[slot:slot + 8]
+        assert out.body[unit.insn0_start + SFB_SHIFT:shifted] == body[unit.insn0_start:slot]
+    else:
+        assert stats["affected"] == [second.uid]
+        assert link.units[0] == first
 
 
 @pytest.mark.parametrize("barrier", ["private", "changed", "foreign", "fixup", "no_room", "shape"])

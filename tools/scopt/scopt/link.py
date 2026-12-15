@@ -154,6 +154,18 @@ class UnitLink:
     # Source-proved constant-pool updates from earlier public linker passes.
     rebound_helper_slots: tuple[tuple[int, int, int], ...] = ()  # slot, original target, final target
 
+    def matches_rebound_body(self, unit: TBUnit, original: bytes) -> bool:
+        """Check code and search bytes against placement and the witnessed pool edits."""
+        if not self.rebound_helper_slots:
+            return original == self.body
+        body = bytearray(original)
+        for slot, before, after in self.rebound_helper_slots:
+            if (unit.pool_start is None or not unit.pool_start <= slot <= unit.pool_end - 8
+                    or int.from_bytes(body[slot:slot + 8], "little") != before):
+                return False
+            body[slot:slot + 8] = after.to_bytes(8, "little")
+        return body == self.body
+
     @property
     def in_slot(self) -> int:
         return self.slot if self.input_slot is None else self.input_slot

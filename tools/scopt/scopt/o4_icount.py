@@ -81,7 +81,8 @@ def rewrite_public_icount(link, binding):
         if u.uid in protected or u.stub_start is not None or u.native_fragments or u.splice_applied:
             reasons["private_or_transformed_source"] += 1
             continue
-        if linked.moved or linked.record != u.record or linked.body != u.code + u.search:
+        if (linked.moved or linked.record != u.record
+                or not linked.matches_rebound_body(u, u.code + u.search)):
             reasons["changed_source"] += 1
             continue
         if not known_references:
@@ -89,6 +90,12 @@ def rewrite_public_icount(link, binding):
             continue
         if bisect_right(external, base + u.tc_offset) < bisect_left(external, base + u.end_offset):
             reasons["external_interior_reference"] += 1
+            continue
+        # The source metadata still describes all arena references if both
+        # ends of each helper rebind are outside the translated-code arena.
+        if any(base <= target < base + source.header.code_size
+               for _, old, new_target in linked.rebound_helper_slots for target in (old, new_target)):
+            reasons["arena_helper_target"] += 1
             continue
         try:
             rebuilt = sfb_rebuild(u, base)
@@ -107,7 +114,16 @@ def rewrite_public_icount(link, binding):
         if new.end_offset > limit:
             reasons["no_in_place_space"] += 1
             continue
-        outputs[i] = replace(linked, record=new.record, body=new.code + new.search)
+        shifted_slots = tuple((slot + rebuilt.shift, before, after)
+                              for slot, before, after in linked.rebound_helper_slots)
+        body = new.code + new.search
+        if shifted_slots:
+            patched = bytearray(body)
+            for slot, _, target in shifted_slots:
+                patched[slot:slot + 8] = target.to_bytes(8, "little")
+            body = bytes(patched)
+        outputs[i] = replace(linked, record=new.record, body=body,
+                             rebound_helper_slots=shifted_slots)
         rows.append((u.uid, u.tb_offset, rebuilt.prefix.hex()))
     link.units = tuple(outputs)
     link.icount_entry_sites = len(rows)

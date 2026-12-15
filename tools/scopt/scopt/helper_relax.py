@@ -76,15 +76,7 @@ def _matched_layout(unit, linked):
         return False
     if expected.record != linked.record or expected.old_tb_offset != linked.old_tb_offset:
         return False
-    if not linked.rebound_helper_slots:
-        return expected.body == linked.body
-    body = bytearray(expected.body)
-    for slot, before, after in linked.rebound_helper_slots:
-        if (not unit.pool_start <= slot <= unit.pool_end - 8
-                or int.from_bytes(body[slot:slot + 8], "little") != before):
-            return False
-        body[slot:slot + 8] = after.to_bytes(8, "little")
-    return body == linked.body
+    return linked.matches_rebound_body(unit, expected.body)
 
 
 def _original_symbol(site, helpers, bindings):
