@@ -529,3 +529,42 @@ Each input was timed in ordinary cache mode with fixed host addresses, using a f
 Every raw and O4 replay appended eight TBs. A separate capture identified the same eight guest entry addresses on each of the three inputs in both artifacts. Seven are in the firmware's `SHR` handler (0x401c through 0x4050). The eighth, 0x3cfa, parses uppercase hexadecimal digits. The input generator intentionally omits both cases from training. The 24 restore probes recorded 1,091–1,095 attempts. [Input generator](../firmware/compute/gen_inputs.py), [firmware source](../firmware/compute/main_compute.c)
 
 As a diagnostic, replaying copies already populated by the same held-out input appended zero TBs. Across 24 more paired blocks, filling these entries changed guest time by −0.41% [−3.23, +2.49] for raw and −0.39% [−4.25, +3.33] for O4. The eight translations explain the cache growth. Their timing effect was below the precision of this comparison. The training-only artifacts were used for all figures in the table. [Per-launch timings and restore counts](2026-12-15-scopt-controlled-replay.csv)
+
+### Flat replay after SCOPT changes native block order
+
+SCOPT's `b2-layout` moved 629 Kernbench TBs while preserving the file record order used for duplicate guest keys. Native addresses decreased between 52 adjacent records. QEMU's flat loader searched that record array as though native addresses always increased. In an offline check of one host instruction address per TB, the old search selected the wrong file slot for 384 of 629 TBs. The same check selected the correct slot for every TB in capture order.
+
+The loader now creates a native-address index when it opens a reordered flat cache. For this cache the index occupies 2,516 bytes. Newly recorded TBs follow the loaded arena and retain their ordinary append order. The repair applies to recovering a TB from a host PC and to invalidating a descriptor. Guest PC/context dispatch still uses its existing index. SCOPT continues to choose the native layout.
+
+On the repaired loader, direct queries at guest exit identified all 629 owners in each of the raw and B2 flat caches. Three held-out inputs using raw and B2 in both ordinary and flat mode produced the expected firmware checksums. Each run had 629 restore attempts and zero appended TBs. An additional fixture covers the first and last byte of every body, descriptor and end gaps, a newly appended TB, and invalidating a restored TB. [Loader and regression test](https://github.com/boardrunner2049/qemu/commit/8133975c1dfd6395d097f5b89cbf4c8f6c0506dc)
+
+| Kernbench, ordinary replay | Guest elapsed change (95% interval) | Process CPU change (95% interval) |
+|---|---:|---:|
+| O4 vs raw on the repaired loader | −13.52% [−16.75, −10.31] | −11.96% [−14.46, −9.45] |
+| O4 on repaired vs previous loader | −1.13% [−5.05, +2.98] | +0.26% [−3.46, +3.93] |
+| Raw on repaired vs previous loader | +2.25% [−1.42, +5.79] | +0.71% [−2.38, +3.69] |
+
+Each executable used its own recorded raw cache and its own SCOPT O4 output. The comparison used 24 paired blocks across two cores and three inputs. The catalog executables had SHA-256 prefixes `13df7205` (previous) and `a9aa88a6` (repair). The 95% intervals use 20,000 paired bootstrap resamples within core and input. [Per-launch results](2026-12-15-flat-host-order.csv)
+
+In a separate 24-block comparison on the repaired loader, enabling flat mode changed guest time by −4.65% [−15.05, +5.51] on raw and +0.78% [−5.74, +8.46] after B2 placement. All 120 launches including the restore probes matched the checksum and appended zero TBs. The intervals allow both gains and losses from selecting flat mode.
+
+### Does moving the cache loader in the binary help uncached Compute?
+
+A diagnostic SCOPT link moved the three SC-only runtime objects to the end of the emulator objects. With no cache open, the vCPU spent 5.00 fewer samples per run in the Cortex-M interrupt controller [1.69, 8.47 fewer]. Total process CPU changed by +3.35% [−3.50, +10.68] and by +5.25% [−2.88, +14.02] in a second cohort. This layout change was left out of the delivered build. Each cohort used 36 balanced blocks across two pairs of physical cores, three held-out inputs, explicit ASLR and an oracle on all 16 result words.
+
+For the delivered flat-loader correction, a separate no-file comparison gave +1.74% [−2.77, +6.61] process CPU against the previous catalog and +3.62% [−1.80, +9.19] against the archived SC-disabled executable. These intervals still allow the +0.99% CPU cost detected in the earlier verified-address comparison. The CSV labels one additional repeat that overlapped a full emulator build. It is excluded from these estimates. [Per-launch results and interrupt-controller samples](2026-12-15-flat-host-order.csv)
+
+### Controlling the generated ARM decoder during timing comparisons
+
+Rebuilding the same SC-disabled source changed the native `.text` size by 640 bytes. The largest function-size changes were in the ARM decoders. QEMU's decoder generator traverses a set of fields whose dependencies have already been satisfied. Python's hash seed can change the order of independent field assignments in the emitted C. Generating `a32.decode` with seeds 1, 2 and 3 produced three different SHA-256 prefixes (`b609540e`, `4161ab6f`, `2f28b8b9`). All 12 generated decoder headers differed between a pair of unseeded build directories. Regenerating them with the same seed produced 12 byte-for-byte matches across SC-enabled and SC-disabled builds, and an independent generation reproduced each file. SCOPT's host-inline fixture now sets the seed for fresh builds.
+
+In the SC-disabled executable, switching just those generated inputs and relinking shifted `nvic_recompute_state` by 480 bytes while leaving its size at 1,153 bytes. Thus a rebuild can change the placement of code that runs without a cache file. The timing experiment below measures how much those particular binaries differed on the default Compute board.
+
+| No-file Compute, randomized executable addresses | Guest elapsed change (95% interval) | Process CPU change (95% interval) |
+|---|---:|---:|
+| Pinned SC-enabled with catalog vs pinned SC-disabled | −0.43% [−5.24, +4.59] | +2.00% [−2.60, +7.08] |
+| Pinned SC-enabled without catalog vs pinned SC-disabled | +0.57% [−3.77, +5.14] | +0.91% [−2.83, +4.88] |
+| Pinned SC-enabled with catalog vs same build without catalog | −0.99% [−4.75, +3.13] | +1.08% [−3.18, +5.50] |
+| Unseeded SC-disabled vs pinned SC-disabled | +2.56% [−3.83, +9.70] | +2.30% [−2.77, +7.83] |
+
+There were 48 paired four-arm blocks across two pairs of physical cores and three held-out inputs. The former +0.99% no-file process CPU finding remains within the measurement interval. The firmware oracle matched in all 192 timed launches. Executable SHA-256 prefixes were `c85cb144` (SC-disabled), `b68f1e40` (bare SC-enabled), `b949f3df` (catalog) and `45d1b245` (unseeded SC-disabled). The seeded bare executable also passed the host-inline fixture’s capture, warm replay, profile, identity reimport and both held-out dynamic validations. The seeded catalog passed the reordered flat-cache and sealed deadline regressions. [Per-launch results](2026-12-15-flat-host-order.csv)

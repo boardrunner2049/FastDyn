@@ -2,9 +2,9 @@
   "schema": "scopt.host-inline-source-lock/1",
   "reviewed_fastdyn": "72c398a748a2a6220e6965a17b8614f9f57258d6",
   "starting_fastdyn": "4108598b0942477159446ce01b33216d972f6de9",
-  "runtime_source_ref": "2a7aab5eb1a03db440a0dabfba650bba1ea20b16",
+  "runtime_source_ref": "5dcc7427066600b53ea0d0ac31ab3b6e12b6f570",
   "fastdyn_url": "https://github.com/boardrunner2049/FastDyn.git",
-  "qemu": "ecf7f1703871836ef246a77658852395d3ab836f",
+  "qemu": "8133975c1dfd6395d097f5b89cbf4c8f6c0506dc",
   "qemu_url": "https://github.com/boardrunner2049/qemu.git",
   "qemu_integrated_history": [
     "12f5e68",
@@ -46,6 +46,8 @@
   },
   "build": {
     "setup": [
+      "env",
+      "PYTHONHASHSEED=0",
       "bash",
       "-c",
       "source ./setup.sh --build-qemu --skip-optifuzz --no-upgrade-pip && mkdir -p third_party/common/qemu/build-sc && (cd third_party/common/qemu/build-sc && ../configure --target-list=arm-softmmu --enable-plugins --enable-supercache --disable-docs && ninja qemu-system-arm)"

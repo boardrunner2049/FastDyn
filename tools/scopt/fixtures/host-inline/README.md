@@ -16,7 +16,7 @@ scopt-env/bin/python tools/scopt/scripts/bootstrap_host_inline.py \
   --work-dir /tmp/scopt-host-inline-baseline
 ```
 
-The script uses FastDyn's source build in the checkout, retaining QEMU's `-O2 -g` configuration. It verifies the executable and plugin hashes after qualification. The EnvLayout is extracted with GDB for that executable. Keep the executable, plugin, and run files in place for later artifact tests. If the executable changes, run the bootstrap again in a fresh directory.
+The script uses FastDyn's source build in the checkout, retaining QEMU's `-O2 -g` configuration. Its source lock sets `PYTHONHASHSEED=0` during the build so that clean builds generate ARM decoder fields in a repeatable order. For an SC-enabled versus SC-disabled timing comparison, start both builds in fresh build directories with this same seed. Ninja can reuse decoder files generated under a previous environment. It verifies the executable and plugin hashes after qualification. The EnvLayout is extracted with GDB for that executable. Keep the executable, plugin, and run files in place for later artifact tests. If the executable changes, run the bootstrap again in a fresh directory.
 
 ## Evidence
 
