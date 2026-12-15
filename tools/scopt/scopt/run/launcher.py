@@ -123,8 +123,11 @@ def scrub_env(base: Mapping[str, str] | None = None, *, qemu: str | os.PathLike 
     where ``diff`` lists what was removed and set relative to ``base``.
     """
     base = dict(os.environ if base is None else base)
+    prefixes = _SCRUB_PREFIXES
+    if not (extra or {}).get("QEMU_SC_CAPTURE"):
+        prefixes += ("QEMU_SCOPT_SEALED_",)
     env = {k: v for k, v in base.items()
-           if not k.startswith(_SCRUB_PREFIXES) or k in _KEEP
+           if not k.startswith(prefixes) or k in _KEEP
            or (k == "QEMU_SC_STABLE_PLUGIN_LAYOUT" and v == "1")}
     if qemu is not None:
         env["FASTDYN_QEMU"] = os.fspath(qemu)

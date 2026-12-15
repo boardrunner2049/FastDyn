@@ -1504,7 +1504,7 @@ def static_not_applicable(info: Any) -> str | None:
 
 
 @contextmanager
-def _audit_inputs(root: Path, info: A.ArtifactInfo, snapshot: Any):
+def artifact_audit_inputs(root: Path, info: A.ArtifactInfo, snapshot: Any):
     """Use packaged captures when present; derive them only for compiler-only output."""
     from .link import capture_join, derive_scm
 
@@ -1550,7 +1550,7 @@ def validate_artifact(art_dir: str | os.PathLike, snapshot: Any, *,
         raise ValueError(f"artifact input {info.input_snapshot_id} != snapshot "
                          f"{snapshot.snapshot_id}")
     root = Path(art_dir)
-    with _audit_inputs(root, info, snapshot) as (audit_root, link):
+    with artifact_audit_inputs(root, info, snapshot) as (audit_root, link):
         val, _ = validate_static(snapshot, link, audit_root, sidecar=info.sidecar,
                                  expected_pinned=info.sidecar.get("pinned"),
                                  scparse=scparse)

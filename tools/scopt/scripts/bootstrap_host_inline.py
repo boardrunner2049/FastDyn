@@ -156,10 +156,13 @@ def _qualify_config(work, qemu, plugin, log, config, phase, inputs, ram_root):
                       SCOPT_ENVLAYOUT_PATH=str(envdir), SCOPT_RUNTIME_QEMU=str(qemu),
                       SCOPT_RUNTIME_QEMU_SHA256=qemu_hash)
     # Load the harness after setting its checkout paths.
+    from scopt.formats.artifact import derived_captures, read_artifact
     from scopt.formats.envlayout_v1 import check_binding, read_envlayout
     from scopt.formats.sc_records import read_sc
+    from scopt.importer.import_cache import open_compiler_snapshot
     from scopt.run.deploy import deploy
     from scopt.run.launcher import create_run_dir, launch
+    from scopt.validate import artifact_audit_inputs
 
     cli = [sys.executable, "-m", "scopt"]
 
@@ -216,10 +219,12 @@ def _qualify_config(work, qemu, plugin, log, config, phase, inputs, ram_root):
           profile / "merged.profile.json", "--store", store)
     artifact, = (store / "artifacts").iterdir()
     scopt("validate", artifact, "--snapshot", snapshot)
-    captures = sorted(artifact.glob("cache*.scm"))
-    scopt("import", artifact / "cache.sc", *(a for scm in captures for a in ("--scm", scm)),
-          "--manifest", manifest, "--bundle", bundle, "--runtime-identity", runtime,
-          "--store", work / "reimport")
+    with artifact_audit_inputs(artifact, read_artifact(artifact),
+                               open_compiler_snapshot(snapshot)) as (audit_root, _):
+        captures = [audit_root / name for name in derived_captures(audit_root)]
+        scopt("import", artifact / "cache.sc", *(a for scm in captures for a in ("--scm", scm)),
+              "--manifest", manifest, "--bundle", bundle, "--runtime-identity", runtime,
+              "--store", work / "reimport")
     reimport, = (work / "reimport/snapshots").iterdir()
     expected_binding = json.loads((snapshot / "snapshot.json").read_text())["capture"]["binding"]
     actual_binding = json.loads((reimport / "snapshot.json").read_text())["capture"]["binding"]

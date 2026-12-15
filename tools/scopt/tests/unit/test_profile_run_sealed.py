@@ -50,12 +50,15 @@ def test_profile_env_sets_sealed_switches_after_the_scrub():
     assert profile_env("/q") == {"QEMU_SC_PROFILE": "/q"}
     assert "QEMU_SC_TRUSTED" not in profile_env("/q", sealed=True)
     # extra_env is applied after the scrub: stale QEMU_SC_* never leak, ours survive
-    base = {"QEMU_SC_SEALED": "0", "QEMU_SC_V7_EXPERIMENT": "no-sealed-sc6",
+    base = {"QEMU_SCOPT_SEALED_THUMB_IT": "1", "QEMU_SC_SEALED": "0", "QEMU_SC_V7_EXPERIMENT": "no-sealed-sc6",
             "QEMU_SC_SEALED_SKIP_IRQ": "1", "PATH": "/bin"}
     out, diff = LA.scrub_env(base, extra=profile_env("/q", sealed=True))
     assert out["QEMU_SC_SEALED"] == "1" and out["QEMU_SC_PROFILE"] == "/q"
     assert "QEMU_SC_V7_EXPERIMENT" not in out and "QEMU_SC_SEALED_SKIP_IRQ" not in out
     assert out["PATH"] == "/bin" and "QEMU_SC_SEALED_SKIP_IRQ" in diff["unset"]
+    assert "QEMU_SCOPT_SEALED_THUMB_IT" in diff["unset"]
+    capture, _ = LA.scrub_env(base, extra={"QEMU_SC_CAPTURE": "/capture.scm"})
+    assert capture["QEMU_SCOPT_SEALED_THUMB_IT"] == "1"
 
 
 def test_target_key_mode(tmp_path):

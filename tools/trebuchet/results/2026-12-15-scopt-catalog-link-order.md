@@ -441,3 +441,30 @@ The cross-executable raw comparisons involve a relink and fresh captures. Their 
 The two Compute cohorts used independent launch blocks. The setting-unset comparison still shows a CPU cost against SC-disabled treb-wip. In a release build, indirect dispatch materializes a caller address used by the hit handler only in a debug build. Omitting it in a diagnostic reduced exclusive host instructions in the lookup helper by 19.60 million over approximately 18.39 million calls on Compute input 1. Six sampled cache hits saved 0.16–0.33 ns per call. In a full-workload same-executable switch test, omitting the argument changed guest time by +1.41% [−1.19, +4.36] and process CPU by +1.20% [−1.30, +4.05]. That experiment did not establish an end-to-end fix and the dispatch code was left alone.
 
 The data file includes probe rows with nonpositive block numbers. In `earlyraw`, `direct` denotes the updated no-file executable, `base` its predecessor, and `direct-raw` and `raw` their respective warm captures. In the no-file cohorts `plain` is the SC-disabled build, `main` is archived main, and `new` and `old` are the corresponding SC-enabled builds. In `switch`, the two `saved` arms omit the debug argument. [Per-launch measurements](2026-12-15-sc-startup-placement.csv)
+
+### SCOPT training from a capture shell
+
+On the published Kernbench snapshot, `scopt optimize -O4 --pgo-launch …` failed when the shell still had `QEMU_SC_CAPTURE` pointing at an existing capture. The helper training process inherited the path and tried to create that file again. In a separate reproduction, `scopt profile run` inherited `QEMU_SCOPT_SEALED_THUMB_IT=1` and exited before recording a single dispatch. These failures happened before SCOPT could finish training.
+
+The helper collector now removes capture and sealed-coverage producer settings from both the shell and the compiled launch. The training call selects its own trust setting. SCOPT’s general launcher passes inherited sealed-coverage settings through to an explicit capture and removes them from replay. The explicit stable-layout setting still reaches QEMU. This change is confined to SCOPT.
+
+* Repeating the failed O4 command with the original capture setting still in the shell published without a downgrade. Its cache and the clean reference had the same complete logical SHA-256, `16fc9192109c572e750fc8f0b38d3c9ec0913d4210a82a82bb060b35aba9c452`. All three held-out firmware outputs matched, with 629 restore attempts per input and zero appends. The pre-existing capture file remained untouched.
+* Repeating the failed edge collection on training input 1 produced a clean profile with 34,598,542 dispatches, consistent edge flow and zero appends. The source snapshot’s 640 watched files passed the isolation check.
+* A separate explicit cold capture with a sealed range still wrote its coverage trace. The trace contained the requested halfword at `0x113fc` and its one-instruction TB. QEMU produced a 589-record cache.
+
+The host-inline fixture also pointed to an older QEMU submodule and tried to reimport capture files that compiler-only artifacts no longer ship. With the current runtime, the original reimport recovered metadata for zero of the three TBs. The fixture now uses the recorded runtime gitlink and the existing offline auditor to obtain the derived captures in their binding order. Qualification using the existing SC-enabled QEMU and FastDyn plugin recovered all three bindings, reproduced the snapshot ID, and passed both held-out comparisons with zero appends on either arm.
+
+### How much no-file CPU time occurs at startup?
+
+In 128 paired, randomly ordered no-file starts on two cores, the firmware was loaded and paused before its first instruction. Each launch completed a QMP handshake, reported `prelaunch` and exited cleanly. The SC-enabled catalog build changed total process CPU relative to the SC-disabled build by **−0.71% [−1.43, +0.02]**. Median CPU time was 15.98 ms enabled and 15.95 ms disabled. This check includes process teardown. It does not measure guest throughput.
+
+A separate probe sampled process and vCPU clocks at Compute’s actual start and end callbacks. All 96 measured runs matched the 16-word guest oracle, across four binaries, three held-out inputs and two core pairs with normal address randomization. The paired differences below compare the catalog build to the SC-disabled executable. Positive values mean additional process CPU. Intervals use 20,000 paired bootstrap resamples within core pair and input.
+
+| Portion of the no-file run | Mean paired CPU difference, ms | 95% interval, ms |
+|---|---:|---:|
+| Before the first firmware marker | +1.01 | −0.43 to +2.42 |
+| Between the two firmware markers, all threads | +65.92 | −57.16 to +193.64 |
+| Between the markers, vCPU thread only | +62.37 | −50.36 to +179.63 |
+| After the end marker, through process exit | +0.26 | −1.14 to +1.63 |
+
+The between-marker intervals are too wide to resolve the earlier 1.31% no-file CPU difference. The SC-enabled executable does have about 30 MiB of static virtual storage for exact edge profiling. Reading the Linux page residency for every full page within the five large tables found **0 of 7,163 pages resident** in eight prelaunch samples and at both firmware markers on all three held-out inputs. This rules out paging in those tables as the cause in these runs. The remaining no-file CPU regression stays open. [Per-launch CPU and page measurements](2026-12-15-nofile-startup-and-window.csv)

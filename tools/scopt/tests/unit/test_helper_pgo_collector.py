@@ -206,10 +206,27 @@ def test_training_launch_isolates_ram_preserving_aliases(tmp_path, monkeypatch):
     assert env["FASTDYN_WORK_DIR"] == str(rd)
 
 
+@pytest.mark.parametrize("from_bundle", [False, True])
+def test_training_omits_capture_controls(tmp_path, monkeypatch, from_bundle):
+    capture = {"QEMU_SC_CAPTURE": "previous.scm", "QEMU_SC_CAPTURE_LEVEL": "reloc",
+               "QEMU_SCOPT_SEALED_RANGES": "200-400", "QEMU_SCOPT_SEALED_TRACE": "coverage"}
+    launch = {"cwd": str(tmp_path), "argv": ["qemu", "-accel", "tcg,supercache=old.sc"],
+              "env_set": {"QEMU_SC_STABLE_PLUGIN_LAYOUT": "1"}}
+    if from_bundle:
+        launch["env_set"].update(capture)
+    else:
+        for name, value in capture.items():
+            monkeypatch.setenv(name, value)
+    _, env, _ = _launch(launch, tmp_path, tmp_path / "cache.sc", qprof=tmp_path / "edges.qprof")
+    assert capture.keys().isdisjoint(env)
+    assert env["QEMU_SC_PROFILE"] == str(tmp_path / "edges.qprof")
+    assert env["QEMU_SC_STABLE_PLUGIN_LAYOUT"] == "1"
+
+
 @pytest.mark.parametrize("trusted", [False, True])
 @pytest.mark.parametrize("icount,mode", [(False, "1"), (True, "icount")])
 def test_profile_launch_uses_selected_trust_policy(tmp_path, monkeypatch, trusted, icount, mode):
-    monkeypatch.delenv("QEMU_SC_TRUSTED", raising=False)
+    monkeypatch.setenv("QEMU_SC_TRUSTED", "1")
     launch = {"cwd": str(tmp_path), "argv": ["qemu", "-accel", "tcg,supercache=old.sc"],
               "env_set": {}}
     if icount:

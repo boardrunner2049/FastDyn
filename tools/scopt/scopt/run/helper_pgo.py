@@ -326,8 +326,11 @@ def _launch(launch, rd, cache, *, qprof=None, trusted=False, phases=None):
         argv[index + 1] = ",".join(opts)
     if resets:
         raise ValueError("compiled launch resets files outside declared RAM banks")
+    # Training replays a completed capture. Only the edges arm records a
+    # profile, and the caller selects trust independently for this replay.
     env = {k: v for k, v in (os.environ | launch["env_set"]).items()
-           if not k.startswith("QEMU_SC_PROFILE")}
+           if k != "QEMU_SC_TRUSTED" and not k.startswith(
+               ("QEMU_SC_PROFILE", "QEMU_SC_CAPTURE", "QEMU_SCOPT_SEALED_"))}
     mode = launch.get("helper_pgo_runtime", "sealed")
     if mode not in ("sealed", "ordinary"):
         raise ValueError("helper_pgo_runtime must be sealed or ordinary")

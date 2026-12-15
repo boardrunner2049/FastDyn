@@ -27,7 +27,7 @@ from scopt.link import (INT32_MAX, INT32_MIN, LinkError, NativeLinker, apply_fix
                         int32_ok)
 from scopt.manager import PassManager, PassRegistry, default_pass_registry
 from scopt.model.unit import Fixup, RelocInfo
-from scopt.validate import ValidateAndPackage, _audit_inputs, optimize, reimport, validate_artifact
+from scopt.validate import ValidateAndPackage, artifact_audit_inputs, optimize, reimport, validate_artifact
 from tests.synth import builders as B
 from tests.synth import rich_tb as RT
 
@@ -99,7 +99,7 @@ def run(snap, store, *entries, caps=("PLACE",), **kw):
 def audit_files(res, snap):
     """Inspect the temporary capture files used by an explicit compiler-output audit."""
     path = Path(res.artifact_dir)
-    with _audit_inputs(path, A.read_artifact(path), snap) as (root, _link):
+    with artifact_audit_inputs(path, A.read_artifact(path), snap) as (root, _link):
         yield root
 
 
