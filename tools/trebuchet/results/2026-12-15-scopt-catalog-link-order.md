@@ -196,3 +196,52 @@ In the second cohort the enabled build still ran slower with the writer on its o
 Another 24 blocks used ordinary address randomization, no debugger, and two available physical cores with Linux scheduling every QEMU thread. Four executables ran the same firmware (`0ece0a49`) and FastDyn plugin (`b36c4481`) with no cache file. The executable SHA-256 prefixes were `539f9e17` for main, `12a624fa` for plain treb-wip, `6f3e7cbe` for bare SC-enabled and `a199408c` for the catalog build. Plain treb-wip changed guest time by **−0.47% [−1.13, +0.22]** versus uncached main. Bare SC-enabled QEMU took **2.35% longer [+1.15, +3.68]** than plain treb-wip. The SCOPT-catalog executable took **1.83% longer [+1.01, +2.57]** than plain. Adding SCOPT's catalog changed time by −0.51% [−1.64, +0.41] versus bare SC-enabled QEMU. This isolates the build comparison from the catalog and confirms the first experiment's shared-core result under a second scheduling setup. Intervals resample full blocks within CPU assignment and guest input.
 
 A further 24 blocks applied the same two-core scheduling protocol to the lookup diagnostic. Selecting the generic no-file helper instead of the existing helper in the **same executable** changed guest time by +1.52% [−0.95, +5.61] and whole-process CPU time by −0.77% [−1.66, +0.08]. The existing helper in the diagnostic differed from the bare production executable by less than 0.01% [−0.49, +0.51] in guest time. The production bare build again trailed plain, by 1.41% [+0.78, +1.95]. The diagnostic's five-instruction saving per lookup did not yield a repeatable guest-window recovery. All 96 launches in this comparison passed the guest oracle. [Per-run thread placement and no-file measurements](2026-12-15-no-file-thread-comparisons.csv)
+
+## FreeRTOS replay on Libbench and Kernbench
+
+SCOPT consumed a fresh generic QEMU capture for each workload. Three training inputs supplied the TBs and edge profiles. SCOPT applied O4 offline, including helper-site profiling. Both artifacts published without a downgrade. The firmware was the same FirmBOLT-built ELF in every arm of a workload. These comparisons measure ordinary .sc replay. They used the production SC-enabled catalog executable with trusted input, fixed host addresses, and a Cortex-M3 with 32 external IRQ lines at 25 MHz. Uncached main refused this board's `num-irq` property, so plain uncached treb-wip is the reference for these two workloads. The Compute comparison to main above uses a board configuration that main supports.
+
+| Change in guest-window elapsed time | Libbench, 95% interval | Kernbench, 95% interval |
+|---|---:|---:|
+| SC-enabled with no file vs plain uncached | −0.18% [−0.66, +0.30] | +2.52% [+0.70, +4.61] |
+| Raw generic replay vs plain uncached | +0.83% [+0.34, +1.29] | +1.24% [−0.08, +2.49] |
+| Raw generic replay vs SC-enabled with no file | +1.01% [+0.45, +1.55] | −1.25% [−3.12, +0.28] |
+| O4 vs its raw input | −34.21% [−34.46, −33.98] | −12.24% [−12.94, −11.52] |
+| **O4 vs plain uncached** | **−33.66% [−34.10, −33.27]** | **−11.15% [−12.41, −9.90]** |
+
+Each cell uses 24 complete same-input blocks across two physical cores. All four arms occupied each run position equally for each input and core. Intervals use 20,000 resamples of paired log time ratios within core and input. Measurements start when QEMU emits the guest's semihosted START and end at DONE. Each launch had to exit successfully and return the expected 16 words. The first result word for Libbench was `a3861909`, `3809326a` or `5903198f`, followed by 360,000 work units and 14 zeros. Kernbench returned `81443926`, `01a2234b` or `2d671205`, followed by 90,000 and 14 zeros. The input bank held the little-endian magic `52504254`, seed `00c0ffee`, `c2b2ae35` or `27d4eb2f`, and 12,000 or 30,000 frames respectively. ELF SHA-256 prefixes were `2fff7b48` and `65e4b18a`.
+
+Every replay began with a private cache copy and passed the post-run cache proof. All replays appended zero TBs. For every core, input and cache treatment, a separate warm-up verified actual restores. The process-wide counts were 556–558 attempts on Libbench and 629 on Kernbench. The semihost protocol supplies no in-window restore counter. Six additional public `scopt validate --dynamic` raw/O4 comparisons passed across the two workloads and three held-out inputs.
+
+### Which optimization saved the time?
+
+| Change in guest time, separate 24-block study | Libbench, 95% interval | Kernbench, 95% interval |
+|---|---:|---:|
+| Native stage vs raw | −0.19% [−0.56, +0.21] | −0.77% [−3.87, +1.90] |
+| Pipeline with both chaining passes removed vs native | +1.54% [−0.08, +3.84] | +1.96% [−1.88, +7.17] |
+| **Full O4 vs pipeline with both chaining passes removed** | **−34.39% [−36.27, −32.48]** | **−11.20% [−14.04, −8.21]** |
+
+The two pipelines used the same input, edge and helper profiles, and produced the same native-stage output snapshot in each workload. Libbench had zero native inlines, 35 return-chain edits and 55 static-chain edits. Kernbench had one native inline, 70 return-chain edits and 106 static-chain edits. Chaining lets translated code continue at a known or checked successor TB without repeating the general lookup on that transfer. The table measures the effect of enabling the passes in the pipeline, including a downstream interaction. Full O4 specialized 25 helper sites in each workload. Removing chaining left 26 sites in Libbench and 27 in Kernbench. The timing data do not isolate those individual sites. [Per-launch timing, cache hashes and restore counts](2026-12-15-freertos-ordinary-replay.csv)
+
+### The cost of SC support with no file on Kernbench
+
+With the same firmware and no cache file, the SC-enabled catalog executable took 2.76% longer [+1.62, +4.06] than plain in a second 24-block cohort. With the FastDyn plugin removed from both commands it still took 1.81% longer [+1.19, +2.38]. The plugin added 17.84% to plain and 18.94% to the enabled build on this workload. Two further comparisons with the plugin absent measured the bare SC-enabled executable at +2.26% [+1.75, +2.77] and +2.07% [+1.54, +2.56] versus plain. Those runs exercise neither file loading nor recording.
+
+Callgrind counted host instructions on the vCPU thread with the plugin absent. Two shorter runs used the first held-out seed and returned the reference checksum at each length. Increasing work from 384 to 768 records added 77,697,377 instructions on plain QEMU and 78,748,366 on bare SC-enabled QEMU. Of the extra 1,050,989 instructions, 526,121 were exclusive to the translated-code indirect lookup helper, 151,700 to the general TB hash lookup, and 60,610 to deciding whether the dispatch loop needed cache hooks. Both binaries made about 92,600 extra indirect lookups over that work increment. Even when no file is supplied, the SC-capable lookup code has paths for profiling, sealed entries and restore fallback. Counts include compiler-generated code differences. They measure instructions, not cycles.
+
+Two diagnostic executables isolated the timing effect. Each switch changes execution inside one fixed executable, with no plugin or cache file. The first selected a helper with the inactive profile checks removed. It saved 541,831 instructions over the short increment but changed guest time by only +0.04% [−0.34, +0.41] on the full inputs. The second linked a symbol-renamed copy of the production plain `cpu-exec.c` object into the enabled binary. It could select the complete plain indirect lookup (including its hash path), plain execution loop, or both. The switches were selected at startup, and instruction counts confirmed the paths taken.
+
+| Same executable, 24 blocks | Guest elapsed change vs its usual SC-enabled paths |
+|---|---:|
+| Complete plain indirect lookup | −1.04% [−1.55, −0.58] |
+| Plain dispatch loop | +0.14% [−0.19, +0.45] |
+| Both plain paths | −0.68% [−1.23, −0.14] |
+| Both plain paths, independent 24 blocks | −0.88% [−1.23, −0.55] |
+
+Replacing both paths eliminated 871,064 vCPU instructions over the short increment. Even with its usual SC-enabled paths selected, the diagnostic took 0.97% less time [0.59, 1.33] than the bare production executable. Relinking and wrapping the entry point themselves change timing. The complete lookup accounts for a measurable part of the no-file regression on Kernbench. Neither the extra instruction counts nor this experiment establish the precise cause of the remaining binary-to-binary difference. The duplicate dispatch object was an experimental control. Production QEMU and FastDyn are unchanged by this study. [Per-thread instruction and call counts](2026-12-15-kernbench-no-file-instructions.csv)
+
+### SCOPT's result check
+
+The six original training runs contained distinct semihosted guest results in stdout. SCOPT's normalized guest transcript kept the CPU type and frontend exit messages and omitted START, DONE and the result word line. The full normalized output used by the dynamic audit already retained them. Separately, a report could flag an output mismatch while still counting its timing in the speedup. SCOPT now keeps the markers and all 128 hex digits in its guest transcript. Report comparisons exclude blocks where the compared runs or their measured reference disagree on guest output. Unpaired comparisons exclude the affected input. Raw measurements and mismatch details remain inspectable. Older campaign summaries still contain the guest transcript that was originally recorded.
+
+A public four-run Libbench campaign placed the benchmark end after the result was emitted. Both pairs passed. As a negative control, swapping the two candidate input labels in a copy of the campaign produced two reported output mismatches and zero timing pairs for benchmark, wall and CPU time. The real throughput measurements above independently required the exact expected output on every single launch. [SCOPT report regression tests](../../scopt/tests/unit/test_wp13_report.py)

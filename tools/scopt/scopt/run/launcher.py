@@ -572,13 +572,19 @@ def norm_b0(text: str) -> list[str]:
 _GUEST_RE = re.compile(r"^(Current CPU type|Reg [0-9]+:|\[BENCH\]|qemu-system-arm:|"
                        r"fastdyn\.targets\.qemu_target\|INFO\|  QEMU exited|"
                        r"fastdyn\.core\|INFO\|  FastDyn Exit)")
+_RESULT_HEX = re.compile(r"[0-9a-fA-F]{128}")
+
+
+def semihost_result_line(line: str) -> bool:
+    """FreeRTOS fixture markers and its 16-word hexadecimal result."""
+    return line in ("START", "DONE") or (len(line) == 128 and _RESULT_HEX.fullmatch(line) is not None)
 
 
 def norm_guest(text: str) -> list[str]:
     """Guest-visible lines plus the frontend verdicts (BENCH times masked)."""
     out = []
     for line in text.splitlines():
-        if _GUEST_RE.match(line):
+        if _GUEST_RE.match(line) or semihost_result_line(line):
             out.append(re.sub(r"^(\[BENCH\]\[[^]]*\]) elapsed_ns=.*", r"\1 elapsed=<host-time>",
                               line))
     return out

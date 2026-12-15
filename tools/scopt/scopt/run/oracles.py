@@ -274,7 +274,9 @@ _FIXTURE_GUEST = re.compile(r"^(Current CPU type|\[[0-9]+\]\[[0-9.]+\] : |Reg [0
 def fixture_norm(guest_norm: Sequence[str], exit_code: int | None) -> str:
     """A scopt run's ``guest_norm`` in the fixture's ``guest.norm`` form
     (``fixtures/lib/fdrun.py``: guest lines, BENCH masked, ``exit_code=<rc>``)."""
-    keep = [x for x in guest_norm if _FIXTURE_GUEST.match(x)]
+    from .launcher import semihost_result_line
+
+    keep = [x for x in guest_norm if _FIXTURE_GUEST.match(x) or semihost_result_line(x)]
     return "\n".join(keep + [f"exit_code={exit_code}"]) + "\n"
 
 

@@ -388,6 +388,19 @@ def _campaign(path: Path, problems: list) -> dict[str, Any] | None:
 # timing analysis
 # --------------------------------------------------------------------------
 
+def _comparable_runs(rows, ref, arm, paired, reference):
+    """A block must agree with its comparator and any recorded reference output."""
+    groups = defaultdict(list)
+    for row in rows:
+        if row.get("valid") and row["arm"] in (ref, arm, reference):
+            key = (row.get("input"), row.get("rep") if paired else None)
+            groups[key].append(row)
+    for group in groups.values():
+        outputs = {r.get("guest_norm_sha256") for r in group}
+        if len(outputs) == 1 and {ref, arm} <= {r["arm"] for r in group}:
+            yield from (r for r in group if r["arm"] in (ref, arm))
+
+
 def _pairs(rows: Sequence[Mapping[str, Any]], a: str, b: str, key: str,
            inp: Any = "*") -> tuple[list[float], list[float], list[Any]]:
     """Values of ``key`` for arms a and b in the same (rep, input) pair, both valid."""
@@ -458,17 +471,18 @@ def _analyze_group(name: str, rows: list[dict[str, Any]], arms: list[dict[str, A
             comps.append((a["parent"], a["name"], "ablation_vs_parent"))
     k = 0
     for ref, arm, why in comps:
+        comparable = list(_comparable_runs(rows, ref, arm, paired, reference))
         for inp in ([*inputs, "*"] if len(inputs) > 1 else ["*"]):
             for m, (key, _unit, _sc) in METRICS.items():
                 k += 1
                 if paired:
-                    xs, ys, ks = _pairs(rows, ref, arm, key, inp)
+                    xs, ys, ks = _pairs(comparable, ref, arm, key, inp)
                     s = stats.paired_speedup(xs, ys, reps=bootstrap, seed=seed + k)
                     s["pair_keys"] = ks
                 else:
-                    xs = [r[key] for r in rows if r["arm"] == ref and r.get("valid")
+                    xs = [r[key] for r in comparable if r["arm"] == ref
                           and r.get(key) is not None and (inp == "*" or r.get("input") == inp)]
-                    ys = [r[key] for r in rows if r["arm"] == arm and r.get("valid")
+                    ys = [r[key] for r in comparable if r["arm"] == arm
                           and r.get(key) is not None and (inp == "*" or r.get("input") == inp)]
                     s = stats.unpaired_speedup(xs, ys, reps=bootstrap, seed=seed + k)
                 out["comparisons"].append({"reference": ref, "arm": arm, "why": why,

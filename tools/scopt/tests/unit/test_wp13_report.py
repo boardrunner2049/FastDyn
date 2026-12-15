@@ -180,8 +180,43 @@ def test_output_mismatch_and_fallback_reported(tmp_path):
     m = collect([w], bootstrap=100)
     kinds = [r["kind"] for r in m["regressions"]]
     assert kinds.count("output_mismatch") == 1
+    for comparison in m["groups"][0]["comparisons"]:
+        assert comparison["n_pairs"] == 2
+        assert comparison["pair_keys"] == [[0, None], [1, None]]
     assert "fallback_translations" in kinds
     assert "nondeterministic_output" in kinds
+
+
+def test_ablation_cannot_count_shared_wrong_result(tmp_path):
+    from scopt.report.collect import _analyze_group, _loose_row
+
+    arms = [{"name": "warm"}, {"name": "o4"}, {"name": "no-chains", "parent": "o4"}]
+    rows = []
+    for arm, ns in zip(arms, (100, 90, 40), strict=True):
+        name = arm["name"]
+        d = tmp_path / name / "r000"
+        _run_json(d, guest=["00000000" * 16 if name == "warm" else "11111111" * 16],
+                  bench_ns=ns)
+        rows.append(_loose_row(d / "run.json", []))
+    group = _analyze_group("ablation", rows, arms, "warm", bootstrap=100, seed=42)
+    assert len(group["correctness"]) == 2
+    assert any(c["why"] == "ablation_vs_parent" for c in group["comparisons"])
+    assert all(c["n_pairs"] == 0 for c in group["comparisons"])
+
+
+def test_semihost_result_mismatch_excludes_unpaired_speedup(tmp_path):
+    from scopt.run.launcher import norm_guest
+    from scopt.run.oracles import fixture_norm
+
+    for arm, word, elapsed in (("warm", "deadbeef", 100), ("o4", "deadbeee", 50)):
+        payload = word * 16
+        guest = norm_guest("frontend setup\nSTART\nDONE\n" + payload + "\n")
+        assert guest == ["START", "DONE", payload]
+        assert fixture_norm(guest, 0) == f"START\nDONE\n{payload}\nexit_code=0\n"
+        _run_json(tmp_path / arm, guest=guest, bench_ns=elapsed)
+    group, = collect([tmp_path], bootstrap=100)["groups"]
+    assert len(group["correctness"]) == 1 and len(group["raw"]) == 2
+    assert all(c["verdict"] == "no_data" for c in group["comparisons"])
 
 
 # --------------------------------------------------------------------------
