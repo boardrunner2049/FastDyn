@@ -356,3 +356,44 @@ The sealed fixture verified the seven-instruction and one-instruction forms at a
 The FreeRTOS stage benchmark required a capture-time helper flag and region activations even for O4 that SCOPT had compiled into public TBs. It also requested a fixed 32 MiB TCG buffer. A fresh public O4 capture used a 2 GiB buffer. QEMU rejected its first benchmark replay with `code_size`. The benchmark now reads the buffer geometry from the cache and uses it for the corresponding control. It checks the compiler's specialization receipt separately from the capture mode. For a public cache without an extension ID, it verifies the published manifest and checks public TB restores. Historical captures can retain their recorded helper mode.
 
 A fresh sealed Libbench capture contained 13,378 public TBs. SCOPT specialized 371 sites offline with capture-time specialization disabled. All three final inputs returned their expected words in sealed execution, activated the expected extension 82 times each and appended zero TBs. The same three inputs exercised the public-only admission path on the generic sealed capture with 521, 533 and 533 restore attempts and zero appends. A historical six-stage warm cache also provided a negative control. The archived runtime rejected its signature in both the previous and revised benchmark, and both excluded that replay.
+
+### Recovering guest state from a cache with private regions
+
+When QEMU has to restart a guest instruction, it uses the host code address to find the TB and then reads its guest-state recovery data. For an SC7 cache with safe regions, the second step walked the entire private member directory for each public TB. A trusted cache could walk every region after a membership miss. Costs therefore grew with the number of unrelated private regions, even when the firmware executed only public TBs.
+
+The SC loader now uses its existing address-sorted member index for recovery. Its format validator checks that regions are disjoint and that descriptor order follows code order within each region. The loader rejects a descriptor outside the private interval in constant time. An address inside the interval takes a binary search. Safe member recovery uses the stable descriptor address across invalidation. The trusted loader preserves its recovery error for an entry or an activated shadow. Sealed dispatch still selects the TB by guest PC and execution context through its flat map. The production change is confined to the QEMU cache loader. [Loader and regression test](https://github.com/boardrunner2049/qemu/commit/5e55532b1bb4dbc22f206e5c240d13d25a697be9)
+
+| 30,000 descriptor queries, 1,024 two-member regions | Previous thread CPU | Indexed thread CPU |
+|---|---:|---:|
+| Public TB, safe directory | 32.03 ms | 0.059 ms |
+| Last directory member, safe | 32.06 ms | 0.287 ms |
+| First directory member, safe | 0.074 ms | 0.440 ms |
+| Public TB, trusted shared descriptors | 21.56 ms | 0.070 ms |
+| Public TB, trusted individual descriptors | 20.50 ms | 0.070 ms |
+
+These are batched timings on the catalog executables. The original scan cost less for an immediate hit. All queries checked the returned pointer. The sealed fixture exercised two regions in reverse physical order, normal and one-instruction lookups, both lookup orders and a flush. Separate debugger checks covered addresses between descriptors and trusted recovery failures before and after activation.
+
+End-to-end Compute used the real firmware with one or 1,024 safe regions built from two unexecuted exception handlers. Both cache sizes preserved each executable’s public code and the same 1,067 public records. Warm probes restored 1,056 TBs on input 1 and reported zero private activations. With 1,024 regions the new executable changed guest time by −3.17% [−9.34, +3.54] versus the previous loader. With one region the change was −0.17% [−3.24, +3.15]. The whole-firmware gain is inconclusive. Every admitted run matched all 16 expected words and appended zero TBs. During collection on core 1, an occasional additional TB caused a record-count check to fail. Incomplete blocks were excluded and rerun in full.
+
+### The remaining no-file and raw replay costs
+
+A no-file Compute trace on input 1 executed 16.306 billion host instructions on the vCPU between the guest start and end markers, compared with 16.226 billion in the SC-disabled executable. In the SC-enabled catalog build, 18,394,602 indirect TB lookups accounted for 56.47 million additional exclusive host instructions versus plain. The TB hash lookup accounted for another 8.76 million. The test that selects the cache-aware execution loop ran 146,059 times and added 3.21 million. The generic record hook was called 510 times with no file open. The SC7 directory was absent throughout.
+
+On the same input, the SC-enabled bare executable also did more comparisons while finding TBs by host address. That difference reversed on input 3. Across native launches of the identical executable, the lookup depth at a frequent guest address varied from four to ten. Lookup counts and tree shape do not directly measure native CPU time.
+
+Saving the execution-loop decision at startup changed guest time by −0.01% [−0.98, +0.94] on a fixed diagnostic binary and increased whole-process CPU by 0.58% [+0.10, +1.04]. That experiment stayed out of the production code. In 24 paired blocks, the deployed SC7 loader changed no-file Compute guest time by −0.03% [−0.96, +1.01] versus its predecessor. Versus plain uncached treb-wip, guest time changed by +0.20% [−2.15, +2.17] and whole-process CPU by **+0.77% [+0.35, +1.20]**. The instruction counts locate extra dispatch work. They do not establish that a single check accounts for the residual CPU time.
+
+| Guest time after the loader change | Libbench | Kernbench |
+|---|---:|---:|
+| Fresh raw capture vs previous executable’s raw capture | +3.29% [+2.34, +4.18] | −1.68% [−3.56, −0.05] |
+| Fresh raw vs same executable with no file | +1.10% [+0.54, +1.66] | −0.82% [−3.07, +1.18] |
+| SCOPT O4 vs previous executable’s O4 | −0.42% [−0.93, +0.13] | −0.31% [−2.02, +1.74] |
+| **SCOPT O4 vs plain uncached treb-wip** | **−33.30% [−33.67, −32.93]** | **−13.53% [−15.92, −11.12]** |
+
+The raw Libbench regression repeated at +2.96% [+2.17, +3.72] in an independent cohort. Its capture contained 558 TBs. The previous capture contained those 558 and 12 additional TBs. All common TBs had the same native size. SCOPT relocated 286 of the 558 to match their offsets in the old capture, keeping the executable, guest instructions, public TB inventory and helper implementation fixed. This reduced time by **3.12% [0.63, 5.82]** versus the new raw capture. In the reverse experiment SCOPT moved 298 TBs in the old capture, retaining the 12 extra records at the tail. The change was +2.65% [−3.33, +8.76]. The forward control identifies placement as a contributor. The cross-executable raw comparisons also include recapture and relinking. The raw and ordinary O4 measurements in this table exercised public TBs. Both new O4 artifacts specialized 25 sites offline and published without a downgrade.
+
+SCOPT’s existing `b2-layout` pipeline also took the new raw capture and its own training profile without access to the old addresses. It placed all 558 TBs with zero linker rollbacks. On held-out inputs the result took 1.46% less time than its raw input [0.10, 2.79], changed time by +0.16% [−0.57, +0.90] versus the old raw capture, and took 1.78% less time than the new no-file executable [0.58, 2.95]. An initial run on one core encountered a fixed-address mapping failure before guest startup. The reported cohort uses the completed rerun. Replays checked the guest result and required zero appends.
+
+A separate no-file Compute cohort included the archived uncached main executable on the same default board. Plain treb-wip versus main changed guest time by +0.25% [−4.35, +5.59] and process CPU by +0.27% [−4.15, +5.36]. The SC-enabled catalog executable versus main changed guest time by +1.53% [−3.18, +6.40]. These intervals are too wide to establish parity with main to within one percent.
+
+Each end-to-end comparison uses 24 paired blocks on two cores or core pairs and three held-out inputs. The 95% intervals use 20,000 paired bootstrap resamples within core and input. The no-file Compute runs use ordinary host address randomization. The FreeRTOS comparisons and the Compute directory-size experiment use fixed host addresses. [Per-launch measurements](2026-12-15-sc7-recovery-and-placement.csv)
