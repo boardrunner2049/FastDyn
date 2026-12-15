@@ -3602,18 +3602,22 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
             if enabled:
                 guarded_passes.append((name, memory_bl, kind))
     memory_contract = None
+    guarded_index = None
     for name, binding, kind in guarded_passes:
         if binding is None or binding.witness is not None:
             continue
-        from .multi_bl import plan_guarded_static
+        from .multi_bl import GuardedStaticIndex, plan_guarded_static
 
         if not compile_only or snapshot.runtime != binding.source.runtime or ri != binding.source.runtime:
             raise ValueError(f"{name} requires capture-matched compiler output")
         started = time.monotonic()
-        plan, stats = plan_guarded_static(plan, link, binding, kind=kind)
+        if guarded_index is None or guarded_index.source is not binding.source:
+            guarded_index = GuardedStaticIndex(binding.source, link)
+        plan, stats = plan_guarded_static(plan, link, binding, kind=kind, index=guarded_index)
         guarded_rows[name] = stats, time.monotonic() - started
         if stats["public_sites"] and getattr(binding, "specialization", None):
             memory_contract = binding.specialization.receipt()
+    del guarded_index
     if any(row["public_sites"] for row, _ in guarded_rows.values()):
         link = NativeLinkerV2(snapshot, plan, offsets=off, placement=placement,
                               derive_captures=False).link()

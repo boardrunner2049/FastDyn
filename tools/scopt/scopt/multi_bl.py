@@ -521,7 +521,19 @@ def _guarded_source_reason(u, tail, binding, insn, kind, target, refusals):
     return None
 
 
-def plan_guarded_static(plan, linked, binding, *, kind="call"):
+class GuardedStaticIndex:
+    """Immutable layout facts shared by guarded passes until the next link."""
+
+    def __init__(self, source, linked):
+        self.source = source
+        self.linked = linked
+        self.destinations = firmware_compatibility_index(source.units())
+        self.records = {row.uid: ScRecord.from_bytes(row.record) for row in linked.units}
+        self.private = _private_sources(linked)
+        self.external = _external_arena_targets(source, link=linked)
+
+
+def plan_guarded_static(plan, linked, binding, *, kind="call", index=None):
     """Choose GENERAL slots in SCOPT. The existing cache loader owns invalidation."""
     from .formats.layouts import SC_CODE_OFFSET
     from .formats.sc_semantic import COMPOSED_DIR_OFFSET, max_ext_entries
@@ -533,10 +545,10 @@ def plan_guarded_static(plan, linked, binding, *, kind="call"):
     if contract is not None and (contract.snapshot_id != src.snapshot_id or
                                  contract.runtime_signature != src.header.runtime_signature):
         raise ValueError("memory chaining requires a specialization for this SuperCache")
-    destinations = firmware_compatibility_index(src.units())
-    records = {row.uid: ScRecord.from_bytes(row.record) for row in linked.units}
-    private = _private_sources(linked)
-    external = _external_arena_targets(src, link=linked)
+    if index is None:
+        index = GuardedStaticIndex(src, linked)
+    elif index.source is not src or index.linked is not linked:
+        raise ValueError("guarded index belongs to a different snapshot or link")
     grow = dict(plan.grow)
     # Several passes can add exits before the next link. Count their pending
     # slots as well as the variants and links already in the fixed-size table.
@@ -552,15 +564,15 @@ def plan_guarded_static(plan, linked, binding, *, kind="call"):
         insn = _guest_transfer(u, binding.image, src.header.target_page_bits, single=False, kind=guest_kind)
         if insn is None:
             continue
-        if (u.uid in private or u.uid in grow or u.uid in plan.rewrites or row.moved or row.record != u.record
+        if (u.uid in index.private or u.uid in grow or u.uid in plan.rewrites or row.moved or row.record != u.record
                 or row.body != u.code + u.search):
             refusals["changed_or_private_source"] += 1
             continue
         pc = u.vaddrs[0]
         start = src.header.code_address + u.tc_offset
-        idx = bisect_right(external, start)
+        idx = bisect_right(index.external, start)
         if (any(pc <= modifier < pc + u.guest_size for modifier in binding.pc_modifiers) or
-                (idx < len(external) and external[idx] < start + len(row.body))):
+                (idx < len(index.external) and index.external[idx] < start + len(row.body))):
             refusals["alternate_entry_or_modifier"] += 1
             continue
         tails = lookup_tails(u)
@@ -570,7 +582,7 @@ def plan_guarded_static(plan, linked, binding, *, kind="call"):
             continue
         tail = tails[0]
         target = u.static_exits[0].dest_vaddr
-        if not _public_target(u, target, binding, destinations, records):
+        if not _public_target(u, target, binding, index.destinations, index.records):
             refusals["no_compatible_public_target"] += 1
             continue
         problem = _guarded_source_reason(u, tail, binding, insn, kind, target, refusals)

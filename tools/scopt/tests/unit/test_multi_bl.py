@@ -208,22 +208,29 @@ def test_receipt_times_guarded_planning(tmp_path, monkeypatch):
     from scopt.canon import sha256_id
     from scopt.link import B3Plan
 
-    _, binding = candidate(guest=bytes.fromhex("00 bf 01 f0 00 b8"))
+    # Neither planner can prove this transfer to the recorded target.
+    _, binding = candidate(guest=bytes.fromhex("00 bf 01 f0 00 b8"), target=0x3006)
     binding = replace(binding, witness=None)
     plan_guarded = multi_bl.plan_guarded_static
+    indexes = []
     now = 1.0
 
     def measured_plan(*args, **kwargs):
         nonlocal now
+        indexes.append(kwargs["index"])
         now += 2.5
         return plan_guarded(*args, **kwargs)
 
     monkeypatch.setattr(multi_bl, "plan_guarded_static", measured_plan)
     monkeypatch.setattr(validate, "time", SimpleNamespace(monotonic=lambda: now))
     result = validate.package_b3(binding.source, B3Plan(force_semantic_table=True), tmp_path,
-                                 candidate_id=sha256_id(b"guarded-timing"), multi_bl=binding)
+                                 candidate_id=sha256_id(b"guarded-timing"), multi_bl=binding, pure_static=binding)
     assert result.status == "published", result.reason
     assert result.chain_multi_bl["duration_s"] == 2.5
+    assert result.chain_pure_static["duration_s"] == 2.5
+    assert len(indexes) == 2 and indexes[0] is indexes[1]
+    with pytest.raises(ValueError, match="different snapshot or link"):
+        plan_guarded(B3Plan(), linked(binding), binding, index=indexes[0])
 
 
 @pytest.mark.parametrize("composed", [False, True])
