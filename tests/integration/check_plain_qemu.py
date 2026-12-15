@@ -7,12 +7,12 @@ from pathlib import Path
 
 
 def check(binary):
-    symbols = subprocess.check_output(["nm", "--defined-only", binary], text=True)
+    symbols = subprocess.check_output(["nm", binary], text=True)
     forbidden = re.compile(r"(?:sc[cp67]_|scopt_|tcg_sc|tcg_supercache|tb_supercache|"
                            r"fastdyn_(?:const_pc|fragment_|mmio_)|qemu_plugin_supercache_rehydrate)")
     linked = [line for line in symbols.splitlines() if forbidden.match(line.split()[-1])]
     if linked:
-        raise RuntimeError(f"{binary} links cache/optimizer code:\n" + "\n".join(linked))
+        raise RuntimeError(f"{binary} contains cache/optimizer symbols:\n" + "\n".join(linked))
     with tempfile.TemporaryDirectory() as tmp:
         cache = Path(tmp) / "plain.sc"
         probe = subprocess.run([binary, "-M", "none", "-display", "none", "-accel",
