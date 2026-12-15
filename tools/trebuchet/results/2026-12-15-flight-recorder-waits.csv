@@ -1,0 +1,6 @@
+block,arm,host_sampling_span_s,vcpu_samples,flight_log_fsync_samples,fsync_jbd2_wait,fsync_folio_wait,other_fsync_wait,partial_capture,auto_to_landing_s,in_mission_vcpu_samples,in_mission_flight_log_fsync_samples
+5,identity,2.02,11,2,2,0,0,1,24.981510978890583,10,2
+6,chained,54.135,269,83,79,4,0,0,25.79918958689086,128,52
+6,identity,71.385,355,128,126,2,0,0,31.453340102918446,156,71
+7,identity,78.766,391,114,108,6,0,0,39.89164701802656,198,66
+7,chained,86.327,423,120,117,3,0,0,40.28010536194779,194,49

@@ -252,10 +252,16 @@ def _prove_exit_values(unit, tail, binding, target, return_pc, *, entry_relative
         for name, value in expected.items():
             ref = layout.field(name)
             expression = env.read(ref.off, ref.size)
-            if expression == value or equivalent(expression, value, ref.size, cond) is True:
+            if expression == value:
                 continue
-            if (name not in relative or equivalent(expression, relative[name], ref.size,
-                                                  (*cond, aligned)) is not True):
+            # A PC-relative TB normally computes PC and LR from its entry.
+            # Check that form before asking the solver to prove a fixed address.
+            if name in relative:
+                entry_value = relative[name]
+                if (expression == entry_value or
+                        equivalent(expression, entry_value, ref.size, (*cond, aligned)) is True):
+                    continue
+            if equivalent(expression, value, ref.size, cond) is not True:
                 return False
     return bool(paths)
 

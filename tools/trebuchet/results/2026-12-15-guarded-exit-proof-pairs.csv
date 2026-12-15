@@ -1,0 +1,17 @@
+block,first_arm,arm,pass,thread_cpu_s,fixed_solver_queries,symbolic_solver_queries,solver_queries_with_identical_terms,admitted_sites
+0,before,before,call,60.436895257,6042,6042,3021,2038
+0,before,before,pure_static,4.465208862,302,302,302,0
+0,before,after,call,41.337758119,0,3021,0,2038
+0,before,after,pure_static,3.848501488,0,0,0,0
+1,after,after,call,48.311034664,0,3021,0,2038
+1,after,after,pure_static,4.418410994,0,0,0,0
+1,after,before,call,75.827114324,6042,6042,3021,2038
+1,after,before,pure_static,4.829145464,302,302,302,0
+2,before,before,call,63.574669001,6042,6042,3021,2038
+2,before,before,pure_static,4.339182683,302,302,302,0
+2,before,after,call,38.898855963,0,3021,0,2038
+2,before,after,pure_static,3.865955801,0,0,0,0
+3,after,after,call,38.035241595,0,3021,0,2038
+3,after,after,pure_static,2.750867419,0,0,0,0
+3,after,before,call,54.957902325,6042,6042,3021,2038
+3,after,before,pure_static,4.065788579,302,302,302,0

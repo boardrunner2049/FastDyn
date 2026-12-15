@@ -71,11 +71,22 @@ def linked(binding):
 
 
 @pytest.mark.parametrize("source_pc,target", [(0x1000, 0x2006), (0xfffff000, 0x6)])
-def test_pcrel_bl_proves_pc_and_thumb_lr_from_actual_entry(source_pc, target):
+def test_pcrel_bl_proves_pc_and_thumb_lr_from_actual_entry(source_pc, target, monkeypatch):
+    from hostsym import solver
+
     # PC comes from the live entry. ADD on the 32-bit result wraps in ARM's address space.
     # QEMU also emits LR as an addition of an odd displacement on aligned Thumb entries.
     prefix = "c6 45 fc 01 8b 45 3c 8d 58 07 89 5d 38 05 06 10 00 00 89 45 3c"
     u, b = candidate(prefix, pc=source_pc, target=target, cflags=CF_PCREL | CF_USE_ICOUNT)
+    equivalent = solver.equivalent
+    return_pc = (source_pc + len(GUEST)) | 1
+
+    def observe(left, right, *args, **kwargs):
+        assert left != right
+        assert right not in (target, return_pc)
+        return equivalent(left, right, *args, **kwargs)
+
+    monkeypatch.setattr(solver, "equivalent", observe)
     link = linked(b)
     assert chain_public(link, b)["affected"] == [u.uid]
     tail, = lookup_tails(u)
