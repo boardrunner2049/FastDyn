@@ -375,6 +375,22 @@ def _unit(slot, tb, code: bytes, search: bytes) -> ScUnit:
     return ScUnit(slot, rec, rec.to_bytes(), code + search)
 
 
+def test_audit_ranges_across_holes(tmp_path, monkeypatch):
+    path = tmp_path / "ranges.sc"
+    write_sc(path, _hdr(), [])
+    covered = [(88, 144), (94, 100), (148, 200), (202, 218), (218, 260)]
+    uncovered = [84, 146, 201, 270]
+    for offset in [*uncovered, 95, 140, 155, 198, 219, 257]:
+        _patch(path, offset, b"x")
+    sc = read_sc(path, strict=True)
+    extents = [(0, 100), (128, 160), (192, 224), (256, 288)]
+    monkeypatch.setattr("scopt.formats.sc_records.data_extents", lambda fd: extents)
+    findings = structural_findings(sc, extra_covered=covered)
+    assert [(f.code, f.detail) for f in findings] == [
+        ("nonzero_outside_records", f"file offset 0x{offset:x}") for offset in uncovered
+    ]
+
+
 def test_synthetic_roundtrip(tmp_path):
     units = [_unit(0, 0x40, b"\x90" * 30 + b"\xc3", b"\x00\x04\x00\x1f" + bytes(13)),
              _unit(1, 0x200, b"\xcc" * 7, b"\x02\x00\x00\x07" + bytes(5))]

@@ -468,3 +468,64 @@ A separate probe sampled process and vCPU clocks at Compute’s actual start and
 | After the end marker, through process exit | +0.26 | −1.14 to +1.63 |
 
 The between-marker intervals are too wide to resolve the earlier 1.31% no-file CPU difference. The SC-enabled executable does have about 30 MiB of static virtual storage for exact edge profiling. Reading the Linux page residency for every full page within the five large tables found **0 of 7,163 pages resident** in eight prelaunch samples and at both firmware markers on all three held-out inputs. This rules out paging in those tables as the cause in these runs. The remaining no-file CPU regression stays open. [Per-launch CPU and page measurements](2026-12-15-nofile-startup-and-window.csv)
+
+### Does raw Kernbench pay a fixed replay penalty?
+
+All six arms used the same executable, firmware, plugin and three held-out inputs. A paused QEMU probe confirmed that an ordinary no-file launch selected multi-threaded TCG with about 1 GiB usable code space. A cache launch selected single-threaded TCG and about 2 GiB. The matched no-file control explicitly selected the cache's thread mode and buffer size. All launches used one emulated CPU and fixed host addresses. The 36 paired timed blocks ran on two physical cores. All results matched the firmware oracle, and every replay appended zero TBs. Each separate restore probe recorded 629 attempts.
+
+| Kernbench comparison | Guest elapsed change (95% interval) | Process CPU change (95% interval) |
+|---|---:|---:|
+| No file, single vs default thread mode | −0.07% [−0.85, +0.77] | −0.28% [−0.89, +0.41] |
+| No file, 2 GiB vs 1 GiB, single thread | +0.07% [−0.82, +0.91] | +0.22% [−0.59, +0.96] |
+| Raw cache from three training inputs vs matched no-file | +0.57% [−0.08, +1.35] | +0.30% [−0.24, +0.98] |
+| Raw cache recorded on the exact test input vs training cache | −0.15% [−0.59, +0.30] | −0.13% [−0.52, +0.27] |
+| SCOPT O4 vs default no-file | **−12.24% [−12.66, −11.80]** | **−12.07% [−12.44, −11.71]** |
+
+Every raw cache had the same 629 guest PC/context keys, guest hashes, native code sizes and arena base. Recording the three test inputs individually changed the offsets of 205, 143 and 154 TBs respectively. This diagnostic found little timing benefit from recording the exact input. The raw-cache interval still permits the earlier +1.18% guest-time observation.
+
+SCOPT's existing `b2-layout` pass used the training profile to relocate 629 TBs with zero rollbacks. Across 96 more paired blocks on four physical cores, placement alone reduced guest time **4.95% [2.80, 7.21]** against raw replay. The two independent core pairs measured reductions of 6.16% and 3.73%. Full O4 reduced guest time a further **10.12% [8.26, 12.07]** against B2. These experiments distinguish the raw cache's capture order from the placement SCOPT can choose offline. The CSV includes launch order, oracle-qualified timings, restore probes (blocks ≤0) and append counts. Intervals throughout these comparisons use 20,000 bootstrap resamples of paired blocks within core and input. [Replay measurements](2026-12-15-scopt-controlled-replay.csv)
+
+### Uncached Compute with verified host addresses
+
+The measurement shell had inherited Linux's `ADDR_NO_RANDOMIZE` personality flag. Omitting a `setarch -R` wrapper alone could therefore leave a no-file launch at fixed addresses. This cohort explicitly set or cleared the flag and checked the executable's base through the child's process mappings. Each address policy used 36 timed blocks across two core pairs and three held-out inputs on the default board. All 108 timed randomized launches had distinct executable bases. All 108 fixed launches had the same base. Each process produced the expected 16 guest words.
+
+| Uncached Compute comparison | Guest elapsed change (95% interval) | Process CPU change (95% interval) |
+|---|---:|---:|
+| SC-enabled catalog vs SC-disabled treb-wip, randomized | +0.53% [−1.22, +2.31] | **+0.99% [+0.02, +1.87]** |
+| SC-enabled catalog vs archived main, randomized | +1.37% [−0.23, +3.08] | **+0.87% [+0.27, +1.50]** |
+| SC-disabled treb-wip vs archived main, randomized | +0.83% [−1.11, +2.98] | −0.12% [−0.93, +0.79] |
+| SC-enabled catalog vs SC-disabled treb-wip, fixed | +1.67% [−1.63, +4.46] | −0.74% [−3.22, +0.73] |
+
+A separate vCPU sampler recorded the host instruction pointer between the firmware markers at approximately one sample per millisecond of thread CPU. Under verified randomization, the Cortex-M interrupt controller's `nvic_recompute_state` averaged 57.39 samples per run for the SC-disabled build. The catalog build added **7.47 samples [+4.44, +10.44]** there. The fixed-address repeat added 7.94 [+4.56, +11.39]. Both builds run the same interrupt-priority scan. Earlier same-code placement experiments showed that its position in the host executable affects its speed. In the randomized run, the combined indirect TB and hash lookups added 2.86 samples [−2.00, +7.94], and the FastDyn plugin added 0.08 [−0.83, +1.00]. These local measurements explain part of the CPU difference. The whole-process result uses launches with the sampler absent. [No-file timings, mapped addresses and vCPU samples](2026-12-15-compute-verified-addresses.csv)
+
+### Offline cache audit cost
+
+SCOPT's structural audit restarted the sorted list of covered ranges at each allocated extent in a sparse file. It also issued a separate read for each small gap between TBs. The audit now walks both sets of intervals forward and buffers nearby reads. When a cache carries an extension, `scopt sc dump` also reuses its parsed public records to compute the complete snapshot ID.
+
+| Real cache | Public TBs | Gap check, thread CPU change | Full `sc dump --check --no-records --json`, thread CPU change |
+|---|---:|---:|---:|
+| Kernbench raw | 629 | −38.98% [−40.16, −38.11] | −2.87% [−6.91, +1.52] |
+| Kernbench O4 | 629 | | −34.27% [−35.61, −32.93] |
+| Compute O4 | 17,175 | −47.83% [−48.42, −47.22] | −5.32% [−5.80, −4.80] |
+| Flight capture | 53,649 | −32.69% [−33.00, −32.38] | −3.74% [−4.42, −3.05] |
+
+On the flight capture, the public reader plus structural audit issued 107,308 read/seek system calls before and 54,523 after. Both implementations produced byte-identical command output on all four files. The gap checks also returned identical ordered findings on 1,200 generated layouts with covered ranges, holes and stray bytes. The intervals compare paired runs in the same interpreter on two physical cores, 24 pairs for each gap check and 16 for each full command. These are offline inspection costs. [Paired audit timings](2026-12-15-scopt-offline-cache-audit.csv)
+
+### Does O4 recover the Compute cost on the default board?
+
+QEMU recorded 1,101 generic TBs across the three training inputs on the 168 MHz, 240-IRQ board. SCOPT collected three complete edge profiles with zero appends and published O4 without a downgrade. The compiler chained 148 static exits and 104 returns and specialized 27 helper sites. The raw and O4 artifacts each contained 1,101 public records. The catalog, SC-disabled and archived main executables used in this comparison had SHA-256 prefixes `13df7205`, `aaa0fda2` and `539f9e17` respectively. The archived main executable contains an older SC loader and ran with no cache file. All arms used the same plugin, firmware and held-out oracle.
+
+| Compute comparison | Guest elapsed change (95% interval) | Process CPU change (95% interval) |
+|---|---:|---:|
+| Raw vs SC-enabled no-file | +0.02% [−3.57, +4.05] | −0.10% [−3.46, +3.67] |
+| O4 vs raw | −12.16% [−14.76, −9.43] | −11.53% [−14.14, −8.82] |
+| O4 vs SC-enabled no-file | −12.15% [−15.46, −8.57] | −11.61% [−14.73, −8.27] |
+| O4 vs SC-disabled treb-wip | −13.74% [−17.38, −9.89] | −13.38% [−17.02, −9.53] |
+| O4 vs archived main | −11.97% [−14.62, −9.01] | −11.10% [−13.73, −8.14] |
+| SC-disabled treb-wip vs archived main | +2.05% [−2.39, +6.60] | +2.63% [−1.76, +7.17] |
+
+Each input was timed in ordinary cache mode with fixed host addresses, using a fresh disposable cache for every replay. All 60 paired five-arm blocks returned the expected 16 words. Several relatively long runs on one core pair also took many more guest timer interrupts. The first cohort measured +5.72% [+1.34, +11.40] for SC-disabled treb-wip process CPU against archived main. The independent repeat gave −0.37% [−7.65, +6.97]. The CSV retains all blocks. The randomized-address, no-file measurements above are the direct comparison for a normal uncached launch.
+
+Every raw and O4 replay appended eight TBs. A separate capture identified the same eight guest entry addresses on each of the three inputs in both artifacts. Seven are in the firmware's `SHR` handler (0x401c through 0x4050). The eighth, 0x3cfa, parses uppercase hexadecimal digits. The input generator intentionally omits both cases from training. The 24 restore probes recorded 1,091–1,095 attempts. [Input generator](../firmware/compute/gen_inputs.py), [firmware source](../firmware/compute/main_compute.c)
+
+As a diagnostic, replaying copies already populated by the same held-out input appended zero TBs. Across 24 more paired blocks, filling these entries changed guest time by −0.41% [−3.23, +2.49] for raw and −0.39% [−4.25, +3.33] for O4. The eight translations explain the cache growth. Their timing effect was below the precision of this comparison. The training-only artifacts were used for all figures in the table. [Per-launch timings and restore counts](2026-12-15-scopt-controlled-replay.csv)

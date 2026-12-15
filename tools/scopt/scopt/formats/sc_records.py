@@ -43,7 +43,7 @@ from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, BinaryIO
 
 from ..canon import sc_header_checksum, sc_record_checksum
 from ..ids import TBKey, snapshot_id, tb_uid, unit_ids
@@ -787,35 +787,32 @@ def _nonzero_outside(sc: ScFile, extra_covered: Iterable[tuple[int, int]] = ()
         covered.append((SC_CODE_OFFSET + r.tc_offset, SC_CODE_OFFSET + r.end_offset))
     covered.sort()
     out: list[Finding] = []
-    fd = os.open(sc.path, os.O_RDONLY | os.O_CLOEXEC)
-    try:
-        size = os.fstat(fd).st_size
-        for a, b in data_extents(fd, size):
-            # walk [a, b) minus the covered intervals
+    intervals = iter(covered)
+    current = next(intervals, None)
+    with open(sc.path, "rb", buffering=64 * 1024) as stream:
+        for a, b in data_extents(stream.fileno()):
             pos = a
-            for c0, c1 in covered:
-                if c1 <= pos:
-                    continue
-                if c0 >= b:
-                    break
-                if c0 > pos:
-                    _scan_zero(fd, pos, min(c0, b), out)
+            while current is not None and current[0] < b:
+                c0, c1 = current
+                if pos < c0:
+                    _scan_zero(stream, pos, c0, out)
                 pos = max(pos, c1)
                 if pos >= b:
+                    # This interval can also cover data after a hole.
                     break
+                current = next(intervals, None)
             if pos < b:
-                _scan_zero(fd, pos, b, out)
+                _scan_zero(stream, pos, b, out)
             if len(out) > 16:
                 break
-    finally:
-        os.close(fd)
     return out
 
 
-def _scan_zero(fd: int, a: int, b: int, out: list[Finding]) -> None:
+def _scan_zero(stream: BinaryIO, a: int, b: int, out: list[Finding]) -> None:
+    stream.seek(a)
     off = a
     while off < b:
-        buf = os.pread(fd, min(_CHUNK, b - off), off)
+        buf = stream.read(min(_CHUNK, b - off))
         if not buf:
             return
         if buf != _ZERO[:len(buf)]:

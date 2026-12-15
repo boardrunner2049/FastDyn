@@ -204,17 +204,22 @@ def test_arrays_must_end_before_the_composed_directory(tmp_path):
     assert read_semantic_cache(path).problem[0] == "ext_table_too_large"
 
 
-def test_dump_identifies_all_payloads_without_reporting_them_as_padding(tmp_path):
+def test_dump_identifies_all_payloads_without_reporting_them_as_padding(tmp_path, monkeypatch):
     from click.testing import CliRunner
     from scopt.commands.sc import sc
-    import json
+    from scopt.formats import sc_records
+    from unittest.mock import Mock
 
     path = _write(tmp_path, _fixture())
+    expected_id = canonical_snapshot_id(path)
+    reader = Mock(wraps=sc_records._pread_exact)
+    monkeypatch.setattr(sc_records, "_pread_exact", reader)
     result = CliRunner().invoke(sc, ["dump", str(path), "--check", "--no-records", "--json"])
     assert result.exit_code == 0, result.output
     dump = json.loads(result.output)
-    assert dump["snapshot_id"] == canonical_snapshot_id(path)
+    assert dump["snapshot_id"] == expected_id
     assert dump["structural_findings"] == []
+    assert sum(call.args[1:] == (sc_records.HEADER_SIZE, 0) for call in reader.call_args_list) == 1
 
 
 def test_bit_30_alone_is_unknown(tmp_path):

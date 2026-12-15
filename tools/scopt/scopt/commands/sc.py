@@ -40,13 +40,15 @@ def dump(path: str, as_json: bool, no_records: bool, slot: tuple[int, ...],
     """
     from ..decode.search import SearchDecodeError, decode_search, is_pcrel
     from ..formats.sc_records import ScFormatError, read_sc
-    from ..formats.supercache import canonical_snapshot_id, canonical_structural_findings
+    from ..formats.supercache import (
+        canonical_structural_findings, payload_snapshot_id, read_cache_payloads,
+    )
 
     f = read_sc(path)
     doc = f.to_json(records=not no_records)
     if f.loadable and f.header.reserved:
         try:
-            doc["snapshot_id"] = canonical_snapshot_id(path)
+            doc["snapshot_id"] = payload_snapshot_id(f, *read_cache_payloads(f))
         except ScFormatError as exc:
             doc["loadable"] = False
             doc["problems"].append({"code": "extension", "detail": str(exc)})
