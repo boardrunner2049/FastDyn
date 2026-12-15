@@ -160,6 +160,7 @@ class NativeSplice:
     switch_call_frame: bool = False
     switch_direct_return: bool = False
     dead_return_clears: tuple[str, ...] = ()
+    fold_zero_leaf: bool = False
 
     @property
     def physical_start(self) -> int:
@@ -207,6 +208,8 @@ class NativeSplice:
             doc["switch_direct_return"] = True
         if self.dead_return_clears:
             doc["dead_return_clears"] = list(self.dead_return_clears)
+        if self.fold_zero_leaf:
+            doc["fold_zero_leaf"] = True
         if self.caller_arguments:
             doc["caller_arguments"] = [list(item) for item in self.caller_arguments]
         if self.fixed_point_budget:
@@ -293,7 +296,7 @@ class InlineCall:
             splice_doc.get("selected_root", False),
             fixed_point_budget=splice_doc.get("fixed_point_budget", 0),
             preserve_root_frame=splice_doc.get("preserve_root_frame", False),
-            helper_tables=tables,
+            helper_tables=tables, fold_zero_leaf=splice_doc.get("fold_zero_leaf", False),
             dead_return_clears=tuple(splice_doc.get("dead_return_clears", ())),
             switch_call_frame=splice_doc.get("switch_call_frame", False),
             switch_direct_return=splice_doc.get("switch_direct_return", False),
@@ -303,6 +306,9 @@ class InlineCall:
             if (not splice.helper_tables or any(reg not in SWITCH_SCRATCH_REGS for reg in regs)
                     or regs != tuple(sorted(set(regs)))):
                 raise ValueError("invalid helper return clear registers")
+        if splice is not None and (type(splice.fold_zero_leaf) is not bool or splice.fold_zero_leaf
+                                   and (not splice.selected_root or not splice.caller_arguments or splice.helper_tables)):
+            raise ValueError("zero-leaf folding requires a selected root with caller arguments")
         if splice is not None and splice.caller_arguments:
             facts = splice.caller_arguments
             if (not splice.fixed_point_budget

@@ -190,6 +190,10 @@ def _knobs():
     k[(hi, "trusted_switch_direct_return")] = _inc(
         "default", "O4.md#helper-switch-resolution: opt-in private return with a proven stack slot",
         params={"trusted_switch_direct_return": False})
+    k[(hi, "fold_zero_leaf")] = _inc(
+        "measured_best", "O4.md#caller-argument-specialization: fold zero-preserving register-only leaves "
+        "when all required inputs are proved zero and the original flag-setting clears survive",
+        params={"fold_zero_leaf": True}, marginal="PROVEN_GAIN")
     k[(hi, "trusted_caller_arguments")] = _inc(
         "default", "O4.md#caller-argument-specialization: opt-in specialization of a private helper root",
         params={"trusted_caller_arguments": False})

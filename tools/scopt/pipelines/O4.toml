@@ -11,7 +11,7 @@ max_growth_bytes = 16777216
 [[pass]]
 name = "host-inline"
 version = 1
-params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, trusted_inline_growth_budget = 65536, hot_loop_only = true, hot_site_policy = "trace-or-firmlooper", min_site_calls = 1000 }
+params = { mode = "maximal", trusted_all_helpers = true, trusted_rank_by = "frequency", trusted_selected_root = true, fold_zero_leaf = true, trusted_inline_growth_budget = 65536, hot_loop_only = true, hot_site_policy = "trace-or-firmlooper", min_site_calls = 1000 }
 
 [[pass]]
 name = "specialize-returns"

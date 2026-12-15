@@ -57,6 +57,7 @@ _DEFAULTS = {
     "trusted_selected_root": False,
     "trusted_preserve_root_frame": False,
     "trusted_caller_arguments": False,
+    "fold_zero_leaf": False,
     "trusted_helper_switches": False,
     "trusted_switch_call_frame": False,
     "trusted_switch_direct_return": False,
@@ -331,6 +332,10 @@ class HostInline:
         if type(caller_arguments) is not bool or caller_arguments and not budget:
             return PassResult(Outcome.FAILED, "invalid_params",
                               "trusted_caller_arguments requires selected-root fixed-point lowering")
+        fold_zero_leaf = params.get("fold_zero_leaf", False)
+        if type(fold_zero_leaf) is not bool or fold_zero_leaf and not budget:
+            return PassResult(Outcome.FAILED, "invalid_params",
+                              "fold_zero_leaf requires selected-root fixed-point lowering")
         switches = params.get("trusted_helper_switches", False)
         if type(switches) is not bool or switches and not caller_arguments:
             return PassResult(Outcome.FAILED, "invalid_params",
@@ -726,7 +731,7 @@ class HostInline:
                 if lowering.resolved_switches:
                     stats["sites_with_resolved_switches"] += 1
                     stats["resolved_switches"] += lowering.resolved_switches
-                if params.get("trusted_caller_arguments"):
+                if params.get("trusted_caller_arguments") or req.splice.fold_zero_leaf:
                     diagnostics[-1]["caller_arguments"] = dict(req.splice.caller_arguments)
                     if req.splice.caller_arguments:
                         stats["sites_with_caller_arguments"] += 1

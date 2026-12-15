@@ -22,7 +22,7 @@ def selected_frame_chain(call, captured):
                                      scalar_tail=call.symbol in SCALAR_HELPERS and _uses_scalar_tail(call.splice),
                                      fixed_point_budget=call.splice.fixed_point_budget,
                                      preserve_root_frame=call.splice.preserve_root_frame,
-                                     caller_arguments=call.splice.caller_arguments)
+                                     caller_arguments=call.splice.caller_arguments, fold_zero_leaf=call.splice.fold_zero_leaf)
     return used
 
 
@@ -39,10 +39,22 @@ def direct_children(root: NativeFrameBody, captured: tuple[NativeFrameBody, ...]
 def lower_selected_root(root: NativeFrameBody, children: tuple[NativeFrameBody, ...],
                         target_abs: int, call_size: int, *, scalar_tail: bool = False,
                         fixed_point_budget: int = 0, preserve_root_frame: bool = False,
-                        caller_arguments: tuple[tuple[str, int], ...] = ()):
+                        caller_arguments: tuple[tuple[str, int], ...] = (), fold_zero_leaf: bool = False):
     from .native_helper_graph import (_absolute_rip, _closed_fallthrough_code,
                                       _root_wrapper_fallthrough_code, _root_wrapper_plan)
     from .native_splice import _PADDING
+
+    if fold_zero_leaf:
+        from .zero_leaf import zero_leaf_recipe
+
+        recipe = zero_leaf_recipe(root.code)
+        if not fixed_point_budget or not recipe or not recipe[0] <= {r for r, v in caller_arguments if v == 0}:
+            raise NativeInlineError("helper_argument_proof", "missing zero input for constant helper")
+        code = _closed_fallthrough_code(call_size, replace(root, code=recipe[1]), {})
+        if code is None or len(code) - call_size > fixed_point_budget:
+            raise NativeInlineError("helper_growth_budget", "folded leaf exceeds the helper budget")
+        return code, (), HelperCallLowering("fallthrough", 1, 0, 0, optimization_rounds=1,
+                                             growth_bytes=max(0, len(code) - call_size), stop_reason="constant_leaf")
 
     if fixed_point_budget:
         from .helper_fixed_point import optimize_helpers
