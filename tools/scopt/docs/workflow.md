@@ -264,7 +264,7 @@ The selector uses the capture mode recorded in each artifact's sidecar. A missin
 }
 ```
 
-For a fixed workload without input banks, supply the configuration and reference transcript with `"bank_inputs": {}`. Caches with identical native bytes and identical optional restore hints retain the original warm source without timing. Changed candidates must pass checked deployment, append zero translation blocks, match the reference transcript, and improve every declared case in balanced randomized pairs. The selection records raw timings and the one-sided randomization test. Keep the complete selection directory, the measured artifacts and the input and reference files for candidate deployment. Deployment rechecks the plan, trial caches, output logs and paired result. Freeze a candidate before confirmation and reserve fresh measurements for that decision. A selection supports a claim about the measured host, workload and inputs. Execution times of individual launches vary.
+For a fixed workload without input banks, supply the configuration and reference transcript with `"bank_inputs": {}`. Caches with identical native bytes and identical optional restore hints retain the original warm source without timing. Changed candidates must pass checked deployment, append zero translation blocks, match the reference transcript, and improve every declared case in balanced randomized pairs. For each case, the measured launches must use the same benchmark tag and the candidate must also take less total guest time than warm. The receipt records both totals, the individual timings and the one-sided randomization test. Keep the complete selection directory, the measured artifacts and the input and reference files for candidate deployment. Deployment rechecks the plan, trial caches, output logs and paired result. Freeze a candidate before confirmation and reserve fresh measurements for that decision. A selection supports a claim about the measured host, workload and inputs. Execution times of individual launches vary.
 
 ### Optional restore hints
 
@@ -301,7 +301,7 @@ The page-crossing model and the number of eliminated instructions describe the t
 
 ### Choose among pass configurations
 
-`tune-warm` compares each candidate against ordinary warm on training cases. It ranks candidates by their lowest median paired speedup across those cases. Ordinary warm enters the ranking at 1×. The command freezes the winner and runs one independent confirmation. A failed confirmation selects ordinary warm.
+`tune-warm` compares each candidate against ordinary warm on training cases. A candidate enters the ranking only if it takes less total time than warm on every training case. Eligible candidates rank by their lowest median paired speedup across those cases. Ordinary warm enters the ranking at 1×. The command freezes the winner and runs one independent confirmation. A failed confirmation selects ordinary warm.
 
 ```sh
 scopt tune-warm "$WARM" "$CANDIDATE_A" "$CANDIDATE_B" \

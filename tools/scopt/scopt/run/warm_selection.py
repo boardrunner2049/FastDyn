@@ -126,11 +126,14 @@ def _paired_evidence(samples: list[dict[str, int | str]], *,
             if 0 <= tied <= ties and faster + first_slower - slower >= wins:
                 tail += math.comb(first_faster, faster) * math.comb(first_slower, slower) * math.comb(ties, tied)
     speedups = [int(row["warm"]) / int(row["candidate"]) for row in samples]
+    elapsed_totals = {arm: sum(int(row[arm]) for row in samples) for arm in ARMS}
     median_speedup = statistics.median(speedups)
     return {"pairs": pairs, "wins": wins, "ties": ties, "losses": pairs - wins - ties,
             "candidate_first": first_count, "median_paired_speedup": median_speedup,
+            "total_elapsed_ns": elapsed_totals,
             "p_value": tail / total, "p_value_numerator": tail, "p_value_denominator": total,
             "passes": (wins > pairs / 2 and median_speedup > 1
+                       and elapsed_totals["candidate"] < elapsed_totals["warm"]
                        and Fraction(tail, total) <= Fraction(str(alpha)))}
 
 
@@ -168,7 +171,8 @@ def _trial(
         raise RunDirError("invalid_benchmark_timer", str(root))
     if not doc.get("qemu_sha256"):
         raise RunDirError("runtime_digest_missing", str(root))
-    result = {"elapsed_ns": timers[0]["elapsed_ns"], "qemu_sha256": doc["qemu_sha256"],
+    result = {"elapsed_ns": timers[0]["elapsed_ns"], "workload": timers[0]["tag"],
+              "qemu_sha256": doc["qemu_sha256"],
             "ram_storage": rd.meta.get("ram_storage", "as-configured"),
             "bundle_id": identity["bundle_id"], "runtime_identity_id": identity["runtime_identity_id"]}
     if ordinary_replay is not None:
@@ -179,7 +183,6 @@ def _trial(
             result["ordinary_use"] = trial_proof(root, doc, deployment["state"], ordinary_replay, counts)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise RunDirError("ordinary_replay_not_proved", str(exc)) from exc
-        result["workload"] = timers[0]["tag"]
     if restore_probe:
         result["restore"] = None
         if stats_path.is_file():
@@ -210,9 +213,10 @@ def select_warm_cache(
     """Run a predeclared paired campaign; retain warm on weak or invalid candidate evidence.
 
     Each case uses at least 12 balanced pairs after two discarded warmups.
-    All case-level tests must support a speedup at the specified alpha. Earlier input
-    files are compared by content against timing inputs. A failure of the warm
-    control or a changed source invalidates the campaign. Identical logical
+    The candidate must take less total time on each case and pass the paired
+    test at the specified alpha. Earlier inputs are compared by content against
+    timing inputs. A failed warm control or changed source invalidates the campaign.
+    Identical logical
     deployment inputs return the original warm path without deploying either arm.
     Hint-only changes must exercise a different restore path in the measured interval.
     """
@@ -346,6 +350,9 @@ def select_warm_cache(
                     for arm in ARMS:
                         probe = _trial(artifacts[arm]["path"], case, output / f"probe-{case_index}-{arm}",
                                        qemu=qemu, timeout_s=timeout_s, restore_probe=True, helper_spec=helper_spec)
+                        if workload is not None and probe["workload"] != workload:
+                            return finish("error", None, "compared_workloads_differ")
+                        workload = probe["workload"]
                         observed_runtime = {key: probe[key] for key in ("qemu_sha256", "ram_storage")}
                         if runtime is None:
                             runtime = observed_runtime
@@ -373,10 +380,10 @@ def select_warm_cache(
                         replay_args = {"ordinary_replay": replay} if replay is not None else {}
                         trial = _trial(artifacts[arm]["path"], case, run_path,
                                        qemu=qemu, timeout_s=timeout_s, helper_spec=helper_spec, **replay_args)
+                        if workload is not None and trial["workload"] != workload:
+                            return finish("error", None, "compared_workloads_differ")
+                        workload = trial["workload"]
                         if replay is not None:
-                            if workload is not None and trial["workload"] != workload:
-                                return finish("error", None, "compared_workloads_differ")
-                            workload = trial["workload"]
                             appended[arm].append(trial["ordinary_use"]["appended"])
                         observed_runtime = {key: trial[key] for key in ("qemu_sha256", "ram_storage")}
                         if runtime is None:

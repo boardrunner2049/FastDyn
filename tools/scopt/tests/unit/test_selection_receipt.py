@@ -56,7 +56,8 @@ def campaign(tmp_path, monkeypatch):
         write_json(path / "rundir.json", {"base_toml_sha256": file_sha256(config),
                    "run_toml_sha256": file_sha256(path / "run.toml"), "cache_name": "test.sc",
                    "ram_storage": "tmpfs-private-file"})
-        n = elapsed[Path(artifact).name]
+        timing = elapsed[Path(artifact).name]
+        n = timing if isinstance(timing, int) else next(timing)
         stdout = f"Reg 0:0x00000123\n[BENCH][bench] elapsed_ns={n}\n"
         (path / "stdout.log").write_text(stdout)
         (path / "guest.norm").write_text("\n".join(norm_guest(stdout)) + "\n")
@@ -71,7 +72,7 @@ def campaign(tmp_path, monkeypatch):
                    "guest_norm": norm_guest(stdout), "output_norm_sha256": file_sha256(path / "output.norm"),
                    "bench": parse_bench(stdout)})
         sample = {"qemu_sha256": qemu_hash, "ram_storage": "tmpfs-private-file", "bundle_id": "bundle",
-                  "runtime_identity_id": "runtime", "elapsed_ns": n}
+                  "runtime_identity_id": "runtime", "elapsed_ns": n, "workload": "bench"}
         if options.get("restore_probe"):
             hinted = bool(a.get("restore_hints"))
             probe = {"attempted": 1, "nominated": int(hinted), "skipped": int(hinted)}
@@ -224,3 +225,32 @@ def test_deployment_revalidates_jit_cache_and_measured_replay(campaign):
     write_json(trial / "run.json", run)
     with pytest.raises(ValueError, match="appended"):
         verify()
+
+
+def test_older_receipt_without_totals_still_checks_fixed_work(campaign):
+    run, receipt, config, _, candidate, _ = campaign
+    doc = run()
+    assert doc["selected"] == "candidate"
+    entry, = doc["inputs"].values()
+    del entry["total_elapsed_ns"]
+    write_json(receipt, doc)
+    assert _selected_cache(receipt, config)[0] == str(candidate)
+    entry["total_elapsed_ns"] = {"warm": 1200, "candidate": 1}
+    write_json(receipt, doc)
+    with pytest.raises(ValueError, match="paired trials"):
+        _selected_cache(receipt, config)
+
+
+def test_deployment_rejects_old_mostly_faster_candidate_that_took_longer(campaign):
+    run, receipt, config, _, candidate, elapsed = campaign
+    elapsed["candidate"] = iter([99] * 12 + [201])  # Warmup, eleven wins, one loss.
+    doc = run()
+    case = doc["inputs"]["case"]
+    assert doc["selected"] == "warm" and case["p_value"] < 0.05
+    assert case.pop("total_elapsed_ns") == {"warm": 1200, "candidate": 1290}
+    case["passes"] = True
+    doc.update(selected="candidate", selected_artifact=str(candidate), status="ok",
+               reason="speedup_established")
+    write_json(receipt, doc)
+    with pytest.raises(ValueError, match="paired trials do not establish"):
+        _selected_cache(receipt, config)

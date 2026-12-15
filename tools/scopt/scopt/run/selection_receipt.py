@@ -154,9 +154,12 @@ def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runti
 def _restore_probe(path, index, case, document, runtime, artifacts, expected_inputs, expected_guest,
                    bundle_id):
     skips = {}
+    tags = set()
     for arm in ARMS:
         trial = path / f"probe-{index}-{arm}"
-        _trial_evidence(trial, artifacts[arm], case, expected_inputs, expected_guest, runtime, bundle_id)
+        timer, _, _ = _trial_evidence(trial, artifacts[arm], case, expected_inputs, expected_guest,
+                                      runtime, bundle_id)
+        tags.add(timer["tag"])
         stats = _read(trial / "restore-stats.json")
         attempted, nominated, skipped = (stats["benchmark"][k] for k in
                                          ("attempted", "nominated", "skipped"))
@@ -169,6 +172,7 @@ def _restore_probe(path, index, case, document, runtime, artifacts, expected_inp
                  "restore hint probe does not match the recorded outcome")
         skips[arm] = skipped
     _require(skips["warm"] != skips["candidate"], "restore hints had no measured effect")
+    return tags
 
 
 def verify_candidate_receipt(path, doc, config):
@@ -240,14 +244,14 @@ def verify_candidate_receipt(path, doc, config):
         signature = (case["config_sha256"], tuple(sorted(banks.items())))
         _require(signature not in used_inputs, "repeated timing inputs")
         used_inputs.add(signature)
+        tags = set()
         if same:
-            _restore_probe(root, index, case, doc["restore_probes"][name], runtime, artifacts,
-                           banks, guest, bundle_id)
+            tags = _restore_probe(root, index, case, doc["restore_probes"][name], runtime, artifacts,
+                                  banks, guest, bundle_id)
         orders = _paired_orders(pairs, rng)
         _require([list(order) for order in orders] == plan["orders"][name], "timing orders changed")
         samples = []
         ids = {}
-        tags = set()
         appended = {arm: [] for arm in ARMS}
         for block, order in enumerate([ARMS, *orders], start=-1):
             sample = {"first": order[0], "second": order[1]}
@@ -274,6 +278,10 @@ def verify_candidate_receipt(path, doc, config):
         _require(len(tags) == 1 and ids["warm"][0] == ids["candidate"][0],
                  "compared arms have different workloads")
         evidence = _paired_evidence(samples, alpha=alpha)
+        # Older receipts omit totals. Still require their recorded trial times
+        # to pass the current throughput check before using the selected cache.
+        if "total_elapsed_ns" not in doc["inputs"][name]:
+            evidence.pop("total_elapsed_ns")
         _require(evidence["passes"] and doc["inputs"][name] == {
             **evidence, "bundle_id": ids["warm"][0],
             "runtime_identity_ids": {arm: pair[1] for arm, pair in ids.items()},

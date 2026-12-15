@@ -1,0 +1,27 @@
+stage,category,outcome,site_count,training_calls
+host-inline,dispatcher,outside_hot_site_union,19518,1308598
+host-inline,dispatcher,selected_root_unsupported,5970,220665131
+host-inline,memory_slow_path,outside_hot_site_union,182345,183332
+host-inline,memory_slow_path,unsupported_recovery,560,8828335
+host-inline,tcg_helper,applied,18,559680
+host-inline,tcg_helper,outside_hot_site_union,29897,485786
+host-inline,tcg_helper,selected_root_unsupported,647,55654885
+host-inline,tcg_helper,shared_wrapper_retains_call,3255,97558038
+host-inline,tcg_helper,unsupported_abi,10,2706066
+specialize-helper-calls,helper_cpsr_write,matched pointer,785,22630209
+specialize-helper-calls,helper_exception_internal,matched pointer,52,343215
+specialize-helper-calls,helper_exception_with_syndrome,matched pointer,3,171608
+specialize-helper-calls,helper_sdiv,matched pointer,2,28
+specialize-helper-calls,helper_shl_cc,matched pointer,31,2102
+specialize-helper-calls,helper_udiv,matched pointer,3,18460
+specialize-helper-calls,helper_v7m_mrs,matched pointer,34,433212
+specialize-helper-calls,helper_v7m_msr,matched pointer,99,3184968
+specialize-helper-calls,helper_vfp_adds,matched pointer,6,18711
+specialize-helper-calls,helper_vfp_cmpes,matched pointer,140,1636296
+specialize-helper-calls,helper_vfp_cmps,matched pointer,38,488610
+specialize-helper-calls,helper_vfp_divs,matched pointer,69,587725
+specialize-helper-calls,helper_vfp_muladds,matched pointer,15,163375
+specialize-helper-calls,helper_vfp_muls,matched pointer,75,349277
+specialize-helper-calls,helper_vfp_sltos_round_to_nearest,matched pointer,1,1
+specialize-helper-calls,helper_vfp_subs,matched pointer,68,499610
+specialize-helper-calls,helper_vfp_ultos_round_to_nearest,matched pointer,1,1

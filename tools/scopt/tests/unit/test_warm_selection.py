@@ -14,7 +14,7 @@ def simulated_lock(monkeypatch):
 
 
 def _trial_result(elapsed):
-    return {"elapsed_ns": elapsed, "qemu_sha256": "sha256:runtime", "ram_storage": "tmpfs-private-file",
+    return {"elapsed_ns": elapsed, "workload": "bench", "qemu_sha256": "sha256:runtime", "ram_storage": "tmpfs-private-file",
             "bundle_id": "bundle", "runtime_identity_id": "runtime"}
 
 
@@ -216,7 +216,7 @@ def test_trial_refuses_invalid_launch_evidence(tmp_path, monkeypatch, patch, rea
     monkeypatch.setattr(gate, "deploy", lambda *a, **kw: {"identity": checked})
     valid = {"exit_code": 0, "timed_out": False, "verdict": "PASS", "appended": 0,
              "guest_norm": ["expected"], "inputs": {"input": {"sha256": "sha256:input"}},
-             "bench": [{"elapsed_ns": 1}], "qemu_sha256": "sha256:runtime"}
+             "bench": [{"tag": "bench", "elapsed_ns": 1}], "qemu_sha256": "sha256:runtime"}
     monkeypatch.setattr(gate, "launch", lambda *a, **kw: {**valid, **patch})
     with pytest.raises(gate.RunDirError, match=reason):
         gate._trial("artifact", case, tmp_path / "run", qemu=None, timeout_s=3)
@@ -236,7 +236,7 @@ def test_trial_replays_candidate_with_its_published_helper_mode(tmp_path, monkey
     def launch(*args, extra_env, **kwargs):
         assert extra_env[gate.HELPER_SPEC_ENV] == ("on" if candidate_mode else "off")
         return {"exit_code": 0, "timed_out": False, "verdict": "PASS", "appended": 0,
-                "guest_norm": ["expected"], "inputs": {}, "bench": [{"elapsed_ns": 1}],
+                "guest_norm": ["expected"], "inputs": {}, "bench": [{"tag": "bench", "elapsed_ns": 1}],
                 "qemu_sha256": "sha256:runtime"}
 
     monkeypatch.setattr(gate, "launch", launch)
@@ -295,3 +295,34 @@ def test_different_hints_with_same_positive_count_need_distinguishable_effects(t
     result = gate.select_warm_cache(*args, **kwargs)
     assert result["reason"] == "restore_effect_not_distinguished" and result["selected"] == "warm"
     assert not (out / "samples.jsonl").read_text()
+
+
+def test_one_long_run_can_erase_frequent_small_wins(tmp_path, monkeypatch):
+    args, kwargs = _fixture(tmp_path)
+    count = 0
+
+    def trial(artifact, *unused, **options):
+        nonlocal count
+        if Path(artifact).name != "candidate":
+            return _trial_result(100)
+        count += 1
+        return _trial_result(201 if count == 13 else 99)
+
+    monkeypatch.setattr(gate, "_trial", trial)
+    result = gate.select_warm_cache(*args, **kwargs)
+    assert result["selected"] == "warm"
+    evidence = result["inputs"]["input-0"]
+    assert evidence["wins"] == 11 and evidence["p_value"] < 0.05
+    assert evidence["total_elapsed_ns"] == {"warm": 1200, "candidate": 1290}
+
+
+def test_different_benchmark_tags_do_not_select_a_cache(tmp_path, monkeypatch):
+    args, kwargs = _fixture(tmp_path)
+
+    def trial(artifact, *unused, **options):
+        candidate = Path(artifact).name == "candidate"
+        return _trial_result(20 if candidate else 100) | {"workload": "setup" if candidate else "mission"}
+
+    monkeypatch.setattr(gate, "_trial", trial)
+    result = gate.select_warm_cache(*args, **kwargs)
+    assert result["selected"] is None and result["reason"] == "compared_workloads_differ"

@@ -230,18 +230,19 @@ def _enc_value(v: Any, memo: _EncodingMemo | None) -> Any:
     raise TypeError(f"cannot digest value of type {type(v).__name__}")
 
 
-def _json_room(node, room: int) -> int:
-    """Remaining chunk capacity after a conservative estimate of canonical JSON size."""
-    if isinstance(node, list):
-        room -= len(node) + 2  # brackets and separators
-        for item in node:
-            if room < 0:
-                break
+def _json_room(items: list, room: int) -> int:
+    """Remaining chunk capacity after a conservative bound on a normalized array."""
+    room -= len(items) + 2  # brackets and separators
+    for item in items:
+        if room < 0:
+            break
+        if isinstance(item, list):
             room = _json_room(item, room)
-        return room
-    if isinstance(node, str):
-        return room - 2 - 6 * str.__len__(node)  # quotes and worst-case escapes
-    return room - 5  # the only other normalized leaves are booleans
+        elif isinstance(item, str):
+            room -= 2 + 6 * str.__len__(item)  # quotes and worst-case escapes
+        else:
+            room -= 5  # normalized scalar leaves other than strings are booleans
+    return room
 
 
 def _json_chunks(node, encoder):

@@ -76,7 +76,8 @@ def tune_warm_cache(
             "order": schedule, "seeds": seeds, "confirmation_seed": confirmation_seed,
             "training_pairs": training_pairs, "pairs": pairs, "alpha": alpha, "seed": seed,
             "training_inputs": train_inputs, "confirmation_inputs": confirm_inputs,
-            "rank": "largest minimum per-case median paired speedup above one; ties use argument order"}
+            "rank": ("require lower total time on every training case, then rank by minimum median "
+                     "paired speedup above one; ties use argument order")}
     write_json(output / "plan.json", plan)
     summaries = {}
     common_warm = None
@@ -103,6 +104,9 @@ def tune_warm_cache(
         if common_warm is not None and common_warm != observed_warm:
             raise ValueError("the ordinary warm reference changed between candidates")
         common_warm = observed_warm
+        if any(row["total_elapsed_ns"]["candidate"] >= row["total_elapsed_ns"]["warm"]
+               for row in result["inputs"].values()):
+            continue
         score = min(row["median_paired_speedup"] for row in result["inputs"].values())
         summaries[str(index)]["score"] = score
         if score > best_score or (best is not None and score == best_score and index < best):

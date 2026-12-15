@@ -622,3 +622,37 @@ With the counted O4 default enabled, the 96 focused tests passed. The full suite
 With surviving-call specialization, the 25 helper-pool tests passed, including a real remapped splice and refusals for a changed input, changed code, another linker pass owning the TB and a foreign relocation into the TB. The full suite reported **2,512 passes, 698 skips and the same 23 failing test IDs as the parent**.
 
 After the standalone native audit and verified-digest fixes, all ten focused tests passed. The full suite reported 2,532 passes, 698 skips and the same 23 failing test IDs as the parent.
+
+## Why the current ArduCopter O4 cache tracks raw replay
+
+On the same 51,119-TB generic capture, SCOPT recorded 387,949,851 helper calls during training. The host-inline receipt accounted for every profiled site. Comparing the native-stage and final caches found 1,404 changed literal-pool pointers used by 1,422 helper call sites across 1,214 TBs. Restoring those pointers reconstructed the native-stage bodies for every affected TB. Each of the 1,422 call offsets mapped back to its generic capture and training count.
+
+| Operation on the generic capture | Recorded calls during training | Share of all recorded helper calls |
+|---|---:|---:|
+| Indirect TB lookup helper | 221,973,729 | 57.22% |
+| Calls at the 18 sites SCOPT inlined | 559,680 | 0.14% |
+| Calls at the 1,422 sites SCOPT specialized | 30,527,408 | 7.87% |
+| Of those specializations, calls to the status-register write helper | 22,630,209 | 5.83% |
+
+The two general chaining passes reported `unsupported_guest` on this Cortex-M4 release. Their guard cannot check live M-profile floating-point state on entry to the next TB. SCOPT emitted zero direct links from those passes, so the ordinary lookup helper still handles those transfers. SCOPT specialized the helpers that the runtime catalog and the captured arguments supported. The largest specialization writes the four NZCV condition flags for a known mask. Its generated code still calls `arm_rebuild_hflags` to refresh QEMU's translation flags. Those call counts measure coverage during training. In an earlier checked VMRS loop, selecting the M-profile rebuild directly changed throughput by +0.65% [−0.75, +2.08]. An IRQ fixture showed why the live rebuild is needed when the cached flags are stale. [Counts by helper and outcome](2026-12-15-arducopter-helper-coverage.csv) · [Status-register component and IRQ tests](2026-12-03-arducopter-nzcv.md)
+
+Four fresh counterbalanced pairs completed all five waypoints, reached readiness before AUTO and landed. Both arms used the original QEMU executable, the same guest and a private RAM-backed flight log. Each replay used a fresh copy of its cache. The prior six-pair comparison used the same raw and optimized images. The two 50-second intervals below split the original fixed-work window at simulated second 90, with elapsed time interpolated from the simulator's own progress reports.
+
+| O4 throughput vs raw | Original six pairs | Fresh four pairs |
+|---|---:|---:|
+| Simulated seconds 40–90 | −0.35% [−2.19, +1.83] | −0.09% [−0.87, +0.70] |
+| Simulated seconds 90–140 | +0.19% [−1.91, +2.46] | +0.18% [−0.58, +0.98] |
+| Simulated seconds 40–140 | −0.07% [−1.94, +2.15] | +0.05% [−0.68, +0.79] |
+| AUTO to landing | +0.44% [−2.25, +3.36] | +0.01% [−1.15, +0.87] |
+
+The intervals resample complete paired log ratios within each campaign. All 20 flights recorded between 40,147 and 40,548 restore attempts across the full process. Neither half of this mission shows a reproducible throughput loss. These runs repeat one trained cache, and mission windows cannot resolve every individual callback.
+
+To measure the largest specialization directly, a diagnostic copy of O4 restored exactly 777 helper pointers serving the 785 status-register sites. Every other cache byte matched full O4, including all other helper specializations. Each of six more pairs replayed both caches in the same QEMU executable. All twelve flights landed with verified cache activity. Full O4 completed the fixed 100 simulated seconds faster in five of six pairs. Its estimated throughput advantage was **+0.61% [−0.01, +1.40]**. From AUTO to landing the difference was +0.80% [−0.57, +2.27]. Restoring the generic status-register helper produced no measured recovery on this mission, and the data also allow a negligible benefit from specialization. [Per-flight timings, restore counts and binary identities](2026-12-15-arducopter-fixed-windows.csv)
+
+## Preventing slow selections in SCOPT
+
+On the recorded production shift workload, the zero-fold O4 candidate finished first in 127 of 192 matched comparisons against the inline-RBIT-only cache. Its median paired speedup was 1.0067×. Adding every guest interval gave 48.247681014 seconds for the candidate and 48.131197594 seconds for the reference. The candidate took 0.24% more time to complete the same number of checks. Applying the former paired-win criterion to those samples passed. This retrospective check uses the published multi-arm timings. It establishes a disagreement between the two metrics on measured data. [Original shift measurements](2026-12-15-zero-input-helper-comparisons.csv)
+
+SCOPT now requires lower total guest time on every declared case in addition to the existing paired-win test. The tuner uses the same total-time screen before freezing a candidate. Deployment recomputes totals from the individual run evidence, including for older receipts. The selector also checks that the benchmark tag agrees across both arms, their warm-ups and any restore probes. A live 12-pair Compute comparison selected O4 after all 12 wins. It took 10.591 seconds summed across those runs, versus 12.139 seconds for the warm reference. The deployment command independently checked the new receipt and staged that exact cache. Replaying an earlier Compute receipt that lacked the totals field also passed the updated deployment check.
+
+SCOPT also spent CPU time walking the type-tagged representation of offline analysis facts to estimate the size of the next JSON chunk. It made a Python function call for each scalar leaf. On 384 TBs sampled from the 51,119-TB flight capture, processing scalar leaves in the enclosing array loop reduced digest CPU time by 4.0% across 20 paired comparisons. The sample contained 37,972 decoded host operations. Every digest matched. The same change reduced digest CPU on a repeated helper graph by 6.6%. Rebuilding Compute with the public O4 command reproduced the native-stage and final cache SHA-256 values. These measurements cover hashing during compilation. [Paired CPU times and digests](2026-12-15-scopt-fact-hashing.csv)
