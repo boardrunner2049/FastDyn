@@ -11,15 +11,15 @@ esac
 cd "$root"
 git submodule update --init --depth 1 third_party/common/qemu
 qemu=$root/third_party/common/qemu
-mkdir -p "$qemu/build"
-(cd "$qemu/build" && ../configure --target-list=arm-softmmu --enable-plugins --disable-docs &&
+mkdir -p "$qemu/build-sc"
+(cd "$qemu/build-sc" && ../configure --target-list=arm-softmmu --enable-plugins --disable-docs --enable-supercache &&
     ninja -j"${BUILD_JOBS:-3}" qemu-system-arm)
-executable=$qemu/build/qemu-system-arm
+executable=$qemu/build-sc/qemu-system-arm
 if [[ -n $catalog ]]; then
-    bundle=$qemu/build/scopt-helper-catalog.o
+    bundle=$qemu/build-sc/scopt-helper-catalog.o
     PYTHONPATH="$root/tools/scopt${PYTHONPATH:+:$PYTHONPATH}" python3 -m scopt.helper_spec.link_catalog \
-        --manifest "$catalog" --qemu-source "$qemu" --output "$bundle" --link-build "$qemu/build"
-    executable=$qemu/build/scopt/qemu-system-arm
+        --manifest "$catalog" --qemu-source "$qemu" --output "$bundle" --link-build "$qemu/build-sc"
+    executable=$qemu/build-sc/scopt/qemu-system-arm
 fi
 mkdir -p build
 meson setup build -Ddevice_models=true -Dqemu_path="$qemu"

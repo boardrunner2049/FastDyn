@@ -2,7 +2,7 @@
 #define CORE_H
 
 #include <qemu/qemu-plugin.h>
-#include <qemu/fastdyn-fragments.h>
+#include <fastdyn/fastdyn-fragments.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "common.h"

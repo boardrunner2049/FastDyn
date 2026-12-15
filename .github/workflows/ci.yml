@@ -33,10 +33,16 @@ jobs:
           source ./setup.sh --build-qemu \
             --qemu-targets arm-softmmu,aarch64-softmmu,x86_64-softmmu,riscv32-softmmu,riscv64-softmmu
 
+      - name: Verify the default QEMU builds exclude SuperCache
+        run: python3 tests/integration/check_plain_qemu.py third_party/common/qemu/build/qemu-system-{arm,aarch64,x86_64,riscv32,riscv64}
+
       - name: Unit tests
         run: |
           source fastdyn-env/bin/activate
           python -m pytest -q tests/unit src/fastdyn/binary/tests/test_mmiofinder.py
+
+      - name: Install offline hook compiler
+        run: fastdyn-env/bin/pip install ./tools/hostsym './tools/scopt[hooks]'
 
       - name: Automatic MMIO baseline and optimized regressions
         env:
@@ -64,11 +70,6 @@ jobs:
           grep -q '^Reg 0:0x00000003$' minimal.out
           grep -q '^\[BENCH\]\[minimal\] elapsed_ns=' minimal.out
 
-      - name: Guest instruction fragment architecture matrix
-        env:
-          FASTDYN_QEMU_BUILD: ${{ github.workspace }}/third_party/common/qemu/build
-        run: tests/integration/run_guest_code_fragments_smoke.sh
-
       - name: FastDyn public fragment API smoke
         env:
           FASTDYN_QEMU_ROOT: ${{ github.workspace }}/third_party/common/qemu
@@ -76,7 +77,7 @@ jobs:
           FASTDYN_PLUGIN_LIB: ${{ github.workspace }}/build/libfastdyn.so
         run: tests/integration/run_fastdyn_guest_code_fragment_smoke.sh
 
-      - name: FastDyn constant-PC chaining smoke
+      - name: FastDyn constant-PC register writes
         env:
           FASTDYN_QEMU_BIN: ${{ github.workspace }}/third_party/common/qemu/build/qemu-system-arm
           FASTDYN_PLUGIN_LIB: ${{ github.workspace }}/build/libfastdyn.so

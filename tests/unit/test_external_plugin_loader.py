@@ -14,8 +14,8 @@ QEMU_INCLUDE = REPO / "third_party" / "common" / "qemu" / "include"
 
 pytestmark = pytest.mark.skipif(
     shutil.which("gcc") is None or shutil.which("pkg-config") is None
-    or not (QEMU_INCLUDE / "qemu" / "fastdyn-fragments.h").is_file(),
-    reason="needs gcc, pkg-config and the patched QEMU fragment ABI",
+    or not (QEMU_INCLUDE / "qemu" / "qemu-plugin.h").is_file(),
+    reason="needs gcc, pkg-config and the QEMU plugin headers",
 )
 
 # Stand-ins for what runtime_sdk.c uses from FastDyn's core and from QEMU,
@@ -44,7 +44,7 @@ int core_register_virtual_rule(void) { return 0; }
 int core_register_register_update(void) { return 0; }
 int core_register_instruction_fragment(void) { return 1; }
 int core_register_gated_modifier(void) { return 0; }
-int qemu_plugin_register_fastdyn_mmio_replacement(void) { return 1; }
+int scopt_bind_mmio(void) { return 1; }
 uint32_t qemu_get_register(int r) { (void)r; return 0; }
 void qemu_set_register(void) {}
 void *qemu_plugin_get_registers(void) { return NULL; }

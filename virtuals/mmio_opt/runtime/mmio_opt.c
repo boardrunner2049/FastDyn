@@ -157,7 +157,7 @@ static int bind_replacements(const VirtualContext *ctx)
             .fallback_count = &site->fallback_count,
         };
         if (!virtual_register_mmio_replacement(ctx, &replacement, &site->hook_id)) {
-            site->reason = "QEMU rejected replacement";
+            site->reason = "no matching SCOPT hook or invalid binding";
             continue;
         }
         site->installed = true;

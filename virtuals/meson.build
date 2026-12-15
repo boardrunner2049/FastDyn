@@ -1,5 +1,5 @@
 
-srcs += files('runtime_sdk.c')
+srcs += files('runtime_sdk.c', 'scopt_hooks.c')
 
 subdir('introspection')
 subdir('function_counter')

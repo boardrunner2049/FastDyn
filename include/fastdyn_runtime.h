@@ -15,8 +15,8 @@
 #include <stdint.h>
 
 #include <qemu/qemu-plugin.h>
-#include <qemu/fastdyn-fragments.h> /* required FastDyn/QEMU fragment ABI */
-#include <qemu/fastdyn-mmio.h> /* guarded MMIO replacement ABI */
+#include <fastdyn/fastdyn-fragments.h> /* FastDyn fragment ABI */
+#include <fastdyn/fastdyn-mmio.h> /* guarded MMIO replacement ABI */
 
 /* A virtual-instruction callback (also declared in FastDyn's common.h). */
 #ifndef FASTDYN_CB_FUNC_T_DEFINED

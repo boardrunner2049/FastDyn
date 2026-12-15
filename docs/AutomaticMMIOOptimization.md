@@ -2,7 +2,7 @@
 
 FastDyn can derive pure device reads from ordinary elder model source, find
 their call sites in stripped Cortex-M Thumb firmware, bind them to initialized
-model instances, and replace the matching QEMU load. No PC list, modifier row,
+model instances, and select a compiled model read when the firmware reaches the matching device. No PC list, modifier row,
 or second register description is required.
 
 The feature is an ordinary run-wide plugin. Its discovered `RunDefinition`
@@ -15,12 +15,13 @@ plugin arguments or feature branch to the target frontend.
 
 ## Build and run
 
-From a clean checkout, build the ordered QEMU patch series and FastDyn:
+From a clean checkout, build the pinned QEMU and FastDyn:
 
 ```bash
 sudo apt-get install clang-18 llvm-18 binutils-arm-none-eabi
 git submodule update --init --depth 1 third_party/common/qemu
 source ./setup.sh --build-qemu
+python -m pip install ./tools/hostsym ./tools/scopt
 
 fastdyn build-model --mmio-opt path/to/uart.c -o build/models
 ```
@@ -33,6 +34,14 @@ elder scroll and enable firmware discovery:
 ```toml
 [CPU.cpu0.plugins.mmio_opt]
 enabled = true
+```
+
+Build a catalog once for the registered expressions and supply it to runs that should use native model reads. Use an absolute, new request-file path for the collection run.
+
+```sh
+SCOPT_HOOK_REQUESTS="$PWD/requests.jsonl" fastdyn run -c config.toml -o work-collect
+scopt compile-hooks requests.jsonl --output hooks.so
+SCOPT_HOOK_LIBRARY="$PWD/hooks.so" fastdyn run -c config.toml -o work-native
 ```
 
 Analysis and optimized-model library builds both use `-fPIC -O1` before user
@@ -106,7 +115,7 @@ Expressions retain 8/16/32-bit unsigned wraparound and masks for zero-extension
 and truncation. Sign extension, wider arithmetic, dynamic shifts, shifts at or
 above the operand width, and other unrepresentable forms decline. Narrow
 overflow is masked before it can become a guest word result. Constants and
-32-bit computations are evaluated by the existing 32-bit expression runtime.
+32-bit computations are compiled by SCOPT using unsigned 32-bit arithmetic.
 
 The firmware pass follows vector and ELF entry points plus direct control flow.
 It propagates partial constants through literal pools, `movw`/`movt`, register
@@ -117,47 +126,6 @@ filtering and installation policy, so other preprocessors can reuse the same
 known-effective-address facts. The first execution mode is Cortex-M Thumb,
 little-endian scalar `LDR`, `LDRB`, and `LDRH`.
 
-After `dev_init`, FastDyn resolves each operation against the actual elder
-instance and its existing `opaque` allocation. QEMU emits a live effective
-address guard at the original load. A match evaluates the operation directly
-from that live allocation; a different address, declined operation, or enabled
-MPU executes the original protected load. Decoder control still owns
-predication, writeback, destination placement, PC advance, and instruction
-accounting. The immutable registration survives TB invalidation and
-retranslation without recapturing state.
+After device initialization FastDyn binds each compiled expression to the actual elder instance. QEMU executes the ordinary guest load, including address translation, MPU checks, predication and alignment checks. On entry to the device callback FastDyn matches the PC, address, transfer width and state pointer. A match calls the compiled function on the live state. An unmatched access calls the model's original read method.
 
-Unaligned predicted addresses decline at installation. The decoder also
-declines finalized MemOps requiring alignment checks, and generated guards
-route any unaligned effective address through the original load with its
-original flags. `CCR.UNALIGN_TRP` therefore retains its UsageFault/HardFault
-behavior, including with the MPU disabled. Installation reports describe
-registrations; decoder restrictions can keep a registered site entirely slow.
-Fast and fallback counters count completed loads, excluding architectural
-faults and QEMU's internal retry attempts.
-
-MMIO observers active during binding decline every replacement. A live flag
-also protects already generated code against later observer registration:
-those reads immediately use ordinary dispatch. Observer registration and model
-execution follow the serialized vCPU lifecycle; concurrent host-thread
-registration is outside this milestone.
-
-Automatic substitution is disabled for multi-CPU runs and for tracing,
-replay, coverage, fuzzing, exact-budget, and related modes whose semantics
-require the original path.
-
-## Reproduced result
-
-On the pinned QEMU checkout, the Echo workload installs 10 of 12 discovered
-sites and completes 1,000,010 fast reads with two guard/MPU fallbacks. The
-corrected counter is incremented after the original load, so retried MMIO
-instructions no longer inflate fallback counts.
-
-The no-observer timing comparison removes both dispatch and ordinary per-read
-`io.log` writes. It is a combined-work measurement, not an isolated dispatch
-speedup. Ordinary logging is enabled in both configurations; substituted
-reads omit log entries. The two observer comparisons use equivalent observation
-policies and keep all accesses on the ordinary path. Each measurement reports
-its logging and observer settings. CI gates functional outcomes and counters,
-with no machine-dependent timing threshold. Fresh measurements and outcomes
-are retained in `summary.json` and the CI artifact; the checked-in reference is
-`tests/integration/mmio_opt/reference-results.json`.
+Observer registration disables specialization wherever ordinary model behavior is required. Both paths preserve the normal I/O log. The six-case integration test records native reads, fallbacks, observer counts and timing in `summary.json`; a fault before device dispatch reaches neither callback. Historical frontend-bypass timings used a different logging policy.

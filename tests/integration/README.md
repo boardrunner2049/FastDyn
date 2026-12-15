@@ -7,26 +7,16 @@ vehicle path. Run them from the FastDyn repository root after setup:
 source ./setup.sh --build-qemu --with-rumoca
 ```
 
-## Guest instruction fragment matrix
+## Offline guest fragments
 
-Build the five required QEMU targets, then run the architecture matrix:
+Install SCOPT's hook compiler and run the public ARM fragment integration check.
 
 ```bash
-source ./setup.sh --build-qemu \
-  --qemu-targets arm-softmmu,aarch64-softmmu,x86_64-softmmu,riscv32-softmmu,riscv64-softmmu
-FASTDYN_QEMU_BUILD="$PWD/third_party/common/qemu/build" \
-  tests/integration/run_guest_code_fragments_smoke.sh
+fastdyn-env/bin/pip install ./tools/hostsym './tools/scopt[hooks]'
+tests/integration/run_fastdyn_guest_code_fragment_smoke.sh
 ```
 
-The runner assembles self-contained Cortex-A A32 and Thumb, Cortex-M Thumb,
-A64, x86-16/32/64, RV32, and RV64 fixtures. Every mode executes 100 accepted
-arithmetic fragment instructions and verifies that the unchanged original
-instruction consumes the resulting value and fragment-produced flags or integer
-predicates. It also checks Thumb IT-state rejection, RISC-V compressed-extension
-gating, x86 lazy-flag exception restoration and page-boundary decode rollback,
-registration order, TB invalidation/retranslation, original plugin accounting,
-copied ownership, malformed input, both independent limits, the combined-site
-limit, and initialization-only registry sealing.
+The smoke compiles a Thumb fragment with SCOPT and runs it on ordinary QEMU. It checks the firmware result, observer ordering, conflicting callbacks and rejection of unsupported profiles.
 
 ## MMIO saved-PC benchmark
 
@@ -45,24 +35,9 @@ the whole-QEMU execution median, spread, throughput, and speedup. It does not
 enforce a speedup threshold. See `docs/mmio_saved_pc_benchmark.md` for the
 recorded result and PC contract.
 
-## Constant-PC chaining
+## Constant-PC register writes
 
-Run the A32 and Thumb fixed-PC modifier correctness, legacy-equivalence,
-generated-operation, cleanup-marker, and live-link checks with:
-
-```bash
-tests/integration/run_fastdyn_constant_pc.sh
-```
-
-The bounded five-pair benchmark is separate from CI and has no flaky timing
-threshold:
-
-```bash
-fastdyn-env/bin/python tests/integration/constant_pc/benchmark.py
-```
-
-See `tests/integration/constant_pc/README.md` for prerequisites and overrides,
-and `docs/constant_pc_benchmark.md` for the recorded result.
+`tests/integration/run_fastdyn_constant_pc.sh` verifies ARM register redirects, including execution through a virtual alias and inside a Thumb IT block.
 
 The saved-value and registration probe uses the allocating register read only
 inside the test callback. It compares that value with `saved_pc` for Cortex-M,

@@ -185,7 +185,7 @@ def main() -> None:
     cli.add_argument("--levels", type=int, default=2,
                      help="number of frames, including benchmark_start and the clock worker (default 2)")
     cli.add_argument("--qemu", type=Path,
-                     default=ROOT / "third_party/common/qemu/build/qemu-system-arm",
+                     default=ROOT / "third_party/common/qemu/build-sc/qemu-system-arm",
                      help="the existing source-locked QEMU executable")
     args = cli.parse_args()
     if args.levels < 2:

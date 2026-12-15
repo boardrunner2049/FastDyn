@@ -72,20 +72,18 @@ The maintainer's binaries, for reference (their data ships with scopt):
 
 Your own build has a different sha256 even from the same sources; see "Binding" below.
 
-### The icount patch
-
-The FastDyn tree keeps `patches/qemu-fastdyn-plugin-icount.patch` for QEMU checkouts
-that do not have it. On this branch it is already commit `00c19f7ee0`. `setup.sh`
-detects that with `git apply --reverse --check` and skips it. Applying it by hand
-(`git apply`) fails on this branch; that failure is expected.
-
 ## Build options
 
+The default configuration builds ordinary QEMU. FastDyn setup uses this configuration in `third_party/common/qemu/build`. Cache capture, profiling and replay require a second executable. Build it from the repository root with `tools/trebuchet/runner/build-runtime.sh`, or configure it directly.
+
 ```sh
-cd third_party/common/qemu && mkdir -p build && cd build
-../configure --target-list=arm-softmmu --enable-plugins
-make -j"$(nproc)" qemu-system-arm
+cd third_party/common/qemu
+mkdir -p build-sc && cd build-sc
+../configure --target-list=arm-softmmu --enable-plugins --enable-supercache --disable-docs
+ninja qemu-system-arm
 ```
+
+The setup script builds the pinned source tree as supplied. FastDyn keeps its board and plugin interfaces in QEMU. SCOPT handles helper specialization, TB-to-TB optimization and WHOPR offline. FirmBOLT owns firmware inlining.
 
 - **Debug information is required.** `scopt envlayout produce` reads the layout of
   `CPUArchState` and `CPUState` from DWARF with `gdb -nx -batch 'ptype/o …'`, and the
@@ -139,7 +137,7 @@ the EnvLayout, rebind the helper effect table, and update the applicable capabil
 ### Regenerate the EnvLayout
 
 ```sh
-Q=third_party/common/qemu/build/qemu-system-arm
+Q=third_party/common/qemu/build-sc/qemu-system-arm
 QSHA=$(sha256sum $Q | cut -d' ' -f1)
 scopt envlayout produce --exe $Q --out "$SCOPT_ENVLAYOUT_PATH/$QSHA.json"
 scopt envlayout show --exe-sha256 sha256:$QSHA

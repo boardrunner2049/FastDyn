@@ -70,7 +70,7 @@ def _first_existing(*paths: str) -> str:
 #: another build: the classification is only meaningful with the binaries that
 #: wrote it.
 DEFAULT_QEMU = _first_existing(
-    B0_QEMU, os.fspath(fastdyn_src() / "third_party/common/qemu/build/qemu-system-arm"))
+    B0_QEMU, os.fspath(fastdyn_src() / "third_party/common/qemu/build-sc/qemu-system-arm"))
 DEFAULT_PLUGIN = _first_existing(B0_PLUGIN, os.fspath(fastdyn_src() / "build/libfastdyn.so"))
 DEFAULT_FIRMWARE = _first_existing(
     B0_FIRMWARE, os.fspath(fastdyn_src() / "tests/sample_binaries/RTOS/RTOSDemo.axf"))

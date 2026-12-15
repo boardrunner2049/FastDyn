@@ -12,6 +12,7 @@ build-*
 out
 virtuals/fuzzer/fastdyn_fuzz_lib/target
 third_party/common/qemu/build
+third_party/common/qemu/build-sc
 third_party/common/libhw/out
 third_party/courbet_deps/ardupilot_gazebo/build
 virtuals/physics/flight_controllers/courbet/gazebo/build

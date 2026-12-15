@@ -62,6 +62,16 @@ def test_build_record_is_used_when_nothing_is_configured(tmp_path):
     assert source.startswith("build record")
 
 
+def test_cache_request_selects_separate_build(tmp_path):
+    root = tmp_path / "qemu"
+    plugin = _plugin_with_record(tmp_path, root)
+    plain = _executable(root / "build" / "qemu-system-arm")
+    cached = _executable(root / "build-sc" / "qemu-system-arm")
+
+    assert resolve_qemu_binary("", "arm", plugin)[0] == str(plain)
+    assert resolve_qemu_binary("", "arm", plugin, supercache=True)[0] == str(cached)
+
+
 def test_architecture_selects_the_qemu_target(tmp_path):
     plugin = _plugin_with_record(tmp_path, tmp_path / "qemu")
     _executable(tmp_path / "qemu" / "build" / "qemu-system-arm")

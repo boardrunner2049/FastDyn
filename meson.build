@@ -250,6 +250,7 @@ install_headers(
   'include/fastdyn_runtime.h',
   subdir: 'fastdyn'
 )
+install_headers('include/fastdyn/fastdyn-fragments.h', 'include/fastdyn/fastdyn-mmio.h', subdir: 'fastdyn')
 install_subdir('include/fastdyn/arch', install_dir: join_paths(get_option('includedir'), 'fastdyn'))
 install_headers(
   join_paths(QEMU_DIR, 'include', 'qemu', 'qemu-plugin.h'),

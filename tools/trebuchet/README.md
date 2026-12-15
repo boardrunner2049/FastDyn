@@ -225,7 +225,7 @@ the combined `sfb+b3` candidate existed: pipeline 1.131×) and
 ## Requirements
 
 - This checkout built as `tools/scopt/docs/getting-started.md` §1 to §4 describes: the
-  pinned QEMU (`third_party/common/qemu/build/qemu-system-arm`), `build/libfastdyn.so`,
+  pinned QEMU (`third_party/common/qemu/build-sc/qemu-system-arm`), `build/libfastdyn.so`,
   `fastdyn-env/`, and scopt installed in a Python 3.12 environment whose `scopt` command
   is on `PATH`.
 - The pinned FirmBOLT frontend, its FirmInspector dependency, and the matching

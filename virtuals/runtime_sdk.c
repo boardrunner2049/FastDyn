@@ -1,5 +1,6 @@
 /* Generic runtime-plugin dispatcher and public SDK implementation. */
 #include <fastdyn_runtime.h>
+#include <fastdyn/scopt_hooks.h>
 #include <dlfcn.h>
 #include <stdlib.h>
 
@@ -299,8 +300,7 @@ bool virtual_register_mmio_replacement(
     if (!replacement) return false;
     guarded = *replacement;
     guarded.disabled = &virtual_mmio_observer_count;
-    bool ok = qemu_plugin_register_fastdyn_mmio_replacement(&guarded,
-                                                             out_hook_id);
+    bool ok = scopt_bind_mmio(&guarded, out_hook_id);
     if (!ok) {
         virtual_log(ctx, VIRTUAL_LOG_ERROR,
                     "guarded MMIO replacement registration failed at 0x%llx",

@@ -9,11 +9,11 @@ builds elsewhere, SUNDIALS, Gazebo, Rumoca).
 
 FastDyn builds against dependencies pinned as submodules:
 
-- `third_party/common/qemu`: the patched QEMU fork that hosts the FastDyn
-  plugin. The pinned `scopt` revision includes the SuperCache capture, profile
-  and loader, together with FastDyn's icount, instruction-fragment, MMIO,
-  constant-PC and translation-overhead patches. See
-  [QEMU for scopt](../tools/scopt/docs/qemu.md).
+- `third_party/common/qemu` hosts the FastDyn plugin and Cortex-M board. The
+  default build omits SuperCache. Run `tools/trebuchet/runner/build-runtime.sh`
+  to build a second ARM executable with capture, profiling and replay in
+  `third_party/common/qemu/build-sc/`. SCOPT optimizes captured code offline.
+  See [QEMU for SCOPT](../tools/scopt/docs/qemu.md).
 - `third_party/common/libhw`: the hardware-probe library (ST-Link / OpenOCD /
   J-Link), needed only to talk to a board (passthrough, twintrace recording)
 - `third_party/common/libvio` (optional): the library device models use for

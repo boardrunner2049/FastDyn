@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+hooks = ["pypcode>=3.3,<4"]
 zstd = ["zstandard"]
 
 [project.scripts]

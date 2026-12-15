@@ -7,11 +7,13 @@ import subprocess
 import tempfile
 
 from scopt.formats.bundle_v1 import runtime_identity
-from scopt.formats.sc_records import read_sc, write_sc
+from scopt.canon import sha256_id
+from scopt.formats.sc_records import read_sc
 from scopt.helper_spec import captured_helper_spec
-from scopt.helper_spec.offline import prepare_offline_helpers, specialize_helper_calls
+from scopt.helper_spec.offline import prepare_offline_helpers
 from scopt.importer.import_cache import import_snapshot, open_compiler_snapshot
-from scopt.link import LinkResultV2, UnitLink
+from scopt.link import B3Plan
+from scopt.validate import package_b3
 
 
 def exercise(qemu, work):
@@ -39,16 +41,17 @@ def exercise(qemu, work):
     snap = open_compiler_snapshot(imported.store_dir)
     assert not captured_helper_spec(snap.run_info)
     assert all(not (h.symbol or "").startswith("scopt_spec_") for u in snap.units() for h in u.bindings.helpers)
-    link = LinkResultV2(ok=True, header=snap.header, units=tuple(
-        UnitLink(u.uid, u.slot, u.tb_offset, u.tb_offset, u.record, u.code + u.search) for u in snap.units()))
-    stats = specialize_helper_calls(link, prepare_offline_helpers(snap, qemu))
-    assert stats["wrappers"].get("helper_shl_cc", 0) > 0, stats
-    candidate = work / "optimized.sc"
-    write_sc(candidate, snap.header, [(u.record, u.body) for u in link.units])
+    result = package_b3(snap, B3Plan(), work / "package",
+                        candidate_id=sha256_id(b"offline-shift-fixture"), runtime=runtime,
+                        offline_helpers=prepare_offline_helpers(snap, qemu))
+    assert result.status == "published", result.reason
+    stats = result.specialize_helper_calls
+    assert stats["n_edits"] > 0 and stats["stats"]["wrappers"]["helper_shl_cc"] > 0, stats
+    candidate = Path(result.artifact_dir) / "cache.sc"
     restore = work / "restore.json"
     run(candidate, {"QEMU_SC_RESTORE_STATS": str(restore)})
     restored = json.loads(restore.read_bytes())
-    assert restored["records_validated"] == len(link.units), restored
+    assert restored["records_validated"] == len(snap.units()), restored
     symbol = "scopt_spec_helper_shl_cc_a1_i32_1"
     script = work / "hits.gdb"
     script.write_text(f"set pagination off\nset $hits=0\nbreak *{symbol}\n"

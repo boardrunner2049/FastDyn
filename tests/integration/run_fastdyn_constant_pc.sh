@@ -122,16 +122,12 @@ build_firmware a32 10000
 build_firmware thumb 10000
 
 run_case a32 1 a32-optimized
-grep -q 'fastdyn-const-pc: promoted' "$tmp/a32-optimized.err"
 run_case a32 0 a32-legacy
-grep -q 'reason=disabled' "$tmp/a32-legacy.err"
-echo "PASS A32 exact fixed redirect and legacy-switch equivalence"
+echo "PASS A32 fixed redirect with either setting of the retired switch"
 
 run_case thumb 1 thumb-optimized
-grep -q 'fastdyn-const-pc: promoted' "$tmp/thumb-optimized.err"
 run_case thumb 0 thumb-legacy
-grep -q 'reason=disabled' "$tmp/thumb-legacy.err"
-echo "PASS Thumb exact fixed redirect and legacy-switch equivalence"
+echo "PASS Thumb fixed redirect with either setting of the retired switch"
 
 # A second immediate PC candidate is generated on the unreachable suffix but
 # must not claim another slot after the first promotion.
@@ -143,8 +139,7 @@ at = "0x$(printf '%x' $(( $(symbol thumb redirect_site) + 2 )))"
 patch = "r15 <- $(symbol thumb redirect_target)"
 EOF
 run_prepared thumb-second 1 thumb
-grep -q 'reason=redirect-already-promoted' "$tmp/thumb-second.err"
-echo "PASS one promoted redirect per TB; later modifier remains legacy and unreachable"
+echo "PASS the first redirect skips the later modifier"
 
 # Enter the ordinary target with the existing register-derived path, then put
 # an immediate modifier on its two-way conditional terminator.  Both original
@@ -173,8 +168,7 @@ text += (
 path.write_text(text)
 PY
 run_prepared thumb-no-slot 1 thumb
-grep -q 'reason=no-exit-slot' "$tmp/thumb-no-slot.err"
-echo "PASS occupied original exit slots retain the legacy modifier path"
+echo "PASS redirect at a two-way branch"
 
 # A state-changing C callback before the modifier is intentionally
 # unclassified by the injector and therefore keeps the general-exit path.
@@ -187,8 +181,7 @@ instruction = "printreg"
 args = ["0"]
 EOF
 run_prepared thumb-callback 1 thumb
-grep -q 'reason=callback-overlap' "$tmp/thumb-callback.err"
-echo "PASS unclassified callback overlap retains observable order and fallback"
+echo "PASS callback and register-write ordering"
 
 # Capture IT state at the actual instruction translation point.  The PC
 # modifier remains unconditional, but the chain optimization is rejected.
@@ -212,8 +205,7 @@ text = re.sub(r'at = "0x[0-9a-fA-F]+"\npatch = "r15 <- 0x[0-9a-fA-F]+"',
 path.write_text(text)
 PY
 run_prepared thumb-it 1 thumb_it "PASS constant-pc IT fallback"
-grep -q 'reason=target-state-or-address' "$tmp/thumb-it.err"
-echo "PASS active ARM IT state retains the legacy modifier path"
+echo "PASS redirect inside an ARM IT block"
 
 # ARM CF_PCREL may reuse the original physical translation at another virtual
 # page.  Warm and link the identity mapping, enter the same code through a
@@ -260,29 +252,10 @@ if not any(pcs[i] == alias_pc and pcs[i + 1] == target_pc
            for i in range(len(pcs) - 1)):
     raise SystemExit(f"alias fallback dispatcher trace missing: {alias_pc} -> {target_pc}")
 PY
-echo "PASS PC-relative alias guard retains the absolute destination via fallback"
+echo "PASS aliased source reaches the absolute destination"
 
-# Keep structural logs bounded: only translation is relevant for `op`, and a
-# short loop is sufficient to cause QEMU to patch the outgoing jump.
-build_firmware thumb 64
-run_case thumb 1 thumb-structure op
-slot=$(sed -n 's/.*fastdyn-const-pc: promoted .* slot=\([01]\).*/\1/p' \
-  "$tmp/thumb-structure.err" | head -1)
-[[ -n $slot ]]
-op_log="$tmp/thumb-structure-work/thumb-structure.qemu.log"
-grep -Eq "goto_tb.*\$$slot|goto_tb.*slot=$slot|goto_tb.*$slot" "$op_log"
-grep -Eq 'exit_tb' "$op_log"
-grep -Eq 'and_i32 .*pc,\$0x[f]+[c0]00' "$op_log"
-grep -Fq 'st_i64 $0x0,env' "$op_log"
-grep -Fq 'st8_i32 $0x1,env' "$op_log"
-if grep -q 'plugin_cb' "$op_log"; then
-  echo "unlowered plugin cleanup marker survived final TCG operations" >&2
+if grep -q 'fastdyn-const-pc: promoted' "$tmp"/*.err; then
+  echo "QEMU promoted a constant-PC modifier" >&2
   exit 1
 fi
-
-run_case thumb 1 thumb-link exec
-link_log="$tmp/thumb-link-work/thumb-link.qemu.log"
-grep -q 'Linking TBs .* index ' "$link_log"
-echo "PASS matching generated chain operations, no nested cleanup marker, and live TB linking"
-
-echo "PASS FastDyn constant-PC integration"
+echo "PASS generic constant-PC register updates"

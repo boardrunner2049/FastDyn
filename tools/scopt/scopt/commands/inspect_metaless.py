@@ -40,7 +40,7 @@ def _int(s: str | None) -> int | None:
 @click.argument("sc_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--qemu", default=None, type=click.Path(exists=True, dir_okay=False),
               help="QEMU binary for helper symbols (default: the maintainer's B0 build, "
-                   "else the checkout's third_party/common/qemu/build/qemu-system-arm).")
+                   "else the checkout's third_party/common/qemu/build-sc/qemu-system-arm).")
 @click.option("--qemu-base", default="0x555555554000", show_default=True,
               help="QEMU PIE load bias (setarch -R).")
 @click.option("--plugin", default=None, type=click.Path(exists=True, dir_okay=False),

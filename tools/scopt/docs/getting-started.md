@@ -17,7 +17,7 @@ Paths below are relative to the root of the FastDyn checkout unless they start w
 The steps in short (each is explained below; none may be skipped):
 
 1. install the Ubuntu packages (§1);
-2. `git clone -b scopt https://github.com/boardrunner2049/FastDyn.git` and
+2. `git clone -b treb-wip https://github.com/boardrunner2049/FastDyn.git` and
    `git submodule update --init third_party/common/qemu` (§2);
 3. build QEMU and the FastDyn plugin with `setup.sh` (§3);
 4. create a Python 3.12 venv and `pip install -e tools/hostsym -e 'tools/scopt[test]'` (`[test]` brings
@@ -63,7 +63,7 @@ sudo apt-get install -y \
 ## 2. Clone FastDyn and the QEMU submodule
 
 ```sh
-git clone -b scopt https://github.com/boardrunner2049/FastDyn.git
+git clone -b treb-wip https://github.com/boardrunner2049/FastDyn.git
 cd FastDyn
 git submodule update --init third_party/common/qemu
 git -C third_party/common/qemu log --oneline -1   # aacca05f69 on this revision
@@ -73,68 +73,16 @@ If your checkout has no `tools/scopt/docs/getting-started.md`, or `scopt helper-
 --help` (after §4) lists no `rebind` command, you cloned an older state of the `scopt`
 branch than this page describes; fetch it again.
 
-The submodule is pinned to the `scopt` branch of `boardrunner2049/qemu`: the FastDyn
-SuperCache base with capture, profiling, the canonical v7 loader, restore support and the FastDyn
-runtime optimizations from `main`. `docs/qemu.md` describes the component revisions.
+The QEMU submodule pins the corresponding FastDyn `treb-wip` runtime.
 
 ## 3. Build QEMU and the FastDyn plugin
 
-### With setup.sh
-
 ```sh
 source ./setup.sh --build-qemu --qemu-root third_party/common/qemu
+tools/trebuchet/runner/build-runtime.sh
 ```
 
-This creates `fastdyn-env/` (the `fastdyn` command), configures QEMU with
-`../configure --target-list=arm-softmmu --enable-plugins`, builds
-`third_party/common/qemu/build/qemu-system-arm`, and builds `build/libfastdyn.so`.
-It took about 3 minutes on 16 cores, on a host where ccache and the pip cache were
-already warm; on a new machine the build and the Python installs take longer.
-
-Naming `--qemu-root` is optional on a fresh checkout. It matters when an already built
-`../qemu` sits next to the checkout: without it, setup.sh prefers that older build, and
-it has neither the capture/profile hooks nor the canonical v7 loader.
-
-setup.sh is FastDyn's general setup, so it does more than scopt needs:
-
-- it installs all of FastDyn's Python requirements into `fastdyn-env/` (vtk, opencv,
-  matplotlib, MAVProxy, ...), including the meson QEMU needs;
-- it initializes the FastDyn submodules `third_party/common/cmsis-svd-data`,
-  `third_party/courbet_deps/SITL_Models` and `third_party/courbet_deps/mavlink_headers`.
-  They dominate the disk use: SITL_Models is about 750 MB of the download, and
-  cmsis-svd-data downloads only about 34 MB but checks out to about 5.8 GB. A checkout
-  after setup.sh was about 11 GB in total. scopt uses none of these submodules.
-  `--skip-submodules` does **not** save that space together with `--build-qemu`: it
-  only skips setup.sh's own submodule step, and the plugin build that `--build-qemu`
-  runs (the `fetch` target of the `Makefile`) initializes the same three submodules
-  anyway. The checkout was 11 GB with the flag as well. The by-hand build below
-  initializes only cmsis-svd-data (`make DEV=true` builds no flight-controller support);
-- it clones the OptiFuzz dependency (banquo) into `../banquo`, **outside the
-  checkout**; add `--skip-optifuzz` to leave it out;
-- it creates `third_party/common/qemu/ws/` with Courbet RAM backing files (one of
-  512 MiB); add `--skip-qemu-workspace` to leave them out. scopt does not use them:
-  every scopt run gets its own RAM files;
-- it builds with `make -j$(nproc)` and has no option for the job count. `nproc`
-  follows the CPU affinity, so
-  `taskset -c 0-7 bash -c 'source ./setup.sh --build-qemu --qemu-root third_party/common/qemu'`
-  limits it to 8 jobs.
-
-The build log prints a few messages that are harmless for scopt; the build goes on:
-
-- `ninja: error: Could not initialize jobserver`;
-- `fatal: No names found, cannot describe anything.` (the submodule is a shallow clone);
-- from the plugin's `meson setup`: `WARNING: include_directories sandbox violation! ...
-  This warning will become a hard error in a future Meson release.`;
-- the plugin's `meson setup` command line passes `-Dlibhw_path=` and `-Daflnet_path=`
-  pointing at `libhw` and `aflnet` directories next to the checkout, which do not
-  exist. Those options are only read when libhw or AFLNet support is enabled, and
-  neither is for scopt.
-
-**The icount patch.** setup.sh applies `patches/qemu-fastdyn-plugin-icount.patch` only
-when `git apply --reverse --check` says it is not already there. On this branch the
-QEMU submodule already contains it (commit `00c19f7ee0`), so setup prints "FastDyn QEMU
-compatibility patch is already applied". Do not apply it a second time: a plain
-`git apply` of that patch fails on this QEMU.
+General setup creates `fastdyn-env/`, the default QEMU in `build/` under the submodule, and the FastDyn plugin. The second command builds the SuperCache executable in the submodule's `build-sc/` directory. Use this executable for all capture, qualification, and replay steps.
 
 ### By hand
 
@@ -144,9 +92,8 @@ fastdyn-env/bin/pip install -r requirements.txt     # includes meson >= 1.5 for 
 fastdyn-env/bin/pip install -e src
 . fastdyn-env/bin/activate                  # QEMU's configure finds meson here
 cd third_party/common/qemu
-git apply --reverse --check ../../../patches/qemu-fastdyn-plugin-icount.patch   # must succeed
-mkdir -p build && cd build
-../configure --target-list=arm-softmmu --enable-plugins
+mkdir -p build-sc && cd build-sc
+../configure --target-list=arm-softmmu --enable-plugins --enable-supercache
 make -j8 qemu-system-arm                    # only this target; see docs/qemu.md
 cd ../../../..
 make DEV=true                               # build/libfastdyn.so
@@ -161,8 +108,8 @@ Keep the default debug information (`-g`): `scopt envlayout produce` needs the D
 Check:
 
 ```sh
-ls -l third_party/common/qemu/build/qemu-system-arm build/libfastdyn.so
-sha256sum third_party/common/qemu/build/qemu-system-arm
+ls -l third_party/common/qemu/build-sc/qemu-system-arm build/libfastdyn.so
+sha256sum third_party/common/qemu/build-sc/qemu-system-arm
 ```
 
 Write down that sha256. Everything scopt produces for this QEMU is bound to it.
@@ -196,8 +143,8 @@ work from any directory.
 ```sh
 cat > ~/scopt.env <<EOF
 export F=$PWD                                                  # the FastDyn checkout
-export Q=$PWD/third_party/common/qemu/build/qemu-system-arm    # your QEMU
-export QSHA=$(sha256sum third_party/common/qemu/build/qemu-system-arm | cut -d' ' -f1)
+export Q=$PWD/third_party/common/qemu/build-sc/qemu-system-arm    # your QEMU
+export QSHA=$(sha256sum third_party/common/qemu/build-sc/qemu-system-arm | cut -d' ' -f1)
 export SCOPT_ENVLAYOUT_PATH=$HOME/scopt-data/envlayouts
 export SCOPT_HELPER_EFFECTS_PATH=$HOME/scopt-data/helper_effects
 # Compatibility-named semantic capability; publication is canonical v7.
@@ -375,7 +322,7 @@ prealloc     = false
 
 [Machine]
 platform = "generic-cortexm"
-qemu_path = "/home/me/FastDyn/third_party/common/qemu/build/qemu-system-arm"
+qemu_path = "/home/me/FastDyn/third_party/common/qemu/build-sc/qemu-system-arm"
 supercache = "cache/fw.sc"
 supercache_flat = false
 icount = { shift = 0, sleep = false, align = false }

@@ -9,7 +9,7 @@ from freertos_board import CPU, EXTERNAL_IRQS, FASTDYN_MACHINE, INPUT_ADDRESS, S
 
 TC = os.environ.get("ARM_PREFIX", "arm-none-eabi-")
 F = os.environ["TREBUCHET_FASTDYN"]
-Q = os.environ.get("TREBUCHET_QEMU", f"{F}/third_party/common/qemu/build/qemu-system-arm")
+Q = os.environ.get("TREBUCHET_QEMU", f"{F}/third_party/common/qemu/build-sc/qemu-system-arm")
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('elf')
 parser.add_argument('out')

@@ -46,21 +46,11 @@ ENV VIRTUAL_ENV=/workspace/FastDyn/fastdyn-env
 ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 RUN python3 -m venv "$VIRTUAL_ENV" \
     && pip install --no-cache-dir -r requirements.txt \
-    && pip install --no-cache-dir -e src
+    && pip install --no-cache-dir -e src \
+    && pip install --no-cache-dir ./tools/hostsym './tools/scopt[hooks]'
 
-# The patched QEMU FastDyn runs in (FastDyn's patch applied to the pinned submodule)
+# Build the QEMU sources from the pinned submodule.
 RUN cd third_party/common/qemu \
-    && FEATURE=../../../patches/qemu-fastdyn-translation-overhead.patch \
-    && if patch -p1 -R -s -f --dry-run < "$FEATURE" >/dev/null; then :; \
-       else for P in ../../../patches/qemu-fastdyn-plugin-icount.patch \
-                     ../../../patches/qemu-fastdyn-insn-fragments.patch \
-                     ../../../patches/qemu-fastdyn-mmio.patch \
-                     ../../../patches/qemu-fastdyn-mmio-pc.patch \
-                     ../../../patches/qemu-fastdyn-constant-pc.patch \
-                     "$FEATURE"; do \
-           if patch -p1 -R -s -f --dry-run < "$P" >/dev/null; then :; \
-           else patch -p1 --dry-run < "$P" && patch -p1 < "$P" || exit 1; fi; \
-       done; fi \
     && mkdir build && cd build \
     && ../configure --target-list=arm-softmmu,aarch64-softmmu,x86_64-softmmu,riscv32-softmmu,riscv64-softmmu --enable-plugins \
     && make -j"$(nproc)" qemu-system-arm qemu-system-aarch64 qemu-system-x86_64 qemu-system-riscv32 qemu-system-riscv64

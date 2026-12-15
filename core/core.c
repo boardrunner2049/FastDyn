@@ -40,6 +40,7 @@ int isdigit(int c);
 #include <string.h>
 #include <ctype.h>
 #include <core.h>
+#include <fastdyn/scopt_hooks.h>
 #include "common.h"
 #include <utils.h>
 #include <device.h>
@@ -1049,6 +1050,10 @@ static void vcpu_tb_trans(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
             qemu_plugin_register_vcpu_insn_exec_cb(insn, rule->func, flags, rule->args);
         }
 
+        if (instruction_fragment_count && instruction_fragment_slot(insn_pc)->occupied) {
+            scopt_fragment_callbacks(insn_pc, insn);
+        }
+
 		//2.5 Inline IO
 		const access_t *a = count ? find_access_by_pc(accesses, count, insn_pc) : NULL;
 		if (a) {
@@ -1081,18 +1086,8 @@ static void vcpu_tb_trans(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
                 // change CPSR.
                 entry.offset = (size_t)(e->value.imm);
 				entry.data = (void *)e;
-				if (e->type == TARGET_REGISTER &&
-				    e->value_type == VALUE_IMMEDIATE &&
-				    e->enabled == NULL &&
-				    (!num_tuples || !is_target_address(insn_pc))) {
-					qemu_plugin_register_vcpu_insn_exec_inline_per_vcpu(
-						insn, QEMU_PLUGIN_INLINE_CONST_REG, entry,
-						e->target.reg_num);
-				} else {
-					qemu_plugin_register_vcpu_insn_exec_inline_per_vcpu(
-						insn, QEMU_PLUGIN_INLINE_UPDATE_REG, entry,
-						e->target.reg_num);
-				}
+				qemu_plugin_register_vcpu_insn_exec_inline_per_vcpu(
+                    insn, QEMU_PLUGIN_INLINE_UPDATE_REG, entry, e->target.reg_num);
 	        } else if (e->type == TARGET_MEMORY) {
                 unsigned long addr = e->target.addr;
                 if (addr > 0x40000000) // This covers standard ARMv7-M / ARMv8-M memory map
@@ -1354,37 +1349,9 @@ void core_set_guest_target(const char *target_name)
 
 static bool core_target_supports_spec(const FastDynCodeSpec *spec)
 {
-    if (!spec) {
-        return false;
-    }
-    if (!strcmp(guest_target_name, "arm")) {
-        return spec->isa == FASTDYN_GUEST_ISA_ARM &&
-               (spec->mode == FASTDYN_CODE_MODE_A32 ||
-                spec->mode == FASTDYN_CODE_MODE_THUMB);
-    }
-    if (!strcmp(guest_target_name, "aarch64")) {
-        return (spec->isa == FASTDYN_GUEST_ISA_AARCH64 &&
-                spec->mode == FASTDYN_CODE_MODE_A64) ||
-               (spec->isa == FASTDYN_GUEST_ISA_ARM &&
-                (spec->mode == FASTDYN_CODE_MODE_A32 ||
-                 spec->mode == FASTDYN_CODE_MODE_THUMB));
-    }
-    if (!strcmp(guest_target_name, "x86_64") ||
-        !strcmp(guest_target_name, "i386")) {
-        return spec->isa == FASTDYN_GUEST_ISA_X86 &&
-               spec->mode >= FASTDYN_CODE_MODE_X86_16 &&
-               spec->mode <= (!strcmp(guest_target_name, "x86_64") ?
-                             FASTDYN_CODE_MODE_X86_64 : FASTDYN_CODE_MODE_X86_32);
-    }
-    if (!strcmp(guest_target_name, "riscv32")) {
-        return spec->isa == FASTDYN_GUEST_ISA_RISCV &&
-               spec->mode == FASTDYN_CODE_MODE_RV32;
-    }
-    if (!strcmp(guest_target_name, "riscv64")) {
-        return spec->isa == FASTDYN_GUEST_ISA_RISCV &&
-               spec->mode == FASTDYN_CODE_MODE_RV64;
-    }
-    return false;
+    return spec && !strcmp(guest_target_name, "arm") &&
+           spec->isa == FASTDYN_GUEST_ISA_ARM &&
+           (spec->mode == FASTDYN_CODE_MODE_A32 || spec->mode == FASTDYN_CODE_MODE_THUMB);
 }
 
 bool core_register_instruction_fragment(uint64_t guest_pc,
@@ -1405,8 +1372,7 @@ bool core_register_instruction_fragment(uint64_t guest_pc,
         FD_LOG_ERROR("instruction fragment registry is full");
         return false;
     }
-    if (!qemu_plugin_register_fastdyn_fragment(guest_pc, code, code_size,
-                                               code_spec, out_hook_id)) {
+    if (!scopt_bind_fragment(guest_pc, code_spec, code, code_size, out_hook_id)) {
         return false;
     }
     *instruction_fragment_slot(guest_pc) = (FragmentPc) {
@@ -1649,12 +1615,9 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
                                            const qemu_info_t *info,
                                            int argc, char **argv)
 {
-	if (qemu_plugin_fastdyn_const_pc_chain_version() != 1) {
-		utils_die("FastDyn requires the constant-PC QEMU overlay API v1");
-	}
     if (qemu_plugin_fastdyn_callback_effects) {
         observer_effect = qemu_plugin_fastdyn_callback_effects() &
-                          QEMU_PLUGIN_CB_PRESERVES_TB_KEY;
+                          (1u << 3); /* Optional callback-effects ABI bit. */
     }
 	core_set_guest_target(info->target_name);
 	qemu_plugin_vmstate();
@@ -1683,5 +1646,6 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
         }
     #endif
 
+    scopt_close_fragment_registration();
     return 0;
 }

@@ -9,6 +9,11 @@ fastdyn_bin=${FASTDYN_BIN:-"$repo/fastdyn-env/bin/fastdyn"}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+if [[ -z "${SCOPT_HOOK_LIBRARY:-}" ]]; then
+  echo '{"kind":"fragment","mode":"thumb","code":"00f0ff0000f10700"}' >"$tmp/hooks.jsonl"
+  "${SCOPT_PYTHON:-$repo/fastdyn-env/bin/python}" -m scopt compile-hooks "$tmp/hooks.jsonl" --qemu "$qemu_bin" --output "$tmp/hooks.so"
+  export SCOPT_HOOK_LIBRARY="$tmp/hooks.so"
+fi
 mkdir -p "$tmp/plugin/host" "$tmp/plugin/runtime"
 cp "$repo/tests/plugins/guest_code_fragments/host/preprocessor.py" "$tmp/plugin/host/"
 cc -Wall -Wextra -Werror -shared -fPIC \

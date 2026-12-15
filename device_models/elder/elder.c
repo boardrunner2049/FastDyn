@@ -10,6 +10,7 @@
 #define FD_LOG_SUBSYSTEM "elder"
 #include <fastdyn/log.h>
 #include <mmio_opt.h>
+#include <fastdyn/scopt_hooks.h>
 
 /* Elder loads one device model library per configured device. The library
  * exports `fastdyn_model`, the interface in <fastdyn/device_model.h>. */
@@ -134,7 +135,11 @@ static uint64_t elder_read(void *opaque, hwaddr address, unsigned size, uint64_t
 	device_model_t *d = elder_find_device(address);
 	if (d) {
 		// Good case, my scroll worked
-		return d->v2->read(d->opaque, address, size, pc);
+		uint64_t value;
+        if (G_UNLIKELY(scopt_mmio_active) && scopt_mmio_read(d->opaque, pc, address, size, &value)) {
+            return value;
+        }
+        return d->v2->read(d->opaque, address, size, pc);
 	}
 	char err_buf[128];
 	snprintf(err_buf, sizeof(err_buf),

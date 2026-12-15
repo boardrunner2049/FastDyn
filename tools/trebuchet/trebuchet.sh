@@ -51,7 +51,7 @@ case " $DATASET " in *" $WL "*) ;; *) echo "unknown workload $WL (one of: $DATAS
 ROOT=$(mkdir -p "$TREBUCHET_WORK" && cd "$TREBUCHET_WORK" && pwd)   # shared: FreeRTOS, inputs, scopt-data
 W=$ROOT/$WL; mkdir -p "$W"                                       # everything of one workload
 export TREBUCHET_ROOT=$ROOT TREBUCHET_WORK=$W TREBUCHET_WORKLOAD=$WL TREBUCHET_INPUTS=$ROOT/inputs TREBUCHET_FASTDYN=$F
-export TREBUCHET_QEMU=${TREBUCHET_QEMU:-$F/third_party/common/qemu/build/qemu-system-arm}
+export TREBUCHET_QEMU=${TREBUCHET_QEMU:-$F/third_party/common/qemu/build-sc/qemu-system-arm}
 export ARM_PREFIX=${ARM_PREFIX:-arm-none-eabi-}
 export STOCK_QEMU=${STOCK_QEMU:-/usr/bin/qemu-system-arm}
 PIN=${TREBUCHET_CPUS:+taskset -c $TREBUCHET_CPUS}      # CPUs for timed runs, e.g. 8-11
