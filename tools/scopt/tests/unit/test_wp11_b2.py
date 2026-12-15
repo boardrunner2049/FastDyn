@@ -28,7 +28,7 @@ from scopt.passes.base import Outcome
 from scopt.passes.cluster import edge_weights, pettis_hansen
 from scopt.report.collect import collect
 from scopt.report.render import render_markdown
-from scopt.validate import optimize
+from scopt.validate import optimize, validate_artifact
 from tests.synth import builders as B
 from tests.synth import rich_tb as RT
 from tests.synth.fake_snapshot import fake_snapshot
@@ -301,10 +301,6 @@ def real_like(tmp_path):
     return snap, view, tmp_path
 
 
-def _codes(res):
-    return res.validation.codes()
-
-
 def test_b2_layout_and_every_ablation_publish_valid_candidates(real_like):
     snap, view, tmp = real_like
     store = tmp / "store-b2"
@@ -315,7 +311,8 @@ def test_b2_layout_and_every_ablation_publish_valid_candidates(real_like):
         r = optimize(snap, "b2-layout", store, profiles=[view], disable=dis,
                      params={"hotcold-partition": {"coverage": 0.9}})
         assert r.published, (name, r.reason, r.validation and r.validation.fails())
-        assert all(_codes(r)[f"V{i}"] == "pass" for i in range(1, 9)), (name, _codes(r))
+        audit = validate_artifact(r.artifact_dir, snap)
+        assert all(audit["codes"][f"V{i}"] == "pass" for i in range(1, 9)), (name, audit)
         res[name] = r
     u = [x.uid for x in snap.units()]
     full = res["full"]

@@ -23,12 +23,12 @@ import pytest
 
 from scopt.formats import artifact as A
 from scopt.formats.sc_records import read_sc
-from scopt.importer.import_cache import import_snapshot
+from scopt.validate import reimport, validate_artifact
 from scopt.link import NativeLinker
 from scopt.manager import PassManager
 from tests.synth import builders as B
 from tests.synth import rich_tb as RT
-from tests.unit.test_wp10_link import codes, make_snapshot, pipeline, registry, run
+from tests.unit.test_wp10_link import audit_files, make_snapshot, pipeline, registry, run
 
 
 def lifo_winners(sc) -> dict:
@@ -73,7 +73,7 @@ def test_f_b2_2_duplicate_key_lifo(tmp_path, entries, caps):
         entries = (("move-units", {"moves": moves}),)
     res = run(snap, tmp_path / "store", *entries, caps=caps)
     assert res.published, (res.reason, res.validation and res.validation.fails())
-    c = codes(res)
+    c = validate_artifact(res.artifact_dir, snap)["codes"]
     assert all(c[f"V{i}"] == "pass" for i in range(1, 9)), c
     art = Path(res.artifact_dir)
     out = read_sc(art / "cache.sc")
@@ -87,7 +87,8 @@ def test_f_b2_2_duplicate_key_lifo(tmp_path, entries, caps):
     # (with reverse-layout the middle of five equal units is the mirror's fixed point)
     assert len(set(uids[:3]) & set(side["move_map"])) >= 2
     # the derived capture binds every slot to the same UnitIds again
-    again = import_snapshot(sc=str(art / "cache.sc"), scms=[str(art / "cache.scm")])
+    with audit_files(res, snap) as root:
+        again = reimport(root, snap)
     assert [u.uid for u in again.snapshot.units()] == uids
     assert again.summary["status"]["ok_relocatable"] == len(uids)
 

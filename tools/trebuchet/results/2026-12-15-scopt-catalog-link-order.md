@@ -106,3 +106,32 @@ The same three profiles and raw cache then produced O4 without a recapture or ex
 SCOPT also copied each successful positional read into a bytearray and back into bytes while parsing the raw records and TB bodies. Returning a complete read directly avoids both copies. Short reads still accumulate subsequent data until the request is complete or reaches EOF. With warm filesystem pages, strict parsing used 3.08% less process CPU on the 1,091-record Compute cache [2.27, 3.93] across 120 pairs, and 3.46% less on the 51,119-record flight cache [3.13, 3.78] across 40 pairs. Snapshot identities matched for every pair. In 24 pairs per fixture the complete `scopt sc dump --no-records --check --json` command produced identical output and changed process CPU by −0.47% [−3.82, +3.00] for Compute and −1.82% [−2.95, −0.41] for flight. These are offline costs. [Per-run measurements](2026-12-15-scopt-dispatch-and-cache-reads.csv)
 
 The full SCOPT suite had 2,544 passes, 698 skips and the same 23 failing test cases as the comparison revision.
+
+## Does O4 cover the overhead on the generic board defaults?
+
+SCOPT trained on a fresh ordinary raw capture with the Cortex-M3 board defaults used in the no-file investigation (168 MHz, 240 external IRQ lines, icount off). The same executable recorded the 1,101 TBs and loaded the resulting raw and O4 caches. The three training profiles completed with zero appends. All timings below are on three held-out inputs. Every launch reproduced all 16 expected words. Warm-up receipts recorded between 526 and 572 restore attempts inside the Compute window, depending on input and cache. Each timed replay used a fresh cache copy.
+
+| Comparison | Change in time (95% paired interval) |
+|---|---:|
+| Plain treb-wip vs uncached main, fixed host addresses | −2.55% [−4.91, −0.48] |
+| SC-enabled, no file vs plain treb-wip, fixed | +6.65% [+2.34, +12.57] |
+| Raw replay vs plain treb-wip, fixed | +3.74% [+1.68, +6.28] |
+| O4 vs plain treb-wip, fixed | −10.47% [−11.45, −9.41] |
+| O4 vs uncached main, fixed | −12.75% [−15.17, −10.57] |
+| O4 vs its raw input, fixed | −13.70% [−15.73, −12.00] |
+| Plain treb-wip vs uncached main, ordinary randomization | +1.00% [−1.52, +3.89] |
+| SC-enabled, no file vs plain treb-wip, ordinary randomization | +0.19% [−3.03, +3.29] |
+
+The fixed-address comparison used 60 paired blocks across two cores. The no-file randomized comparison used 36. In the fixed-address run the median paired no-file penalty was 2.09%. On core 2, two SC-enabled launches took 3.69 and 3.13 seconds against 1.14 and 1.13 seconds for plain in the same blocks. Those two pairs contributed 57% of the sum of the 60 log time ratios. Both are included above. This experiment did not measure the reason those processes stalled.
+
+A separate no-file repeat used two different cores, the same executable pathname for every launch, and duplicate run labels for each binary. Averaging the duplicate labels within 24 balanced blocks gave **+0.94% [+0.07, +1.78]** for guest-window elapsed time, **+1.43% [+1.14, +1.72]** for whole-process CPU time, and −0.15% [−2.44, +2.01] for whole-process elapsed time. Even the two labels for plain QEMU differed by 1.66% in guest elapsed time. A small CPU cost persists. A fixed 6% charge per run would misrepresent these results.
+
+In a separate 36-block comparison the native stage inlined two calls to `helper_shl_cc` and changed guest time by −2.53% [−10.05, +3.81] against raw. The full cache reduced time by a further 9.81% [2.81, 16.51] against that native stage. Additional changes included 104 return-chain edits, 148 static-chain edits and 27 helper specialization sites. The comparison measures their combined effect. The native-stage standalone audit passed V24. [Run order and individual measurements](2026-12-15-scopt-board-defaults.csv)
+
+## Audit regressions found during replay
+
+* An older artifact with a stored verdict could pass V8 after losing a capture file. The auditor regenerated the missing evidence from the source snapshot. SCOPT now reimports the captures shipped with these artifacts, in capture order. On a real 1,101-TB Compute archive the public audit accepted the complete artifact and rejected the missing-capture control. A separate two-capture test verifies that losing just the second file also fails. On a 64-TB archive the corrected audit used 12.29% less process CPU [11.77, 12.86] across 16 pairs.
+* The dynamic comparison rejected matching raw and O4 Compute executions because FastDyn's `debug_log` virtual prints the fractional QEMU virtual-clock time beside each message. With icount off this field varies with elapsed execution time. For a configured debug message SCOPT now compares its CPU number, text and position, and records when timestamps accounted for a hash difference. The original hashes are preserved. With icount on the entire timestamp is compared. Two real counted replays produced identical marker times (0.004231 and 0.006590). Six held-out raw/O4 differential checks across all three inputs passed. SCOPT's semantic-region compiler receipt now names the dynamic audit command and its required arguments.
+* SCOPT reports a missing bundle or runtime identity before linking, and links a publication failure to the acceptance entry it supersedes. The layout and relocation tests run the independent audit explicitly. An omitted fixup or an unrelated changed byte still fails the audit. [Audit regression tests](../../scopt/tests/unit/test_compiler_audit_split.py)
+
+On the tested tree the complete SCOPT test invocation finished with 2,571 passes, 698 skips and zero failures. Recompiling the board-default Compute snapshot with the saved edge profile and helper counts reproduced both timed cache files byte for byte. The full cache SHA-256 was `0c18386f4c14b95d9b143ba23fdd0103941d07c5ff228f97d261b78dc5b93da9`. The regenerated artifact passed its advertised dynamic audit against the raw snapshot on held-out input 1.

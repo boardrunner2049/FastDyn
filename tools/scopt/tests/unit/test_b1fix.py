@@ -26,7 +26,7 @@ from scopt.manager import PassManager
 from scopt.validate import Inspection, ValidateAndPackage, reimport, validate_artifact
 from tests.synth import builders as B
 from tests.synth import rich_tb as RT
-from tests.unit.test_wp10_link import (_identity, _maps, codes, free_offset, make_snapshot,
+from tests.unit.test_wp10_link import (_identity, _maps, audit_files, free_offset, make_snapshot,
                                        pipeline, registry, run)
 from scopt.paths import fastdyn_root
 
@@ -80,30 +80,27 @@ def test_identity_on_noncanonical_input_is_identity_canonicalized(tmp_path, bad_
     assert in_slots == [s for s in range(3) if s != bad_slot]
     res = run(snap, tmp_path / "store", "identity", caps=())
     assert res.published, (res.reason, res.validation and res.validation.fails())
-    assert codes(res) == {f"V{i}": "pass" for i in range(1, 10)}
+    audit = validate_artifact(res.artifact_dir, snap)
+    assert audit["codes"] == {f"V{i}": "pass" for i in range(1, 10)}
     # UnitLink.slot is the output slot; input_slot keeps the input's
     assert [lu.slot for lu in res.link.units] == [0, 1]
     assert [lu.in_slot for lu in res.link.units] == in_slots
     # V9: identity_canonicalized with the dropped list (structured and in the text)
-    v9 = [r for r in res.validation.rows if r["code"] == "V9"]
+    v9 = [r for r in audit["rows"] if r["code"] == "V9"]
     assert len(v9) == 1 and v9[0]["result"] == "pass"
     assert v9[0]["status"] == "identity_canonicalized"
     assert v9[0]["dropped"] == [{"slot": bad_slot, "reason": "record_checksum"}]
     assert v9[0]["canonical_sha256"] == v9[0]["out_sha256"]
     assert f"dropped [({bad_slot}, 'record_checksum')]" in v9[0]["detail"]
     # the derived capture binds the output slots 0..1 and re-imports every unit
-    art = Path(res.artifact_dir)
-    scm = S.read_scm(art / "cache.scm")
-    assert sorted(scm.tbs) == [0, 1]
-    again = import_snapshot(sc=str(art / "cache.sc"), scms=[str(art / "cache.scm")])
+    with audit_files(res, snap) as root:
+        scm = S.read_scm(root / "cache.scm")
+        assert sorted(scm.tbs) == [0, 1]
+        again = reimport(root, snap)
     assert again.join.histogram() == {"bound": 2}
     assert [u.uid for u in again.snapshot.units()] == [u.uid for u in snap.units()]
     assert again.snapshot.snapshot_id == res.output_snapshot_id
-    # stored validation.json carries the V9 row; re-validation agrees
-    vj = json.loads((art / A.VALIDATION).read_text())
-    assert [r["status"] for r in vj["rows"] if r["code"] == "V9"] == ["identity_canonicalized"]
-    rv = validate_artifact(art, snap)
-    assert rv["verdict"] == "accepted" and rv["stored_codes_agree"], rv["codes"]
+    assert audit["verdict"] == "accepted" and audit["stored_codes_agree"] is None
 
 
 def test_move_on_noncanonical_input_uses_output_slots(tmp_path):
@@ -113,14 +110,15 @@ def test_move_on_noncanonical_input_uses_output_slots(tmp_path):
     d = free_offset(snap) - u.tb_offset + 64
     res = run(snap, tmp_path / "store", ("move-units", {"deltas": {u.uid: d}}))
     assert res.published, (res.reason, res.validation and res.validation.fails())
-    c = codes(res)
+    rv = validate_artifact(res.artifact_dir, snap)
+    c = rv["codes"]
     assert all(c[f"V{i}"] == "pass" for i in range(1, 9)) and c["V9"] == "skip", c
     side = json.loads((Path(res.artifact_dir) / A.SIDECAR).read_text())
     assert side["move_map"][u.uid]["slot"] == 1
-    scm = S.read_scm(Path(res.artifact_dir) / "cache.scm")
+    with audit_files(res, snap) as root:
+        scm = S.read_scm(root / "cache.scm")
     assert scm.tbs[1].sc_record.tb_offset == u.tb_offset + d
-    rv = validate_artifact(Path(res.artifact_dir), snap)
-    assert rv["verdict"] == "accepted" and rv["stored_codes_agree"], rv["codes"]
+    assert rv["verdict"] == "accepted" and rv["stored_codes_agree"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -168,12 +166,11 @@ def test_reimport_uses_derive_order_with_two_derived_files(tmp_path, monkeypatch
     res = run(snap, tmp_path / "store", "identity", caps=())
     assert res.published, (res.reason, res.validation and res.validation.fails())
     art = Path(res.artifact_dir)
-    assert sorted(p.name for p in art.glob("*.scm")) == ["cache.1.scm", "cache.scm"]
-    assert [n for n, _ in res.link.derived_scms] == ["cache.scm", "cache.1.scm"]
-    assert seen and seen[-1] == ["cache.scm", "cache.1.scm"]
-    assert A.read_artifact(art).captures == ["cache.scm", "cache.1.scm"]
-    seen.clear()
-    r2 = reimport(art, snap)
+    assert A.read_artifact(art).captures == []
+    with audit_files(res, snap) as root:
+        assert A.derived_captures(root) == ["cache.scm", "cache.1.scm"]
+        seen.clear()
+        r2 = reimport(root, snap)
     assert seen == [["cache.scm", "cache.1.scm"]]
     assert [Path(c.path).name for c in r2.join.captures] == ["cache.scm", "cache.1.scm"]
     assert r2.join.histogram() == {"bound": 4}
@@ -240,11 +237,11 @@ def test_publish_failure_supersedes_accepted_pass(tmp_path, monkeypatch):
         raise A.ArtifactError("manifest_verify", "hash_mismatch: cache.sc")
     monkeypatch.setattr(A, "publish", failing_publish)
     res = run(snap, tmp_path / "store", "identity", caps=())
-    assert not res.published and res.reason == "V8:manifest_verify"
+    assert not res.published and res.reason == "publish:manifest_verify"
     rej = json.loads(Path(res.rejection_path).read_text())
     acc = [r for r in rej["ledger"] if r["subject"] == "artifact" and r["stage"] == "accepted"]
     assert [r["verdict"] for r in acc] == ["pass", "fail"]
-    assert acc[1]["reason"].startswith("V8:manifest_verify; supersedes accepted:pass@")
+    assert acc[1]["reason"].startswith("publish:manifest_verify; supersedes accepted:pass@")
     assert acc[0]["ts"] in acc[1]["reason"] and acc[1]["ts"] >= acc[0]["ts"]
     # nothing published
     assert not list((tmp_path / "store" / "artifacts").glob("[0-9a-f]*"))
@@ -554,9 +551,14 @@ def test_validation_rows_use_result_field(tmp_path):
     snap = make_snapshot(tmp_path, RT.rich_units(1))
     res = run(snap, tmp_path / "store", "identity", caps=())
     from scopt.report.collect import collect
-    m = collect([tmp_path / "store"], bootstrap=50)
-    a = [x for x in m["artifacts"] if x.get("artifact_id") == res.artifact_id][0]
-    assert {v["verdict"] for v in a["validation"]} <= {"pass", "skip"}
+
+    root = tmp_path / "report-input"
+    root.mkdir()
+    os.link(Path(res.artifact_dir) / "cache.sc", root / "cache.sc")
+    audit = validate_artifact(res.artifact_dir, snap)
+    (root / A.VALIDATION).write_text(json.dumps(audit))
+    artifact, = collect([root], bootstrap=50)["artifacts"]
+    assert {v["verdict"] for v in artifact["validation"]} == {"pass"}
 
 
 # ---------------------------------------------------------------------------

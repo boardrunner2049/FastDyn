@@ -249,3 +249,62 @@ def test_trusted_load_skips_only_record_checksum_and_restores_default(compiled, 
         stream.write(rec.replace(tc_offset=rec.end_offset).to_bytes())
     code, invalid = load("--trusted")
     assert code == 2 and any("bounds" in p for p in invalid["problems"])
+
+
+@pytest.mark.parametrize("omit_second", [False, True])
+def test_audit_checks_captures_shipped_with_older_artifacts(tmp_path, omit_second):
+    from scopt.link import capture_join, derive_scm
+    from tests.unit.test_b1fix import _two_capture_snapshot
+
+    snap = _two_capture_snapshot(tmp_path)
+    store = tmp_path / "store"
+    result = V.optimize(snap, pipeline("identity", caps=()), store)
+    source = Path(result.artifact_dir)
+    verdict = V.validate_artifact(source, snap)
+    assert verdict["verdict"] == "accepted"
+    stage = A.staging_dir(store)
+    for name in ("bundle.json", "runtime_identity.json", A.LEDGER):
+        (stage / name).write_bytes((source / name).read_bytes())
+    sparse_copy(source / "cache.sc", stage / "cache.sc")
+    side = json.loads((source / A.SIDECAR).read_bytes())
+    for key in ("x_receipt", "x_audited", "x_assurance"):
+        del side[key]
+    captures, names = derive_scm(capture_join(snap), result.link.by_uid(), snap)
+    assert [name for name, _ in captures] == ["cache.scm", "cache.1.scm"]
+    side["x_link"].update(capture_sources=names, derived_captures=[n for n, _ in captures])
+    for name, body in captures:
+        if not omit_second or name != "cache.1.scm":
+            (stage / name).write_bytes(body)
+    stored = A.write_json_file(stage / A.VALIDATION, verdict)
+    side["validation_sha256"] = sha256_id(stored)
+    A.write_json_file(stage / A.SIDECAR, side)
+    _, art, _ = A.publish(stage, store)
+    assert A.verify_manifest(art) == []
+    audited = V.validate_artifact(art, snap)
+    assert audited["codes"]["V8"] == ("fail" if omit_second else "pass")
+    assert audited["stored_codes_agree"] == (not omit_second)
+
+
+def test_dynamic_audit_compares_the_debug_message_and_cpu(tmp_path):
+    (tmp_path / "virtuals.txt").write_text("0x42 debug_log window opened\n0x52 debug_log done\n")
+    launch = {"cwd": str(tmp_path), "argv": ["qemu", "-plugin", "plugin.so,virtual=virtuals.txt"]}
+    config = tmp_path / "qemu_argv.json"
+    config.write_text(json.dumps(launch))
+    output = tmp_path / "output.norm"
+
+    def compare(*lines):
+        output.write_text("\n".join(lines) + "\n")
+        return V._dynamic_debug_output(str(tmp_path))
+
+    a = "[0][0.100000] : window opened"
+    b = "[1][0.200000] : done"
+    reference = compare(a, "Reg 0:0x12", b)
+    assert reference == compare(a.replace("0.100000", "1.000000"), "Reg 0:0x12", b)
+    assert reference != compare(a.replace("[0]", "[1]"), "Reg 0:0x12", b)
+    assert reference != compare(a, "Reg 0:0x13", b)
+    assert reference != compare(b, "Reg 0:0x12", a)
+    assert reference != compare(a, "Reg 0:0x12", b + " extra")
+    assert compare(a, "[0][0.123456] : guest timer") != compare(a, "[0][0.234567] : guest timer")
+    launch["argv"].extend(["-icount", "shift=0"])
+    config.write_text(json.dumps(launch))
+    assert compare(a, b) is None

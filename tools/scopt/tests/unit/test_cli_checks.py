@@ -84,12 +84,11 @@ def test_static_validate_refuses_b3_b4_artifacts(tmp_path):
     os.chmod(art, 0o755)
     for f in art.iterdir():
         os.chmod(f, 0o644)
-    val = json.loads((art / A.VALIDATION).read_text())
-    val["codes"]["V12"] = "pass"
+    val = {"codes": {"V12": "pass"}}
     (art / A.VALIDATION).write_text(json.dumps(val))
     r = CliRunner().invoke(cli, ["validate", str(art), "--snapshot", snap.path])
     assert r.exit_code == 2, r.output
-    assert "static_not_applicable" in r.output and "scopt publish" in r.output
+    assert "static_not_applicable" in r.output and "scopt audit --dynamic" in r.output
 
     side = json.loads((art / A.SIDECAR).read_text())
     side["loader_requirement"] = "qemu-sc-v6"

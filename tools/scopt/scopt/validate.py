@@ -71,6 +71,7 @@ from __future__ import annotations
 import json
 import os
 import pickle
+import re
 import shutil
 import subprocess
 import sys
@@ -78,6 +79,7 @@ import tempfile
 import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from functools import cache
 from pathlib import Path
@@ -1093,7 +1095,7 @@ class Inspection:
 
 
 class ValidateAndPackage:
-    """Link, write, validate, then publish or reject (see the module docstring)."""
+    """Link, check the emitted cache against the linker output, and publish or reject."""
 
     def __init__(self, candidate: Any, store: str | os.PathLike, *,
                  scparse: str | os.PathLike | None = None, clock=utc_now,
@@ -1118,10 +1120,7 @@ class ValidateAndPackage:
         ev = None if validation is None else sha256_id(canonical_json(validation.to_json()))
         row_reason = reason
         if supersedes is not None:
-            # V1-V9 passed and an ``accepted: pass`` row was written, then publishing
-            # failed: this row explicitly supersedes it (same stage, later ts).
-            row_reason = (f"{reason}; supersedes accepted:pass@{supersedes.ts} "
-                          "(publish failed after V1-V9 passed)")
+            row_reason = f"{reason}; supersedes accepted:pass@{supersedes.ts}"
         self.ledger.emit("artifact", c.candidate_id, "accepted", "fail", row_reason, ev)
         doc = {"candidate_id": c.candidate_id, "input_snapshot_id": c.input_snapshot_id,
                "reason": reason, "pipeline_name": c.pipeline.name,
@@ -1164,6 +1163,11 @@ class ValidateAndPackage:
         if ordinary is not None and ordinary.outcome not in (Outcome.CANDIDATE, Outcome.NO_CHANGE):
             if ordinary.reason not in {R.ABLATION_DISABLED, "ablation_only", R.DISABLED_BY_DEFAULT}:
                 return self._reject(ordinary.reason)
+        # These identifiers are required by the publication sidecar.
+        if not (snap.bundle or {}).get("bundle_id"):
+            return self._reject("V7:identity_missing:bundle")
+        if not (snap.runtime or {}).get("runtime_identity_id"):
+            return self._reject("V7:identity_missing:runtime_identity")
         # Derived capture/recovery metadata is an audit product, not a loader
         # input.  The compiler consumes the already-imported IR and links the
         # executable image directly.
@@ -1327,13 +1331,13 @@ class ValidateAndPackage:
             return self._reject("sidecar_schema", link=link,
                                 extra={"detail": "; ".join(errs[:5])})
         A.write_json_file(stage / A.SIDECAR, sidecar)
-        self.ledger.emit("artifact", c.candidate_id, "accepted", "pass",
-                         "compiler-produced/user-vouched", sidecar["validation_sha256"])
+        accepted = self.ledger.emit("artifact", c.candidate_id, "accepted", "pass",
+                                    "compiler-produced/user-vouched", sidecar["validation_sha256"])
         self.ledger.write(stage / A.LEDGER)
         try:
             aid, final, st = A.publish(stage, self.store)
         except A.ArtifactError as e:
-            return self._reject(f"publish:{e.code}", link=link,
+            return self._reject(f"publish:{e.code}", link=link, supersedes=accepted,
                                 extra={"detail": e.detail})
         # The following in-process compiler stage consumes the transformed IR
         # directly but still resolves immutable guest inputs from the original
@@ -1412,7 +1416,7 @@ def artifact_link(snapshot: Any, art_dir: str | os.PathLike) -> LinkResult:
         raise ScFormatError(f"invalid native plan table: {exc}") from exc
     if not isinstance(plans, dict):
         raise ScFormatError("invalid native plan table")
-    captures = sorted(root.glob("*.scm"))
+    captures = [root / name for name in A.derived_captures(root)]
     binding = join(out, captures).slots if captures and out.loadable else {}
     if not out.loadable:
         raise ScFormatError(f"{art_dir}/cache.sc is not loadable: {out.header_problems}")
@@ -1499,25 +1503,15 @@ def static_not_applicable(info: Any) -> str | None:
     return None
 
 
-def validate_artifact(art_dir: str | os.PathLike, snapshot: Any, *,
-                      scparse: str | os.PathLike | None = None) -> dict[str, Any]:
-    """Explicitly re-run V1-V9 against a published artifact.
-
-    Compiler-produced artifacts intentionally contain neither a derived capture
-    nor ``validation.json``.  The auditor rebuilds that evidence in a temporary
-    directory from the trusted compiler input and discards it afterwards.  An
-    older audited artifact can still carry its stored verdict, in which case we
-    compare the new verdict with it.  The published artifact is always read-only.
-    """
-    info = A.read_artifact(art_dir)
-    probs = A.verify_manifest(art_dir)
-    if info.input_snapshot_id != snapshot.snapshot_id:
-        raise ValueError(f"artifact input {info.input_snapshot_id} != snapshot "
-                         f"{snapshot.snapshot_id}")
+@contextmanager
+def _audit_inputs(root: Path, info: A.ArtifactInfo, snapshot: Any):
+    """Use packaged captures when present; derive them only for compiler-only output."""
     from .link import capture_join, derive_scm
 
-    root = Path(art_dir)
     initial_link = artifact_link(snapshot, root)
+    if info.validation is not None or info.captures:
+        yield root, initial_link
+        return
     with tempfile.TemporaryDirectory(prefix="scopt-audit-") as td:
         audit_root = Path(td)
         # The audit only reads the cache. Preserve its sparse arena when the
@@ -1537,7 +1531,26 @@ def validate_artifact(art_dir: str | os.PathLike, snapshot: Any, *,
 
         # Rebuild the link after adding the derived capture so splice metadata
         # participates in the optional proof-oriented checks.
-        link = artifact_link(snapshot, audit_root)
+        yield audit_root, artifact_link(snapshot, audit_root)
+
+
+def validate_artifact(art_dir: str | os.PathLike, snapshot: Any, *,
+                      scparse: str | os.PathLike | None = None) -> dict[str, Any]:
+    """Explicitly re-run V1-V9 against a published artifact.
+
+    Compiler-produced artifacts intentionally contain neither a derived capture
+    nor ``validation.json``.  The auditor rebuilds that evidence in a temporary
+    directory from the trusted compiler input and discards it afterwards.  An
+    older audited artifact can still carry its stored verdict, in which case we
+    compare the new verdict with it.  The published artifact is always read-only.
+    """
+    info = A.read_artifact(art_dir)
+    probs = A.verify_manifest(art_dir)
+    if info.input_snapshot_id != snapshot.snapshot_id:
+        raise ValueError(f"artifact input {info.input_snapshot_id} != snapshot "
+                         f"{snapshot.snapshot_id}")
+    root = Path(art_dir)
+    with _audit_inputs(root, info, snapshot) as (audit_root, link):
         val, _ = validate_static(snapshot, link, audit_root, sidecar=info.sidecar,
                                  expected_pinned=info.sidecar.get("pinned"),
                                  scparse=scparse)
@@ -1577,6 +1590,38 @@ def validate_artifact(art_dir: str | os.PathLike, snapshot: Any, *,
 # V10 dynamic (delegates to the WP8 run harness)
 # ---------------------------------------------------------------------------
 
+def _dynamic_debug_output(run_dir: str):
+    """Keep message order, CPU and text, masking only configured no-icount debug timestamps."""
+    from .run.helper_pgo import launch_virtuals
+
+    root = Path(run_dir)
+    try:
+        launch = json.loads((root / "qemu_argv.json").read_bytes())
+        if any(arg.split("=", 1)[0] in ("-icount", "--icount") for arg in launch["argv"]):
+            return None
+        virtuals = launch_virtuals(launch)
+        if virtuals is None:
+            return None
+        messages = set()
+        for line in virtuals.read_text().splitlines():
+            fields = line.split(maxsplit=2)
+            if len(fields) == 3 and fields[1] == "debug_log":
+                messages.add(fields[2])
+        if not messages:
+            return None
+        lines = (root / "output.norm").read_text().splitlines()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    result = []
+    for line in lines:
+        match = re.fullmatch(r"\[([0-9]+)\]\[(?:0\.[0-9]{6}|1\.000000)\] : (.*)", line)
+        if match and match[2] in messages:
+            result.append((match[1], match[2]))
+        else:
+            result.append(line)
+    return result if any(isinstance(row, tuple) for row in result) else None
+
+
 def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.PathLike],
                      out_dir: str | os.PathLike, *, baseline: str | os.PathLike | None = None,
                      reps: int = 1, qemu: str | os.PathLike | None = None,
@@ -1587,7 +1632,9 @@ def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.Path
     artifact and the baseline (default: the input snapshot's store directory)
     into fresh run directories with the WP8 deploy oracle, launch both
     (interleaved) and require: proof PASS on both, equal exit codes, equal
-    normalized output (``norm_b0``) and guest output (``norm_guest``). The
+    normalized output (``norm_b0``) and guest output (``norm_guest``). With instruction
+    counting off, the comparison ignores only the virtual-clock field on configured
+    FastDyn debug messages. The raw normalized hashes stay in the report. The
     appended counts are reported. ``inputs`` (held-out input files) are written
     into the ``input_bank`` RAM bank of both arms; every config runs once per
     input. Writes ``out_dir/dynamic.json`` and ``out_dir/ledger.jsonl`` (one
@@ -1633,8 +1680,14 @@ def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.Path
             a, bl = pair.get("artifact", {}), pair.get("baseline", {})
             if "verdict" in a and "verdict" in bl:
                 for k in ("exit_code", "output_norm_sha256", "guest_norm"):
-                    if a[k] != bl[k]:
-                        fails.append(f"{tag} r{rep}: {k} differs")
+                    if a[k] == bl[k]:
+                        continue
+                    if k == "output_norm_sha256":
+                        left = _dynamic_debug_output(a["run_dir"])
+                        if left is not None and left == _dynamic_debug_output(bl["run_dir"]):
+                            pair["output_comparison"] = "matched_except_noicount_debug_timestamps"
+                            continue
+                    fails.append(f"{tag} r{rep}: {k} differs")
             runs.append(pair)
     verdict = "pass" if not fails else "fail"
     doc = {"schema": "scopt.validate_dynamic", "version": 1, "artifact_id": info.artifact_id,
@@ -3868,7 +3921,8 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                 "firmware_regions": len(link.firmware_regions),
                 "checks": ["format", "version", "bounds", "overlap", "branch_ranges",
                            "relocation_encoding", "continuations", "linker_readback"],
-                "audit_command": "scopt audit <artifact> --snapshot <input-snapshot>",
+                "audit_command": ("scopt audit <artifact> --dynamic --baseline <input-snapshot> "
+                                  "-c <config.toml> --out <audit-dir>"),
             }
             receipt.update(public_rows)
             receipt_bytes = A.write_json_file(stage / "compile-receipt.json", receipt)

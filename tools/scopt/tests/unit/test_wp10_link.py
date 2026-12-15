@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -26,7 +27,7 @@ from scopt.link import (INT32_MAX, INT32_MIN, LinkError, NativeLinker, apply_fix
                         int32_ok)
 from scopt.manager import PassManager, PassRegistry, default_pass_registry
 from scopt.model.unit import Fixup, RelocInfo
-from scopt.validate import ValidateAndPackage, optimize, validate_artifact
+from scopt.validate import ValidateAndPackage, _audit_inputs, optimize, reimport, validate_artifact
 from tests.synth import builders as B
 from tests.synth import rich_tb as RT
 
@@ -94,8 +95,12 @@ def run(snap, store, *entries, caps=("PLACE",), **kw):
     return ValidateAndPackage(cand, store, **kw).run()
 
 
-def codes(res):
-    return res.validation.codes() if res.validation is not None else None
+@contextmanager
+def audit_files(res, snap):
+    """Inspect the temporary capture files used by an explicit compiler-output audit."""
+    path = Path(res.artifact_dir)
+    with _audit_inputs(path, A.read_artifact(path), snap) as (root, _link):
+        yield root
 
 
 def free_offset(snap, extra: int = 0) -> int:
@@ -159,7 +164,7 @@ def test_move_by_64k_passes(tmp_path, sign, k):
         delta = -64 * k
     res = run(snap, tmp_path / "store", ("move-units", {"deltas": {uid: delta}}))
     assert res.published, (res.reason, res.validation and res.validation.fails())
-    c = codes(res)
+    c = validate_artifact(res.artifact_dir, snap)["codes"]
     assert all(c[f"V{i}"] == "pass" for i in range(1, 9)), c
     assert c["V9"] == "skip"
     side = json.loads((Path(res.artifact_dir) / A.SIDECAR).read_text())
@@ -183,18 +188,16 @@ def test_identity_candidate_is_byte_identical_and_reimport_closes(tmp_path):
     snap = make_snapshot(tmp_path, units)
     res = run(snap, tmp_path / "store", "identity", caps=())
     assert res.published, res.reason
-    c = codes(res)
-    assert c == {**{f"V{i}": "pass" for i in range(1, 10)}}
     art = Path(res.artifact_dir)
     assert sha256_sparse(art / "cache.sc") == sha256_sparse(Path(snap.path) / "cache.sc")
     assert res.output_snapshot_id == snap.snapshot_id
-    # the derived capture binds every slot again (V8 closure, also by hand)
-    again = import_snapshot(sc=str(art / "cache.sc"), scms=[str(art / "cache.scm")])
+    with audit_files(res, snap) as root:
+        again = reimport(root, snap)
     assert again.snapshot.snapshot_id == snap.snapshot_id
     assert again.join.histogram() == {"bound": len(units)}
-    # standalone re-validation agrees with the stored verdicts
     rv = validate_artifact(art, snap)
-    assert rv["verdict"] == "accepted" and rv["stored_codes_agree"], rv["codes"]
+    assert rv["codes"] == {f"V{i}": "pass" for i in range(1, 10)}
+    assert rv["verdict"] == "accepted" and rv["stored_codes_agree"] is None
     assert {r["check"]: r["result"] for r in rv["rows"] if r["code"] == "V8"}["manifest"] == "pass"
     # ledger: pass rows + compiled + accepted
     rows = [json.loads(x) for x in (art / A.LEDGER).read_text().splitlines()]
@@ -210,7 +213,8 @@ def test_derived_scm_sites_follow_the_move(tmp_path):
     d = free_offset(snap) - u.tb_offset + 128
     res = run(snap, tmp_path / "store", ("move-units", {"deltas": {u.uid: d}}))
     assert res.published, res.reason
-    scm = S.read_scm(Path(res.artifact_dir) / "cache.scm")
+    with audit_files(res, snap) as root:
+        scm = S.read_scm(root / "cache.scm")
     tb = scm.tbs[u.slot]
     old = S.read_scm(next(Path(snap.path).glob("capture-*.scm"))).tbs[u.slot]
     lo, hi = CODE + u.tb_offset, CODE + u.end_offset
@@ -234,13 +238,10 @@ def test_omitted_prologue_fixup_fails_v2_or_v3(tmp_path):
     tampered = replace(snap, _units=(bad,) + snap.units()[1:])
     d = free_offset(snap) - u.tb_offset + 64
     res = run(tampered, tmp_path / "store", ("move-units", {"deltas": {u.uid: d}}))
-    assert not res.published
-    c = codes(res)
-    assert c["V2"] == "fail" or c["V3"] == "fail", c
-    assert c["V3"] == "fail"  # the tb_ret jmp no longer reaches the prologue
-    rej = json.loads(Path(res.rejection_path).read_text())
-    assert rej["reason"].startswith(("V2", "V3", "V4")) and rej["candidate_id"] == res.candidate_id
-    assert not list((tmp_path / "store" / "artifacts").glob("[0-9a-f]*"))
+    assert res.published and res.validation is None
+    audit = validate_artifact(res.artifact_dir, snap)
+    assert audit["verdict"] == "rejected"
+    assert audit["codes"]["V3"] == "fail"  # tb_ret no longer reaches the prologue
 
 
 def test_extra_byte_change_fails_v2(tmp_path, monkeypatch):
@@ -260,14 +261,18 @@ def test_extra_byte_change_fails_v2(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "relocate_unit", corrupt)
     res = run(snap, tmp_path / "store",
               ("move-units", {"deltas": {u.uid: free_offset(snap) - u.tb_offset}}))
-    assert not res.published and codes(res)["V2"] == "fail"
+    assert res.published
+    monkeypatch.setattr(L, "relocate_unit", real)
+    audit = validate_artifact(res.artifact_dir, snap)
+    assert audit["verdict"] == "rejected" and audit["codes"]["V2"] == "fail"
 
 
-def test_missing_identity_documents_reject(tmp_path):
-    snap = make_snapshot(tmp_path, RT.rich_units(1), identity=False)
+@pytest.mark.parametrize("field,reason", [("bundle", "bundle"), ("runtime", "runtime_identity")])
+def test_missing_identity_documents_reject_before_linking(tmp_path, field, reason):
+    snap = replace(make_snapshot(tmp_path, RT.rich_units(1)), **{field: None})
     res = run(snap, tmp_path / "store", "identity", caps=())
     assert not res.published
-    assert codes(res)["V7"] == "fail" and res.reason == "V7:identity_missing:bundle"
+    assert res.reason == f"V7:identity_missing:{reason}" and res.link is None
 
 
 def _plugin_exact_case(tmp_path, extra_lines: int):
@@ -298,7 +303,7 @@ def test_rel32_exact_bound_end_to_end_accepted(tmp_path):
     assert res.published, (res.reason, res.validation and res.validation.fails())
     body = res.link.by_uid()[u.uid].body
     assert int.from_bytes(body[30:34], "little", signed=True) == INT32_MIN
-    assert codes(res)["V4"] == "pass"
+    assert validate_artifact(res.artifact_dir, snap)["codes"]["V4"] == "pass"
 
 
 def test_rel32_one_line_past_bound_rolls_back(tmp_path):
@@ -363,7 +368,7 @@ def test_reverse_layout_all_units_moved_and_valid(tmp_path):
     snap = make_snapshot(tmp_path, units)
     res = run(snap, tmp_path / "store", "reverse-layout", caps=("LAYOUT_ORDER",))
     assert res.published, (res.reason, res.validation and res.validation.fails())
-    c = codes(res)
+    c = validate_artifact(res.artifact_dir, snap)["codes"]
     assert all(c[f"V{i}"] == "pass" for i in range(1, 9))
     links = res.link.units
     # slot order kept; placement reversed (last slot lowest), packed from the prologue
@@ -391,8 +396,8 @@ def test_duplicate_key_lifo_order_preserved(tmp_path):
     # so QEMU's load-in-slot-order "newest wins" picks the same TB
     assert out.unit_ids() == uids
     assert out.records[1].tb_offset < out.records[0].tb_offset  # placement did reverse
-    again = import_snapshot(sc=str(Path(res.artifact_dir) / "cache.sc"),
-                            scms=[str(Path(res.artifact_dir) / "cache.scm")])
+    with audit_files(res, snap) as root:
+        again = reimport(root, snap)
     assert [u.uid for u in again.snapshot.units()] == uids
 
 

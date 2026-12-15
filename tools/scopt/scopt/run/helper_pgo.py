@@ -89,7 +89,7 @@ def parse_phase_spec(spec, symbols=None):
     return tuple(out)
 
 
-def _launch_virtuals(launch):
+def launch_virtuals(launch):
     """The plugin ``virtual=`` file of a compiled FastDyn launch, or None."""
     argv = launch["argv"]
     found = {arg.split("=", 1)[1] for i, flag in enumerate(argv[:-1])
@@ -193,7 +193,7 @@ def resolve_training_phases(launch_path, spec="auto", wanted="steady"):
         if wanted in dict(markers):
             return result(markers, "launch", True)
     candidates = []
-    virtuals = _launch_virtuals(launch)
+    virtuals = launch_virtuals(launch)
     if virtuals is not None:
         starts, digest = _virtual_work_starts(virtuals)
         if len(starts) > 1:
