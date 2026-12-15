@@ -13,8 +13,8 @@ import tempfile
 import time
 import tomllib
 
-from freertos_stock import (EXTERNAL_IRQS, SYSCLK_HZ, digest, qualification, qemu_args,
-                            read, require, trial, verify_hardware)
+from freertos_stock import (BenchmarkCache, EXTERNAL_IRQS, SYSCLK_HZ, digest, qualification, qemu_args,
+                            read, require, sealed_admission, sealed_stats_files, trial, verify_hardware)
 
 ARMS = ('stock', 'fastdyn', 'firmbolt', 'warm', 'scopt', 'full')
 COMPARISONS = (('fastdyn', 'stock'), ('full', 'fastdyn'), ('full', 'stock'),
@@ -91,9 +91,11 @@ def qualify(o4, original, hashes, plugin):
     artifacts = {}
     for arm, spec in (('full', o4), ('scopt', original)):
         artifacts[arm] = qualification(spec, hashes['fastdyn'])
-        runtime = read(artifacts[arm][0].parent / 'runtime_identity.json')
+        runtime = read(artifacts[arm].path.parent / 'runtime_identity.json')
         config = tomllib.loads(spec['capture_config'].read_text())
-        argv = read(spec['capture_config'].with_name('launch.json'))['argv']
+        prep = spec['capture_config'].parent
+        launch = prep / 'launch.json'
+        argv = read(launch if launch.is_file() else prep / 'oracle/qemu_argv.json')['argv']
         require('--plugin' in argv and argv[argv.index('--plugin') + 1] == plugin['argument'],
                 'helper profile used different FastDyn plugin options')
         require(runtime['plugin_sha256'] == plugin['sha256'] and
@@ -112,7 +114,7 @@ def qualify(o4, original, hashes, plugin):
     training = {c['input_sha256'].removeprefix('sha256:') for c in warm['train']}
     require(training and all(digest(c['path']).removeprefix('sha256:') not in training for c in inputs),
             'final input was used to warm the cache')
-    artifacts['warm'] = (original['warm_cache'], None)
+    artifacts['warm'] = BenchmarkCache(original['warm_cache'], None, False)
     return artifacts
 
 
@@ -124,18 +126,24 @@ def capture(name, arm, case, *, spec, qemu, plugin, env, artifacts, scratch, pre
         settings['FASTDYN_WORK_DIR'] = str(scratch)
     scopt = arm in ('scopt', 'full')
     if scopt:
-        settings.update(QEMU_TCG_HELPER_SPECIALIZE='on', QEMU_SC_SEALED='1',
-                        QEMU_SC_TRUSTED='1', QEMU_SC_IMMUTABLE_FIRMWARE='1')
+        settings.update(artifacts[arm].sealed_environment())
     cache = None
     stats = scratch / 'stats.json'
     if arm in artifacts:
         cache = scratch / 'active.sc'
-        subprocess.run(['cp', '--reflink=auto', '--sparse=always', artifacts[arm][0], cache], check=True)
+        source = artifacts[arm].path
+        subprocess.run(['cp', '--reflink=auto', '--sparse=always', source, cache], check=True)
         if preflight:
-            stats.unlink(missing_ok=True)
-            settings['QEMU_SC_V7_STATS' if scopt else 'QEMU_SC_RESTORE_STATS'] = str(stats)
+            if scopt:
+                settings.update(sealed_stats_files(scratch))
+            else:
+                stats.unlink(missing_ok=True)
+                settings['QEMU_SC_RESTORE_STATS'] = str(stats)
     elf = spec['optimized_elf' if arm in ('firmbolt', 'full') else 'original_elf']
-    argv = qemu_args(qemu['fastdyn' if fastdyn else 'stock'], elf, case['path'], optimized=fastdyn, cache=cache)
+    control = 'full' if arm in ('full', 'firmbolt') else 'scopt'
+    size = artifacts[arm if arm in artifacts else control].buffer_mib
+    argv = qemu_args(qemu['fastdyn' if fastdyn else 'stock'], elf, case['path'], optimized=fastdyn,
+                     cache=cache, tb_size_mib=size)
     if fastdyn:
         argv.extend(['--plugin', plugin['argument']])
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -146,12 +154,10 @@ def capture(name, arm, case, *, spec, qemu, plugin, env, artifacts, scratch, pre
     cpu_ns = round(1e9 * ((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)))
     diagnostics = (whole_ns, cpu_ns, after.ru_nivcsw - before.ru_nivcsw, after.ru_majflt - before.ru_majflt)
     if preflight and cache:
-        st = read(stats)
         if scopt:
-            require(st['loaded'] and st['artifact_id8'] == artifacts[arm][1] and st['immutable_firmware'] and
-                    st['sealed_runtime'] == 'legacy' and st['mode'] == 'trusted' and st['user_trusted_input'] and
-                    st['guest_hash_checks'] == 0 and st['trusted_region_activations'] > 0, 'O4 admission failed')
+            st = sealed_admission(artifacts[arm], settings)
         else:
+            st = read(stats)
             require(st['records_validated'] > 0 and st['guest_hash_checks'] > 0 and not st['immutable_firmware'] and
                     st['all']['attempted'] > 0, 'ordinary warm restore failed')
         receipts.append(dict(workload=name, arm=arm, final_input=case['id'], stats=st))
@@ -185,7 +191,7 @@ def run(full_manifest, original_manifest, output, core):
             for arm in ARMS:
                 sample(n, arm, case, preflight=True)
         meta = {'cpu': core, 'qemu_sha256': hashes, 'hardware': hardware, 'plugin': plugin, 'restore': receipts,
-                'artifacts': {n: {a: digest(v[0]) for a, v in arms.items()} for n, arms in artifacts.items()},
+                'artifacts': {n: {a: digest(v.path) for a, v in arms.items()} for n, arms in artifacts.items()},
                 'images': {n: {k: digest(s[k]) for k in ('original_elf', 'optimized_elf')} for n, s in workloads.items()}}
         (output / 'qualification.json').write_text(json.dumps(meta, indent=2) + '\n')
         writer = csv.writer(stream, lineterminator='\n')

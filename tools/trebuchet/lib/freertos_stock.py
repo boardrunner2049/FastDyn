@@ -1,6 +1,8 @@
 """Measure stock and sealed O4 throughput on FreeRTOS semihosting fixtures."""
 import argparse
 import csv
+from dataclasses import dataclass
+from functools import cached_property
 import hashlib
 import json
 import math
@@ -14,6 +16,8 @@ import tempfile
 import time
 import tomllib
 
+from scopt.formats.artifact import read_artifact, verify_manifest
+from scopt.formats.sc_records import ScHeader
 from scopt.o4 import matches_o4_receipt
 from scopt.run.toml_rewrite import normalized_config_sha256
 
@@ -34,10 +38,57 @@ def digest(path):
         return 'sha256:' + hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+@dataclass(frozen=True)
+class BenchmarkCache:
+    path: Path
+    extension_id: str | None
+    captured_helper_spec: bool
+
+    @cached_property
+    def buffer_mib(self):
+        return cache_buffer_mib(self.path)
+
+    def sealed_environment(self):
+        settings = dict(QEMU_SC_SEALED='1', QEMU_SC_TRUSTED='1', QEMU_SC_IMMUTABLE_FIRMWARE='1')
+        if self.captured_helper_spec:
+            settings['QEMU_TCG_HELPER_SPECIALIZE'] = 'on'
+        return settings
+
+
+def sealed_stats_files(work):
+    paths = {'QEMU_SC_V7_STATS': work / 'regions.json', 'QEMU_SC_V6_STATS': work / 'semantic.json',
+             'QEMU_SC_RESTORE_STATS': work / 'restore.json'}
+    for path in paths.values():
+        path.unlink(missing_ok=True)
+    return {key: str(path) for key, path in paths.items()}
+
+
+def sealed_admission(artifact, settings):
+    regions = read(settings['QEMU_SC_V7_STATS'])
+    require(regions['sealed_runtime'] == 'legacy' and regions['immutable_firmware'] and
+            regions['user_trusted_input'] and regions['guest_hash_checks'] == 0,
+            'expected trusted immutable sealed execution')
+    if regions['loaded']:
+        require(artifact.extension_id and regions['artifact_id8'] == artifact.extension_id and
+                regions['mode'] == 'trusted' and regions['trusted_region_activations'] > 0,
+                'expected sealed region did not activate')
+        return regions
+    if artifact.extension_id:
+        public = read(settings['QEMU_SC_V6_STATS'])
+        require(public['loaded'] and public['sealed_activation'] and public['activations'] > 0 and
+                public['artifact_id8'] == artifact.extension_id, 'expected sealed extension did not activate')
+    else:
+        public = read(settings['QEMU_SC_RESTORE_STATS'])
+        require(public['immutable_firmware'] and public['guest_hash_checks'] == 0 and
+                public['records_validated'] > 0 and public['all']['attempted'] > 0,
+                'sealed execution did not restore public TBs')
+    return {**regions, 'public': public}
+
+
 def qualification(spec, qemu_hash):
     cfg = tomllib.loads(Path(spec['capture_config']).read_text())
     receipt = read(spec['optimization'])
-    artifact = Path(receipt['artifact_dir'])
+    artifact = Path(spec['optimization']).parent / receipt['artifact_dir']
     sidecar = read(artifact / 'cache.sc.scopt.json')
     runtime = read(artifact / 'runtime_identity.json')
     bundle = read(artifact / 'bundle.json')
@@ -54,16 +105,38 @@ def qualification(spec, qemu_hash):
     require(receipt['status'] == 'published' and not receipt.get('downgraded') and
             receipt['artifact_id'] == 'sha256:' + artifact.name and
             matches_o4_receipt(receipt['o4'], 'sealed') and
-            receipt['o4']['helper_spec']['enabled'] and sidecar.get('x_helper_spec') is True,
+            receipt['o4']['helper_spec']['enabled'] is True,
             'expected published O4 with helper specialization')
+    # Older captures specialized in QEMU. Current receipts record capture and compiler choices independently.
+    captured = receipt['o4']['helper_spec'].get('captured_enabled', True)
+    require(isinstance(captured, bool) and sidecar.get('x_helper_spec', False) is captured,
+            'capture helper mode differs from the published artifact')
+    if not captured:
+        specialization = receipt['o4'].get('specialize_helper_calls', {})
+        require(specialization.get('enabled') is True and
+                specialization.get('public_sites') == sidecar.get('x_specialize_helper_calls', {}).get('public_sites', 0),
+                'offline helper specialization differs from the published artifact')
     if receipt['o4'].get('lowering') == 'public-tbs':
-        return artifact / 'cache.sc', sidecar['x_ext_artifact_id8']
+        extension_id = sidecar.get('x_ext_artifact_id8')
+        if extension_id is None:
+            require((artifact / 'cache.sc').is_file() and read_artifact(artifact).artifact_id == receipt['artifact_id']
+                    and not verify_manifest(artifact),
+                    'public cache bytes do not match the published artifact')
+        return BenchmarkCache(artifact / 'cache.sc', extension_id, captured)
     require(any(p['pass'] == 'firmware-inline' and p['stats'].get('whopr_partitions') == 4
                 for p in receipt['passes']), 'expected four WHOPR partitions in the legacy artifact')
-    return artifact / 'cache.sc', sidecar['x_firmware_artifact_id8']
+    return BenchmarkCache(artifact / 'cache.sc', sidecar['x_firmware_artifact_id8'], captured)
 
 
-def qemu_args(qemu, elf, input_path, *, optimized, cache=None):
+def cache_buffer_mib(path):
+    with Path(path).open('rb') as stream:
+        header = ScHeader.from_bytes(stream.read(ScHeader.SIZE))
+    mib, remainder = divmod(header.code_size, 1 << 20)
+    require(mib > 0 and not remainder, 'cache code buffer cannot be represented by QEMU tb-size')
+    return mib
+
+
+def qemu_args(qemu, elf, input_path, *, optimized, cache=None, tb_size_mib=None):
     if optimized:
         board = ['-M', f'{FASTDYN_MACHINE},memory-backend=ram0,num-irq={EXTERNAL_IRQS},sysclk-hz={SYSCLK_HZ}',
                  '-m', '8M', '-object', 'memory-backend-ram,id=ram0,size=8M',
@@ -71,7 +144,9 @@ def qemu_args(qemu, elf, input_path, *, optimized, cache=None):
                  '-global', 'cortexm-soc.ram_backend1=input', '-global', f'cortexm-soc.ram_baseaddr1={INPUT_ADDRESS:#x}']
     else:
         board = ['-M', MACHINE]
-    accelerator = 'tcg,thread=single,tb-size=32'
+    if tb_size_mib is None:
+        tb_size_mib = cache_buffer_mib(cache) if cache else 32
+    accelerator = f'tcg,thread=single,tb-size={tb_size_mib}'
     if cache is not None:
         accelerator += f',supercache={cache}'
     return [qemu, *board, '-cpu', CPU, '-kernel', elf, '-nographic', '-monitor', 'none', '-serial', 'none',
@@ -132,8 +207,6 @@ def run(manifest, output, core):
     qemu = {k: str((root / data[f'{k}_qemu']).resolve(strict=True)) for k in ('stock', 'fastdyn')}
     hashes = {k: digest(v) for k, v in qemu.items()}
     env = {k: v for k, v in os.environ.items() if not k.startswith(('QEMU_SC', 'QEMU_TCG_', 'QEMU_TB_'))}
-    treatment = dict(env, QEMU_TCG_HELPER_SPECIALIZE='on', QEMU_SC_SEALED='1',
-                     QEMU_SC_TRUSTED='1', QEMU_SC_IMMUTABLE_FIRMWARE='1')
     artifacts = {}
     hardware = {}
     qualification_runs = []
@@ -156,43 +229,27 @@ def run(manifest, output, core):
     with tempfile.TemporaryDirectory(prefix='freertos-stock-') as scratch, (output/'pairs.csv').open('x') as stream:
         work = Path(scratch)
         cache = work/'active.sc'
-        stats = work/'restore.json'
         def sample(name, case, arm, diagnostic=False):
             fast = arm == 'fastdyn'
             spec = workloads[name]
-            settings = treatment.copy() if fast else env
+            settings = env | artifacts[name].sealed_environment() if fast else env
             if fast:
-                subprocess.run(['cp', '--reflink=auto', '--sparse=always', artifacts[name][0], cache], check=True)
+                subprocess.run(['cp', '--reflink=auto', '--sparse=always', artifacts[name].path, cache], check=True)
                 if diagnostic:
-                    stats.unlink(missing_ok=True)
-                    settings['QEMU_SC_V7_STATS'] = str(stats)
-                    semantic = work/'semantic.json'
-                    semantic.unlink(missing_ok=True)
-                    settings['QEMU_SC_V6_STATS'] = str(semantic)
+                    settings.update(sealed_stats_files(work))
             args = qemu_args(qemu[arm], spec['optimized_elf' if fast else 'original_elf'], case['path'],
-                             optimized=fast, cache=cache if fast else None)
+                             optimized=fast, cache=cache if fast else None, tb_size_mib=artifacts[name].buffer_mib)
             if arm not in hardware:
                 # Qualification runs outside timing and starts with CPUs paused.
                 probe = qemu_args(qemu[arm], spec['optimized_elf' if fast else 'original_elf'], case['path'], optimized=fast)
                 hardware[arm] = verify_hardware(probe, settings)
             ns = trial(args, settings, case['expected'])
             if fast and diagnostic:
-                st = read(stats)
-                require(st['sealed_runtime'] == 'legacy' and st['immutable_firmware']
-                        and st['guest_hash_checks'] == 0, 'expected immutable sealed execution')
-                if st['loaded']:
-                    require(st['artifact_id8'] == artifacts[name][1] and st['mode'] == 'trusted'
-                            and st['user_trusted_input'] and st['trusted_region_activations'] > 0,
-                            'sealed execution did not activate the expected region artifact')
-                    counters = st
-                else:
-                    counters = read(semantic)
-                    require(counters['loaded'] and counters['sealed_activation'] and counters['activations'] > 0
-                            and counters['artifact_id8'] == artifacts[name][1],
-                            'sealed execution did not activate the expected public artifact')
+                st = sealed_admission(artifacts[name], settings)
                 qualification_runs.append({'workload': name, 'input_id': case['id'],
                                            'sealed_runtime': st['sealed_runtime'],
-                                           'artifact_id8': counters['artifact_id8'],
+                                           'artifact_id': 'sha256:' + artifacts[name].path.parent.name,
+                                           'artifact_id8': artifacts[name].extension_id,
                                            'regions_loaded': st['regions_loaded']})
             return ns
         pairs = [(n, i) for n in workloads for i in range(3)]
