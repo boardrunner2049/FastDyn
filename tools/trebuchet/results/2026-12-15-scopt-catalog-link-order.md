@@ -135,3 +135,41 @@ In a separate 36-block comparison the native stage inlined two calls to `helper_
 * SCOPT reports a missing bundle or runtime identity before linking, and links a publication failure to the acceptance entry it supersedes. The layout and relocation tests run the independent audit explicitly. An omitted fixup or an unrelated changed byte still fails the audit. [Audit regression tests](../../scopt/tests/unit/test_compiler_audit_split.py)
 
 On the tested tree the complete SCOPT test invocation finished with 2,571 passes, 698 skips and zero failures. Recompiling the board-default Compute snapshot with the saved edge profile and helper counts reproduced both timed cache files byte for byte. The full cache SHA-256 was `0c18386f4c14b95d9b143ba23fdd0103941d07c5ff228f97d261b78dc5b93da9`. The regenerated artifact passed its advertised dynamic audit against the raw snapshot on held-out input 1.
+
+## What the Compute cache saves in the guest window
+
+These experiments use the production SC-enabled executable, its 1,101-record generic capture, the 168 MHz Cortex-M3 board with 240 external IRQ lines, and three held-out inputs. Each run checked all 16 guest results. Each cache replay started from a fresh copy. The timed runs used the original executable pathname with fixed host addresses. Warm-ups for each treatment and input required evidence of TB restores inside the benchmark window.
+
+| Guest elapsed time, 60 paired blocks | Change (95% interval) |
+|---|---:|
+| Raw cache vs plain treb-wip | +0.56% [−1.22, +1.93] |
+| Native stage with two inlines vs raw | +1.44% [−0.54, +4.46] |
+| Full O4 vs raw | −12.94% [−15.52, −10.84] |
+| Full O4 vs plain treb-wip | −12.46% [−15.11, −10.36] |
+| Full O4 vs the same pipeline without 27 helper-site specializations | −0.56% [−2.96, +1.58] |
+
+To isolate chaining, SCOPT built three custom pipelines from the same inputs. All four caches shared byte-identical native-stage output, the six return-specialization edits, three simplification edits and 27 helper specializations. The custom pipelines omitted the named chaining passes. Each passed publication without a downgrade. Only the full pipeline was used as the O4 treatment.
+
+| Enabled SCOPT passes vs a cache with the named pass omitted | Guest time change, 48 paired blocks (95% interval) |
+|---|---:|
+| Full vs no static chaining (148 edits) | −7.90% [−9.57, −6.81] |
+| Full vs no return chaining (104 edits) | −5.92% [−6.35, −5.51] |
+| Full vs neither chaining pass | −12.77% [−13.31, −12.32] |
+
+Both kinds of chaining save time on these inputs. A chain lets execution continue at the next cached TB directly or through a checked target, avoiding a trip back through the ordinary dispatcher when the link applies. The individual percentages use different denominators and include interactions between passes. Warm-up receipts for the two pass comparisons recorded 503–572 in-window restore attempts.
+
+The original raw capture grew from 1,101 to 1,109 TBs on each held-out input. For a second measurement, each input received the cache that its own first replay had populated. All original TB records and bodies matched byte for byte. The second replay appended zero records in all six core/input combinations and still attempted 534–580 in-window restores. Across 36 paired blocks it changed guest time by +2.76% [−1.44, +7.92] against the original raw cache. Filling those eight entries did not recover measurable throughput. The extra warm-up uses held-out data solely to test this explanation.
+
+### Checking which executable loaded the cache
+
+Launching the same QEMU inode through a different hard link produced the expected guest output and a nonzero validated-record count, yet **zero restore attempts**. The loader hashes executable mapping lines from Linux `/proc/self/maps`, including their pathnames. The two names therefore give different cache signatures even with identical file contents, inode and fixed addresses. In ordinary mode QEMU can translate the guest and finish successfully in that situation. Those failed warm-ups were excluded before timing began.
+
+SCOPT's helper and edge training now checks the resolved path for QEMU and its plugin when the capture recorded it. Real edge collection through the captured pathname and a symbolic link to it both produced clean, warm profiles with 1,101 loaded records. The different hard link failed preflight. The complete SCOPT suite passed 2,573 tests with 698 skips. [Collector regression tests](../../scopt/tests/unit/test_helper_pgo_collector.py)
+
+### Why the no-file case is separate
+
+A diagnostic selected the ordinary indirect-lookup helper once at startup when no cache path was supplied. On a jump-cache hit the diagnostic executed 80 host instructions in the helper, versus 85 for the existing path in the same executable. On the mixed-target guest both paths made 2,048 indirect lookups and 68 hash lookups. The change removed 10,376 helper instructions, or 5.07 per lookup. Both sealed activation orders and the flush tests passed. On the real Compute inputs the same-executable change in guest time was −0.38% [−4.40, +3.24] with fixed addresses and +0.12% [−2.24, +2.95] with normal address randomization, each in 48 paired blocks.
+
+A separate production comparison kept a full, private MMIO trace in each launch. The traces were 18.0–18.7 MB per run. The enabled binary with no file took 1.13% longer [+0.39, +1.80] than plain with the traces on disk and 1.37% longer [+0.98, +1.79] with the traces on tmpfs. Moving the output to tmpfs reduced guest time by 0.65% for the enabled binary and 0.89% for plain. Disk output therefore accounts for part of total time. The enabled-versus-plain difference persisted with both destinations.
+
+An independent fixed-address repeat ran each helper in the same diagnostic executable across 48 more pairs. Selecting the no-file helper reduced whole-process CPU time by 0.82% [0.35, 1.29] and changed guest time by −0.64% [−1.33, +0.04]. In the initial fixed-address comparison, replacing the existing bare executable with the diagnostic as a whole increased process CPU time by 2.94% [+0.31, +6.41]. The separate binary comparison includes layout changes. The same-binary experiment isolates the helper choice. These results support leaving the runtime as deployed. [Per-run timings, cache hashes and warm-up restore counts](2026-12-15-scopt-compute-pass-controls.csv)

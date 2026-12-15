@@ -383,7 +383,13 @@ def _inputs(snapshot_path, launch_path):
             continue
         if not expected or len(paths) != 1:
             raise ValueError(f"helper PGO launch lacks matching {key}")
-        st = (Path(launch["cwd"]) / paths[0]).stat()
+        mapped_path = (Path(launch["cwd"]) / paths[0]).resolve(strict=True)
+        # QEMU hashes the executable mapping lines in /proc/self/maps. Two
+        # hard links have identical stat fields but different mapping paths.
+        if expected.get("path") is not None and str(mapped_path) != expected["path"]:
+            raise ValueError(f"helper PGO launch {key} mapping path differs from captured runtime: "
+                             f"{mapped_path} (captured {expected['path']})")
+        st = mapped_path.stat()
         if (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns) != tuple(
                 expected[k] for k in ("dev", "ino", "size", "mtime_ns")):
             raise ValueError(f"helper PGO launch {key} differs from captured runtime")

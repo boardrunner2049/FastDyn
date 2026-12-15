@@ -145,6 +145,38 @@ def test_training_replays_the_captured_key_mode(tmp_path, monkeypatch, flags, ov
         collector._inputs(tmp_path, path)
 
 
+@pytest.mark.parametrize("mapped_object", ["qemu", "plugin"])
+def test_training_requires_recorded_mapping_path(tmp_path, monkeypatch, mapped_object):
+    import scopt.run.helper_pgo as collector
+
+    exe, plugin, kernel = (tmp_path / name for name in ("bench-qemu", "plugin.so", "firmware"))
+    for path in (exe, plugin, kernel):
+        path.touch()
+    runtime = {}
+    for key, path in (("qemu_exe_stat", exe), ("plugin_stat", plugin)):
+        st = path.stat()
+        runtime[key] = {"path": str(path), "dev": st.st_dev, "ino": st.st_ino,
+                        "size": st.st_size, "mtime_ns": st.st_mtime_ns}
+    snap = SimpleNamespace(runtime=runtime, units=lambda: [],
+                           bundle={"image_hash": "sha256:" + hashlib.sha256(b"").hexdigest()})
+    monkeypatch.setattr(collector, "open_compiler_snapshot", lambda _: snap)
+    argv = [exe.name, "--plugin", plugin.name, "-kernel", kernel.name]
+    launch = {"schema": "fastdyn.compiled-launch/1", "disable_aslr": True,
+              "cwd": str(tmp_path), "argv": argv}
+    manifest = tmp_path / "launch.json"
+    index = 0 if mapped_object == "qemu" else 2
+    original = tmp_path / argv[index]
+    alias = tmp_path / "alias"
+    argv[index] = alias.name
+    manifest.write_text(json.dumps(launch))
+    alias.symlink_to(original)
+    collector._inputs(tmp_path, manifest)
+    alias.unlink()
+    alias.hardlink_to(original)
+    with pytest.raises(ValueError, match="mapping path differs from captured runtime"):
+        collector._inputs(tmp_path, manifest)
+
+
 @pytest.mark.parametrize("argv", [None, [], [""], "qemu", [1]])
 def test_training_rejects_invalid_launch_argv(tmp_path, argv):
     import scopt.run.helper_pgo as collector
