@@ -81,6 +81,40 @@ def test_norm_b0_is_independent_of_path_wrapping():
     assert norm_guest(LOG)[1] == "[BENCH][minimal] elapsed=<host-time>"
 
 
+def test_launch_executable_name_with_spaces_and_child_working_directory(tmp_path, monkeypatch):
+    from scopt.run import launcher
+
+    exe = tmp_path / "tools" / "qemu (test build)"
+    exe.parent.mkdir()
+    exe.touch(mode=0o755)
+    monkeypatch.setattr(launcher, "FASTDYN_SRC", tmp_path)
+    for name in (str(exe), "./tools/" + exe.name, exe.name):
+        line = f"QEMU executable: {name} (from build record /dir with spaces/fastdyn_build.json)"
+        assert launcher._qemu_from_log(line) == name
+        assert launcher.launch_executable_path(name, {"PATH": "tools"}) == str(exe)
+    assert launcher._qemu_from_log(f"QEMU executable: {exe}") == str(exe)
+
+
+def test_quiet_executable_uses_successful_launch_phase(tmp_path):
+    from scopt.run.launcher import _qemu_from_timing
+
+    path = tmp_path / "fastdyn_timing.jsonl"
+    row = {"phase": "qemu.popen", "event": "phase_end", "status": "ok",
+           "command": "/path with spaces/qemu -M cortexm -cpu cortex-m3"}
+
+    def write(*rows):
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    write(row | {"event": "phase_start"})
+    assert _qemu_from_timing(path) is None
+    write(row)
+    assert _qemu_from_timing(path) == "/path with spaces/qemu"
+    write(row, row | {"command": "other -M cpu"})
+    assert _qemu_from_timing(path) is None
+    write(row | {"command": "two -M possible names -M cortexm"})
+    assert _qemu_from_timing(path) is None
+
+
 @pytest.mark.real
 def test_norm_b0_matches_b0_files():
     if not (B0 / "warm1.log").exists():

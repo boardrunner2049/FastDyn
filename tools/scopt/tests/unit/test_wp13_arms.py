@@ -441,6 +441,8 @@ def test_classify_run_qemu_mismatch():
     v, why = A.classify_run("deploy", _doc(qemu_sha256="sha256:" + "b" * 64),
                             expect_qemu_sha256=good)
     assert not v and why.startswith("qemu_mismatch:")
+    assert A.classify_run("nocache", _doc(verdict="NOT_PROVED"), expect_qemu_sha256=good) == (
+        False, "qemu_mismatch:unknown")
 
 
 def test_campaign_input_set_seed_input_and_freeze(tmp_path, base_toml, monkeypatch):
@@ -521,12 +523,33 @@ def test_campaign_qemu_identity_enforced(tmp_path, base_toml, warm_sc, monkeypat
     assert all(r["reason"].startswith("qemu_mismatch:") for r in rows if not r["valid"])
     assert doc["freeze_check"]["qemu"]["ok"] is True
     assert len(doc["qemu_seen"]) == 2
+    # Older campaign rows could assert valid without identifying the pinned binary.
+    from scopt.report.collect import collect
+    for row in rows:
+        row.update(valid=True, reason="ok")
+        if row["rep"] == 0:
+            row["qemu_sha256"] = None
+    (tmp_path / "o/runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    report = collect([tmp_path / "o"], bootstrap=100)
+    invalid = [r for r in report["regressions"] if r["kind"] == "invalid_runs"]
+    assert len(invalid) == 2
+    assert all(r["invalid"] == 2 and r["reasons"]["qemu_mismatch:unknown"] == 1 for r in invalid)
+    archive = tmp_path / "o/campaign.json"
+    old = json.loads(archive.read_text())
+    old["warm_auto"] = {"warm": {"seed_qemu_check": "unknown_seed_qemu", "seed_qemu_sha256": None}}
+    archive.write_text(json.dumps(old))
+    for row in rows:
+        row["qemu_sha256"] = qsha
+    (tmp_path / "o/runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    report = collect([tmp_path / "o"], bootstrap=100)
+    invalid = [r for r in report["regressions"] if r["kind"] == "invalid_runs"]
+    assert len(invalid) == 1 and invalid[0]["arm"] == "warm"
+    assert invalid[0]["reasons"] == {"warm_seed_qemu_mismatch": 2}
     # without --qemu nothing is enforced at run time, but the report flags the mix
     _fake(monkeypatch)
     monkeypatch.setattr(A, "launch", launch_with_qemu)
     c2 = A.campaign_from_args(base_config=str(base_toml), arms=["nocache", "warm"],
                               out_name="q2", warm=str(warm_sc), reps=2)
     A.run_campaign(c2, tmp_path / "o2", log=None)
-    from scopt.report.collect import collect
     m = collect([tmp_path / "o2"], bootstrap=100)
     assert any(r["kind"] == "mixed_qemu" for r in m["regressions"])

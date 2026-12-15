@@ -350,6 +350,8 @@ def _loose_row(path: Path, problems: list) -> dict[str, Any] | None:
 
 
 def _campaign(path: Path, problems: list) -> dict[str, Any] | None:
+    from ..run.arms import qemu_mismatch
+
     try:
         doc = json.loads(path.read_text())
     except (OSError, ValueError) as e:
@@ -358,13 +360,23 @@ def _campaign(path: Path, problems: list) -> dict[str, Any] | None:
     if doc.get("schema") != "scopt.campaign/1":
         return None
     rows = []
+    pinned = ((doc.get("identities") or {}).get("qemu") or {}).get("sha256")
+    seeds = doc.get("warm_auto") or {}
     rj = path.parent / "runs.jsonl"
     if rj.is_file():
         for n, line in enumerate(rj.read_text().splitlines(), 1):
             if not line.strip():
                 continue
             try:
-                rows.append(json.loads(line))
+                row = json.loads(line)
+                # Earlier campaigns accepted an unknown digest for a pinned QEMU.
+                mismatch = qemu_mismatch(pinned, row.get("qemu_sha256"))
+                seed = seeds.get(row.get("arm"))
+                if not mismatch and seed is not None and qemu_mismatch(pinned, seed.get("seed_qemu_sha256")):
+                    mismatch = "warm_seed_qemu_mismatch"
+                if row.get("valid") and mismatch:
+                    row.update(valid=False, reason=mismatch)
+                rows.append(row)
             except ValueError as e:
                 problems.append({"where": f"{rj}:{n}", "problem": f"bad row: {e}"})
     else:

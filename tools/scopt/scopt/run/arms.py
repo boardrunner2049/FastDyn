@@ -97,7 +97,8 @@ from pathlib import Path
 from typing import Any
 
 from ..formats.layouts import SC_VERSION
-from .launcher import (FASTDYN_SRC, RunDirError, create_run_dir, launch, write_json)
+from .launcher import (FASTDYN_SRC, RunDirError, create_run_dir, launch, launch_executable_path,
+                       write_json)
 
 __all__ = [
     "ArmSpec", "Campaign", "CampaignError", "STANDARD_ARMS", "SPEC_UNSUPPORTED_ARMS",
@@ -663,21 +664,24 @@ def _check_input_bank(c: Campaign, cfg: Mapping[str, Any], where: str) -> None:
 
 def _check_qemu_path(c: Campaign, cfg: Mapping[str, Any], where: str) -> None:
     """A TOML ``[Machine].qemu_path`` wins over ``FASTDYN_QEMU`` inside FastDyn, so a
-    campaign QEMU that differs from it would make every run ``qemu_mismatch``
-    (and a warm=auto seed cache would be recorded with the wrong binary):
-    refused up front (``qemu_path_conflict``)."""
+    pinned path must agree with the campaign before measuring. Cached arms
+    also require the same resolved mapping path for the runtime signature."""
     if not c.qemu:
         return
     qp = (cfg.get("Machine") or {}).get("qemu_path")
     if not qp:
         return
-    q = Path(qp)
-    if not q.is_absolute():
-        q = FASTDYN_SRC / q  # FastDyn runs with cwd=src/fastdyn
-    if not q.is_file() or _file_sha(str(q)) != _file_sha(c.qemu):
-        raise CampaignError("qemu_path_conflict",
-                            f"{where} pins [Machine].qemu_path={qp}, which is not the campaign "
-                            f"QEMU {c.qemu} (sha256 differs or the file is missing)")
+    selected = launch_executable_path(qp, os.environ)
+    if selected and Path(selected).is_file():
+        if Path(selected).resolve() == Path(c.qemu).resolve():
+            return
+        # Cache signatures include Linux mapping paths. Equal bytes at a
+        # different path are sufficient only for a comparison without a cache.
+        if all(arm.kind == "nocache" for arm in c.arms) and _file_sha(selected) == _file_sha(c.qemu):
+            return
+    raise CampaignError("qemu_path_conflict",
+                        f"{where} pins [Machine].qemu_path={qp}, which does not match "
+                        f"the campaign QEMU {c.qemu}")
 
 
 def preflight(c: Campaign, out: Path) -> dict[str, Any]:
@@ -831,16 +835,22 @@ def make_schedule(arms: Sequence[str], reps: int, n_inputs: int, seed: int
 # one run
 # --------------------------------------------------------------------------
 
+def qemu_mismatch(expected: str | None, observed: str | None) -> str | None:
+    if expected and _hex(observed) != _hex(expected):
+        return f"qemu_mismatch:{observed or 'unknown'}"
+    return None
+
+
 def classify_run(kind: str, doc: Mapping[str, Any], *, cache_present: bool | None = None,
                  expect_qemu_sha256: str | None = None) -> tuple[bool, str]:
     """``(valid, reason)`` for a WP8 ``run.json`` of an arm of ``kind``."""
-    if expect_qemu_sha256 and doc.get("qemu_sha256") and \
-            _hex(doc["qemu_sha256"]) != _hex(expect_qemu_sha256):
-        return False, f"qemu_mismatch:{doc['qemu_sha256']}"
     if doc.get("timed_out"):
         return False, "timeout"
     if doc.get("exit_code") != 0:
         return False, f"exit_code:{doc.get('exit_code')}"
+    mismatch = qemu_mismatch(expect_qemu_sha256, doc.get("qemu_sha256"))
+    if mismatch:
+        return False, mismatch
     if doc.get("stray_capture_files"):
         return False, "stray_capture_files"
     v = doc.get("verdict")
@@ -969,7 +979,7 @@ def _record_warm(c: Campaign, arm: ArmSpec, out: Path) -> dict[str, Any]:
     doc = launch(rd, timeout_s=c.timeout_s, prove=False, inputs=inputs)
     want = _hex(_file_sha(c.qemu)) if c.qemu else None
     got = _hex(doc.get("qemu_sha256"))
-    if want and got and got != want:
+    if want and got != want:
         # the cache would carry another binary's runtime_signature: every warm run
         # would rebuild it. Refuse before any timing run.
         raise CampaignError("warm_seed_qemu_mismatch",
@@ -991,8 +1001,7 @@ def _record_warm(c: Campaign, arm: ArmSpec, out: Path) -> dict[str, Any]:
     return {"seed_run_dir": str(root), "seed_input": seed_input,
             "seed_input_timed": seed_input in c.inputs if seed_input else None,
             "seed_qemu_sha256": doc.get("qemu_sha256"),
-            "seed_qemu_check": ("match" if want and got else
-                                "unknown_seed_qemu" if want else "no_campaign_qemu"),
+            "seed_qemu_check": "match" if want else "no_campaign_qemu",
             "frozen": str(dst), "records": len(sc.valid_slots), "seed_exit": doc["exit_code"]}
 
 

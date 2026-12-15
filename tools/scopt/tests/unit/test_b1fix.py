@@ -451,13 +451,14 @@ def _fake_qemu(tmp_path: Path, name: str, data: bytes) -> Path:
     return p
 
 
-def test_warm_seed_qemu_mismatch_refused_and_status_recorded(tmp_path, base_toml, monkeypatch):
+@pytest.mark.parametrize("observed", ["sha256:" + "ab" * 32, None])
+def test_warm_seed_qemu_mismatch_refused_and_status_recorded(tmp_path, base_toml, monkeypatch, observed):
     from scopt.run import arms as AR
     q = _fake_qemu(tmp_path, "qemu-campaign", b"campaign binary")
 
     def fake_launch(rd, **kw):
         doc = {"exit_code": 0, "qemu": "/other/qemu",
-               "qemu_sha256": "sha256:" + "ab" * 32, "stray_capture_files": []}
+               "qemu_sha256": observed, "stray_capture_files": []}
         (rd.root / "run.json").write_text(json.dumps(doc))
         return doc
     monkeypatch.setattr(AR, "launch", fake_launch)
@@ -499,6 +500,26 @@ def test_preflight_refuses_pinned_qemu_path_conflict(tmp_path, base_toml):
     assert e.value.code == "qemu_path_conflict"
     c.qemu = str(q2)
     AR.preflight(c, tmp_path / "o")  # the pinned binary itself is fine
+
+
+def test_cached_campaign_checks_mapped_path_before_timing(tmp_path, base_toml):
+    from scopt.run import arms as AR
+
+    qemu = _fake_qemu(tmp_path, "qemu", b"same executable")
+    alias = tmp_path / "alias"
+    alias.hardlink_to(qemu)
+    config = tmp_path / "pinned.toml"
+    config.write_text(base_toml.read_text().replace("[Machine]\n", f'[Machine]\nqemu_path = "{alias}"\n'))
+    campaign = AR.campaign_from_args(base_config=str(config), arms=["empty", "nocache"],
+                                     out_name="test", reference="nocache", qemu=str(qemu))
+    with pytest.raises(AR.CampaignError, match="qemu_path_conflict"):
+        AR.preflight(campaign, tmp_path / "out")
+    campaign.arms = [campaign.arm("nocache")]
+    AR.preflight(campaign, tmp_path / "nocache")
+    alias.unlink()
+    alias.symlink_to(qemu)
+    campaign.arms.append(AR.ArmSpec("empty", "empty"))
+    AR.preflight(campaign, tmp_path / "symlink")
 
 
 # ---------------------------------------------------------------------------

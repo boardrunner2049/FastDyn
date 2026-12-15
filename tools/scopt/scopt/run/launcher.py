@@ -597,8 +597,50 @@ def parse_bench(text: str) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------
 
 def _qemu_from_log(text: str) -> str | None:
-    m = re.search(r"QEMU executable: (\S+)", text)
-    return m.group(1) if m else None
+    match = re.search(r"QEMU executable: ([^\r\n]+?) \(from (?:\[Machine\]\.qemu_path|"
+                      r"\$FASTDYN_QEMU|build record [^\r\n]+|PATH)\)\r?$", text, re.MULTILINE)
+    if match:
+        return match.group(1)
+    # Older launchers logged the executable without its source.
+    match = re.search(r"QEMU executable: ([^\r\n]+)", text)
+    return match.group(1) if match else None
+
+
+def _qemu_from_timing(path: Path) -> str | None:
+    """Quiet FastDyn logs the launched command in its successful qemu.popen phase."""
+    if not path.is_file():
+        return None
+    names = set()
+    with path.open(encoding="utf-8", errors="replace") as records:
+        for line in records:
+            if '"qemu.popen"' not in line:
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(row, dict) or row.get("phase") != "qemu.popen":
+                continue
+            if row.get("event") != "phase_end" or row.get("status") != "ok":
+                continue
+            # FastDyn logs argv[:8] joined with spaces. -M is argv[1].
+            # An ambiguous separator cannot identify an executable.
+            command = row.get("command")
+            if not isinstance(command, str):
+                return None
+            parts = command.split(" -M ")
+            if len(parts) != 2 or not parts[0]:
+                return None
+            names.add(parts[0])
+    return names.pop() if len(names) == 1 else None
+
+
+def launch_executable_path(name: str, env: Mapping[str, str]) -> str | None:
+    """Locate a FastDyn executable using its working directory and search path."""
+    if os.path.dirname(name):
+        return str(FASTDYN_SRC / name)
+    search = os.pathsep.join(str(FASTDYN_SRC / part) for part in os.get_exec_path(env))
+    return shutil.which(name, path=search)
 
 
 def launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
@@ -718,8 +760,8 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
             qemu = json.loads(oracle.read_text()).get("argv", [None])[0]
         except (ValueError, IndexError):
             qemu = None
-    qemu_logged = _qemu_from_log(text)
-    qemu = qemu_logged or qemu
+    qemu = _qemu_from_log(text) or _qemu_from_timing(rd.work / "fastdyn_timing.jsonl") or qemu
+    qemu_path = launch_executable_path(qemu, env) if qemu else None
     doc: dict[str, Any] = {
         "schema": RUN_SCHEMA,
         "run_dir": str(rd.root),
@@ -727,8 +769,8 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
         "cwd": str(FASTDYN_SRC),
         "env_diff": env_diff,
         "quiet": rd.quiet,
-        "qemu": qemu,
-        "qemu_sha256": file_sha256(qemu) if qemu and os.path.isfile(qemu) else None,
+        "qemu": qemu_path or qemu,
+        "qemu_sha256": file_sha256(qemu_path) if qemu_path and os.path.isfile(qemu_path) else None,
         "exit_code": rc,
         "timed_out": timed_out,
         "timings": {
