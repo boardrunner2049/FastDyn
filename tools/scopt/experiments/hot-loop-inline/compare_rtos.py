@@ -93,7 +93,8 @@ def stage(spec, input_path, directory, cache):
     for i, arg in enumerate(argv):
         if arg.startswith("unix:"):
             argv[i] = f"unix:{directory}/qmp,server,nowait"
-    env = dict(launch["env_set"], FASTDYN_TIMING_FILE=str(directory / "window.jsonl"))
+    env = dict(launch["env_set"], FASTDYN_WORK_DIR=str(directory),
+               FASTDYN_TIMING_FILE=str(directory / "window.jsonl"))
     env.update(arm_env(spec))
     if cache is not None:
         if "-accel" in argv:

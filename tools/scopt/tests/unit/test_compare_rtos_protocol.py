@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -26,6 +27,23 @@ def _load():
 
 
 _M = _load()
+
+
+def test_stage_keeps_plugin_outputs_in_each_replay_directory(tmp_path):
+    source = tmp_path / "source.json"
+    source.write_text(json.dumps({
+        "argv": ["qemu-system-arm", "-object", "memory-backend-file,id=input,size=1M,share=off,mem-path=old"],
+        "cwd": str(tmp_path),
+        "env_set": {"FASTDYN_WORK_DIR": str(tmp_path / "training")},
+    }))
+    sample = tmp_path / "sample"
+    sample.write_bytes(b"input")
+    for name, cache in [("uncached", None), ("candidate", tmp_path / "cache.sc")]:
+        directory = tmp_path / name
+        _M.stage({"launch": str(source)}, sample, directory, cache)
+        env = json.loads((directory / "launch.json").read_text())["env_set"]
+        assert Path(env["FASTDYN_WORK_DIR"]) == directory
+        assert Path(env["FASTDYN_TIMING_FILE"]) == directory / "window.jsonl"
 
 
 def _plan(comparisons, **extra):
