@@ -192,6 +192,29 @@ def test_package_records_chaining_without_lookup_wrappers(tmp_path):
     assert json.loads((cache / "cache.sc.scopt.json").read_bytes())["x_chain_multi_bl"] == receipt["stats"]
 
 
+def test_receipt_times_guarded_planning(tmp_path, monkeypatch):
+    from scopt import multi_bl, validate
+    from scopt.canon import sha256_id
+    from scopt.link import B3Plan
+
+    _, binding = candidate(guest=bytes.fromhex("00 bf 01 f0 00 b8"))
+    binding = replace(binding, witness=None)
+    plan_guarded = multi_bl.plan_guarded_static
+    now = 1.0
+
+    def measured_plan(*args, **kwargs):
+        nonlocal now
+        now += 2.5
+        return plan_guarded(*args, **kwargs)
+
+    monkeypatch.setattr(multi_bl, "plan_guarded_static", measured_plan)
+    monkeypatch.setattr(validate, "time", SimpleNamespace(monotonic=lambda: now))
+    result = validate.package_b3(binding.source, B3Plan(force_semantic_table=True), tmp_path,
+                                 candidate_id=sha256_id(b"guarded-timing"), multi_bl=binding)
+    assert result.status == "published", result.reason
+    assert result.chain_multi_bl["duration_s"] == 2.5
+
+
 def test_ambiguous_physical_alias_and_two_page_target_keep_lookup():
     u, b = candidate()
     dest = b.source.units()[1]

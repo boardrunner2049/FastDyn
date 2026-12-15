@@ -1,0 +1,895 @@
+experiment,core,pair,input,arm,work_ns,process_ns
+indirect,13,1,2,plain,958674990,
+indirect,13,1,2,no-profile,945986325,
+indirect,13,1,2,late-return,933762843,
+indirect,13,1,2,sc,946918106,
+indirect,13,2,3,late-return,978304917,
+indirect,13,2,3,plain,965270340,
+indirect,13,2,3,sc,1007948813,
+indirect,13,2,3,no-profile,972242251,
+indirect,13,3,1,no-profile,946943245,
+indirect,13,3,1,sc,952473387,
+indirect,13,3,1,plain,946762004,
+indirect,13,3,1,late-return,942273712,
+indirect,13,4,2,no-profile,943277643,
+indirect,13,4,2,late-return,936456786,
+indirect,13,4,2,plain,943660406,
+indirect,13,4,2,sc,962028760,
+indirect,13,5,3,no-profile,973563251,
+indirect,13,5,3,late-return,979230630,
+indirect,13,5,3,plain,975464572,
+indirect,13,5,3,sc,968737261,
+indirect,13,6,1,no-profile,940620092,
+indirect,13,6,1,plain,934138646,
+indirect,13,6,1,sc,943910099,
+indirect,13,6,1,late-return,933440804,
+indirect,13,7,2,plain,931485754,
+indirect,13,7,2,no-profile,942990421,
+indirect,13,7,2,sc,959448841,
+indirect,13,7,2,late-return,957370946,
+indirect,13,8,3,sc,1081861072,
+indirect,13,8,3,late-return,990710400,
+indirect,13,8,3,no-profile,971133595,
+indirect,13,8,3,plain,969835936,
+indirect,13,9,1,late-return,951540326,
+indirect,13,9,1,plain,933512272,
+indirect,13,9,1,sc,934825330,
+indirect,13,9,1,no-profile,945765715,
+indirect,13,10,2,no-profile,988023384,
+indirect,13,10,2,sc,959452462,
+indirect,13,10,2,plain,968268090,
+indirect,13,10,2,late-return,964649225,
+indirect,13,11,3,no-profile,975661126,
+indirect,13,11,3,late-return,996399182,
+indirect,13,11,3,sc,995173671,
+indirect,13,11,3,plain,963509420,
+indirect,13,12,1,plain,921547264,
+indirect,13,12,1,no-profile,947916399,
+indirect,13,12,1,late-return,958272580,
+indirect,13,12,1,sc,958477824,
+indirect,13,13,2,sc,956520088,
+indirect,13,13,2,plain,966636246,
+indirect,13,13,2,no-profile,937500287,
+indirect,13,13,2,late-return,931932611,
+indirect,13,14,3,plain,961100993,
+indirect,13,14,3,sc,996908213,
+indirect,13,14,3,late-return,979133443,
+indirect,13,14,3,no-profile,978230049,
+indirect,13,15,1,plain,945675056,
+indirect,13,15,1,sc,943920717,
+indirect,13,15,1,late-return,930271552,
+indirect,13,15,1,no-profile,942997947,
+indirect,13,16,2,no-profile,944455194,
+indirect,13,16,2,plain,953309853,
+indirect,13,16,2,sc,959709407,
+indirect,13,16,2,late-return,952488922,
+indirect,13,17,3,late-return,976711614,
+indirect,13,17,3,sc,976998771,
+indirect,13,17,3,plain,961001549,
+indirect,13,17,3,no-profile,966759419,
+indirect,13,18,1,sc,958969590,
+indirect,13,18,1,no-profile,939794545,
+indirect,13,18,1,plain,920982395,
+indirect,13,18,1,late-return,952638280,
+indirect,13,19,2,no-profile,941737958,
+indirect,13,19,2,sc,944728842,
+indirect,13,19,2,late-return,944883605,
+indirect,13,19,2,plain,951102652,
+indirect,13,20,3,sc,950721415,
+indirect,13,20,3,plain,953653961,
+indirect,13,20,3,late-return,955113318,
+indirect,13,20,3,no-profile,950769091,
+indirect,13,21,1,plain,921602883,
+indirect,13,21,1,sc,936297015,
+indirect,13,21,1,no-profile,939676892,
+indirect,13,21,1,late-return,942565088,
+caller,13,1,2,plain,962011853,
+caller,13,1,2,release,965338471,
+caller,13,1,2,no-profile,979471988,
+caller,13,1,2,sc,965077239,
+caller,13,2,3,no-profile,992339639,
+caller,13,2,3,plain,965527641,
+caller,13,2,3,sc,973275867,
+caller,13,2,3,release,957703478,
+caller,13,3,1,release,943378187,
+caller,13,3,1,sc,935286722,
+caller,13,3,1,plain,938024018,
+caller,13,3,1,no-profile,949148154,
+caller,13,4,2,release,955915687,
+caller,13,4,2,no-profile,965683710,
+caller,13,4,2,plain,935274064,
+caller,13,4,2,sc,942421271,
+caller,13,5,3,release,965737126,
+caller,13,5,3,no-profile,972882785,
+caller,13,5,3,plain,973498305,
+caller,13,5,3,sc,987376257,
+caller,13,6,1,release,946958511,
+caller,13,6,1,plain,949532713,
+caller,13,6,1,sc,955870360,
+caller,13,6,1,no-profile,942996906,
+caller,13,7,2,plain,948199320,
+caller,13,7,2,release,950176611,
+caller,13,7,2,sc,958108721,
+caller,13,7,2,no-profile,974466885,
+caller,13,8,3,sc,982569527,
+caller,13,8,3,no-profile,977761022,
+caller,13,8,3,release,997660073,
+caller,13,8,3,plain,973687753,
+caller,13,9,1,no-profile,939302215,
+caller,13,9,1,plain,950949211,
+caller,13,9,1,sc,946525904,
+caller,13,9,1,release,958542721,
+caller,13,10,2,release,943166940,
+caller,13,10,2,sc,950048584,
+caller,13,10,2,plain,942332049,
+caller,13,10,2,no-profile,956482454,
+caller,13,11,3,release,981155895,
+caller,13,11,3,no-profile,1001760127,
+caller,13,11,3,sc,984118063,
+caller,13,11,3,plain,964063325,
+caller,13,12,1,plain,919475777,
+caller,13,12,1,release,932641112,
+caller,13,12,1,no-profile,936071798,
+caller,13,12,1,sc,960357881,
+caller,13,13,2,sc,959969388,
+caller,13,13,2,plain,959992234,
+caller,13,13,2,release,953164258,
+caller,13,13,2,no-profile,948987575,
+caller,13,14,3,plain,980638290,
+caller,13,14,3,sc,972608472,
+caller,13,14,3,no-profile,962230752,
+caller,13,14,3,release,1001083499,
+caller,13,15,1,plain,921575153,
+caller,13,15,1,sc,943762804,
+caller,13,15,1,no-profile,948762402,
+caller,13,15,1,release,956665826,
+caller,13,16,2,release,956500982,
+caller,13,16,2,plain,959114946,
+caller,13,16,2,sc,970472606,
+caller,13,16,2,no-profile,983104780,
+caller,13,17,3,no-profile,1006589211,
+caller,13,17,3,sc,1006730780,
+caller,13,17,3,plain,1006474821,
+caller,13,17,3,release,1029920268,
+caller,13,18,1,sc,994248794,
+caller,13,18,1,release,1003903823,
+caller,13,18,1,plain,974114033,
+caller,13,18,1,no-profile,992017386,
+caller,13,19,2,release,987169730,
+caller,13,19,2,sc,988307869,
+caller,13,19,2,no-profile,971830878,
+caller,13,19,2,plain,984659161,
+caller,13,20,3,sc,1018618826,
+caller,13,20,3,plain,1021101466,
+caller,13,20,3,no-profile,1092210245,
+caller,13,20,3,release,984856228,
+caller,13,21,1,plain,971651414,
+caller,13,21,1,sc,992643007,
+caller,13,21,1,release,972905678,
+caller,13,21,1,no-profile,963601811,
+caller,13,22,2,release,959404348,
+caller,13,22,2,sc,965669540,
+caller,13,22,2,plain,953208440,
+caller,13,22,2,no-profile,947488591,
+caller,13,23,3,sc,987188762,
+caller,13,23,3,no-profile,988106032,
+caller,13,23,3,plain,978138239,
+caller,13,23,3,release,1047641944,
+caller,13,24,1,sc,939803502,
+caller,13,24,1,no-profile,955337109,
+caller,13,24,1,plain,951498831,
+caller,13,24,1,release,976287704,
+caller,13,25,2,release,948663966,
+caller,13,25,2,sc,969890189,
+caller,13,25,2,no-profile,945640844,
+caller,13,25,2,plain,958861817,
+caller,13,26,3,sc,981225598,
+caller,13,26,3,no-profile,1329845943,
+caller,13,26,3,release,970558446,
+caller,13,26,3,plain,968156927,
+caller,13,27,1,no-profile,939584091,
+caller,13,27,1,sc,944945877,
+caller,13,27,1,plain,933622752,
+caller,13,27,1,release,960522593,
+caller,13,28,2,plain,969690255,
+caller,13,28,2,release,962173895,
+caller,13,28,2,sc,948256895,
+caller,13,28,2,no-profile,972749336,
+caller,13,29,3,release,1015042247,
+caller,13,29,3,sc,1029123814,
+caller,13,29,3,plain,1018947888,
+caller,13,29,3,no-profile,1026016565,
+caller,13,30,1,no-profile,983800716,
+caller,13,30,1,plain,961560220,
+caller,13,30,1,release,972451927,
+caller,13,30,1,sc,949387063,
+caller,13,31,2,plain,958856343,
+caller,13,31,2,sc,961612937,
+caller,13,31,2,release,959481820,
+caller,13,31,2,no-profile,952226041,
+caller15,15,1,2,sc,978019742,
+caller15,15,1,2,plain,973265435,
+caller15,15,1,2,release,957738136,
+caller15,15,2,3,plain,964326180,
+caller15,15,2,3,release,976184554,
+caller15,15,2,3,sc,984576889,
+caller15,15,3,1,plain,936140079,
+caller15,15,3,1,sc,957696400,
+caller15,15,3,1,release,959941251,
+caller15,15,4,2,release,967568143,
+caller15,15,4,2,plain,977840596,
+caller15,15,4,2,sc,962088356,
+caller15,15,5,3,release,999023846,
+caller15,15,5,3,plain,983690496,
+caller15,15,5,3,sc,991959242,
+caller15,15,6,1,release,961777061,
+caller15,15,6,1,plain,988326593,
+caller15,15,6,1,sc,972798081,
+caller15,15,7,2,release,972065730,
+caller15,15,7,2,sc,976470678,
+caller15,15,7,2,plain,981457766,
+caller15,15,8,3,sc,993650900,
+caller15,15,8,3,release,999022337,
+caller15,15,8,3,plain,990403182,
+caller15,15,9,1,plain,956351450,
+caller15,15,9,1,sc,970681296,
+caller15,15,9,1,release,980695543,
+caller15,15,10,2,plain,971403108,
+caller15,15,10,2,release,983585722,
+caller15,15,10,2,sc,989642467,
+caller15,15,11,3,release,1001176104,
+caller15,15,11,3,sc,995618219,
+caller15,15,11,3,plain,984860041,
+caller15,15,12,1,plain,944099023,
+caller15,15,12,1,release,961113773,
+caller15,15,12,1,sc,958308168,
+caller15,15,13,2,sc,955321157,
+caller15,15,13,2,plain,948527700,
+caller15,15,13,2,release,962398691,
+caller15,15,14,3,sc,1002930829,
+caller15,15,14,3,plain,1058981273,
+caller15,15,14,3,release,1011428448,
+caller15,15,15,1,plain,949209878,
+caller15,15,15,1,release,959874940,
+caller15,15,15,1,sc,966862784,
+caller15,15,16,2,release,962124046,
+caller15,15,16,2,sc,967558296,
+caller15,15,16,2,plain,979504647,
+caller15,15,17,3,release,989147478,
+caller15,15,17,3,sc,988260858,
+caller15,15,17,3,plain,979334329,
+caller15,15,18,1,release,947054929,
+caller15,15,18,1,sc,956035000,
+caller15,15,18,1,plain,934901744,
+caller15,15,19,2,sc,966295500,
+caller15,15,19,2,plain,981852117,
+caller15,15,19,2,release,1010305410,
+caller15,15,20,3,sc,989170320,
+caller15,15,20,3,plain,988561958,
+caller15,15,20,3,release,1007546639,
+caller15,15,21,1,plain,952036745,
+caller15,15,21,1,release,970258271,
+caller15,15,21,1,sc,966718789,
+caller15,15,22,2,plain,962267599,
+caller15,15,22,2,sc,970592252,
+caller15,15,22,2,release,964929463,
+caller15,15,23,3,sc,975341188,
+caller15,15,23,3,plain,973025717,
+caller15,15,23,3,release,984649285,
+caller15,15,24,1,plain,963355895,
+caller15,15,24,1,release,965074774,
+caller15,15,24,1,sc,988547728,
+caller15,15,25,2,plain,1019657023,
+caller15,15,25,2,release,969414294,
+caller15,15,25,2,sc,972905247,
+caller15,15,26,3,plain,998663382,
+caller15,15,26,3,release,995206218,
+caller15,15,26,3,sc,1010254678,
+caller15,15,27,1,release,1002475405,
+caller15,15,27,1,sc,991076145,
+caller15,15,27,1,plain,963117026,
+caller15,15,28,2,release,983340234,
+caller15,15,28,2,sc,977207056,
+caller15,15,28,2,plain,976369698,
+caller15,15,29,3,release,1008162527,
+caller15,15,29,3,plain,994833518,
+caller15,15,29,3,sc,1032029861,
+caller15,15,30,1,sc,999810148,
+caller15,15,30,1,plain,985204748,
+caller15,15,30,1,release,997914082,
+caller15,15,31,2,sc,1006046166,
+caller15,15,31,2,plain,994091652,
+caller15,15,31,2,release,997462769,
+caller15,15,32,3,release,1033350298,
+caller15,15,32,3,sc,1013217594,
+caller15,15,32,3,plain,1004560583,
+caller15,15,33,1,release,1003231701,
+caller15,15,33,1,plain,1329161254,
+caller15,15,33,1,sc,1452556717,
+caller15,15,34,2,plain,972395163,
+caller15,15,34,2,release,1004650351,
+caller15,15,34,2,sc,1018970304,
+caller15,15,35,3,plain,1020511256,
+caller15,15,35,3,sc,1021563508,
+caller15,15,35,3,release,1011844176,
+caller15,15,36,1,release,991001977,
+caller15,15,36,1,sc,997017449,
+caller15,15,36,1,plain,997642659,
+caller15,15,37,2,plain,986244570,
+caller15,15,37,2,sc,1006932456,
+caller15,15,37,2,release,1003811726,
+caller15,15,38,3,sc,1028025302,
+caller15,15,38,3,release,1036324468,
+caller15,15,38,3,plain,1001003455,
+caller15,15,39,1,release,989051425,
+caller15,15,39,1,plain,987822747,
+caller15,15,39,1,sc,986583649,
+caller15,15,40,2,sc,1005725758,
+caller15,15,40,2,release,995700899,
+caller15,15,40,2,plain,987588047,
+caller15,15,41,3,release,1026851585,
+caller15,15,41,3,sc,1012103243,
+caller15,15,41,3,plain,995667690,
+caller15,15,42,1,sc,974004821,
+caller15,15,42,1,release,971190029,
+caller15,15,42,1,plain,971669548,
+caller15,15,43,2,plain,980506541,
+caller15,15,43,2,sc,993259887,
+caller15,15,43,2,release,973288396,
+caller15,15,44,3,release,994761184,
+caller15,15,44,3,sc,1002131544,
+caller15,15,44,3,plain,999610282,
+caller15,15,45,1,plain,953047589,
+caller15,15,45,1,sc,970763124,
+caller15,15,45,1,release,994277537,
+caller15,15,46,2,plain,981318245,
+caller15,15,46,2,release,962792625,
+caller15,15,46,2,sc,960305837,
+caller15,15,47,3,release,1000004779,
+caller15,15,47,3,plain,982398288,
+caller15,15,47,3,sc,999281843,
+caller15,15,48,1,release,960810851,
+caller15,15,48,1,plain,960357074,
+caller15,15,48,1,sc,1328497283,
+caller15,15,49,2,sc,967926641,
+caller15,15,49,2,plain,958449764,
+caller15,15,49,2,release,975909904,
+caller15,15,50,3,plain,971879819,
+caller15,15,50,3,release,994001794,
+caller15,15,50,3,sc,985956006,
+caller15,15,51,1,sc,956828852,
+caller15,15,51,1,release,970623589,
+caller15,15,51,1,plain,953849199,
+caller15,15,52,2,plain,956102927,
+caller15,15,52,2,sc,971470828,
+caller15,15,52,2,release,970327337,
+caller15,15,53,3,plain,1001430805,
+caller15,15,53,3,sc,1007705240,
+caller15,15,53,3,release,1000359058,
+caller15,15,54,1,sc,967723711,
+caller15,15,54,1,plain,974736549,
+caller15,15,54,1,release,970367128,
+caller15,15,55,2,sc,958203803,
+caller15,15,55,2,release,982112147,
+caller15,15,55,2,plain,967970690,
+pcrel-11,11,1,shift,empty,530312577,544363577
+pcrel-11,11,1,shift,exact,546625993,560648328
+pcrel-11,11,1,shift,plain,539101123,553342743
+pcrel-11,11,1,shift,relative,532353712,546432784
+pcrel-11,11,2,shift,relative,530447783,543337085
+pcrel-11,11,2,shift,plain,531492371,546647649
+pcrel-11,11,2,shift,exact,542783856,556510219
+pcrel-11,11,2,shift,empty,531970860,545036019
+pcrel-11,11,3,shift,plain,526758051,540887781
+pcrel-11,11,3,shift,exact,543784097,557360451
+pcrel-11,11,3,shift,relative,537974856,552714569
+pcrel-11,11,3,shift,empty,537948786,551575070
+pcrel-11,11,4,shift,empty,525371058,539151232
+pcrel-11,11,4,shift,relative,528278342,542230973
+pcrel-11,11,4,shift,exact,526108985,539859362
+pcrel-11,11,4,shift,plain,540961161,555762316
+pcrel-11,11,5,shift,exact,538514700,552089495
+pcrel-11,11,5,shift,plain,533473389,546769889
+pcrel-11,11,5,shift,relative,529824807,544212268
+pcrel-11,11,5,shift,empty,537296822,550828071
+pcrel-11,11,6,shift,empty,527648587,541327161
+pcrel-11,11,6,shift,relative,531838068,545736985
+pcrel-11,11,6,shift,plain,526948184,540553190
+pcrel-11,11,6,shift,exact,531850022,546038647
+pcrel-11,11,7,shift,relative,527744610,542457821
+pcrel-11,11,7,shift,exact,531834667,545997377
+pcrel-11,11,7,shift,plain,524458181,539315386
+pcrel-11,11,7,shift,empty,524980153,538823546
+pcrel-11,11,8,shift,empty,522523774,536537636
+pcrel-11,11,8,shift,plain,528231025,543414080
+pcrel-11,11,8,shift,exact,531561393,545444278
+pcrel-11,11,8,shift,relative,517523901,530662542
+pcrel-11,11,9,shift,relative,527637720,540601549
+pcrel-11,11,9,shift,empty,523988993,536757476
+pcrel-11,11,9,shift,plain,519058370,533905824
+pcrel-11,11,9,shift,exact,531191943,544727106
+pcrel-11,11,10,shift,exact,525817288,538419093
+pcrel-11,11,10,shift,plain,523938643,538902780
+pcrel-11,11,10,shift,empty,527463126,540159973
+pcrel-11,11,10,shift,relative,537217059,550480687
+pcrel-11,11,11,shift,relative,528049462,541444275
+pcrel-11,11,11,shift,plain,532144031,546827988
+pcrel-11,11,11,shift,empty,527786389,541002614
+pcrel-11,11,11,shift,exact,531146592,544974057
+pcrel-11,11,12,shift,exact,526288743,538784383
+pcrel-11,11,12,shift,empty,520544826,533392244
+pcrel-11,11,12,shift,plain,519676963,534247718
+pcrel-11,11,12,shift,relative,528486911,541829729
+pcrel-11,11,13,shift,exact,532372098,545024559
+pcrel-11,11,13,shift,empty,526007152,539326867
+pcrel-11,11,13,shift,plain,534918587,548245818
+pcrel-11,11,13,shift,relative,526122884,540105136
+pcrel-11,11,14,shift,relative,518007837,531593706
+pcrel-11,11,14,shift,plain,514044360,527950448
+pcrel-11,11,14,shift,empty,516383872,528756458
+pcrel-11,11,14,shift,exact,531571814,544997240
+pcrel-11,11,15,shift,empty,520908130,534491337
+pcrel-11,11,15,shift,plain,524114383,538419337
+pcrel-11,11,15,shift,relative,532011834,546610032
+pcrel-11,11,15,shift,exact,535604288,549252882
+pcrel-11,11,16,shift,exact,536725008,551039345
+pcrel-11,11,16,shift,relative,523853995,537117936
+pcrel-11,11,16,shift,plain,525939439,539997622
+pcrel-11,11,16,shift,empty,528776604,541264566
+pcrel-11,11,17,shift,empty,530528019,543936308
+pcrel-11,11,17,shift,exact,529629074,543715879
+pcrel-11,11,17,shift,relative,523723150,537732850
+pcrel-11,11,17,shift,plain,514077169,528377751
+pcrel-11,11,18,shift,plain,520200067,534314053
+pcrel-11,11,18,shift,relative,540802796,553293442
+pcrel-11,11,18,shift,exact,535352770,549301119
+pcrel-11,11,18,shift,empty,516993970,529702037
+pcrel-11,11,19,shift,relative,517311349,531053214
+pcrel-11,11,19,shift,exact,535223405,549498770
+pcrel-11,11,19,shift,empty,523033700,536016913
+pcrel-11,11,19,shift,plain,519711508,534708788
+pcrel-11,11,20,shift,plain,519354023,533411452
+pcrel-11,11,20,shift,empty,514166298,528669783
+pcrel-11,11,20,shift,exact,533483934,546824418
+pcrel-11,11,20,shift,relative,527623512,540859494
+pcrel-11,11,21,shift,plain,523708135,538160577
+pcrel-11,11,21,shift,relative,517652768,531623264
+pcrel-11,11,21,shift,empty,532496980,545981308
+pcrel-11,11,21,shift,exact,550283952,564793991
+pcrel-11,11,22,shift,exact,554546406,568551915
+pcrel-11,11,22,shift,empty,534700339,548266448
+pcrel-11,11,22,shift,relative,539521731,552476090
+pcrel-11,11,22,shift,plain,555331299,569998875
+pcrel-11,11,23,shift,exact,561883004,575746905
+pcrel-11,11,23,shift,plain,551362543,565987589
+pcrel-11,11,23,shift,empty,546613561,560614091
+pcrel-11,11,23,shift,relative,546381833,560046251
+pcrel-11,11,24,shift,relative,549952693,563955029
+pcrel-11,11,24,shift,empty,542484339,556062805
+pcrel-11,11,24,shift,plain,545804158,558633929
+pcrel-11,11,24,shift,exact,562345187,576292485
+pcrel-11,11,25,shift,relative,542620218,556647499
+pcrel-11,11,25,shift,exact,546785919,560853089
+pcrel-11,11,25,shift,plain,533939420,548904465
+pcrel-11,11,25,shift,empty,553719264,567303862
+pcrel-11,11,26,shift,empty,537507286,551550929
+pcrel-11,11,26,shift,plain,539473303,553340827
+pcrel-11,11,26,shift,exact,549113930,563154299
+pcrel-11,11,26,shift,relative,545480285,559918288
+pcrel-11,11,27,shift,exact,554856620,568585635
+pcrel-11,11,27,shift,plain,541569869,555709297
+pcrel-11,11,27,shift,relative,545740366,560274067
+pcrel-11,11,27,shift,empty,544279486,558392920
+pcrel-11,11,28,shift,empty,537596192,551814317
+pcrel-11,11,28,shift,relative,533875661,547901135
+pcrel-11,11,28,shift,plain,542100151,556816815
+pcrel-11,11,28,shift,exact,545830982,560284922
+pcrel-11,11,29,shift,relative,537683080,552080587
+pcrel-11,11,29,shift,empty,543511898,557954623
+pcrel-11,11,29,shift,plain,546008037,560482633
+pcrel-11,11,29,shift,exact,554241555,568525258
+pcrel-11,11,30,shift,exact,546361667,560753862
+pcrel-11,11,30,shift,plain,542595051,556897881
+pcrel-11,11,30,shift,empty,551636227,566096144
+pcrel-11,11,30,shift,relative,565639810,578699812
+catalog-13,13,1,shift,relative-opt,524702640,537852681
+catalog-13,13,1,shift,relative,532579222,546906041
+catalog-13,13,1,shift,plain,532021928,546674796
+catalog-13,13,1,shift,exact,532881397,547306857
+catalog-13,13,1,shift,exact-opt,516380015,530518623
+catalog-13,13,2,shift,exact-opt,518033093,531785957
+catalog-13,13,2,shift,exact,540932572,554907213
+catalog-13,13,2,shift,plain,532277780,546507116
+catalog-13,13,2,shift,relative,540844131,555200751
+catalog-13,13,2,shift,relative-opt,535128296,548328045
+catalog-13,13,3,shift,exact,540324774,554573418
+catalog-13,13,3,shift,plain,539053227,553945799
+catalog-13,13,3,shift,exact-opt,520367778,534200156
+catalog-13,13,3,shift,relative-opt,518195295,532091005
+catalog-13,13,3,shift,relative,524766727,538992735
+catalog-13,13,4,shift,relative,518646505,532672787
+catalog-13,13,4,shift,relative-opt,511882671,526103855
+catalog-13,13,4,shift,exact-opt,517585160,531323956
+catalog-13,13,4,shift,plain,530838485,545357280
+catalog-13,13,4,shift,exact,533280262,547694757
+catalog-13,13,5,shift,exact-opt,521497598,536839392
+catalog-13,13,5,shift,plain,538427465,553282003
+catalog-13,13,5,shift,relative-opt,516444868,530521652
+catalog-13,13,5,shift,exact,538370001,552544775
+catalog-13,13,5,shift,relative,520948927,534623678
+catalog-13,13,6,shift,relative,520045419,533273760
+catalog-13,13,6,shift,exact,528194490,542082860
+catalog-13,13,6,shift,relative-opt,511057062,525878229
+catalog-13,13,6,shift,plain,547483592,562054346
+catalog-13,13,6,shift,exact-opt,523316670,536910655
+catalog-13,13,7,shift,plain,522035073,535739240
+catalog-13,13,7,shift,exact-opt,519767384,533979053
+catalog-13,13,7,shift,relative,523727848,537440525
+catalog-13,13,7,shift,relative-opt,520733544,534128377
+catalog-13,13,7,shift,exact,544308190,556897004
+catalog-13,13,8,shift,exact,546248170,559550712
+catalog-13,13,8,shift,relative-opt,518177090,531692409
+catalog-13,13,8,shift,relative,526326114,540676798
+catalog-13,13,8,shift,exact-opt,522599786,536108765
+catalog-13,13,8,shift,plain,527860653,542559795
+catalog-13,13,9,shift,plain,523843877,537829019
+catalog-13,13,9,shift,relative-opt,519223514,532888920
+catalog-13,13,9,shift,relative,526210883,539609060
+catalog-13,13,9,shift,exact-opt,520517251,533607724
+catalog-13,13,9,shift,exact,532349084,545136933
+catalog-13,13,10,shift,exact,543836036,558202166
+catalog-13,13,10,shift,exact-opt,528403528,541353498
+catalog-13,13,10,shift,relative,536501932,549749315
+catalog-13,13,10,shift,relative-opt,525168215,539495707
+catalog-13,13,10,shift,plain,526933804,540953802
+catalog-13,13,11,shift,relative-opt,519345862,533605681
+catalog-13,13,11,shift,exact-opt,521484779,535562808
+catalog-13,13,11,shift,exact,539095101,551914977
+catalog-13,13,11,shift,plain,551247971,566039125
+catalog-13,13,11,shift,relative,543547178,557552244
+catalog-13,13,12,shift,relative,536948697,554233560
+catalog-13,13,12,shift,plain,535284226,550338253
+catalog-13,13,12,shift,exact,527493652,541249706
+catalog-13,13,12,shift,exact-opt,518497578,531881443
+catalog-13,13,12,shift,relative-opt,528074787,541673207
+catalog-13,13,13,shift,exact,529339241,543896603
+catalog-13,13,13,shift,plain,544999436,557808903
+catalog-13,13,13,shift,relative-opt,515195466,529041442
+catalog-13,13,13,shift,relative,519036590,533380465
+catalog-13,13,13,shift,exact-opt,520453498,533599350
+catalog-13,13,14,shift,exact-opt,522214535,535963624
+catalog-13,13,14,shift,relative,525886427,539123533
+catalog-13,13,14,shift,relative-opt,526506888,539932431
+catalog-13,13,14,shift,plain,531666899,546423726
+catalog-13,13,14,shift,exact,531723327,545000217
+catalog-13,13,15,shift,exact,525784286,538769676
+catalog-13,13,15,shift,relative,520541309,534769756
+catalog-13,13,15,shift,exact-opt,519158804,532923849
+catalog-13,13,15,shift,plain,521880825,536220971
+catalog-13,13,15,shift,relative-opt,525400946,539723482
+catalog-13,13,16,shift,relative-opt,519831606,533541304
+catalog-13,13,16,shift,plain,531813500,547248270
+catalog-13,13,16,shift,exact-opt,524200607,537880454
+catalog-13,13,16,shift,relative,527363189,540082648
+catalog-13,13,16,shift,exact,526466657,541001690
+catalog-13,13,17,shift,relative-opt,521131447,534983154
+catalog-13,13,17,shift,exact-opt,523579713,537836712
+catalog-13,13,17,shift,exact,545333921,559523740
+catalog-13,13,17,shift,relative,524199899,538123112
+catalog-13,13,17,shift,plain,525182286,539523999
+catalog-13,13,18,shift,plain,530967376,545152205
+catalog-13,13,18,shift,relative,529371579,542695965
+catalog-13,13,18,shift,exact,538991568,552631160
+catalog-13,13,18,shift,exact-opt,520121494,534427272
+catalog-13,13,18,shift,relative-opt,521443345,535267874
+catalog-13,13,19,shift,plain,536486467,551852070
+catalog-13,13,19,shift,exact,541107176,556074877
+catalog-13,13,19,shift,relative,525444654,540030638
+catalog-13,13,19,shift,relative-opt,519245095,533140785
+catalog-13,13,19,shift,exact-opt,524352164,537481072
+catalog-13,13,20,shift,exact-opt,528559640,541110715
+catalog-13,13,20,shift,relative-opt,528436603,542327829
+catalog-13,13,20,shift,relative,523730796,537562233
+catalog-13,13,20,shift,exact,539869134,553570282
+catalog-13,13,20,shift,plain,533849593,547983412
+catalog-13,13,21,shift,exact-opt,524120872,538201944
+catalog-13,13,21,shift,plain,533495661,548584746
+catalog-13,13,21,shift,relative-opt,515745381,529071530
+catalog-13,13,21,shift,exact,536208913,550115160
+catalog-13,13,21,shift,relative,529278550,543391027
+catalog-13,13,22,shift,relative,530238407,543436191
+catalog-13,13,22,shift,exact,547147971,560406982
+catalog-13,13,22,shift,relative-opt,533830251,547159240
+catalog-13,13,22,shift,plain,533316980,548095883
+catalog-13,13,22,shift,exact-opt,535209518,549626823
+catalog-13,13,23,shift,relative,546455583,559095093
+catalog-13,13,23,shift,exact-opt,553374806,568294877
+catalog-13,13,23,shift,relative-opt,554090007,567523323
+catalog-13,13,23,shift,exact,564320249,576521265
+catalog-13,13,23,shift,plain,553275676,566987839
+catalog-13,13,24,shift,plain,545296941,559642481
+catalog-13,13,24,shift,exact,574495413,588960526
+catalog-13,13,24,shift,relative-opt,547306441,561278492
+catalog-13,13,24,shift,exact-opt,529542703,542256790
+catalog-13,13,24,shift,relative,526281625,540272627
+catalog-13,13,25,shift,exact-opt,524521822,538178833
+catalog-13,13,25,shift,exact,540375150,554163381
+catalog-13,13,25,shift,relative-opt,737096198,752317476
+catalog-13,13,25,shift,relative,980922883,1000935683
+catalog-13,13,25,shift,plain,825118739,844667220
+compute-modes-11,11,1,2,plain,2644372849,
+compute-modes-11,11,1,2,empty,2572447135,
+compute-modes-11,11,1,2,exact,2477360285,
+compute-modes-11,11,1,2,rel,2574965457,
+compute-modes-11,11,2,3,rel,2483218090,
+compute-modes-11,11,2,3,empty,2572049466,
+compute-modes-11,11,2,3,exact,2554354716,
+compute-modes-11,11,2,3,plain,2641344706,
+compute-modes-11,11,3,1,plain,2504768813,
+compute-modes-11,11,3,1,exact,2460099193,
+compute-modes-11,11,3,1,empty,2572296308,
+compute-modes-11,11,3,1,rel,2497384388,
+compute-modes-11,11,4,2,rel,2550442722,
+compute-modes-11,11,4,2,empty,2525907769,
+compute-modes-11,11,4,2,exact,2329182938,
+compute-modes-11,11,4,2,plain,2218105353,
+compute-modes-11,11,5,3,plain,2653526071,
+compute-modes-11,11,5,3,exact,2508096671,
+compute-modes-11,11,5,3,empty,2646000999,
+compute-modes-11,11,5,3,rel,2682656356,
+compute-modes-11,11,6,1,rel,2364292954,
+compute-modes-11,11,6,1,exact,2521172114,
+compute-modes-11,11,6,1,plain,2525299162,
+compute-modes-11,11,6,1,empty,1689713967,
+compute-modes-11,11,7,2,empty,2677404546,
+compute-modes-11,11,7,2,plain,2586333583,
+compute-modes-11,11,7,2,exact,1992347146,
+compute-modes-11,11,7,2,rel,2292570340,
+compute-modes-11,11,8,3,rel,2243694612,
+compute-modes-11,11,8,3,plain,2640199637,
+compute-modes-11,11,8,3,empty,2693449152,
+compute-modes-11,11,8,3,exact,2357757187,
+compute-modes-11,11,9,1,exact,2458180325,
+compute-modes-11,11,9,1,empty,2637067078,
+compute-modes-11,11,9,1,plain,2510802792,
+compute-modes-11,11,9,1,rel,2550222000,
+compute-modes-11,11,10,2,empty,2600942383,
+compute-modes-11,11,10,2,plain,2558398489,
+compute-modes-11,11,10,2,exact,2527533948,
+compute-modes-11,11,10,2,rel,2518189913,
+compute-modes-11,11,11,3,rel,2305051359,
+compute-modes-11,11,11,3,exact,2501294308,
+compute-modes-11,11,11,3,plain,2506767878,
+compute-modes-11,11,11,3,empty,2478459591,
+compute-modes-11,11,12,1,rel,2502020992,
+compute-modes-11,11,12,1,plain,2469028747,
+compute-modes-11,11,12,1,exact,2531524362,
+compute-modes-11,11,12,1,empty,2409188673,
+compute-modes-11,11,13,2,empty,2546029190,
+compute-modes-11,11,13,2,exact,2559430703,
+compute-modes-11,11,13,2,plain,2520508121,
+compute-modes-11,11,13,2,rel,2493947355,
+compute-modes-11,11,14,3,empty,2740232882,
+compute-modes-11,11,14,3,exact,2551212802,
+compute-modes-11,11,14,3,plain,2447075966,
+compute-modes-11,11,14,3,rel,2437373463,
+compute-modes-11,11,15,1,rel,2151893186,
+compute-modes-11,11,15,1,plain,2162684344,
+compute-modes-11,11,15,1,exact,2225908539,
+compute-modes-11,11,15,1,empty,2644787867,
+compute-modes-11,11,16,2,rel,2605615943,
+compute-modes-11,11,16,2,empty,2545711506,
+compute-modes-11,11,16,2,plain,2652238089,
+compute-modes-11,11,16,2,exact,2599918959,
+compute-modes-11,11,17,3,exact,2315838391,
+compute-modes-11,11,17,3,plain,2235233593,
+compute-modes-11,11,17,3,empty,2746117510,
+compute-modes-11,11,17,3,rel,2652851177,
+compute-modes-11,11,18,1,empty,2481797014,
+compute-modes-11,11,18,1,plain,2415300038,
+compute-modes-11,11,18,1,exact,2473045709,
+compute-modes-11,11,18,1,rel,2526737964,
+compute-modes-11,11,19,2,rel,2579119806,
+compute-modes-11,11,19,2,exact,2490803696,
+compute-modes-11,11,19,2,plain,1392039081,
+compute-modes-11,11,19,2,empty,1376384388,
+compute-modes-11,11,20,3,rel,1392059977,
+compute-modes-11,11,20,3,empty,1414272497,
+compute-modes-11,11,20,3,plain,1407718433,
+compute-modes-11,11,20,3,exact,1370669944,
+compute-modes-11,11,21,1,exact,1302073731,
+compute-modes-11,11,21,1,plain,1361732399,
+compute-modes-11,11,21,1,empty,1355339903,
+compute-modes-11,11,21,1,rel,1323892610,
+compute-modes-11,11,22,2,rel,1368428469,
+compute-modes-11,11,22,2,exact,1319493641,
+compute-modes-11,11,22,2,empty,1356206601,
+compute-modes-11,11,22,2,plain,1368126619,
+compute-modes-11,11,23,3,plain,1405502004,
+compute-modes-11,11,23,3,empty,1397726273,
+compute-modes-11,11,23,3,exact,1361737335,
+compute-modes-11,11,23,3,rel,1377907857,
+compute-modes-11,11,24,1,exact,1393590369,
+compute-modes-11,11,24,1,rel,1326704451,
+compute-modes-11,11,24,1,empty,1368253494,
+compute-modes-11,11,24,1,plain,1349911745,
+compute-modes-13,13,1,2,exact,1367285357,
+compute-modes-13,13,1,2,rel,1382304314,
+compute-modes-13,13,2,3,exact,1427210309,
+compute-modes-13,13,2,3,rel,1430926433,
+compute-modes-13,13,3,1,rel,1375431920,
+compute-modes-13,13,3,1,exact,1415748128,
+compute-modes-13,13,4,2,exact,1370745503,
+compute-modes-13,13,4,2,rel,1397639885,
+compute-modes-13,13,5,3,rel,1446617568,
+compute-modes-13,13,5,3,exact,1401142868,
+compute-modes-13,13,6,1,rel,1385996808,
+compute-modes-13,13,6,1,exact,1357349667,
+compute-modes-13,13,7,2,exact,1432206638,
+compute-modes-13,13,7,2,rel,1420192487,
+compute-modes-13,13,8,3,exact,1388036088,
+compute-modes-13,13,8,3,rel,1379634750,
+compute-modes-13,13,9,1,rel,1391457237,
+compute-modes-13,13,9,1,exact,1345432835,
+compute-modes-13,13,10,2,rel,1384737693,
+compute-modes-13,13,10,2,exact,1393789714,
+compute-modes-13,13,11,3,exact,1388462552,
+compute-modes-13,13,11,3,rel,1425006655,
+compute-modes-13,13,12,1,exact,1376440714,
+compute-modes-13,13,12,1,rel,1358534527,
+compute-modes-13,13,13,2,rel,1378490044,
+compute-modes-13,13,13,2,exact,1366674988,
+compute-modes-13,13,14,3,rel,1417550689,
+compute-modes-13,13,14,3,exact,1439626564,
+compute-modes-13,13,15,1,exact,1292377053,
+compute-modes-13,13,15,1,rel,1317124590,
+compute-modes-13,13,16,2,rel,1328084810,
+compute-modes-13,13,16,2,exact,1311622419,
+compute-modes-13,13,17,3,exact,1351381478,
+compute-modes-13,13,17,3,rel,1358928756,
+compute-modes-13,13,18,1,rel,1313181800,
+compute-modes-13,13,18,1,exact,1317824888,
+compute-modes-13,13,19,2,exact,1313495963,
+compute-modes-13,13,19,2,rel,1320325435,
+compute-modes-13,13,20,3,exact,1337471201,
+compute-modes-13,13,20,3,rel,1355358230,
+compute-modes-13,13,21,1,rel,1318680490,
+compute-modes-13,13,21,1,exact,1322700611,
+compute-modes-13,13,22,2,exact,1297546997,
+compute-modes-13,13,22,2,rel,1322959129,
+compute-modes-13,13,23,3,rel,1377500400,
+compute-modes-13,13,23,3,exact,1367291221,
+compute-modes-13,13,24,1,rel,1312816024,
+compute-modes-13,13,24,1,exact,1309965914,
+compute-modes-13,13,25,2,exact,1309764121,
+compute-modes-13,13,25,2,rel,1321136378,
+compute-modes-13,13,26,3,exact,1350406324,
+compute-modes-13,13,26,3,rel,1372539652,
+compute-modes-13,13,27,1,rel,1335575505,
+compute-modes-13,13,27,1,exact,1314193958,
+compute-modes-13,13,28,2,rel,1338650799,
+compute-modes-13,13,28,2,exact,1338206284,
+compute-modes-13,13,29,3,exact,1363105326,
+compute-modes-13,13,29,3,rel,1361460901,
+compute-modes-13,13,30,1,rel,1319845986,
+compute-modes-13,13,30,1,exact,1322466889,
+compute-modes-13,13,31,2,exact,1319548495,
+compute-modes-13,13,31,2,rel,1331366742,
+compute-modes-13,13,32,3,rel,1367486594,
+compute-modes-13,13,32,3,exact,1353825152,
+compute-modes-13,13,33,1,exact,1295591352,
+compute-modes-13,13,33,1,rel,1339468666,
+compute-modes-13,13,34,2,exact,1355790753,
+compute-modes-13,13,34,2,rel,1345975854,
+compute-modes-13,13,35,3,rel,1392551460,
+compute-modes-13,13,35,3,exact,1357951885,
+compute-modes-13,13,36,1,rel,1334190773,
+compute-modes-13,13,36,1,exact,1297863373,
+compute-modes-13,13,37,2,exact,1319399791,
+compute-modes-13,13,37,2,rel,1334778359,
+compute-modes-13,13,38,3,rel,1363052422,
+compute-modes-13,13,38,3,exact,1360315136,
+compute-modes-13,13,39,1,exact,1308926893,
+compute-modes-13,13,39,1,rel,1330388530,
+compute-modes-13,13,40,2,exact,1314074888,
+compute-modes-13,13,40,2,rel,1345823279,
+compute-modes-13,13,41,3,rel,1432119075,
+compute-modes-13,13,41,3,exact,1372182878,
+compute-modes-13,13,42,1,rel,1337201142,
+compute-modes-13,13,42,1,exact,1294596585,
+offline-guard,15,1,Compute snapshot,original-call,44681909,
+offline-guard,15,1,Compute snapshot,original-pure_static,37605542,
+offline-guard,15,1,Compute snapshot,current-call,42577172,
+offline-guard,15,1,Compute snapshot,current-pure_static,37051061,
+offline-guard,15,2,Compute snapshot,current-call,42012340,
+offline-guard,15,2,Compute snapshot,current-pure_static,37438554,
+offline-guard,15,2,Compute snapshot,original-call,46082240,
+offline-guard,15,2,Compute snapshot,original-pure_static,39757013,
+offline-guard,15,3,Compute snapshot,original-call,46312911,
+offline-guard,15,3,Compute snapshot,original-pure_static,35693153,
+offline-guard,15,3,Compute snapshot,current-call,41281809,
+offline-guard,15,3,Compute snapshot,current-pure_static,36109459,
+offline-guard,15,4,Compute snapshot,current-call,41175581,
+offline-guard,15,4,Compute snapshot,current-pure_static,37822028,
+offline-guard,15,4,Compute snapshot,original-call,45791030,
+offline-guard,15,4,Compute snapshot,original-pure_static,37435995,
+offline-guard,15,5,Compute snapshot,original-call,45716132,
+offline-guard,15,5,Compute snapshot,original-pure_static,36426509,
+offline-guard,15,5,Compute snapshot,current-call,41715806,
+offline-guard,15,5,Compute snapshot,current-pure_static,37796210,
+offline-guard,15,6,Compute snapshot,current-call,40755908,
+offline-guard,15,6,Compute snapshot,current-pure_static,39857263,
+offline-guard,15,6,Compute snapshot,original-call,47144065,
+offline-guard,15,6,Compute snapshot,original-pure_static,37773192,
+offline-guard,15,7,Compute snapshot,original-call,45294884,
+offline-guard,15,7,Compute snapshot,original-pure_static,35959704,
+offline-guard,15,7,Compute snapshot,current-call,41880754,
+offline-guard,15,7,Compute snapshot,current-pure_static,35259579,
+offline-guard,15,8,Compute snapshot,current-call,40563879,
+offline-guard,15,8,Compute snapshot,current-pure_static,37255555,
+offline-guard,15,8,Compute snapshot,original-call,45474254,
+offline-guard,15,8,Compute snapshot,original-pure_static,36581895,
+offline-guard,15,9,Compute snapshot,original-call,44981108,
+offline-guard,15,9,Compute snapshot,original-pure_static,36301764,
+offline-guard,15,9,Compute snapshot,current-call,41953895,
+offline-guard,15,9,Compute snapshot,current-pure_static,36492686,
+offline-guard,15,10,Compute snapshot,current-call,39792635,
+offline-guard,15,10,Compute snapshot,current-pure_static,36756852,
+offline-guard,15,10,Compute snapshot,original-call,46655784,
+offline-guard,15,10,Compute snapshot,original-pure_static,35876050,
+offline-guard,15,11,Compute snapshot,original-call,47093064,
+offline-guard,15,11,Compute snapshot,original-pure_static,36557518,
+offline-guard,15,11,Compute snapshot,current-call,42614913,
+offline-guard,15,11,Compute snapshot,current-pure_static,37068626,
+offline-guard,15,12,Compute snapshot,current-call,39852558,
+offline-guard,15,12,Compute snapshot,current-pure_static,37376062,
+offline-guard,15,12,Compute snapshot,original-call,49370393,
+offline-guard,15,12,Compute snapshot,original-pure_static,37687690,
+offline-guard,15,13,Compute snapshot,original-call,44948247,
+offline-guard,15,13,Compute snapshot,original-pure_static,36335567,
+offline-guard,15,13,Compute snapshot,current-call,40851492,
+offline-guard,15,13,Compute snapshot,current-pure_static,36976004,
+offline-guard,15,14,Compute snapshot,current-call,41332934,
+offline-guard,15,14,Compute snapshot,current-pure_static,37898911,
+offline-guard,15,14,Compute snapshot,original-call,47117949,
+offline-guard,15,14,Compute snapshot,original-pure_static,36857185,
+offline-guard,15,15,Compute snapshot,original-call,45440702,
+offline-guard,15,15,Compute snapshot,original-pure_static,37287791,
+offline-guard,15,15,Compute snapshot,current-call,40987323,
+offline-guard,15,15,Compute snapshot,current-pure_static,36733400,
+offline-guard,15,16,Compute snapshot,current-call,40718487,
+offline-guard,15,16,Compute snapshot,current-pure_static,37338708,
+offline-guard,15,16,Compute snapshot,original-call,46114275,
+offline-guard,15,16,Compute snapshot,original-pure_static,37483078,
+offline-guard,15,17,Compute snapshot,original-call,46604993,
+offline-guard,15,17,Compute snapshot,original-pure_static,37358490,
+offline-guard,15,17,Compute snapshot,current-call,41578019,
+offline-guard,15,17,Compute snapshot,current-pure_static,36720232,
+offline-guard,15,18,Compute snapshot,current-call,42087463,
+offline-guard,15,18,Compute snapshot,current-pure_static,36124764,
+offline-guard,15,18,Compute snapshot,original-call,46759254,
+offline-guard,15,18,Compute snapshot,original-pure_static,37348334,
+offline-guard,15,19,Compute snapshot,original-call,46692221,
+offline-guard,15,19,Compute snapshot,original-pure_static,38791320,
+offline-guard,15,19,Compute snapshot,current-call,40466298,
+offline-guard,15,19,Compute snapshot,current-pure_static,37978444,
+offline-guard,15,20,Compute snapshot,current-call,42079339,
+offline-guard,15,20,Compute snapshot,current-pure_static,37389339,
+offline-guard,15,20,Compute snapshot,original-call,46054476,
+offline-guard,15,20,Compute snapshot,original-pure_static,36988488,
+offline-guard,15,21,Compute snapshot,original-call,46240802,
+offline-guard,15,21,Compute snapshot,original-pure_static,34749860,
+offline-guard,15,21,Compute snapshot,current-call,39812641,
+offline-guard,15,21,Compute snapshot,current-pure_static,38999549,
+offline-guard,15,22,Compute snapshot,current-call,42155272,
+offline-guard,15,22,Compute snapshot,current-pure_static,37825510,
+offline-guard,15,22,Compute snapshot,original-call,43932149,
+offline-guard,15,22,Compute snapshot,original-pure_static,36436381,
+offline-guard,15,23,Compute snapshot,original-call,44618200,
+offline-guard,15,23,Compute snapshot,original-pure_static,37543065,
+offline-guard,15,23,Compute snapshot,current-call,39559667,
+offline-guard,15,23,Compute snapshot,current-pure_static,86708971,
+offline-guard,15,24,Compute snapshot,current-call,39819175,
+offline-guard,15,24,Compute snapshot,current-pure_static,35795144,
+offline-guard,15,24,Compute snapshot,original-call,46297914,
+offline-guard,15,24,Compute snapshot,original-pure_static,38105593,

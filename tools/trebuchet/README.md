@@ -90,38 +90,17 @@ host second during the five-waypoint AUTO mission.
 [View launch-to-landing timing](results/2026-11-30-arducopter.md).
 [Build and run the mission](firmware/arducopter/README.md).
 
-### Experimental direct-call TB chaining
+### Direct-call TB chaining
 
-Set `QEMU_TB_DIRECT_BL=on` for every stage of an ArduCopter cache build and
-for its replay to enable the QEMU producer pass. The default is `off`.
-Use separate capture, profile and optimization directories for each arm.
-The option contributes to the QEMU cache runtime signature.
+QEMU records generic TBs in the raw `.sc`. SCOPT consumes that capture
+and its metadata, proves eligible Thumb call targets and emits guarded
+links in the optimized cache. The loader installs the published links
+and handles invalidation. Use `arducopter train --chain-multi-bl` for
+eligible calls in the Cortex-M4 IRQ pipeline. Compare against the same
+capture and profile with the pass omitted. The optimization receipt reports
+how many sites SCOPT changed and why it declined the others.
 
-On x86-64 hosts, this pass can chain a one-instruction Thumb BL across a
-QEMU guest page on a single-core Cortex-M4 with instruction counting. Both
-addresses must belong to one uniquely mapped firmware ROM range. The first
-call takes the normal lookup and fetch-permission path. QEMU can then link
-the public caller to the original callee entry. That entry retains its IRQ
-and instruction-count checks, virtuals and PC modifiers. A mapping or debug
-change retires those links. The pass supports ordinary PC-relative captures and
-exact-PC captures prepared for sealed replay. Qualify each cache with its own
-instruction-counting and direct-call settings.
-
-In `virtuals.txt`, a `*` at the start of the argument field declares a PC-changing
-callback. QEMU calls it and immediately exits the TB.
-An unstarred callback carrying the explicit `QEMU_PLUGIN_CB_PRESERVES_TB_KEY`
-capability, or a register-only inline modifier, can run before a
-chained BL. The FastDyn plugin supplies this capability for its declared observers. Other
-regular callbacks keep normal lookup, including register-read callbacks that
-can change FP translation state through an MMIO write to CPACR. Read
-`direct_bl_links_installed` and `direct_bl_regions_excluded` in the enabled
-arm's `QEMU_SC_RESTORE_STATS` output to see how many successful public link
-installations occurred and how many private regions contained a marked
-source. An installation can recur after invalidation.
-
-Run `python3 third_party/common/qemu/tests/tcg/arm/test-direct-bl.py /path/to/qemu-system-arm`
-to check callback delivery, a target PC modifier and an MPU execute-permission fault.
-[ArduCopter pass effects and per-task throughput](results/2026-12-01-arducopter-runtime-pass-options.md) · [Ordinary PC-relative TB-chaining study](results/2026-12-01-arducopter-pcrel-direct.md)
+[Current pass options](firmware/arducopter/README.md#runtime-passes-and-their-switches)
 
 ## Dataset
 

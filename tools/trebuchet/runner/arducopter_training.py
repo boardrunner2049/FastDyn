@@ -325,7 +325,7 @@ def main(argv=None):
     parser.add_argument("--verify-guest-code", dest="immutable_firmware", action="store_false",
                         help="Hash live guest instructions when restoring the optimized cache.")
     parser.add_argument("--helper-spec", action=argparse.BooleanOptionalAction, default=None,
-                        help="Select LLVM-specialized helpers at translation time (O4 default on supported builds).")
+                        help="Let SCOPT specialize proven helper calls in the published cache (O4 default with a linked catalog).")
     parser.add_argument("--lookup-state-reuse", action="store_true",
                         help="Let scopt reuse proven ARM translation state at next-TB lookups.")
     parser.add_argument("--chain-pure-static", action="store_true",

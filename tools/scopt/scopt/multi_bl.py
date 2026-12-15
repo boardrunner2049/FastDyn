@@ -83,7 +83,13 @@ def _guest_transfer(unit, image, page_bits, *, single, kind):
         if ((exit_.slot, exit_.direct) != ((0, True) if single else (STATIC_EXIT_OFFPAGE_SLOT, False))
                 or exit_.insn_idx != unit.icount - 1):
             return None
-    guest = decode_unit(unit, unit_guest_bytes(unit, image), page_bits)
+    code = unit_guest_bytes(unit, image)
+    if is_call:
+        # Thumb BL immediate ends in 11110... 11.1... (two little-endian
+        # halfwords). Only a possible match needs the full block and IT proof.
+        if not code or len(code) < 4 or code[-3] & 0xf8 != 0xf0 or code[-1] & 0xd0 != 0xd0:
+            return None
+    guest = decode_unit(unit, code, page_bits)
     if not guest or len(guest) != unit.icount:
         return None
     last = guest[-1]

@@ -3609,11 +3609,12 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
 
         if not compile_only or snapshot.runtime != binding.source.runtime or ri != binding.source.runtime:
             raise ValueError(f"{name} requires capture-matched compiler output")
+        started = time.monotonic()
         plan, stats = plan_guarded_static(plan, link, binding, kind=kind)
-        guarded_rows[name] = stats
+        guarded_rows[name] = stats, time.monotonic() - started
         if stats["public_sites"] and getattr(binding, "specialization", None):
             memory_contract = binding.specialization.receipt()
-    if any(row["public_sites"] for row in guarded_rows.values()):
+    if any(row["public_sites"] for row, _ in guarded_rows.values()):
         link = NativeLinkerV2(snapshot, plan, offsets=off, placement=placement,
                               derive_captures=False).link()
         if not link.ok:
@@ -3680,8 +3681,12 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                 continue
             if not compile_only or snapshot.runtime != binding.source.runtime or ri != binding.source.runtime:
                 raise ValueError(f"{name} requires capture-matched compiler output")
-            started = time.monotonic()
-            stats = guarded_rows[name] if name in guarded_rows else apply(link, binding)
+            if name in guarded_rows:
+                stats, duration_s = guarded_rows[name]
+            else:
+                started = time.monotonic()
+                stats = apply(link, binding)
+                duration_s = time.monotonic() - started
             if name == "chain-memory-bl" and private_frontier is not None:
                 if not {s["uid"] for s in private_frontier["sites"]} <= set(stats["affected"]):
                     raise ValueError("private frontier lost a proved public slot")
@@ -3702,7 +3707,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                    "outcome": "candidate" if count else "no_change",
                    "reason": reason,
                    "affected": stats.pop("affected"), "edit_digest": digest,
-                   "n_edits": count, "duration_s": time.monotonic() - started,
+                   "n_edits": count, "duration_s": duration_s,
                    "stats": stats}
             public_rows[name.replace("-", "_")] = row
             led.emit("artifact", candidate_id, "compiled", row["outcome"], row["reason"], digest)

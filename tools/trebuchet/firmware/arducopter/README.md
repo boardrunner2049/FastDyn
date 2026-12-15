@@ -74,18 +74,16 @@ ordinary cache after the campaign.
 
 ## Firmware dispatch
 
-FastDyn's Cortex-M QEMU sizes the live TB index when it loads the kernel.
-For ELF firmware it uses the span from the first to the last file-backed
-executable virtual address. For a raw kernel it uses the load address and
-loaded byte count. A span of up to 16 MiB gets one slot per Thumb halfword.
-Each lookup checks the translation flags and CPU context. Page and TB
-invalidation retire affected entries. Addresses outside the span, oversized
-images and failed allocations use the ordinary jump cache.
+Plain Cortex-M execution uses QEMU's ordinary jump cache and TB hash table.
+When QEMU loads a sealed `.sc`, it builds a direct index over the guest PC
+range recorded in that file. A PC with several execution contexts selects
+its entry by translation flags and mapping. The index keeps both the normal
+TB and the one-instruction TB for an instruction-count deadline. A missing
+sealed key stops execution.
 
-This applies to plain FastDyn and to Trebuchet. Set
-`QEMU_TB_FIRMWARE_INDEX=off` in the launch environment to measure the old
-lookup path in the same executable. After rebuilding QEMU, bind the scopt
-layout and helper effects and train a cache for that executable.
+To measure cache support on its own, run the same SC-enabled executable
+with and without a cache file. To measure SCOPT, compare the raw cache with
+SCOPT's output from that same capture and use the same restore settings.
 
 Courbet's O4 qualification uses the immutable firmware option because the
 mission runs the captured image with fixed executable bytes. Both cached arms
@@ -141,22 +139,16 @@ When training with `--lookup-state-reuse`, the selected QEMU executable must con
 
 | Pass or mode | Enable | Control used in the measurements |
 |---|---|---|
-| TCG helper specialization | Build QEMU with an LLVM helper catalog. O4 selects `--helper-spec` by default on that binary. For a manual producer, set `QEMU_TCG_HELPER_SPECIALIZE=on` before creating the sealed cache. | Capture, train and replay the control with `--no-helper-spec` and `QEMU_TCG_HELPER_SPECIALIZE=off`. Both arms use the same QEMU binary. |
-| Direct-call TB chaining for eligible off-page Thumb `BL` | Set `QEMU_TB_DIRECT_BL=on` for capture, profiling, O4 qualification and replay. | Set `QEMU_TB_DIRECT_BL=off` throughout and build a separate cache. Off is the default. |
-| Direct calls at the end of multi-instruction TBs | With `QEMU_TB_DIRECT_BL=on`, pass `--chain-multi-bl` to `arducopter train`. Scopt checks the call target and the outgoing ARM state offline. | Omit `--chain-multi-bl` and use the same QEMU, firmware and capture. |
-| Relocate packed direct callers | Add `--relocate-packed-bl` to allow proven multi-instruction callers to move when their direct jump and cold reset need more space. This enables `--chain-multi-bl`. | Pass `--chain-multi-bl` alone to keep those callers at their original addresses. |
-| Direct calls after a guest RAM load | With `QEMU_TB_DIRECT_BL=on`, add `--chain-ram-bl` to `arducopter train`. The compiled fast path chains on a normal RAM read. The memory helper returns to the ordinary lookup. | Omit `--chain-ram-bl` and keep the other call-chaining options fixed. |
-| Direct calls after one or more guest loads or stores | With `QEMU_TB_DIRECT_BL=on`, add `--chain-memory-bl` on the reviewed Cortex-M4 QEMU and board. Both the TLB-hit path and a verified normal memory-helper return can reach the installed jump. | Omit `--chain-memory-bl` and keep the same runtime, capture and single-load setting. |
-| Unconditional direct branches | On the same reviewed runtime, use `--chain-direct-b` with `QEMU_TB_DIRECT_BL=on` for verified off-page Thumb `B` and `B.W` exits. | Omit `--chain-direct-b` while retaining the same call-chaining flags. |
-| Compact firmware PC index | Build QEMU with `--enable-tcg-compact-firmware-index` on a 64-bit host. This uses four-byte TB offsets and retains normal invalidation and cold lookup. Train the sealed cache on that executable. [Replay and footprint](../../results/2026-12-03-compact-firmware-index.md) |
-| Firmware TB entry calculation | Build 64-bit system QEMU with `--enable-tcg-compact-firmware-index --enable-tcg-firmware-entry-bias`. At insertion QEMU verifies the descriptor-to-code geometry. Warm hits compute the executable entry from the four-byte slot; private and distant entries use the normal small jump cache. Train the sealed cache on that build. | Leave `--enable-tcg-firmware-entry-bias` unset for the original compact lookup. [Controls and ArduCopter status](../../results/2026-12-03-firmware-index-code-entry.md) |
-| Empty AioContext timer notifications at instruction-count deadlines | Build QEMU with `--enable-tcg-icount-aio-deadlines` and train the sealed cache on that executable. QEMU can skip waking an I/O context whose virtual timer list is empty. [Measurements and tests](../../results/2026-12-03-icount-aio-deadlines.md) | Use the default build or `--disable-tcg-icount-aio-deadlines`. |
-| Discover expired timers on the single-I/O-context icount runtime | Build QEMU with `--enable-tcg-icount-aio-scan`. This enables empty-list filtering and specializes the deadline scan when the registered virtual lists fit. [Option and measurements](../../results/2026-12-03-icount-deadline-scan.md) | Disable the scan and enable `--enable-tcg-icount-aio-deadlines` to compare against filtering alone. |
+| Host helper specialization | Link SCOPT's passive helper catalog into the cache-enabled executable. O4 selects eligible call sites offline and reports them under `specialize_helper_calls`. | Run SCOPT with `--no-helper-spec` on the same raw capture. |
+| Direct calls at the end of a Thumb TB | Pass `--chain-multi-bl` to `arducopter train`. SCOPT checks the call target and outgoing ARM state offline. | Omit the option and use the same raw capture and profile. |
+| Direct calls after a guest RAM load | Add `--chain-ram-bl` to the IRQ pipeline. | Omit the option and keep the other call-chaining options fixed. |
+| Direct calls after guest loads or stores | Add `--chain-memory-bl` with the required board, plugin and executable bindings. | Omit the option and retain the same runtime, capture and single-load setting. |
+| Unconditional direct branches | Use `--chain-direct-b` for eligible off-page Thumb `B` and `B.W` exits. | Omit the option and retain the call-chaining settings. |
 | Instruction-counted sealed pre-JIT | Prepare the full coverage cache, use `arducopter train --sealed-icount` to compose it with hot O4 code, and set `QEMU_SC_SEALED=icount` for replay. | Leave `QEMU_SC_SEALED` unset and replay the matched hot O4 cache. The exact-PC producer settings for this control are described below. |
-| SuperCache placement near host helpers | Set `QEMU_SC_NEAR_HELPERS=1` when producing a fresh cache on x86-64 Linux. QEMU keeps the helper-call encoding used by scopt and falls back to ordinary placement if the preferred address is occupied. | Create a separate cache with the option unset. Restoring an existing cache always retains its recorded address. [ArduCopter placement measurements](../../results/2026-12-03-near-helper-cache.md) |
 | Immutable firmware restore | Set `QEMU_SC_IMMUTABLE_FIRMWARE=1` for a qualified fixed-ROM image to skip live guest-byte hashing. | Both optimized arms in this study use immutable restore. |
 
-The direct-call pass and sealed replay can be enabled independently. With sealed replay enabled, a missing translation key stops the run. The direct-call pass installs a jump only after validating the destination and uses the complete destination entry on subsequent calls.
+SCOPT can publish a guarded direct-call link for open or sealed replay.
+The deployed cache remains bound to the executable that recorded its input.
 
 ## Qualify sealed icount with scopt O4
 
@@ -172,9 +164,8 @@ plugin, FMU, ELF and machine settings.
 Start with the cached mission TOML for the FirmBOLT firmware. Set
 `[Machine].supercache` to an absolute path in a new private producer directory,
 with `supercache_flat = false`. Use the same RAM backing paths, work root,
-port environment and native options throughout. For example, when enabling
-direct-call TB chaining, export `QEMU_TB_DIRECT_BL=on` before capture and
-keep it set during qualification and replay.
+port environment and native options throughout. Select direct-call chaining
+in SCOPT when compiling the captured TBs.
 
 The following produces a coverage certificate from the Courbet mission.
 Set `PRODUCER` to the directory holding its TOML and `ELF` and `QEMU` to
