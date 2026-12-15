@@ -308,6 +308,21 @@ SCOPT now packages the call-site plans alongside an edited native cache. The sta
 
 I imported the same raw 88-TB shift capture with the CPU information from its SCM and rebuilt O4. The native and final cache SHA-256 values matched the timed build. The native-stage audit verified all six inlines across the three changed TBs and all 53 recovery points. A one-byte edit inside a helper failed native correspondence even after publication with a fresh, valid manifest. The same build using the older runtime identity, which omitted CPU information, failed the check against the capture's RUN_INFO. The standalone result covers the native stage. Fresh sealed replays of the native stage and the composed O4 cache each passed the shift oracle, validated 88 records and recorded 14 restore attempts. Their cache hashes matched before and after replay.
 
+#### Which SCOPT pass recovers the raw sealed penalty?
+
+Two comparisons used the rebuilt 88-record counted shift capture above. Each used 20 order-balanced five-way blocks on each of two pinned cores, after warm-up. Every run checked 14.4 million shift results. Each cached arm used the same enabled executable and its own cache copy per core. Every warm-up validated 88 records and attempted 14 restores. The cache hashes matched after all timed runs.
+
+| Counted shift, first comparison | Guest elapsed time vs plain treb-wip (95% interval) |
+|---|---:|
+| SC-enabled build without a file | +0.06% [−0.24, +0.35] |
+| Raw sealed cache | +6.80% [+6.58, +7.01] |
+| SCOPT native stage, six inlines | +5.38% [+5.10, +5.66] |
+| Full O4 | −25.46% [−25.68, −25.24] |
+
+Raw replay took 6.74% longer than the enabled executable with no file. The earlier matched-address experiments localized the raw difference on this fixture to the exact-PC native code. Inlining alone recovered 1.34% relative to raw. Full O4 took 30.21% less time than raw. These are geometric means of within-block time ratios. The intervals resample whole blocks within each core.
+
+The second comparison held the native generation byte-identical and independently toggled the two subsequent passes. Rewriting 72 instruction-budget entries alone reduced time **23.72%** against the native stage [23.20%, 24.34%]. Specializing 17 helper calls alone reduced time **4.10%** [3.40%, 4.92%]. Using both reduced time **29.62%** [29.14%, 30.20%] and beat plain by **25.51%** [25.02%, 26.12%]. The effects interact. The entry rewrite checks the interrupt request and reads the budget at the same 16-bit width the prior TB stored. The earlier width-only experiment held instruction length and placement fixed. Both changes are emitted offline by SCOPT. [Individual times, treatment order and hashes for all 400 runs](2026-12-15-sealed-shift-runtime-stages.csv)
+
 ### Full O4 on an ordinary counted ArduCopter mission
 
 This Cortex-M4 test ran the five-item flight mission with instruction counting and open, PC-relative replay. Across six pairs per comparison, the new cache completed the same 100 simulated seconds faster than both the previous O4 cache and uncached main. The measured window runs from simulated second 40 to 140. Mission start to landing is a separate pair of guest progress markers.
@@ -603,3 +618,5 @@ The O4 profile reuse change passed 76 focused pipeline and training-phase tests.
 With the counted O4 default enabled, the 96 focused tests passed. The full suite reported 2,507 passes, 698 skips and the same 23 failing test IDs as its parent.
 
 With surviving-call specialization, the 25 helper-pool tests passed, including a real remapped splice and refusals for a changed input, changed code, another linker pass owning the TB and a foreign relocation into the TB. The full suite reported **2,512 passes, 698 skips and the same 23 failing test IDs as the parent**.
+
+After the standalone native audit and verified-digest fixes, all ten focused tests passed. The full suite reported 2,532 passes, 698 skips and the same 23 failing test IDs as the parent.
