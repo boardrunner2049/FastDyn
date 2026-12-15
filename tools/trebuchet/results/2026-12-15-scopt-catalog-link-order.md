@@ -1,0 +1,54 @@
+# How SCOPT's catalog link affected uncached dispatch
+
+On this x86-64 host, adding SCOPT's passive helper objects at the front of the emulator link made one uncached Cortex-M3 indirect-branch workload 34.09% slower than the same SC-enabled build without those objects. No cache was open. Moving the three objects behind the emulator objects and ahead of the libraries reduced elapsed time by 25.48% against the old catalog link. That gain depended on where Linux mapped QEMU's generated code. With ordinary address randomization the same link-order comparison gave +0.19% [−0.63, +1.22]. The remaining whole-program no-file Compute difference has only a partial explanation.
+
+## What executed
+
+Each of four million guest loop iterations jumped to two targets and checked the result of adding one and three. Two register-indirect jumps to guest addresses `0x08004180` and `0x080041c4` evicted each other from QEMU's per-CPU jump cache. Moving the second target to `0x08004240` allowed both entries to remain resident. In a Callgrind comparison of 2,048 and 1,024 iterations, the additional iterations made exactly 2,048 indirect lookups in each build. Every lookup reached the TB hash table in the collision case, and zero reached it in the distinct-slot case. Direct branches with the same targets and arithmetic made zero indirect lookups. The real Compute input-1 trace had 620,284 hash lookups from 18,394,748 indirect lookups in plain QEMU, about 3.4%. The all-collision timing therefore cannot be applied to the whole guest.
+
+The original SCOPT link shifted the within-page offsets of `helper_lookup_tb_ptr` from `0x3f0` to `0x610` and `tb_htable_lookup` from `0xe10` to `0x030`. The new link preserves the original within-page offsets of both functions. It uses the same generic QEMU objects, passive native helper bodies and 11,239-byte catalog. An independent reconstruction of the old link had the deployed executable's SHA-256. The diagnostic new link matched every allocated ELF section of the production linker output, including addresses, sizes, flags and contents. The effect can be attributed to host layout. These timings do not identify a particular hardware predictor or cache.
+
+| Guest or host control | Elapsed-time change, new link versus old |
+|---|---:|
+| Two colliding indirect targets, fixed addresses and 32 MiB TCG arena | −25.48% [−25.90, −25.05] |
+| Two distinct indirect targets, otherwise identical | +0.03% [−0.62, +0.69] |
+| Eight other colliding guest-target pairs, fixed addresses | −23.84% to −24.69% across pairs |
+| Same ELF path and arguments, fixed addresses, ordinary environment | −26.13% [−26.88, −25.46] |
+| Separate fixed-address validation at 52 and 68 MiB | −26.30% [−28.52, −24.74] and −26.29% [−27.69, −24.44] |
+| Separate repeats at 28 and 72 MiB, averaging identical-binary controls within each block | +0.43% [+0.11, +0.77] and +0.41% [+0.08, +0.73] |
+
+In the first eight arena sizes, the large gain occurred at 16 and 32 MiB. Both JIT mappings ended in `c00000` in the low 24 address bits. In eight further sizes, the two mappings with those low bits again showed the large gain. The initial 28 and 72 MiB measurements showed losses of 4.50% and 4.23%. A separate 64-block repeat at each size, using the same executable path and two independent run labels per binary, narrowed both estimates to about 0.4%. The measured process CPU penalties in that repeat were +0.38% and +0.32%. Selecting a special TCG arena size at runtime would require assuming that these results generalize to other hosts. The change is confined to SCOPT's offline link order.
+
+## Does the optimized cache beat uncached QEMU?
+
+The following comparisons used fresh generic captures and separately compiled SCOPT O4 caches bound to the new executable. The shift comparison used 60 paired blocks across two pinned cores. Compute used 24 paired blocks across two cores and three held-out inputs. Compute ran with its fixture's 25 MHz clock and 32 external IRQ lines. Every run matched all 16 expected words. On Compute the restore receipts recorded 530–572 attempts within the benchmark. Shift receipts recorded 88 validated blocks and 14 restore attempts per launch. O4 specialized 17 shift helper calls, rewrote 72 counted entries and passed the standalone native audit.
+
+| Time relative to uncached plain treb-wip | Cortex-M4 counted arithmetic shift, sealed | Cortex-M3 FreeRTOS Compute, ordinary |
+|---|---:|---:|
+| Newly linked SC-enabled executable, no file | +0.33% [+0.05, +0.62] | −0.72% [−4.35, +1.53] |
+| Raw capture | +7.19% [+6.82, +7.53] | −1.43% [−5.05, +0.77] |
+| SCOPT O4 replay | −25.39% [−25.68, −25.10] | −11.77% [−15.24, −8.22] |
+| O4 relative to its own raw input | −30.39% [−30.64, −30.14] | −10.50% [−12.34, −7.57] |
+
+In the same shift blocks, plain treb-wip versus uncached main was −0.09% [−0.45, +0.27], and O4 versus uncached main was −25.46% [−25.73, −25.19]. In a separate comparison with each executable's own freshly trained cache, new versus old O4 was +1.01% [−2.37, +5.35] for Compute. On shift, a 96-block repeat gave +0.20% [−0.84, +1.44]. These checks establish an O4 gain over uncached execution on the two fixtures. They leave small differences between O4 executables unresolved.
+
+Compute on the generic board defaults remains a negative finding. In the randomized-address, clock-instrumented comparison, the new no-file executable used **3.92% more vCPU time** than plain treb-wip [+0.13, +8.68]. Against the old catalog build the same comparison gave −3.71% [−7.84, +0.48]. Earlier controls isolated time in indirect lookup and NVIC priority scans. The large synthetic collision effect does not explain the full board-default result. [No-file Compute profiling and prior controls](2026-12-14-scopt-regression-root-causes.md#sampling-the-no-file-lookup-and-interrupt-controller-costs)
+
+## Reproducing the collision control
+
+Assemble the guest with GNU Arm binutils. Use `--defsym DISTINCT=1` for the distinct-slot case and `--defsym DIRECT=1` for direct branches. All four assembled firmware images matched the measured guest bytes. Build the old and new executable with the same Meson link inputs and helper catalog. Time between the two semihosting markers and require exit status zero. The retained measurements used an Intel Xeon w5-3435X and Linux x86-64. Negative percentages mean less time. The intervals are 95% paired bootstrap intervals on geometric mean time ratios, resampling within core and, for Compute, input. [Guest source](../../scopt/tests/qemu/catalog_dispatch.S) · [Run order, addresses and individual timings](2026-12-15-scopt-catalog-placement.csv)
+
+```sh
+arm-none-eabi-as tools/scopt/tests/qemu/catalog_dispatch.S -o lookup.o
+arm-none-eabi-ld -Ttext=0x08004000 -e reset lookup.o -o lookup.elf
+taskset -c "$CORE" setarch x86_64 -R "$QEMU" \
+  -M cortexm,memory-backend=ram0 -cpu cortex-m3 -m 32M \
+  -object memory-backend-ram,id=ram0,size=32M \
+  -global cortexm-soc.ram_baseaddr0=0x20000000 -global armv7m.init-nsvtor=0x08004000 \
+  -display none -semihosting-config enable=on,target=native \
+  -kernel lookup.elf -accel tcg,thread=single,tb-size=32
+```
+
+## Training reliability
+
+Fresh profile collection exposed a second SCOPT defect. GDB collected the counters at the target's exit syscall, then tried to inspect a thread that QEMU had already destroyed. A successful training run could be rejected with `Couldn't get registers: No such process`. The collector now detaches after saving the counters and reads the actual process status reported by QEMU's waiting parent. Both a valid counter dump and a successful target exit are required. The stress control classified all 128 runs correctly, including 64 deliberately unsuccessful exits. Automatic profile collection and O4 publication also completed on FreeRTOS Compute. The two changed unit-test files had 23 passes and two LLVM-dependent skips in the available environment. The complete SCOPT suite had 2,534 passes, 698 skips and the same 23 failures as the comparison revision. [Profile collector fix](https://github.com/boardrunner2049/FastDyn/commit/d88b264113644f2ef793949a66b7a10c20100bd0)

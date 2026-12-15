@@ -79,7 +79,7 @@ python3 -m scopt.helper_spec.link_catalog --manifest "$NEW_CATALOG_DIR/variants/
     --output "$NEW_CATALOG_DIR/helper-catalog.o" --link-build "$QEMU_BUILD"
 ```
 
-Use `$QEMU_BUILD/scopt/qemu-system-arm` for capture, profiling and replay. It carries the helper bodies and a passive ELF catalog. A raw cache contains ordinary helper calls. Run `scopt optimize -O4 --helper-spec` and `--no-helper-spec` on the same snapshot and profile. SCOPT rewrites eligible pool slots when packaging the cache. The compilation receipt counts selected native sites under `specialize_helper_calls`. A new executable requires its own capture because the cache binds the executable digest.
+Use `$QEMU_BUILD/scopt/qemu-system-arm` for capture, profiling and replay. SCOPT links its passive objects after the emulator object files and before the libraries they use. It carries the helper bodies and a passive ELF catalog. A raw cache contains ordinary helper calls. Run `scopt optimize -O4 --helper-spec` and `--no-helper-spec` on the same snapshot and profile. SCOPT rewrites eligible pool slots when packaging the cache. The compilation receipt counts selected native sites under `specialize_helper_calls`. A new executable requires its own capture because the cache binds the executable digest.
 
 When a catalog selects M-profile status-register helpers, SCOPT can also bind a proved APSR read or NZCVQ-only write to a native entry. Reads include GE on CPUs with Thumb DSP support. Writes preserve GE. A catalog restricted to exact sites continues to use only its listed variants.
 

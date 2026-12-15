@@ -108,3 +108,30 @@ def test_discovers_only_linked_tus_and_resolves_direct_callee(tmp_path, native_k
     (tmp_path / "dep.c").write_text("int selected(int x) { return 5; }")
     with pytest.raises(ValueError, match="stale"):
         catalog.build_bitcode(opts, {"helper_example"}, work, {})
+
+
+def test_passive_objects_follow_emulator_code_and_precede_libraries(tmp_path, monkeypatch):
+    from scopt.helper_spec.link_catalog import link_executable
+
+    row = {"output": "qemu-system-arm", "directory": str(tmp_path),
+           "command": "cc -o qemu-system-arm cpu-exec.o main.o -Wl,--start-group libqemu.a -Wl,--end-group"}
+    hflags = "../target/arm/tcg/hflags.c"
+    (tmp_path / "compile_commands.json").write_text(json.dumps([{
+        "file": hflags, "directory": str(tmp_path),
+        "arguments": ["cc", "-DCONFIG_SOFTMMU", "-c", hflags, "-o", "hflags.o"],
+    }]))
+    bundle = tmp_path / "helper-catalog.o"
+    bundle.touch()
+    monkeypatch.setattr(subprocess, "check_output", lambda *args, **kwargs: json.dumps([row]).encode())
+    commands = []
+
+    def record(command, **kwargs):
+        commands.append(command)
+        Path(command[command.index("-o") + 1]).touch()
+
+    monkeypatch.setattr(subprocess, "run", record)
+    assert link_executable(tmp_path, bundle).is_file()
+    link = commands[-1]
+    objects = link[link.index("main.o") + 1:link.index("-Wl,--start-group")]
+    assert [Path(obj).name for obj in objects] == ["arm_lookup.o", "arm_apsr.o", "helper-catalog.o"]
+    assert link.index("cpu-exec.o") < link.index("main.o")

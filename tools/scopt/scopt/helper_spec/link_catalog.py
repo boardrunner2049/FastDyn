@@ -103,8 +103,15 @@ def link_executable(build, bundle):
             command[command.index("-o") + 1] = str(obj)
             subprocess.run(command, cwd=compile_row["directory"], check=True)
             native.append(str(obj))
-        index = argv.index("-o")
-        argv[index:index + 2] = ["-o", str(output), *native, str(Path(bundle).resolve(strict=True))]
+        output_index = argv.index("-o") + 1
+        argv[output_index] = str(output)
+        # Meson puts emulator objects before the libraries that resolve them.
+        # Prepending the catalog shifts even the hot, generic dispatch routines.
+        insert = next((i for i, arg in enumerate(argv) if arg.endswith((".o", ".obj"))),
+                      output_index + 1)
+        while insert < len(argv) and argv[insert].endswith((".o", ".obj")):
+            insert += 1
+        argv[insert:insert] = [*native, str(Path(bundle).resolve(strict=True))]
         subprocess.run(argv, cwd=row["directory"], check=True)
         output.replace(destination)
     return destination

@@ -51,6 +51,8 @@ The in-place diagnostic replaced the load/compare and conditional jump at both d
 
 The release-only caller-PC change was tested again with the identical helper catalog, compiler flags and link inputs in both executables. The rebuilt control matched the deployed binary byte for byte in its text, PLT, read-only data, writable data and catalog sections. On core 15 with board defaults, 30 paired blocks gave −0.33% [−0.88, +0.27] with fixed addresses and −0.63% [−0.94, +0.37] with randomized addresses. Comparing the bare diagnostic against the production catalog build on core 10 had suggested a larger saving. The matched build leaves the wall-time effect unresolved. [Matched-build observations](2026-12-15-uncached-compute-caller-pairs.csv)
 
+The two-target collision experiment traced a fixed-address slowdown to the position of SCOPT's passive helper catalog in the host executable. The effect depends on the address of generated code. A measurable no-file Compute difference remains. [Catalog link order, arena controls and fresh replay](2026-12-15-scopt-catalog-link-order.md)
+
 ### Matching the no-file lookup code and heap
 
 With the board defaults, the deployed SC-enabled executable ran Compute **2.30% slower** than the plain build with address randomization (+1.91% to +3.47%). Both ran without a cache file. To test how much of that gap came from the two lookup functions, I copied their plain-build machine code into a single SC-enabled control executable at the existing function addresses. I adjusted the relative operands so the calls reached the intended functions in each variant. This held the surrounding host code and its addresses fixed.
