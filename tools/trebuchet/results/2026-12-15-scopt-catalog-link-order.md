@@ -279,3 +279,52 @@ The rebuilt plugin (SHA-256 prefix `bc0c1cc8`) was present in all four arms. Pla
 | O4 vs plain uncached | −33.08% [−33.47, −32.68] | −11.04% [−11.84, −10.29] |
 
 All 192 timed launches returned the expected result. Each cached arm used a fresh cache copy and appended zero TBs. Separate warm-ups recorded 556–558 restore attempts on Libbench and 629 on Kernbench. Positive percentages mean longer guest time. The raw-cache regressions have a different comparison baseline from the no-file lookup experiment. These particular measurements use ordinary replay. [Per-launch timings and cache hashes, study `final`](2026-12-15-loader-lookup-controls.csv)
+
+### Why ordinary raw replay lost time on Libbench
+
+The first input in a capture influences where QEMU places the host code for each TB. Replay reuses those addresses. In the original three-input Libbench cache, 12 of 570 TBs had zero entries in a separate exact profile of those three training inputs. Capturing the same three inputs in either cyclically rotated order yielded 558 TBs, a subset of the original 570. Each training input returned the same result word in all three orders. The shared TBs had identical guest hashes, instruction counts, host code lengths and jump-reset offsets. In the second capture order 287 of those 558 TBs had different host code offsets. This is an input- and run-dependent layout, so the record count alone cannot predict throughput.
+
+An SCOPT-only control isolated placement. Starting from the original 570-TB cache, the existing `activation-layout` linker put the shared TBs at the second capture's offsets and the 12 remaining TBs at the end. The linker moved 299 TBs, retained every record, and had zero rollbacks. Replay of this artifact took **1.70% less guest time [1.03, 2.30]** than replay of its original raw input. Against the second capture it took +0.36% [−0.19, +0.96]. Against the same SC-enabled executable with no file it took +0.43% [−0.22, +1.13], versus +2.17% [+1.75, +2.59] for the original raw cache. This identifies native TB placement, including its effects on host addresses and native branch encodings, as a cause of the Libbench regression. The experiment does not distinguish host instruction-cache effects from branch prediction.
+
+Three other controls used independent process launches and the same deployed SC-enabled QEMU and FastDyn plugin.
+
+| Guest-window comparison, 24 paired blocks per workload | Libbench | Kernbench |
+|---|---:|---:|
+| Cold record vs no-cache-file execution | +0.76% [+0.23, +1.31] | +0.73% [−0.04, +1.37] |
+| Restore a cache recorded on that exact input vs cold record | −0.29% [−0.90, +0.28] | −0.25% [−0.72, +0.18] |
+| Restore the original three-training-input cache vs that exact-input cache | +1.98% [+1.47, +2.46] | −0.08% [−0.87, +0.88] |
+| SCOPT-certified callback omission vs the identical raw cache without hints | −0.18% [−0.60, +0.31] | +0.24% [−1.10, +1.69] |
+
+The exact-input captures serve only as experimental controls. The SCOPT layout, hints and O4 artifacts used training inputs only. An untimed debugger read QEMU's existing process-wide counters at the actual semihosted START and DONE writes. Libbench restored 539, 541 and 541 TBs inside the three guest windows. Kernbench restored 610 in each. The cold recorder generated the same counts inside those windows. With hints, Libbench ran just one restore callback inside each window and Kernbench ran zero. The number of TBs restored was identical with and without hints. Callback replay had no detectable elapsed-time effect at this precision. The marker probes ran separately from all timing trials.
+
+SCOPT's `restore-hints package` previously rejected these frozen FastDyn launches as unsupported. Its offline proof now accepts an explicit QEMU path, disabled display and serial, and matching clock/IRQ settings in the capture configuration and manifest. The packaging step still checks the QEMU and plugin digests and re-imports the original capture. It certified 569/570 Libbench TBs and 629/629 Kernbench TBs. The runtime retained its per-TB veto. Public dynamic validation passed on all six held-out cases.
+
+### Applying the existing SCOPT layout pass
+
+Starting from the original generic capture and its exact training profile, `b2-layout` partitions TBs by hotness, clusters hot TBs using measured edges and reorders the other TBs. QEMU produced the same raw input for this comparison and for O4. B2 published all 570 Libbench TBs and 629 Kernbench TBs with zero linker rollbacks. To reproduce the offline step with a prepared snapshot and merged profile:
+
+```sh
+scopt optimize "$snapshot" --pipeline b2-layout --profile "$profile" --store "$store"
+```
+
+The table below compares ordinary replay to plain uncached treb-wip with the rebuilt FastDyn plugin in every arm. Each cell uses 24 timed, same-input blocks across two physical cores. Positive values mean longer guest time. The three held-out inputs differ from the three training inputs. Each timed launch had to return its exact 128-digit result. Separate warm-ups confirmed actual restores and every cached trial appended zero TBs.
+
+| Change in guest elapsed time | Libbench, 95% interval | Kernbench, 95% interval |
+|---|---:|---:|
+| Raw replay vs plain uncached | +3.12% [+2.23, +3.99] | +3.67% [+0.35, +7.29] |
+| SCOPT B2 layout vs its raw input | −4.36% [−4.89, −3.82] | −4.94% [−7.66, −2.32] |
+| SCOPT B2 layout vs plain uncached | −1.37% [−2.32, −0.36] | −1.45% [−4.27, +1.40] |
+| SCOPT O4 vs plain uncached | −32.95% [−33.44, −32.46] | −10.30% [−13.03, −7.25] |
+
+The capture-order experiment also rebuilt and validated O4 independently on the second training order. Its time relative to the original O4 was inconclusive on both workloads. A layout improvement measured on raw input does not establish that the same change helps after chaining and specialization.
+
+| Measured identity (SHA-256 prefix) | Libbench | Kernbench |
+|---|---|---|
+| Raw cache file | `3654a352a4a6221b` | `2d78afece5c34446` |
+| B2 artifact | `9935bf6bdfe93c3d` | `17fe1a567f4dc4f2` |
+| O4 artifact | `9ae22dad54ff2683` | `4a41dbcdd49084fa` |
+| Placement-control artifact | `84721be919fadc72` | `8a3e2cbc245a2233` |
+
+An independent 24-block Kernbench rerun on two other cores measured B2 vs raw at −1.31% [−3.44, +1.54], B2 vs plain uncached at −0.23% [−2.92, +3.23] and O4 vs plain at −9.97% [−12.58, −6.53]. The no-file lookup cost discussed above remains a separate regression.
+
+The CSV includes all timed blocks and the three preceding restore probes per core. The `bench` series used cold recording and same-input controls. The `order` series varied capture order and callback hints. The `placement` series relocated the original inventory. The `net` and `repeat` series compare the deployable outputs to plain uncached. In the exploratory `train` and `holdout` series, `profiled` moved only zero-visit TBs to the end while preserving the other TBs’ relative order. That narrower change alone gave no conclusive reduction on held-out Libbench. All intervals use 20,000 paired bootstrap resamples within CPU and input. [Per-launch measurements](2026-12-15-raw-layout-controls.csv)

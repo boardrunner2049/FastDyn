@@ -94,3 +94,30 @@ def test_config_rejects_logging_unknown_callbacks_and_dynamic_pc_writes():
     config["CPU"]["cpu0"][0]["modifiers"][0]["patch"] = "pc <- 0x1234"
     with pytest.raises(RestoreHintsError, match="PC-writing"):
         callback_addresses(config, manifest)
+
+
+def test_headless_board_properties_for_callback_proof():
+    config, manifest = private_configuration()
+    board = {"sysclk-hz": 25_000_000, "num-irq": 32}
+    config["Machine"].update(properties=board, qemu_path="/capture/qemu", display="none", serial="none")
+    manifest["inputs"]["settings"]["machine_properties"] = dict(board)
+    assert callback_addresses(config, manifest)[1] == {0x08000110, 0x08000118, 0x20800050}
+    manifest["inputs"]["settings"]["machine_properties"]["num-irq"] = 240
+    with pytest.raises(RestoreHintsError, match="board properties"):
+        callback_addresses(config, manifest)
+    board["num-irq"] = 1
+    manifest["inputs"]["settings"]["machine_properties"]["num-irq"] = True
+    with pytest.raises(RestoreHintsError, match="board properties"):
+        callback_addresses(config, manifest)
+    board["unrecognized"] = 1
+    manifest["inputs"]["settings"]["machine_properties"] = dict(board)
+    with pytest.raises(RestoreHintsError, match="board properties"):
+        callback_addresses(config, manifest)
+
+
+@pytest.mark.parametrize("key", ["display", "serial"])
+def test_callback_proof_rejects_active_board_outputs(key):
+    config, manifest = private_configuration()
+    config["Machine"][key] = "stdio"
+    with pytest.raises(RestoreHintsError, match="display and serial"):
+        callback_addresses(config, manifest)

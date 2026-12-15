@@ -11,7 +11,7 @@ def register(group):
 
 @click.group("restore-hints")
 def restore_hints():
-    """Optional callback restore hints for unchanged v5 caches."""
+    """Optional callback restore hints for unchanged public caches."""
 
 
 @restore_hints.command("package")

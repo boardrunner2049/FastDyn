@@ -1,4 +1,4 @@
-"""Package optional callback-replay hints from exact v5 captures."""
+"""Package optional callback-replay hints from exact public cache captures."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ MODIFIER = re.compile(r"r(?:[0-9]|1[0-2])\s*<-\s*(?:0x[0-9a-fA-F]+|[0-9]+)")
 MACHINE_KEYS = {
     "platform", "supercache", "supercache_flat", "log_options", "coverage", "monitor_port",
     "qmp_socket", "log_file", "enable_gdb", "stop_on_start", "launch_gdb", "semihosting",
-    "semihosting_config", "finline", "print_command",
+    "semihosting_config", "finline", "print_command", "qemu_path", "display", "serial", "properties",
 }
 CPU_KEYS = {
     "arch", "machine", "cpu", "binary", "plugin_library", "init_nsvtor", "device", "virtuals",
@@ -46,7 +46,7 @@ PLUGIN_OPTIONS = {
     "finline": {"None", "none", "off", ""}, "log_level": {"20", "30", "40", "50"},
 }
 SETTINGS_KEYS = {"cpus", "globals", "icount", "log_options", "platform", "plugin_options",
-                 "supercache_flat"}
+                 "supercache_flat", "machine_properties"}
 CONTENT_KEYS = {
     "device_config", "virtuals", "modifiers", "fastdyn_config", "fuzzing_schema",
     "savestate_extra_ranges",
@@ -126,6 +126,15 @@ def callback_addresses(config, manifest):
             and not settings.get("icount")
             and not settings.get("globals") and settings.get("supercache_flat") is False,
             "manifest captures unsupported runtime options")
+    properties = mach.get("properties", {})
+    recorded = settings.get("machine_properties", {})
+    # These two board settings change the clock and IRQ count before CPU creation.
+    require(isinstance(properties, dict) and isinstance(recorded, dict)
+            and properties == recorded and properties.keys() <= {"sysclk-hz", "num-irq"}
+            and all(type(v) is int for v in (*properties.values(), *recorded.values())),
+            "unsupported or mismatched board properties")
+    require(all(mach.get(key, "none") == "none" for key in ("display", "serial")),
+            "restore hints require inactive display and serial outputs")
     parsed = {}
     for opt in settings.get("plugin_options", ()):
         require(isinstance(opt, str), "unsupported generated plugin option")
@@ -227,7 +236,7 @@ def _fingerprint(path):
 
 
 def package_restore_hints(snapshot_dir, config, qemu, store):
-    """Certify an unchanged v5 cache and seal its independently derived hints."""
+    """Certify an unchanged public cache and seal its independently derived hints."""
     from ..manager import PassManager
     from ..validate import ValidateAndPackage
 
