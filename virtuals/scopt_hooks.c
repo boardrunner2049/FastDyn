@@ -5,6 +5,10 @@
 #include <string.h>
 #include <glib.h>
 #include <fastdyn/scopt_hooks.h>
+#include "config.h"
+#if ENABLE_LIBDEV
+#include <mmio_opt.h>
+#endif
 
 typedef uint32_t (*FragmentFn)(uint64_t *);
 typedef uint32_t (*ReadFn)(const uint8_t *);
@@ -33,7 +37,6 @@ typedef struct {
 
 static GHashTable *fragments;
 static GHashTable *reads;
-bool scopt_mmio_active;
 static bool closed;
 static uint64_t next_id;
 static void *catalog;
@@ -254,6 +257,10 @@ static gboolean same_read(gconstpointer a, gconstpointer b)
     return x->pc == y->pc && x->address == y->address && x->state == y->state && x->size == y->size;
 }
 
+#if ENABLE_LIBDEV
+static bool scopt_mmio_read(const void *state, uint64_t pc, uint64_t address, unsigned size, uint64_t *value);
+#endif
+
 bool scopt_bind_mmio(const FastDynMmioReplacement *r, uint64_t *id)
 {
     if (id) {
@@ -288,14 +295,17 @@ bool scopt_bind_mmio(const FastDynMmioReplacement *r, uint64_t *id)
     BoundRead *b = g_new0(BoundRead, 1);
     *b = (BoundRead){key, fn, r->fast_count, r->fallback_count, r->disabled};
     g_hash_table_insert(reads, &b->key, b);
-    scopt_mmio_active = true;
+#if ENABLE_LIBDEV
+    elder_set_mmio_read_hook(scopt_mmio_read);
+#endif
     if (id) {
         *id = ++next_id;
     }
     return true;
 }
 
-bool scopt_mmio_read(const void *state, uint64_t pc, uint64_t address, unsigned size, uint64_t *value)
+#if ENABLE_LIBDEV
+static bool scopt_mmio_read(const void *state, uint64_t pc, uint64_t address, unsigned size, uint64_t *value)
 {
     if (reads) {
         ReadKey key = {pc, address, state, size};
@@ -316,3 +326,4 @@ bool scopt_mmio_read(const void *state, uint64_t pc, uint64_t address, unsigned 
     }
     return false;
 }
+#endif

@@ -43,6 +43,7 @@ static void w(void *o, hwaddr a, uint64_t v, unsigned s, uint64_t pc) {}
 HARNESS = r"""
 #include <device.h>
 #include <utils.h>
+#include <mmio_opt.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +60,13 @@ void dev_register_device_model(hwaddr start, hwaddr end, DeviceModel *dev) { ran
 void dev_register_interrupt_device_model(int irq, DeviceModel *dev) { irq_registrations[irq_count++] = irq; }
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "check failed line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
+
+static bool selected_read(const void *state, uint64_t pc, uint64_t address,
+                          unsigned size, uint64_t *value) {
+    if (!state || pc != 0x88 || address != 0x40000000 || size != 4) return false;
+    *value = 0x444;
+    return true;
+}
 
 /* argv: one "name|library|start|end|irq|config" per device */
 int main(int argc, char **argv) {
@@ -105,6 +113,13 @@ int main(int argc, char **argv) {
     CHECK(rd(NULL, 0x40000004, 4, 0) == 1);             /* echo_a: only its own IRQ 20 */
     CHECK(rd(NULL, 0x40001004, 4, 0) == 2);             /* echo_b: only its own IRQ 21 */
     CHECK(rd(NULL, 0x40000008, 4, 0) == 1 && rd(NULL, 0x40001008, 4, 0) == 0);
+    elder_set_mmio_read_hook(selected_read);
+    CHECK(elder_model_def.read(NULL, 0x40000000, 4, 0x88) == 0x444);
+    CHECK(elder_model_def.read(NULL, 0x40000000, 4, 0) == 0x111);
+    CHECK(elder_model_def.read(NULL, 0x40001000, 4, 0x88) == 0x222);
+    elder_set_mmio_read_hook(NULL);
+    CHECK(elder_model_def.read == rd);
+    CHECK(elder_model_def.read(NULL, 0x40000000, 4, 0x88) == 0x111);
     puts("ok");
     return 0;
 }

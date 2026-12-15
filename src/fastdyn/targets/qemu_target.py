@@ -329,18 +329,10 @@ def _ensure_memory_backend_file(memory):
         )
 
 
-def _path_has_separator(path):
-    return os.sep in path or (os.altsep is not None and os.altsep in path)
-
-
-def _ensure_executable(executable, description):
-    if os.path.isabs(executable) or _path_has_separator(executable):
-        exists = os.path.isfile(executable) and os.access(executable, os.X_OK)
-    else:
-        exists = shutil.which(executable) is not None
-
-    if exists:
-        return
+def _checked_executable(executable, description):
+    path = shutil.which(executable)
+    if path is not None:
+        return path
 
     raise FileNotFoundError(
         f"{description} not found or not executable: {executable}\n"
@@ -553,7 +545,10 @@ def build_qemu_cmd(machine, dev_config_path, out_path):
     qemu_bin, qemu_source = resolve_qemu_binary(
         opts.qemu_path, cpu0.arch, cpu0.plugin_library, supercache=bool(getattr(opts, "supercache", None))
     )
-    _ensure_executable(qemu_bin, "QEMU executable")
+    checked_qemu = _checked_executable(qemu_bin, "QEMU executable")
+    if getattr(opts, "supercache", None):
+        # Bind the manifest and replay command to the executable found on PATH.
+        qemu_bin = os.path.abspath(checked_qemu)
     log.info(f"QEMU executable: {qemu_bin} (from {qemu_source})")
 
     # QEMU CLI is per-instance: we support SMP (homogeneous CPU model/binary/machine).

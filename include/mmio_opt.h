@@ -14,6 +14,10 @@ typedef struct FdResolvedMmioOperation {
     const FdMmioOperation *operation;
 } FdResolvedMmioOperation;
 
+typedef bool (*FdMmioReadHook)(const void *state, uint64_t pc, uint64_t address,
+                               unsigned size, uint64_t *value);
+void elder_set_mmio_read_hook(FdMmioReadHook hook);
+
 bool elder_resolve_mmio_operation(uint64_t address,
                                   FdResolvedMmioOperation *resolved);
 

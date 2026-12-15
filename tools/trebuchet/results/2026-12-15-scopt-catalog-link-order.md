@@ -245,3 +245,37 @@ Replacing both paths eliminated 871,064 vCPU instructions over the short increme
 The six original training runs contained distinct semihosted guest results in stdout. SCOPT's normalized guest transcript kept the CPU type and frontend exit messages and omitted START, DONE and the result word line. The full normalized output used by the dynamic audit already retained them. Separately, a report could flag an output mismatch while still counting its timing in the speedup. SCOPT now keeps the markers and all 128 hex digits in its guest transcript. Report comparisons exclude blocks where the compared runs or their measured reference disagree on guest output. Unpaired comparisons exclude the affected input. Raw measurements and mismatch details remain inspectable. Older campaign summaries still contain the guest transcript that was originally recorded.
 
 A public four-run Libbench campaign placed the benchmark end after the result was emitted. Both pairs passed. As a negative control, swapping the two candidate input labels in a copy of the campaign produced two reported output mismatches and zero timing pairs for benchmark, wall and CPU time. The real throughput measurements above independently required the exact expected output on every single launch. [SCOPT report regression tests](../../scopt/tests/unit/test_wp13_report.py)
+
+### Isolating the no-file lookup cost
+
+With no file supplied, translated code still calls the indirect TB lookup helper. On Kernbench, changing the helper and its TB hash lookup to the ordinary implementation in the **same SC-enabled diagnostic executable** shortened the guest window by 1.90% [1.35, 2.46] with the plugin and by 1.89% [1.56, 2.22] without it. The comparable Libbench result with the plugin was +0.31% [−0.24, +0.85]. The production bare SC build took 3.56% longer [2.70, 4.49] than plain on Kernbench with the plugin, and 2.15% longer [1.87, 2.44] without it. Together with the instruction counts above, this identifies the cache-aware lookup as a cause on Kernbench. The size of the remaining cost depends on the build and workload.
+
+We also measured the cost of two possible loader changes on actual replay. Every comparison below used 24 paired blocks, two physical cores and three held-out inputs. Each cached arm used a capture from its own executable. Every launch checked the exact firmware result and the post-run cache state. Warm-up launches also proved restores. Intervals are 95% bootstrap intervals resampled within core and input.
+
+| Change in guest-window time | Libbench | Kernbench |
+|---|---:|---:|
+| Smaller lookup change, raw replay vs production bare raw replay | +1.11% [+0.41, +1.82] | −0.08% [−0.64, +0.60] |
+| Shared lookup change, O4 vs separately relinked O4 control | +0.72% [+0.16, +1.25] | +1.95% [−0.01, +4.06] |
+| Deployed production O4 vs plain uncached in the same O4 study | −34.10% [−34.45, −33.74] | −11.08% [−12.28, −9.73] |
+
+The executable SHA-256 prefixes were `942edfc9` for the same-binary lookup switch, `ea8dacc5` for the smaller change, `b2687d10` for the shared-lookup catalog executable and `38a0ed49` for its relinked control. The separately relinked O4 control itself took 1.39% longer [+0.82, +2.04] than the deployed executable on Libbench. Cross-binary results include host code layout, cache capture and offline compilation effects. The same-binary no-file switch isolates lookup selection. Both proposed QEMU changes increased measured replay time on Libbench and stayed experimental. [Per-launch measurements](2026-12-15-loader-lookup-controls.csv)
+
+### Two fixes outside QEMU
+
+* **Cached launch identity.** A PATH-only QEMU name used to launch successfully while the manifest marked the executable missing. SCOPT could also hash a namesake in its own working directory. A real capture produced 556 TBs and then failed preparation for this reason. FastDyn now records and launches the resolved executable on cached runs. SCOPT reads older oracles using the capture's executable mapping and recorded device/inode, or the recorded search path when available. The original capture and the new one produced byte-identical runtime identities. An ambiguous legacy name without supporting evidence failed explicitly.
+* **Elder model reads.** Elder used to depend on two SCOPT symbols even when linked standalone, and ordinary reads tested a global SCOPT flag. Six standalone tests failed at link time. The default callback now dispatches directly to the model. FastDyn installs the optional callback when SCOPT binds a replacement. Model optimization stays in SCOPT. In the public MMIO integration test, 1,000,011 reads used the installed replacements in the echo case. Activating a late observer sent all 1,000,011 reads back through the model and preserved the observer counts. Both device-model build configurations linked. All 368 FastDyn unit tests passed. The SCOPT suite passed 2,585 tests with 698 skips.
+
+In a standalone two-device Elder test, Callgrind counted 795,682 instructions in the old read path and 625,529 in the revised path across a harness with 10,000 repeated reads. A separate 16-block run on one physical core alternated the same two device addresses for eight million reads per arm and verified the sum. The revised path used 5.16% less elapsed time [3.76, 6.62]. This measures the Elder callback on those device models. The FreeRTOS configurations below have no Elder devices.
+
+### Replay after the fixes
+
+The rebuilt plugin (SHA-256 prefix `bc0c1cc8`) was present in all four arms. Plain treb-wip used executable `12a624fa`. The no-file, raw and O4 arms shared the deployed SC-enabled executable `a199408c`. Each workload used a new capture and a new offline O4 artifact. All six public dynamic validations passed and each of the twelve raw/O4 runs returned its input's independently expected 128-digit result. All three raw training inputs were separate from the three held-out timing inputs.
+
+| Guest elapsed change, 24 paired blocks | Libbench | Kernbench |
+|---|---:|---:|
+| SC-enabled, no file vs plain uncached | −0.35% [−0.94, +0.29] | +2.28% [+1.53, +3.05] |
+| Raw replay vs plain uncached | +2.16% [+1.55, +2.79] | +2.11% [+1.53, +2.68] |
+| O4 vs its raw input | −34.50% [−34.72, −34.25] | −12.87% [−13.44, −12.28] |
+| O4 vs plain uncached | −33.08% [−33.47, −32.68] | −11.04% [−11.84, −10.29] |
+
+All 192 timed launches returned the expected result. Each cached arm used a fresh cache copy and appended zero TBs. Separate warm-ups recorded 556–558 restore attempts on Libbench and 629 on Kernbench. Positive percentages mean longer guest time. The raw-cache regressions have a different comparison baseline from the no-file lookup experiment. These particular measurements use ordinary replay. [Per-launch timings and cache hashes, study `final`](2026-12-15-loader-lookup-controls.csv)

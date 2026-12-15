@@ -10,7 +10,6 @@
 #define FD_LOG_SUBSYSTEM "elder"
 #include <fastdyn/log.h>
 #include <mmio_opt.h>
-#include <fastdyn/scopt_hooks.h>
 
 /* Elder loads one device model library per configured device. The library
  * exports `fastdyn_model`, the interface in <fastdyn/device_model.h>. */
@@ -131,23 +130,31 @@ bool elder_resolve_mmio_operation(uint64_t address,
     return false;
 }
 
-static uint64_t elder_read(void *opaque, hwaddr address, unsigned size, uint64_t pc) {
-	device_model_t *d = elder_find_device(address);
-	if (d) {
-		// Good case, my scroll worked
-		uint64_t value;
-        if (G_UNLIKELY(scopt_mmio_active) && scopt_mmio_read(d->opaque, pc, address, size, &value)) {
-            return value;
-        }
-        return d->v2->read(d->opaque, address, size, pc);
-	}
-	char err_buf[128];
-	snprintf(err_buf, sizeof(err_buf),
-             "Unable to map any address to any address of elder read function (address: 0x%lx, pc: 0x%lx)",
-             address, pc);
-	utils_die(err_buf);
-	return 0; // never reached, but silences compiler
+static void elder_die(const char *format, ...) __attribute__((format(printf, 1, 2), noreturn));
 
+static device_model_t *elder_read_device(hwaddr address, uint64_t pc) {
+    device_model_t *d = elder_find_device(address);
+    if (!d) {
+        elder_die("Unable to map any address to any address of elder read function (address: 0x%lx, pc: 0x%lx)",
+                  address, pc);
+    }
+    return d;
+}
+
+static uint64_t elder_read(void *opaque, hwaddr address, unsigned size, uint64_t pc) {
+    device_model_t *d = elder_read_device(address, pc);
+    return d->v2->read(d->opaque, address, size, pc);
+}
+
+static FdMmioReadHook read_hook;
+
+static uint64_t elder_read_with_hook(void *opaque, hwaddr address, unsigned size, uint64_t pc) {
+    device_model_t *d = elder_read_device(address, pc);
+    uint64_t value;
+    if (read_hook(d->opaque, pc, address, size, &value)) {
+        return value;
+    }
+    return d->v2->read(d->opaque, address, size, pc);
 }
 
 static void elder_write(void *opaque, hwaddr address, uint64_t value, unsigned size, uint64_t pc) {
@@ -204,7 +211,10 @@ DeviceModel elder_model_def = {
     .interrupt = elder_interrupt,
 };
 
-static void elder_die(const char *format, ...) __attribute__((format(printf, 1, 2), noreturn));
+void elder_set_mmio_read_hook(FdMmioReadHook hook) {
+    read_hook = hook;
+    elder_model_def.read = hook ? elder_read_with_hook : elder_read;
+}
 
 static void elder_die(const char *format, ...) {
 	char message[512];

@@ -535,7 +535,7 @@ def test_qemu_omits_ram_base_global_for_toml_zero_address(tmp_path):
     assert "virt-soc.ram_baseaddr0=0x0" not in qemu_cmd
 
 
-def test_qemu_command_enables_fastdyn_managed_supercache(tmp_path):
+def test_qemu_command_enables_fastdyn_managed_supercache(tmp_path, monkeypatch):
     plugin = tmp_path / "libfastdyn.so"
     plugin.touch()
     firmware = Path("tests/sample_binaries/RTOS/RTOSDemo.axf").resolve()
@@ -551,7 +551,14 @@ def test_qemu_command_enables_fastdyn_managed_supercache(tmp_path):
         "None", None, False,
     )
     cpu.plugin_library = str(plugin)
-    machine.qemu_target_opts.qemu_path = "/bin/true"
+    executable = tmp_path / "bin" / "board qemu"
+    executable.parent.mkdir()
+    executable.symlink_to("/bin/true")
+    monkeypatch.setenv("PATH", str(executable.parent))
+    monkeypatch.chdir(tmp_path)
+    # A same-named file in the caller's directory is outside the search path.
+    (tmp_path / executable.name).write_bytes(b"unrelated file")
+    machine.qemu_target_opts.qemu_path = executable.name
     machine.qemu_target_opts.log_options = "none"
     machine.qemu_target_opts.supercache = str(cache)
     machine.qemu_target_opts.supercache_flat = True
@@ -564,6 +571,8 @@ def test_qemu_command_enables_fastdyn_managed_supercache(tmp_path):
     assert accel == f"tcg,supercache={cache},supercache-flat=on"
     manifest = tmp_path / "cache" / "firmware.sc.fastdyn.json"
     original = json.loads(manifest.read_text())
+    assert qemu_cmd[0] == str(executable)
+    assert original["inputs"]["native_files"]["qemu"]["path"] == str(executable)
     assert "machine_properties" not in original["inputs"]["settings"]
     assert qemu_cmd[qemu_cmd.index("-M") + 1] == "cortexm,memory-backend=ram0"
 

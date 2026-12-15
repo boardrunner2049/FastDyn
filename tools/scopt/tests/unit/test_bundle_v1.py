@@ -183,3 +183,30 @@ def test_runtime_identity_from_run_info():
                          sc_header=h.replace(code_address=h.code_address + 0x1000),
                          run_info=fields)
     assert e.value.code == "runtime_mismatch:run_info_code_address"
+
+
+def test_legacy_oracle_uses_captured_executable_mapping(tmp_path, monkeypatch):
+    import os
+    from types import SimpleNamespace
+
+    from scopt.commands.bundle import _oracle_qemu
+
+    cwd = tmp_path / "frontend"
+    cwd.mkdir()
+    exe = tmp_path / "recorded qemu"
+    exe.touch(mode=0o700)
+    st = exe.stat()
+    dev = f"{os.major(st.st_dev):x}:{os.minor(st.st_dev):x}"
+    maps = (f"1000-2000 r-xp 0000 {dev} {st.st_ino} {exe}\n"
+            f"3000-4000 r-xp 0000 ff:ff {st.st_ino} /different-device\n")
+    capture = SimpleNamespace(run_info=SimpleNamespace(exe_st_dev=st.st_dev, exe_st_ino=st.st_ino),
+                              maps=[SimpleNamespace(text=maps)])
+    rec = {"argv": ["qemu"]}
+    (cwd / "qemu").touch(mode=0o700)
+    monkeypatch.chdir(cwd)
+    monkeypatch.setenv("PATH", str(cwd))
+    assert _oracle_qemu(rec, cwd, capture) == exe
+    with pytest.raises(BundleStale, match="runtime_mismatch:qemu_path"):
+        _oracle_qemu(rec, cwd, None)
+    assert _oracle_qemu({"argv": ["./qemu"]}, cwd, None) == cwd / "qemu"
+    assert _oracle_qemu({**rec, "env_set": {"PATH": "."}}, cwd, None) == cwd / "qemu"
