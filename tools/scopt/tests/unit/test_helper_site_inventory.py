@@ -93,6 +93,22 @@ def test_inventory_lists_every_annotation_and_keeps_generation_proof_only(snapsh
         assert 'site_calls' not in facts[0]
 
 
+@pytest.mark.parametrize(("target", "expected"), [
+    (None, None), (5, "no_proven_scalar_constant"), (1, "unverified_unit_control_flow"),
+])
+def test_local_literal_proof_checks_backward_edges_after_last_candidate(snapshot, tmp_path, target, expected):
+    source, _, unit = snapshot
+    if target is not None:
+        end = len(unit.code) + 2
+        unit.code += bytes((0xeb, (target - end) & 0xff))
+        unit.ldst_end = end
+    out = tmp_path / "collection"
+    collector.collect(source, None, tmp_path / "qemu", out, inventory=True, quiet=True)
+    first = rows(out / "all-sites.jsonl")[0]
+    assert first["call_off"] == 5 and first["reason"] == expected
+    assert first["constants"] == ({"0": 7} if expected is None else {})
+
+
 def test_inventory_records_unusable_original_unit_without_proofs(snapshot, tmp_path):
     source, _, unit = snapshot
     unit.meta_status = 'incomplete'

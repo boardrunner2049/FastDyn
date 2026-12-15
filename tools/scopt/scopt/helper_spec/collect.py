@@ -294,23 +294,30 @@ def prove_literals(unit, base, candidates, totals):
     anchored = {p.site for p in unit.bindings.unchecked_host_pointers}
     address_defs = {s.insn_off for s in unit.sites
                     if s.kind in (SiteKind.MOVI_EXIT_TB_PTR, SiteKind.MOVI_LDST_RA)}
-    facts = {}
-    for addr, size, mnemonic, ops in insns:
-        off = addr - base
+    # Every label starts with unknown registers. Only the instructions from
+    # the last such boundary to a candidate can establish its argument values.
+    block_start = 0
+    for index, (addr, size, _, _) in enumerate(insns):
         if addr in labels:
-            facts.clear()
-        if off in candidates:
-            site, types, row = candidates[off]
-            decoded = decode_one(unit.code[off:off + size], addr)
-            if (decoded and decoded.is_call and _crosscheck(unit, site, base, decoded)[0]
-                    and not base <= site.value < base + len(unit.code)):
-                vals, chains = literal_args(facts, types)
-                row["constants"] = vals
-                row["definition_offsets"] = chains
-                row["reason"] = None if vals or "model" in row else "no_proven_scalar_constant"
-        moved = (off in address_defs or off in anchored
-                 or any(i in relocated or i in anchored for i in range(off, off + size)))
-        update(facts, mnemonic, ops, off, moved)
+            block_start = index
+        off = addr - base
+        if off not in candidates:
+            continue
+        site, types, row = candidates[off]
+        decoded = decode_one(unit.code[off:off + size], addr)
+        if (not decoded or not decoded.is_call or not _crosscheck(unit, site, base, decoded)[0]
+                or base <= site.value < base + len(unit.code)):
+            continue
+        facts = {}
+        for pc, width, mnemonic, ops in insns[block_start:index]:
+            pos = pc - base
+            moved = (pos in address_defs or pos in anchored
+                     or any(i in relocated or i in anchored for i in range(pos, pos + width)))
+            update(facts, mnemonic, ops, pos, moved)
+        vals, chains = literal_args(facts, types)
+        row["constants"] = vals
+        row["definition_offsets"] = chains
+        row["reason"] = None if vals or "model" in row else "no_proven_scalar_constant"
 
 
 def unit_sites(unit, base, module, masks, image, inventory, symbol_for_address, totals, helper_model=None):
