@@ -460,6 +460,45 @@ def _publish(src, dest):
         tmp.unlink(missing_ok=True)
 
 
+def _run_counted(argv, env, cwd, timeout, dump, address, size):
+    """Read counters at exit_group and let the emulator's parent collect its status."""
+    status = dump.with_suffix(".status")
+    script = dump.with_suffix(".gdb")
+    script.write_text(f"""set pagination off
+set confirm off
+set debuginfod enabled off
+set disable-randomization on
+set follow-fork-mode child
+tcatch exec
+run
+set follow-fork-mode parent
+set $scopt_exiting = 0
+catch syscall exit_group
+commands
+    set $scopt_exiting = 1
+end
+continue
+python
+if not int(gdb.parse_and_eval("$scopt_exiting")):
+    raise gdb.GdbError("expected exit_group before reading counters")
+with open({str(dump)!r}, "wb") as output:
+    output.write(gdb.selected_inferior().read_memory({address}, {size}))
+end
+detach
+""")
+    # GDB can lose the exiting thread's registers if it resumes every thread
+    # at exit_group. Follow the shell's child through exec, detach after the
+    # dump, and use the status the shell gets from waiting for that same child.
+    # All paths and emulator arguments are passed as positional parameters.
+    waiter = 'status=$1; shift; "$@"; printf "%s\\n" "$?" > "$status"'
+    log = _run(["gdb", "-nx", "-q", "-batch", "-x", str(script), "--args",
+                "/bin/sh", "-c", waiter, "scopt", str(status), *argv], env, cwd, timeout)
+    exit_status = status.read_text().strip() if status.is_file() else "missing"
+    if exit_status != "0" or not dump.is_file():
+        raise ValueError(f"counted replay failed to complete (exit status {exit_status}): " + log[-1600:])
+    return log
+
+
 def _collect(snapshot_path, launch_path, output_path, timeout, edge_profile_path, trusted,
              phases=None):
     from ..helper_spec import HelperSpec, check_capture_mode
@@ -492,24 +531,8 @@ def _collect(snapshot_path, launch_path, output_path, timeout, edge_profile_path
                 log = _run(["setarch", "x86_64", "-R", *argv], env, launch["cwd"], timeout)
             else:
                 dump = root / "counts.bin"
-                script = rd / "count.gdb"
-                script.write_text(f"""set pagination off
-set confirm off
-set debuginfod enabled off
-set disable-randomization on
-catch syscall exit_group
-run
-python
-with open({str(dump)!r}, "wb") as output:
-    output.write(gdb.selected_inferior().read_memory({address-len(_COUNTER_MAGIC)}, {len(_COUNTER_MAGIC)+len(rows)*8}))
-end
-continue
-printf "SCOPT_INFERIOR_EXIT %d\\n", $_exitcode
-""")
-                log = _run(["gdb", "-nx", "-q", "-batch", "-x", str(script), "--args", *argv],
-                           env, launch["cwd"], timeout)
-                if "SCOPT_INFERIOR_EXIT 0" not in log:
-                    raise ValueError("counted sealed replay failed to complete: " + log[-1600:])
+                log = _run_counted(argv, env, launch["cwd"], timeout, dump,
+                                   address - len(_COUNTER_MAGIC), len(_COUNTER_MAGIC) + len(rows) * 8)
             guest = _guest_lines(launch, log)
             current = (guest, inputs)
             if oracle is not None and current != oracle:

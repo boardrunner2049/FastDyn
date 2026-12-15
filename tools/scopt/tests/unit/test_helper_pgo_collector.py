@@ -2,6 +2,10 @@
 
 import hashlib
 import json
+import os
+import shutil
+import subprocess
+import sys
 import struct
 from types import SimpleNamespace
 from dataclasses import replace
@@ -49,6 +53,48 @@ def test_call_counting_preserves_both_return_pcs_and_distinguishes_sites(tmp_pat
     count_off = counter - base
     assert image.code[count_off - len(_COUNTER_MAGIC):count_off] == _COUNTER_MAGIC
     assert image.code[count_off:count_off + 16] == bytes(16)
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not all(shutil.which(tool) for tool in ("cc", "nm", "gdb")),
+                    reason="requires a local Linux debugger and C toolchain")
+def test_counted_replay_reads_counters_and_checks_real_exit_status(tmp_path):
+    from scopt.run.helper_pgo import _run_counted
+
+    # QEMU can terminate the whole process from the vCPU thread.
+    source = tmp_path / "exit.c"
+    source.write_text("""
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+volatile char counters[] = "seen";
+static void *worker(void *status) {
+    syscall(SYS_exit_group, atoi(status));
+    return NULL;
+}
+int main(int argc, char **argv) {
+    pthread_t t;
+    if (argc != 3 || strcmp(argv[2], "two words")) return 8;
+    if (pthread_create(&t, NULL, worker, argv[1])) return 9;
+    pthread_join(t, NULL);
+    return 10;
+}
+""")
+    exe = tmp_path / "threaded guest"
+    subprocess.run(["cc", "-no-pie", "-pthread", source, "-o", exe], check=True)
+    symbols = subprocess.check_output(["nm", exe], text=True).splitlines()
+    addr = int(next(line.split()[0] for line in symbols if line.endswith(" counters")), 16)
+    for status in (0, 7):
+        output = tmp_path / f"counts-{status}.bin"
+        args = ([str(exe), str(status), "two words"], dict(os.environ), str(tmp_path), 10,
+                output, addr, 4)
+        if status:
+            with pytest.raises(ValueError, match="exit status 7"):
+                _run_counted(*args)
+        else:
+            _run_counted(*args)
+        assert output.read_bytes() == b"seen"
 
 
 def test_custom_guest_oracle_preserves_order_and_requires_completion():
