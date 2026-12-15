@@ -106,6 +106,7 @@ __all__ = [
 VALIDATION_SCHEMA = "scopt.validation"
 SCPARSE = Path(os.environ.get(
     "SCOPT_SCPARSE", Path(__file__).resolve().parents[1] / "independent/scparse.py"))
+_NATIVE_PLANS = "native-plans.json"
 NONE16 = 0xFFFF
 _MAX_DETAIL = 8
 
@@ -445,8 +446,11 @@ def _native_projection(snapshot: Any, link: LinkResult, validation: Validation
                 rows = analysis.get("native-callees", ScopeRef("unit", lu.uid),
                                     min_version=2 if helper_graph else 1).value
                 certified = next((row for row in rows if row.call.host_off == call.call_off), None)
-                if (certified is None or certified.callee is None or
-                        certified.call.guest_pcs != call.guest_pcs or
+                if certified is None:
+                    raise ValueError("captured call site is absent from the native analysis")
+                if certified.callee is None:
+                    raise ValueError(f"{certified.reason}: {certified.detail}")
+                if (certified.call.guest_pcs != call.guest_pcs or
                         certified.call.pool_slot_off != call.pool_slot_off or
                         certified.callee.image_id != call.image_id or
                         certified.callee.elf_address != call.elf_address or
@@ -472,7 +476,7 @@ def _native_projection(snapshot: Any, link: LinkResult, validation: Validation
                         if call.splice.helper_tables != read_helper_tables(certified.callee):
                             raise ValueError("specialized helper switch differs from the captured ELF")
                         expected_chain = ()
-                    elif immediate:
+                    elif call.splice.selected_root:
                         from .validate_sym.selected_helper import selected_frame_chain
                         expected_chain = selected_frame_chain(call, expected_chain)
                     if (call.splice.frame_chain != expected_chain
@@ -513,11 +517,10 @@ def _native_projection(snapshot: Any, link: LinkResult, validation: Validation
                 if (placed.body, placed.record, tuple(sorted(placed.patched))) != (
                         lu.body, lu.record, tuple(sorted(lu.patched))):
                     raise ValueError("linked splice bytes, record or fixup fields differ from the proof")
-                first = lu.native_fragments[0]
-                if first.splice.branches:
+                if any(call.splice.branches for call in lu.native_fragments):
                     tc = code_address + materialized.tc_offset
                     exec_end = materialized.pool_start or materialized.ldst_end
-                    verify_relaxed_branches(first, materialized.code, tc, materialized.sites,
+                    verify_relaxed_branches(lu.native_fragments, materialized.code, tc, materialized.sites,
                                             sweep(materialized.code[:exec_end], tc))
                 abstract = certified_native_calls(program_of(original, world_of(snapshot)),
                                                   plain.body[:original.tc_size], lu.delta,
@@ -741,7 +744,7 @@ def validate_static(snapshot: Any, link: LinkResult, art_dir: str | os.PathLike,
         rec = ScRecord.from_bytes(lu.record)
         removed = {call.continuation_off for call in lu.native_fragments if call.splice is None}
         try:
-            rows = decode_search(lu.body[rec.tc_size:], u.icount, is_pcrel(rec.cflags))
+            rows = decode_search(lu.body[rec.tc_size:], u.icount, is_pcrel(rec.cflags), pc=rec.pc)
         except ValueError as e:
             bad6.append(f"{lu.uid}: search {e}")
             continue
@@ -1310,6 +1313,10 @@ class ValidateAndPackage:
             },
             "audit_command": "scopt audit <artifact> --snapshot <input-snapshot>",
         }
+        native_plans = {u.uid: [call.to_json() for call in u.native_fragments]
+                        for u in link.units if u.native_unit is not None}
+        if native_plans:
+            A.write_json_file(stage / _NATIVE_PLANS, native_plans)
         receipt_bytes = A.write_json_file(stage / "compile-receipt.json", receipt)
         sidecar["validation_sha256"] = sha256_id(receipt_bytes)
         sidecar["x_assurance"] = receipt["assurance"]
@@ -1373,14 +1380,38 @@ def _layout_phase(candidate: Any) -> str:
 # optional re-validation of a published artifact (`scopt audit A`)
 # ---------------------------------------------------------------------------
 
+def _native_plan_link(unit, calls, code_address, destination):
+    """Reconstruct the original-coordinate metadata needed to derive the edited SCM."""
+    from .link import relocate_unit, transplant_native
+    from .splice_layout import materialize_splices
+
+    if (not calls or any(call.target != unit.uid or call.unit_hash != unit.content_hash
+                         or (call.splice is None) != (calls[0].splice is None) for call in calls)):
+        raise ValueError("native calls do not match the source unit or mix layout modes")
+    if calls[0].splice is None:
+        native = transplant_native(replace(unit, native_fragments=calls), code_address=code_address)
+    else:
+        native = materialize_splices(unit, calls, code_address)
+    return replace(relocate_unit(native, destination), native_unit=native)
+
+
 def artifact_link(snapshot: Any, art_dir: str | os.PathLike) -> LinkResult:
     """A :class:`LinkResult` describing what is in ``art_dir/cache.sc`` (for
     re-validation): units matched to the input by slot order."""
     from .importer.join import join
+    from .model.native import InlineCall
     from .ordinary_exit import retired_slots
 
     root = Path(art_dir)
     out = read_sc(root / "cache.sc")
+
+    plan_path = root / _NATIVE_PLANS
+    try:
+        plans = json.loads(plan_path.read_bytes()) if plan_path.is_file() else {}
+    except ValueError as exc:
+        raise ScFormatError(f"invalid native plan table: {exc}") from exc
+    if not isinstance(plans, dict):
+        raise ScFormatError("invalid native plan table")
     captures = sorted(root.glob("*.scm"))
     binding = join(out, captures).slots if captures and out.loadable else {}
     if not out.loadable:
@@ -1397,21 +1428,28 @@ def artifact_link(snapshot: Any, art_dir: str | os.PathLike) -> LinkResult:
         d = rec.tb_offset - u.tb_offset
         chunk = binding[i].chunk if i in binding else None
         fragments = chunk.native_fragments if chunk is not None else ()
-        if d and fragments and fragments[0].splice is not None and not u.splice_applied:
-            from .splice_layout import splice_group_offsets
-
-            mu = splice_group_offsets(fragments)
-            patched = tuple((mu.field(f.field_off), f.width) for f in u.reloc.fixups
-                            if not mu.contains(f.field_off))
-            patched += tuple((mu(call.splice.start_off) + rel.field_off, 4)
-                             for call in fragments for rel in call.splice.relocations)
-        else:
-            patched = tuple((f.field_off, f.width) for f in u.reloc.fixups if not any(
-                not u.splice_applied and c.call_off <= f.field_off < c.continuation_off
-                for c in fragments)) if d else ()
+        try:
+            if uid in plans:
+                calls = tuple(InlineCall.from_json(row) for row in plans.pop(uid))
+                if (not calls or u.splice_applied or u.inline_start is not None
+                        or (chunk is not None and calls != fragments)):
+                    raise ValueError("native plan conflicts with source or capture")
+                fragments = calls
+            if fragments and not u.splice_applied and u.inline_start is None:
+                placed = _native_plan_link(u, fragments, snapshot.header.code_address, rec.tb_offset)
+                # Keep the actual output bytes. V24 compares them to a fresh
+                # reconstruction from the captured caller and authenticated ELF.
+                units.append(replace(placed, slot=i, input_slot=u.slot,
+                                     record=out.record_bytes[i], body=out.bodies[i]))
+                continue
+        except (KeyError, ValueError, TypeError, IndexError, AttributeError, OverflowError) as exc:
+            raise ScFormatError(f"{uid}: invalid native plan: {exc}") from exc
+        patched = tuple((f.field_off, f.width) for f in u.reloc.fixups) if d else ()
         units.append(UnitLink(u.uid, i, u.tb_offset, rec.tb_offset, out.record_bytes[i],
                               out.bodies[i], patched, input_slot=u.slot, native_fragments=fragments,
                               retired_exit_chunk=chunk if retired_slots(u.record, out.record_bytes[i]) else None))
+    if plans:
+        raise ScFormatError("native plan names a unit absent from the snapshot")
     return LinkResult(True, out.header, tuple(units))
 
 
@@ -2191,7 +2229,8 @@ def validate_firmware_v7(snapshot: Any, link: Any, art_dir: str | os.PathLike, *
             bad_recovery.append(f"{member.source_uid}: missing effective unit")
             continue
         try:
-            search = decode_search(member.search, unit.icount, is_pcrel(unit.key.cflags))
+            search = decode_search(member.search, unit.icount, is_pcrel(unit.key.cflags),
+                                   pc=ScRecord.from_bytes(unit.record).pc)
         except ValueError as exc:
             bad_recovery.append(f"{member.source_uid}: {exc}")
             continue
@@ -2507,7 +2546,7 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
             continue
         rec = ScRecord.from_bytes(lu.record)
         try:
-            rows = decode_search(lu.body[rec.tc_size:], e.icount, is_pcrel(rec.cflags))
+            rows = decode_search(lu.body[rec.tc_size:], e.icount, is_pcrel(rec.cflags), pc=rec.pc)
         except ValueError as ex:
             bad6.append(f"{lu.uid}: search {ex}")
             continue
@@ -2930,10 +2969,10 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
         if vl.body[vl.tc_size:] != cl.body[crec.tc_size:] or vl.tc_size != crec.tc_size:
             bad16.append(f"variant {vl.index}: rows not byte-identical to C")
         try:
-            rows = decode_search(vl.body[vl.tc_size:], c.icount, is_pcrel(crec.cflags))
+            rows = decode_search(vl.body[vl.tc_size:], c.icount, is_pcrel(crec.cflags), pc=crec.pc)
             if len(rows) != c.icount:
                 bad16.append(f"variant {vl.index}: {len(rows)} rows != icount {c.icount}")
-            crows = decode_search(cl.body[crec.tc_size:], c.icount, is_pcrel(crec.cflags))
+            crows = decode_search(cl.body[crec.tc_size:], c.icount, is_pcrel(crec.cflags), pc=crec.pc)
             for p in c.recovery:
                 if unwind(rows, p.host_return_offset) != unwind(crows, p.host_return_offset):
                     bad16.append(f"variant {vl.index} {p.id}: unwind differs")

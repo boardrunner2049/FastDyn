@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -113,6 +114,72 @@ def test_explicit_audit_reconstructs_evidence_not_shipped_by_compiler(compiled):
     # Audit evidence is temporary: the compiler artifact remains unchanged.
     assert not list(artifact.glob("*.scm"))
     assert not (artifact / A.VALIDATION).exists()
+
+
+def test_audit_reconstructs_native_plan_and_retains_actual_output(tmp_path):
+    from scopt.formats.sc_records import ScFormatError
+    from scopt.formats.supercache import write_public_cache
+    from scopt.link import relocate_unit
+    from scopt.splice_layout import materialize_splice
+    from tests.synth.fake_snapshot import FakeSnapshot, fake_snapshot
+    from tests.unit.test_helper_argument_splice import compile_site
+
+    unit, call, base = compile_site(0)
+    reference = fake_snapshot(1)
+    snapshot = FakeSnapshot([unit], reference.snapshot_id, reference.header)
+    materialized = materialize_splice(unit, call, base)
+    expected = relocate_unit(materialized, unit.tb_offset + 1024)
+    # Embed a changed instruction in a structurally valid cache. The link must
+    # expose those bytes to the semantic audit alongside the original plan.
+    changed = bytearray(expected.body)
+    changed[call.call_off] ^= 1
+    write_public_cache(tmp_path / "cache.sc", snapshot.header, [(expected.record, changed)])
+    plans = tmp_path / "native-plans.json"
+    plans.write_text(json.dumps({unit.uid: [call.to_json()]}))
+    link, = V.artifact_link(snapshot, tmp_path).units
+    assert link.native_fragments == (call,) and link.native_unit == materialized
+    assert link.patched == expected.patched and link.body == changed
+
+    plans.write_text(json.dumps({unit.uid: [replace(call, unit_hash="wrong").to_json()]}))
+    with pytest.raises(ScFormatError, match="source unit"):
+        V.artifact_link(snapshot, tmp_path)
+
+
+def test_exact_pc_audit_recovers_absolute_guest_words(tmp_path):
+    from scopt.decode.search import CF_PCREL, encode_search
+
+    unit, = RT.rich_units(1)
+    insns = [replace(insn, words=(unit.vaddr + 2 * i, *insn.words[1:]))
+             for i, insn in enumerate(unit.meta["insns"])]
+    unit = replace(unit, key=replace(unit.key, cflags=unit.key.cflags & ~CF_PCREL),
+                   meta={**unit.meta, "insns": insns, "record_overrides": {"pc": unit.vaddr}},
+                   search=encode_search([(insn.words, insn.host_end) for insn in insns],
+                                        pcrel=False, pc=unit.vaddr))
+    snap = make_snapshot(tmp_path, [unit])
+    assert snap.units()[0].recovery and unit.vaddr != 0
+    res = V.optimize(snap, pipeline("identity", caps=()), tmp_path / "compiled")
+    assert res.published
+    doc = V.validate_artifact(res.artifact_dir, snap)
+    assert doc["verdict"] == "accepted" and doc["codes"]["V6"] == "pass"
+
+
+def test_publish_reuses_only_supplied_digests(tmp_path, monkeypatch):
+    stage = A.staging_dir(tmp_path)
+    (stage / "cache.sc").write_bytes(b"cache")
+    (stage / "notes.json").write_text("{}")
+    cache_hash = A.sha256_sparse(stage / "cache.sc")
+    hashed = []
+    original = A.sha256_sparse
+
+    def trace(path):
+        hashed.append(Path(path).name)
+        return original(path)
+
+    monkeypatch.setattr(A, "sha256_sparse", trace)
+    _, artifact, _ = A.publish(stage, tmp_path, known={"cache.sc": cache_hash})
+    assert hashed == ["notes.json"]
+    assert A.verify_manifest(artifact) == []
+    assert hashed[1:] == ["cache.sc", "notes.json"]
 
 
 def test_cross_device_audit_keeps_cache_sparse(compiled, monkeypatch):

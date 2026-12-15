@@ -301,7 +301,8 @@ def publish(staging: str | os.PathLike, store: str | os.PathLike, *,
         # verification must share the same digest rather than rereading it.
         digests = dict(known or {})
         for rel in _files(staging):
-            digests.setdefault(rel, sha256_sparse(staging / rel))
+            if rel not in digests:
+                digests[rel] = sha256_sparse(staging / rel)
         mb = manifest_bytes(staging, known=digests)
         _write_bytes(staging / MANIFEST, mb)
         probs = verify_manifest(staging, known=digests)
