@@ -13,6 +13,13 @@ from elftools.elf.elffile import ELFFile
 
 
 SECTION = ".scopt.helpers"
+SHF_GNU_RETAIN = 0x200000
+
+
+def _retains_catalog(obj):
+    with obj.open("rb") as stream:
+        section = ELFFile(stream).get_section_by_name(SECTION)
+        return section is not None and bool(section["sh_flags"] & SHF_GNU_RETAIN)
 
 
 def link_catalog(manifest, qemu, output, cc):
@@ -70,7 +77,14 @@ def link_catalog(manifest, qemu, output, cc):
         src, registry, obj = work / "catalog.c", work / "catalog.o", work / "bundle.o"
         src.write_text("\n".join(source) + "\n")
         subprocess.run([cc, "-fPIC", "-c", src, "-o", registry], check=True)
-        subprocess.run([cc, "-nostdlib", "-r", registry, *objects, "-o", obj], check=True)
+        partial_link = ["-nostdlib", "-r", registry, *objects, "-o", obj]
+        subprocess.run([cc, *partial_link], check=True)
+        if not _retains_catalog(obj):
+            # GNU gold drops SHF_GNU_RETAIN during a partial link. The final
+            # executable can still use gold after BFD has preserved the flag.
+            subprocess.run([cc, "-fuse-ld=bfd", *partial_link], check=True)
+            if not _retains_catalog(obj):
+                raise ValueError("partial linker discarded the helper catalog retention flag")
         obj.replace(output)
 
 

@@ -52,3 +52,27 @@ taskset -c "$CORE" setarch x86_64 -R "$QEMU" \
 ## Training reliability
 
 Fresh profile collection exposed a second SCOPT defect. GDB collected the counters at the target's exit syscall, then tried to inspect a thread that QEMU had already destroyed. A successful training run could be rejected with `Couldn't get registers: No such process`. The collector now detaches after saving the counters and reads the actual process status reported by QEMU's waiting parent. Both a valid counter dump and a successful target exit are required. The stress control classified all 128 runs correctly, including 64 deliberately unsuccessful exits. Automatic profile collection and O4 publication also completed on FreeRTOS Compute. The two changed unit-test files had 23 passes and two LLVM-dependent skips in the available environment. The complete SCOPT suite had 2,534 passes, 698 skips and the same 23 failures as the comparison revision. [Profile collector fix](https://github.com/boardrunner2049/FastDyn/commit/d88b264113644f2ef793949a66b7a10c20100bd0)
+
+## Can unused catalog relocations explain the remaining no-file time?
+
+**A build without the catalog still showed the slowdown.** Across 48 paired blocks on two cores and three held-out inputs, bare SC-enabled QEMU used 1.78% more vCPU time than plain treb-wip [+0.99, +2.41] with the default board clock and randomized addresses. Both executables ran without a cache. The bare executable contained neither SCOPT's helper implementations nor its catalog. This measurement puts part of the regression outside SCOPT's catalog link. It does not attribute that difference to any individual loader check.
+
+The 99-entry scalar catalog also made the ELF loader relocate 99 pointers on every launch. SCOPT uses those references to keep helper implementations callable when the linker removes unused sections. QEMU never reads them. A diagnostic replaced the pointers with link-time relative offsets and moved the 11,239-byte catalog JSON outside the loadable segments. The JSON bytes and callable implementations were preserved. Dynamic relocations fell from 143,489 to 143,390 and total loadable file bytes from 29,887,397 to 29,873,773. The generic lookup and NVIC priority routines returned to their exact addresses in the bare executable. Linux loader statistics independently counted 99 fewer relative relocations. These operations finish before the guest benchmark begins.
+
+| Diagnostic versus previous scalar catalog | Change in time, paired 95% interval |
+|---|---:|
+| Complete `--version` process CPU time, 128 blocks with duplicate run labels and the same pathname | −1.51% [−2.57, −0.45] |
+| Relocation cycles reported by the dynamic loader in that comparison | −0.05% [−1.07, +0.99] |
+| No-file Compute vCPU time, default board and randomized addresses, four executables | +0.13% [−0.30, +0.60] |
+| Same workload, equal executable pathname, duplicate run labels | +1.81% [+0.21, +3.94] |
+| Same workload, independent two-executable comparison, 96 pairs | −0.34% [−1.32, +0.57] |
+| Zero-tick Compute vCPU time, fixed addresses, four executables | +3.00% [+0.29, +6.69] |
+| Zero-tick repeat, equal pathname and duplicate run labels | +0.08% [−1.11, +1.30] |
+
+Freshly captured and independently optimized caches also replayed correctly with the diagnostic. On counted shift O4 beat plain by 25.40% [24.97, 25.86], while raw replay lost 7.20% [6.58, 7.73]. On Compute, O4 beat plain by 7.49% [3.83, 10.55] and raw replay lost 3.51% [1.54, 5.77]. Comparing the two binaries' freshly trained raw Compute caches directly gave +2.28% [−2.37, +7.59]. All held-out Compute launches checked all 16 words. The relocation experiment reduced loadable bytes and runtime relocations, but produced conflicting guest timings, including a measured loss. The deployed scalar catalog keeps its existing representation. [Run order and measurements](2026-12-15-scopt-catalog-retention.csv)
+
+## When the linker discarded the specialization catalog
+
+SCOPT first combines native helper objects into a relocatable bundle. A later link incorporates that bundle into the emulator. With GNU gold 1.16 (binutils 2.42), the intermediate link dropped the GNU ELF section-retention flag. The final link with `--gc-sections` discarded the catalog and its otherwise unreferenced helper implementations. O4's automatic capability check then found an executable without a catalog. This was reproducible with a single helper. With the same compiler and BFD as the partial linker, both the catalog and the callable function survived.
+
+SCOPT now verifies that flag before publishing a bundle. If the partial linker lost it, SCOPT repeats that step with BFD, verifies the result and leaves the final linker selection to the caller. In the 99-helper build, the corrected gold path and the previous BFD path produced byte-identical bundles and byte-identical QEMU executables (executable SHA-256 `1b515096749e44b0dd61b40345d43b61790db738f36e69253d846f3587363d63`). On a fresh counted-shift capture from that executable SCOPT specialized 17 helper sites. The standalone native audit accepted the result. Raw and optimized replay both passed the guest and each recorded 88 validated blocks and 14 restore attempts. The regression test also checks that the linker still discards an unrelated function. [Linker test](../../scopt/tests/unit/test_prepare_helper_catalog.py)

@@ -135,3 +135,51 @@ def test_passive_objects_follow_emulator_code_and_precede_libraries(tmp_path, mo
     objects = link[link.index("main.o") + 1:link.index("-Wl,--start-group")]
     assert [Path(obj).name for obj in objects] == ["arm_lookup.o", "arm_apsr.o", "helper-catalog.o"]
     assert link.index("cpu-exec.o") < link.index("main.o")
+
+
+@pytest.mark.parametrize("linker", [None, "gold"], ids=["default", "gold"])
+def test_catalog_and_functions_survive_final_section_gc(tmp_path, linker):
+    import hashlib
+    from elftools.elf.elffile import ELFFile
+    from scopt.helper_spec import resolve_helper_spec
+    from scopt.helper_spec.link_catalog import SECTION, link_catalog
+
+    cc = "cc"
+    if linker:
+        if not shutil.which(f"ld.{linker}"):
+            pytest.skip(f"{linker} is unavailable")
+        driver = tmp_path / "link-driver"
+        driver.write_text(f'#!/bin/sh\nexec cc -fuse-ld={linker} "$@"\n')
+        driver.chmod(0o755)
+        cc = str(driver)
+    symbol = "scopt_spec_helper_example_a1_i32_2"
+    source = tmp_path / "helpers.c"
+    source.write_text(f"int {symbol}(int x) {{ return x + 2; }}\n"
+                      "int unused_function(int x) { return x - 1; }\n")
+    obj = source.with_suffix(".o")
+    subprocess.run(["cc", "-fPIC", "-ffunction-sections", "-c", source, "-o", obj], check=True)
+    row = {"symbol": symbol, "helper": "helper_example", "constants": {"1": 2}}
+    sites = ['a "quoted" site\\with spaces']
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"selected_sites": sites, "variants": [
+        dict(row, object=obj.name, sha256=hashlib.sha256(obj.read_bytes()).hexdigest())
+    ]}))
+    bundle = tmp_path / "catalog.o"
+    link_catalog(manifest, None, bundle, cc)
+    main = tmp_path / "main.c"
+    main.write_text("int main(void) { return 0; }\n")
+
+    linked = tmp_path / "linked"
+    subprocess.run([cc, "-fPIE", "-pie", "-Wl,--gc-sections", main, bundle, "-o", linked],
+                   check=True)
+    assert resolve_helper_spec(True, is_o4=True, qemu=linked).enabled
+    with linked.open("rb") as stream:
+        elf = ELFFile(stream)
+        section = elf.get_section_by_name(SECTION)
+        assert json.loads(section.data().rstrip(b"\0")) == {
+            "version": 1, "variants": [row], "selected_sites": sites,
+        }
+        symtab = elf.get_section_by_name(".symtab")
+        entry, = symtab.get_symbol_by_name(symbol)
+        assert elf.get_section(entry["st_shndx"])["sh_flags"] & 4  # SHF_EXECINSTR
+        assert not symtab.get_symbol_by_name("unused_function")

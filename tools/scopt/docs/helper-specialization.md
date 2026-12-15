@@ -70,6 +70,8 @@ Variant generation happens on demand during catalog preparation. A new tuple tri
 | `preparation.json` | Input identities, build settings, final catalog digest, and `specializer_cache` key, hit count and miss count for this build. |
 | `helper-catalog.o` | Passive catalog and native bodies for the runtime executable. |
 
+SCOPT checks that the intermediate linker preserved the catalog's ELF retention flag. If the linker dropped it, SCOPT rebuilds the bundle with GNU BFD so the final emulator link can discard unused code and keep the selected helpers.
+
 Existing checkout-based build scripts can invoke `tools/scopt/scripts/prepare_helper_catalog.py` with the same arguments.
 
 ## Link, capture and replay
