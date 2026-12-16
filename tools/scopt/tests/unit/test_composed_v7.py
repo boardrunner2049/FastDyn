@@ -142,6 +142,24 @@ def test_refused_guard_discards_retained_variant_body(tmp_path):
     assert parsed.variant_bodies == ()
 
 
+def test_snapshot_uses_private_members_from_the_validated_read(tmp_path):
+    from scopt.formats.sc_records import read_sc
+    from scopt.formats.supercache import payload_snapshot_id, read_cache_payloads
+
+    fx = _fixture()
+    path = _write(tmp_path, fx)
+    sc = read_sc(path)
+    semantic, directory = read_cache_payloads(sc)
+    # The directory-only API supports computing the identity by re-reading.
+    streamed_id = payload_snapshot_id(sc, semantic, read_region_directory(path))
+    with path.open("r+b") as stream:
+        stream.seek(SC_CODE_OFFSET + fx.linked.members[0].tb_offset)
+        stream.write(b"\x01")
+    assert payload_snapshot_id(sc, semantic, directory) == streamed_id
+    with pytest.raises(ScFormatError, match="non-canonical private descriptor"):
+        canonical_snapshot_id(path)
+
+
 def test_internal_fields_belong_to_the_source_member(tmp_path, monkeypatch):
     from scopt import link
 

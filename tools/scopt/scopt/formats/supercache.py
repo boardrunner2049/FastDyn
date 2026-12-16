@@ -117,6 +117,8 @@ class Sc7Directory:
     composed: bool = False
     #: Captured native extent for members with a generated private suffix.
     source_extents: Mapping[int, int] = field(default_factory=dict, compare=False, repr=False)
+    #: Separate SHA-256 digests for descriptor, code and search in member order.
+    member_hashes: bytes | None = field(default=None, compare=False, repr=False)
 
     @property
     def trusted(self) -> bool:
@@ -505,13 +507,15 @@ def read_cache_payloads(sc: ScFile, *, trusted_input: bool = False, audit: bool 
             detail = ": ".join(semantic.problem) if semantic.problem else "missing semantic table"
             raise ScFormatError(f"semantic extension refused: {detail}")
     if features == SC7_FEATURE_FIRMWARE_REGIONS or is_composed_features(features):
-        directory = _read_region_payload(sc, semantic=semantic, trusted_input=trusted_input, audit=audit)
+        directory = _read_region_payload(sc, semantic=semantic, trusted_input=trusted_input,
+                                         audit=audit, retain_member_hashes=include_bodies)
     elif features and semantic is None:
         raise ScFormatError(f"unknown cache feature bits {features:#x}")
     return semantic, directory
 
 
-def _read_region_payload(sc: ScFile, *, trusted_input: bool, audit: bool, semantic=None) -> Sc7Directory:
+def _read_region_payload(sc: ScFile, *, trusted_input: bool, audit: bool, semantic=None,
+                         retain_member_hashes: bool = False) -> Sc7Directory:
     path = sc.path
     if not sc.loadable or sc.header.version != SC7_VERSION:
         raise ScFormatError("not a loadable v7 cache")
@@ -746,7 +750,11 @@ def _read_region_payload(sc: ScFile, *, trusted_input: bool, audit: bool, semant
         raise ScFormatError("v7 directory artifact identity mismatch")
     extents = {i: by_tb[m["source_tb_offset"]].tc_size for i, m in enumerate(rows["members"])
                if m["tc_size"] > by_tb[m["source_tb_offset"]].tc_size}
-    return replace(directory, source_extents=extents) if extents else directory
+    member_hashes = None
+    if retain_member_hashes:
+        member_hashes = b"".join(hashlib.sha256(part).digest()
+                                 for member in payloads for part in member)
+    return replace(directory, source_extents=extents, member_hashes=member_hashes)
 
 
 def _aliases(directory: Sc7Directory, region: Mapping[str, Any]) -> bool:
@@ -852,6 +860,9 @@ def payload_snapshot_id(sc, semantic, directory):
     digest.update(base.encode())
     digest.update(directory.header)
     digest.update(directory.table)
+    if directory.member_hashes is not None:
+        digest.update(directory.member_hashes)
+        return "sha256:" + digest.hexdigest()
     rows = decode_directory(directory)
     by_tb = {sc.records[i].tb_offset: sc.records[i] for i in sc.valid_slots}
     with open(sc.path, "rb") as stream:
