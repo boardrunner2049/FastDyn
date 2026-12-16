@@ -12,7 +12,7 @@ index fb8ed4f..da44453 100644
 +        return tcg_code_gen_epilogue;
 +    }
      if (tb == NULL) {
-         if (unlikely(scp_active)) {
+         if (profile && unlikely(scp_active)) {
              scp_lookup_miss();          /* P3 miss */
 @@ -1396,6 +1401,11 @@ cpu_exec_loop(CPUState *cpu, SyncClocks *sc)
              }
