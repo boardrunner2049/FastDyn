@@ -730,3 +730,29 @@ SCOPT now reproduces a whole-TB relocation, checks the final bytes and proves th
 Both timing intervals include zero. The fix restores the optimization across relocation. These measurements leave its throughput effect unresolved. The two placement strategies were diagnostic. The shipped change keeps placement policy in SCOPT and introduces no default reordering.
 
 In the timing data, `placement` compares the original two captures with the first experimental layout before repair. `packedbench` and `referencebench` label the before/after experiments. Within each, `reference-o4` is the layout before the repair and `fixed-o4` is the same layout after it. All 360 launches across those two studies matched the expected output and appended zero TBs. `kern` covers the separate no-file Kernbench experiment. [Paired run data](2026-12-16-libbench-profiling-timing.csv)
+
+### Does selecting the no-file helper once regress cache replay?
+
+**Yes, in one repeatable Libbench case.** A candidate selected the ordinary indirect lookup once during SC profile initialization, before TCG translated any code. Cache-backed launches retained the profile-capable lookup. This removed all three identified profiling instructions from each ordinary hit. The same-path raw replay control still found **1.09% more process CPU** than the released executable. The runtime candidate remains experimental.
+
+The production build script now defaults fresh QEMU builds to Python hash seed 0. In reconstructing the released executable, an unseeded rebuild changed the sizes of 22 ARM decoder functions. With the seed fixed, all 12 generated decoder files matched the archived release. Rebuilding the released source then reproduced the addresses, sizes and bytes of every allocated ELF section except the build ID. The no-file candidate and the released control used this same decoder seed. [Build script change](https://github.com/boardrunner2049/FastDyn/commit/623727a03a1ab599efc5d97007915cf08471f190)
+
+| Comparison | Paired blocks | QEMU process CPU change (95% interval) |
+|---|---:|---:|
+| Libbench, candidate without a file vs released SC build without a file | 144 | −3.24% [−4.66, −1.95] |
+| Libbench, same candidate without a file vs ordinary SC-disabled QEMU | 144 | −2.46% [−4.38, −0.77] |
+| Default-board Compute, candidate without a file vs seeded FastDyn main | 96 | −0.85% [−1.83, +0.11] |
+| Default-board Compute, candidate without a file vs SC-disabled treb-wip | 96 | +0.79% [+0.41, +1.19] |
+| Libbench, candidate raw vs released raw | 96 | +0.98% [+0.14, +1.64] |
+| Libbench, candidate O4 vs released O4 | 96 | +0.44% [+0.17, +0.71] |
+| Libbench, candidate raw vs released raw, identical executable pathname and arguments | 108 | +1.09% [+0.23, +1.70] |
+| Libbench, candidate O4 vs ordinary SC-disabled QEMU | 48 | −32.02% [−33.79, −29.95] |
+| Libbench, candidate O4 vs its own raw capture | 48 | −32.16% [−34.04, −29.90] |
+
+The no-file cohorts used randomized host addresses. The cache comparisons held host addresses fixed for native cache replay. Each baseline had its own capture and all 558 common TBs had identical start offsets and native sizes. For the same-path test, both binaries were trained and replayed through the same hardlink pathname on each core. Only captures matching the reference geometry entered timing. Three cores each supplied 36 paired blocks. The fourth produced no matching candidate capture in six attempts and contributed no timings. Simply renaming a previously trained executable failed the restore check because the loader binds the cache to its executable mappings. Those failed probes contributed no timings. Every timed cache replay in the table passed the firmware checksum and appended zero TBs.
+
+Callgrind repeated the 128- and 256-frame comparison on the candidate, with 151 and 302 SysTicks. The extra 338,600 lookups executed 27,104,348 exclusive helper instructions, the same count as ordinary QEMU. A debugger confirmed that a generated no-file call reached the unprofiled helper. A warm test counted 261 profiled lookup hits on the small native fixture. All three Libbench training runs passed with zero appends, O4 specialized 25 helper sites, and the held-out dynamic audit passed three of three pairs. The runtime still rejected a profiling request without a cache file.
+
+Moving startup selection from the loader to SC profile initialization restored the original addresses of the cache-backed lookup helper, hash lookup and CPU execution loop. In 96 paired blocks with equal raw TB geometry it saved 0.93% CPU [0.29, 1.36 less] against the candidate that selected the helper in the loader. A further diagnostic placed the 477-byte no-file helper in a separate ELF output section. In 144 same-path raw blocks this diagnostic changed CPU by +0.48% [−1.35, +2.28] against released raw. In a separate 144-block no-file comparison it saved 0.44% [0.10, 0.78 less]. The section experiment did not establish that raw replay recovered its previous throughput. Neither placement change is part of the published QEMU pin.
+
+The run data identifies the profile-initialization candidate as `random-clean`, `seed-clean` or `candidate` depending on the cohort. `random-catalog`, `seed-catalog` and `prior` identify the released SC build. The `main` arm uses the seeded build of FastDyn main's QEMU pin `2a1911da`. In `original-loader-site`, `candidate-raw` uses profile initialization, `matched-raw` uses loader initialization and `pc-raw` is an additional diagnostic that omits the release-only caller-PC load. Nonpositive blocks are probes or warm-ups. [Run order, per-launch timings and append checks](2026-12-16-no-file-startup-selection.csv)
