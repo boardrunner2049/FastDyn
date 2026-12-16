@@ -2,6 +2,8 @@
 
 On this x86-64 host, adding SCOPT's passive helper objects at the front of the emulator link made one uncached Cortex-M3 indirect-branch workload 34.09% slower than the same SC-enabled build without those objects. No cache was open. Moving the three objects behind the emulator objects and ahead of the libraries reduced elapsed time by 25.48% against the old catalog link. That gain depended on where Linux mapped QEMU's generated code. With ordinary address randomization the same link-order comparison gave +0.19% [−0.63, +1.22]. The remaining whole-program no-file Compute difference has only a partial explanation.
 
+The December 16 Compute measurements cover the remaining no-file cost and the eight translations missing from the raw capture. [No-file profiling](#where-the-remaining-no-file-compute-cost-occurs) · [Raw and O4 replay](#why-a-freshly-recorded-raw-compute-cache-can-lose-throughput) · [Coverage fix and verification](#covering-the-missing-compute-paths-during-capture)
+
 ## What executed
 
 Each of four million guest loop iterations jumped to two targets and checked the result of adding one and three. Two register-indirect jumps to guest addresses `0x08004180` and `0x080041c4` evicted each other from QEMU's per-CPU jump cache. Moving the second target to `0x08004240` allowed both entries to remain resident. In a Callgrind comparison of 2,048 and 1,024 iterations, the additional iterations made exactly 2,048 indirect lookups in each build. Every lookup reached the TB hash table in the collision case, and zero reached it in the distinct-slot case. Direct branches with the same targets and arithmetic made zero indirect lookups. The real Compute input-1 trace had 620,284 hash lookups from 18,394,748 indirect lookups in plain QEMU, about 3.4%. The all-collision timing therefore cannot be applied to the whole guest.
@@ -810,3 +812,82 @@ The final production build ran 48 further four-way Libbench blocks. Relative to 
 The Compute difference against ordinary treb-wip remains open. In the shorter deterministic Libbench trace, the new executable still spent 25,393 more instructions inside the hash lookup than plain QEMU, 6,644 inside the check for cache execution hooks and 5,032 inside the record function. The latter returns early with no file open. These are function instruction counts on Libbench, not an attribution of Compute CPU time. An experimental copy of the no-file hash path removed both loader checks on indirect misses. Against the layout-preserving no-file helper with the ordinary cache-aware hash path, this changed CPU by +0.29% [−0.38, +1.00] on Libbench, +1.20% [−1.86, +4.46] on Kernbench and −0.36% [−2.30, +1.64] on Compute. The shipped fix keeps one hash implementation.
 
 In the run data, `nofile-compute` and `nofile-libbench` used randomized addresses. `candidate` and `random-clean` identify the new no-file selection. `seed-catalog` and `random-catalog` identify the previous release. `samepath-raw`, `samepath-repeat` and `warm` compare cached runs. `built` uses the standard production linker outputs. In the three `hash-` studies, `hash` selects the additional experimental hash implementation and `wrapper` selects the no-file helper alone. Nonpositive blocks are probes or warm-ups.
+
+### Where the remaining no-file Compute cost occurs
+
+On the released QEMU pin `3ecddb2a`, enabling SC at build time and launching with no cache file cost **0.63% more process CPU [+0.12, +1.14]** than the SC-disabled build on the standard 14-pass Compute inputs. That is 7.68 ms [1.37, 13.79] on a 1.20 s run. Both arms used the same default Cortex-M board, plugin, executable pathname and randomized host addresses. A second 96-block cohort measured **+0.83% [+0.25, +1.58]**. These figures compare two builds of the same treb-wip revision.
+
+In a separately instrumented 48-block cohort, process startup through the firmware's start marker changed by +0.09 ms [−0.46, +0.63]. Between firmware markers, process CPU increased by **15.35 ms [+2.55, +33.43]**, of which 14.60 ms [+2.32, +32.11] was on the vCPU thread. Each of the three original held-out inputs runs 14 passes. Changing only the pass count and header checksum gave +0.59% [−1.52, +2.69] at one pass and +0.39% [−0.91, +1.41] at 28 passes. All 624 timed, probed and warm-up launches in the scaling experiment matched 16 output words from main. The pass-length sweep did not establish a constant cost per pass.
+
+**What executed.** With single-thread TCG and a fixed instruction-count clock, one and two passes of the first input produced exactly 508 and 989 SysTicks, respectively, in both executables. The following counts subtract the one-pass run from the two-pass run on the vCPU. Callgrind counted function bodies exclusively.
+
+| Work for the additional pass | Ordinary QEMU | SC-enabled, no file |
+|---|---:|---:|
+| Indirect TB helper calls | 1,321,205 | 1,321,205 |
+| Instructions in that helper | 106,058,033 | 106,058,033 |
+| TB hash lookups | 58,924 | 58,924 |
+| Instructions inside the TB hash lookup | 5,067,464 | 5,716,612 |
+| Cache execution-hook checks | 0 | 11,096 |
+| Instructions inside those checks | 0 | 244,112 |
+| CPU-state recovery lookups in the loader (host TB and search data combined) | 0 | 10,134 |
+| Instructions inside those recovery lookups | 0 | 131,742 |
+| Instructions on the vCPU, all functions | 1,218,112,967 | 1,219,374,902 |
+
+The cache-aware hash function tests the sealed and file-backed paths even when it ultimately returns an ordinary TB. The execution-loop check reads several flags on each re-entry. Recovery calls enter the loader and return empty. Combined, the three rows of extra instructions account for 1,025,002 of the 1,261,935 additional instructions. The central indirect helper already matches ordinary QEMU. The 14-pass native tests with this fixed timer measured +0.32% [−0.43, +0.84] and +0.42% [−0.27, +0.99], each in 96 blocks. The counted run changes timer delivery and TCG threading, so the instruction totals cannot be converted into a percentage of the normal-clock slowdown.
+
+**Where native CPU samples landed.** At approximately one sample per millisecond of vCPU time between the firmware markers, the normal-clock build with SC enabled added **4.04 samples [1.60, 6.44]** in the generic Cortex-M interrupt-priority scan and **0.46 [0.29, 0.62]** in named SC routines. The combined hash lookup group changed by +0.04 [−1.44, +1.46]. With a fixed interrupt schedule the priority scan changed by +1.17 [−1.08, +3.38] and the indirect TB helper by +4.65 [+0.96, +8.46]. Each sampling cohort used 48 paired blocks across four cores. The fixed-timer simulator also counted 39,873 additional indirect branch mispredictions over the extra pass. The host denied access to hardware branch-miss counters, so this simulated result cannot establish a native branch-prediction penalty.
+
+**Changes tested.** The normal-clock benchmark included three source changes and a same-address diagnostic.
+
+| Diagnostic vs its unmodified build | Process CPU change (95% interval) |
+|---|---:|
+| Skip the recorder at the call site when no file is configured, Compute | +0.73% [−0.48, +2.19] |
+| Same source edit, SC-disabled cold fixture with 16,384 distinct TBs | **+0.87% [+0.62, +1.12]** |
+| Short-circuit the loader's execution-hook query when no file is configured, Compute | −0.21% [−0.97, +0.38] |
+| Cache the fixed execution-hook flags during loader setup, Compute | **+1.31% [+0.48, +2.14]** |
+| Same-address diagnostic returning after the prepare-mode read, no-file Compute only | −0.28% [−1.06, +0.35] |
+
+The recorder guard eliminated 37 recorder instructions per new no-file TB. In the ordinary build the recorder was already an empty stub. Removing its atomic argument read changed the generated translator enough to **add five instructions per new TB** inside `tb_gen_code` on the cold fixture. The two cold traces generated 133 and 1,031 TBs respectively. Fresh Libbench captures for the recorder candidate passed the three-input dynamic audit. Raw replay changed by −0.20% [−0.51, +0.13] and O4 by −0.09% [−0.40, +0.22] in 96 blocks. Neither loader-hook alternative recovered the normal-clock Compute gap. These three source changes remained experimental.
+
+Block zero and negative blocks in the data are warm-ups or restore probes. Time intervals resample whole paired blocks within core and input. In the cold fixture, the case column is the number of distinct guest blocks in the test body. The `compute-sim` entries are simulated events for the two-pass run minus the one-pass run. [Per-launch timings, checks and native samples](2026-12-16-compute-dispatch-timings.csv) · [Function counts and simulated events](2026-12-16-compute-dispatch-counts.csv)
+
+### Why a freshly recorded raw Compute cache can lose throughput
+
+The current QEMU pin recorded 1,100 TBs from the three original training inputs. SCOPT's default O4 spliced two host helper calls, chained 148 static exits and 104 returns, and specialized 27 helper-call sites. All optimizations ran offline. The O4 artifact passed a three-input dynamic audit against the raw capture. Both arms added eight TBs on each held-out input.
+
+| Default-board Compute on the current pin | Change in process CPU, 60 paired blocks (95% interval) |
+|---|---:|
+| SC enabled, no file vs ordinary treb-wip | +1.20% [+0.44, +2.25] |
+| Raw vs ordinary treb-wip | **+2.39% [+1.32, +3.71]** |
+| Raw vs same SC executable with no file | +1.17% [+0.45, +2.06] |
+| O4 vs ordinary treb-wip | **−11.43% [−11.78, −11.08]** |
+| O4 vs its own raw capture | −13.49% [−14.54, −12.62] |
+| O4 vs uncached FastDyn main | −13.09% [−14.27, −12.11] |
+
+The five arms shared the same firmware, plugin, 168 MHz clock, 240 external IRQs, explicit single-thread TCG, arena size and fixed host addresses. Each cached launch started from a fresh deployment copy. All 360 launches matched the 16-word oracle. In a separate 72-block test, the offline host-inlining stage alone saved 2.17% process CPU [0.56, 4.02 less] versus raw. The rest of O4 saved another 11.96% [11.06, 12.79 less] versus that intermediate. The full-pipeline interaction was smaller. A custom pipeline removed host inlining, retained the other passes and specialized 29 calls. Full O4 versus that alternative changed CPU by −0.27% [−1.73, +0.96] in 96 blocks.
+
+**The raw penalty includes shutdown.** In 72 paired blocks, an external observer read QEMU's process CPU clock at QMP prelaunch and at the two firmware markers. Raw reached the firmware start marker **4.26 ms earlier [3.87, 4.65 earlier]** than the same executable with no file. Inside the window it used 12.34 ms less CPU [29.08 less, 2.70 more]. After the final marker it used **16.03 ms more CPU [12.74, 19.35]**. This cohort's whole-process difference was +0.04% [−1.20, +1.20]. The raw slowdown in the five-arm test did not repeat at the same magnitude.
+
+The eight missing translations dirty the file. On a dirty exit QEMU calls `fdatasync` to persist new code and records. A debugger timed this exit handler on otherwise identical raw copies. With eight appends, median process CPU inside the handler was 5.59 ms, or 5.58 ms if the deployment copy had already been synced before launching QEMU. With no appends it was 0.03 or 0.02 ms, respectively. These debugger measurements include time on other QEMU threads and use 12 timed launches per condition. On native runs, pre-syncing the raw deployment changed whole-process CPU by +0.05% [−0.42, +0.54]. This rules out attributing the measured shutdown cost solely to dirty pages left by the benchmark's copy operation.
+
+In a separate 72-block diagnostic, pre-populating the raw copy with the same held-out input reduced post-marker CPU by **13.57 ms [10.55, 16.72 less]**. Whole-process CPU changed by −0.63% [−1.41, +0.33]. One additional exploratory run encountered another appended TB and stopped at a test assertion before its timing was saved. Timing resumed at that position with the actual append count recorded. Pre-populated copies are a diagnostic for cache growth, separate from the training-only result below.
+
+### Covering the missing Compute paths during capture
+
+A single 59-byte input frame exercises the two missing firmware paths with `SET R0 0xAF;SHR R0 1`. It uses seed 104 and runs once. Generate it from the repository root and pass the resulting file as the fourth `--inputs` argument to the existing `scopt prepare` command. Profile with the same three original training inputs so the coverage frame adds no weight to the optimization profile. The original generator still produces identical bytes for all nine corpus inputs and their three manifests.
+
+```sh
+python3 tools/trebuchet/firmware/compute/gen_inputs.py --capture-coverage-input compute-coverage.bin
+```
+
+Replaying this frame on a copy of the **original 1,100-record raw cache** appended exactly the eight missing TBs. The input's 16 output words matched uncached main. Every original record, native code byte and recovery byte matched before and after. In 72 paired blocks with a fresh, synced copy per launch, the expanded raw cache saved **12.43 ms [10.52, 14.31 less] after the final firmware marker** and **0.78% [0.32, 1.20 less] whole-process CPU** relative to the original raw cache. Its process CPU was 1.21% lower [0.37, 2.20 less] than the same executable with no file. All 84 expanded-cache launches, including probes, appended zero TBs. All 84 original-cache launches appended eight. This comparison isolates the eight records from code-placement changes during a new capture.
+
+The end-to-end check ran `scopt prepare` from scratch. It recorded 1,101 TBs across the three training inputs and 1,109 after the coverage frame. SCOPT again spliced two host calls, chained 148 static exits and 104 returns, and specialized 27 helper sites. The public raw and O4 images passed a differential audit on the three held-out inputs with zero appends. A further three inputs generated from the final workload mix with fresh seeds 501–503 produced the same 16 words as uncached main. The original raw and O4 images added eight TBs on each new input. Both expanded images added zero. The coverage fix is in the benchmark input generator. The experiment used the published QEMU and FastDyn runtimes throughout.
+
+In 60 five-arm blocks with fresh deployments, the fully regenerated, expanded O4 image used **11.97% less CPU than ordinary treb-wip [10.96, 12.93 less]** and 13.07% less than its expanded raw input [11.96, 14.18 less]. The regenerated raw image used **1.27% more CPU than ordinary treb-wip [+0.70, +1.93]**. Relative to the earlier raw capture, its change was +0.22% [−0.65, +1.32]. All 144 expanded-image launches appended zero TBs. Of the 144 original-image launches, 143 appended eight and one appended nine. Eliminating these misses removed an exit cost. It did not guarantee that every new raw capture was faster than ordinary translation.
+
+**SCOPT isolated a second cost in the regenerated raw image.** The original cache plus the eight coverage records had 1,108 TBs. The regenerated image shared all 1,108, with identical native sizes, but 605 had different native offsets. It also had one additional TB. A direct comparison of the two completed images in 72 blocks gave +0.63% [−0.07, +1.57] CPU for the regenerated capture. Both appended zero.
+
+To test placement on one input, SCOPT's existing `activation-layout` pass took the regenerated raw image, placed each shared TB at its reference offset and moved the extra TB to the end. Independent inspection verified all 1,108 shared placements and the dynamic audit passed three of three pairs. In 72 paired blocks the SCOPT placement used **0.66% less CPU [0.10, 1.44 less]** than its own input. In that cohort the unmodified raw image used +0.88% [+0.29, +1.70] versus ordinary treb-wip. After SCOPT changed placement, the difference was **+0.21% [−0.06, +0.47]**. All 168 cached runs appended zero TBs. This establishes a placement contribution on this image. It uses a measured reference layout and does not establish a general layout-selection rule.
+
+In the [run data](2026-12-16-compute-dispatch-timings.csv), `activecompute` compares the original release arms, `compute-stage` measures the offline inlining intermediate, and `inlinecost` measures the full pipeline with and without that pass. `rawphase`, `appendphase` and `durable` use QMP prelaunch and line-buffered firmware markers. `syncdone` measures only the exit handler under GDB. Its process and guest totals include debugger overhead and were excluded from the throughput comparisons. `exactphase` preserves the original raw prefix, `coveragebench` compares fresh captures, and `freshinputs` records the three new oracle checks. `rawgeometry` compares the completed raw images and `layoutbench` measures the offline relocation. All cold and warm capture experiments here used appendable replay. Sealed replay requires complete PC/context coverage.

@@ -2,6 +2,10 @@
 """Generate the train / heldout / final input sets of the compute fixture.
 
     gen_inputs.py --out DIR
+    gen_inputs.py --capture-coverage-input FILE
+
+The second command writes one frame for SCOPT cache preparation. Pass FILE as
+an additional `scopt prepare --inputs` argument after the three training inputs.
 
 Writes <out>/<split>/freertos-mps2-compute/<name>.bin plus
 <out>/<split>/freertos-mps2-compute/MANIFEST.json (sha256, generator
@@ -249,17 +253,28 @@ def model_rx(stream, passes):
     return {k: c[k] for k in ("frames_ok", "err_crc", "err_len", "err_seq", "garbage_bytes")}, dict(sorted(types.items()))
 
 
+def encode_input(stream, seed, frames, passes):
+    hdr = struct.pack("<7I", MAGIC, 1, len(stream), passes, seed, frames, binascii.crc32(stream))
+    return hdr + struct.pack("<I", binascii.crc32(hdr)) + stream
+
+
 def build(seed, frames, passes, prof):
     stream, mix = generate(prof, seed, frames)
-    hdr = struct.pack("<7I", MAGIC, 1, len(stream), passes, seed, frames, binascii.crc32(stream))
-    hdr += struct.pack("<I", binascii.crc32(hdr))
-    return hdr + stream, stream, mix
+    return encode_input(stream, seed, frames, passes), stream, mix
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", required=True)
+    output = ap.add_mutually_exclusive_group(required=True)
+    output.add_argument("--out", metavar="DIR")
+    output.add_argument("--capture-coverage-input", metavar="FILE",
+                        help="write a cache training input for SHR and uppercase hexadecimal digits")
     args = ap.parse_args()
+    if args.capture_coverage_input is not None:
+        stream = frame(T_TEXT, 0, b"SET R0 0xAF;SHR R0 1")
+        with open(args.capture_coverage_input, "wb") as f:
+            f.write(encode_input(stream, seed=104, frames=1, passes=1))
+        return 0
     manifests = collections.defaultdict(dict)
     for split, name, seed, frames, passes in SETS:
         prof = PROFILES[split]
