@@ -105,6 +105,43 @@ def _patch_directory(path, offset, data):
         stream.write(header)
 
 
+@pytest.mark.parametrize("hashes", [True, False])
+@pytest.mark.parametrize("retain", [True, False])
+def test_semantic_variant_body_reads(tmp_path, monkeypatch, hashes, retain):
+    from scopt.formats import sc_semantic
+
+    fixture = _fixture()
+    path = _write(tmp_path, fixture)
+    public = sc_semantic.read_sc(path)
+    reads = []
+    pread = sc_semantic._pread_exact
+
+    def read(fd, n, offset):
+        reads.append((offset, n))
+        return pread(fd, n, offset)
+
+    monkeypatch.setattr(sc_semantic, "_pread_exact", read)
+    parsed = sc_semantic.read_semantic_payload(public, check_hashes=hashes, include_bodies=retain)
+    assert parsed.loadable
+    assert parsed.variant_bodies == (tuple(fixture.bodies) if retain else ())
+    for v in parsed.ext.variants:
+        extent = sc_semantic.SC_CODE_OFFSET + v.tc_offset, v.end_offset - v.tc_offset
+        assert reads.count(extent) == int(hashes or retain)
+
+
+def test_refused_guard_discards_retained_variant_body(tmp_path):
+    fixture = _fixture()
+    slot, = fixture.ext.slots
+    ext = replace(fixture.ext, slots=(replace(slot, guard_fnv64=slot.guard_fnv64 ^ 1),))
+    path = tmp_path / "cache.sc"
+    write_semantic_cache(path, fixture.header, fixture.parts, ext, fixture.bodies,
+                         fsync=False, check=False)
+
+    parsed = read_semantic_cache(path)
+    assert parsed.problem[0] == "guard_hash"
+    assert parsed.variant_bodies == ()
+
+
 @pytest.mark.parametrize("member_descriptors", [True, False])
 def test_composed_round_trip(tmp_path, member_descriptors):
     fx = _fixture(member_descriptors=member_descriptors)

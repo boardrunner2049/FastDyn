@@ -15,6 +15,7 @@ import sys
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -249,7 +250,8 @@ def _round_up(v: int, a: int) -> int:
 
 def ext_problem(header: ScHeader, loaded: Sequence[ScRecord], read: Any, *,
                 host_page_size: int | None = None, check_hashes: bool = True,
-                arrays_limit: int = SC_CODE_OFFSET
+                arrays_limit: int = SC_CODE_OFFSET,
+                variant_bodies: list[bytes] | None = None
                 ) -> tuple[ExtTable | None, tuple[str, str] | None]:
     """``(table, None)`` when the v6 loader accepts the file, else ``(table or None,
     (code, message))`` for the first failing check.
@@ -259,6 +261,7 @@ def ext_problem(header: ScHeader, loaded: Sequence[ScRecord], read: Any, *,
     ``host_page_size`` defaults to the header's (the loader uses the real host
     page size; equal on the pinned host).  ``arrays_limit`` is where the
     arrays must end: the arena, or :data:`COMPOSED_DIR_OFFSET` in a composed file.
+    On success, append the variant body bytes to ``variant_bodies`` if supplied.
     """
     page = header.host_page_size if host_page_size is None else host_page_size
     tab: ExtTable | None = None
@@ -294,11 +297,14 @@ def ext_problem(header: ScHeader, loaded: Sequence[ScRecord], read: Any, *,
             raise _Die("feature_slots", f"feature GUARDED_SLOTS disagrees with n_slots {ns}")
         if aid == b"\0" * 8:
             raise _Die("artifact_id_zero", "artifact id is zero")
-        by_tb: dict[int, ScRecord] = {}
-        for r in sorted(loaded, key=lambda r: r.tb_offset):
-            if r.tb_offset in by_tb:
-                raise _Die("duplicate_tb_offset", f"duplicate record tb_offset 0x{r.tb_offset:x}")
-            by_tb[r.tb_offset] = r
+        by_tb = {r.tb_offset: r for r in loaded}
+        if len(by_tb) != len(loaded):
+            # The loader diagnoses the first duplicate in native address order.
+            offsets = sorted(r.tb_offset for r in loaded)
+            duplicate = next(a for a, b in pairwise(offsets) if a == b)
+            raise _Die("duplicate_tb_offset", f"duplicate record tb_offset 0x{duplicate:x}")
+        # SCOPT normally appends variants after the public arena and in order.
+        public_end = max((r.end_offset for r in loaded), default=0) if nv else 0
         tb_struct = _round_up(header.tb_size, TB_STRUCT_ROUND)
         floor = _round_up(header.prologue_end, 64)
         limit = header.code_size - page - 1024
@@ -328,14 +334,16 @@ def ext_problem(header: ScHeader, loaded: Sequence[ScRecord], read: Any, *,
                 raise _Die("variant_below_prologue", p + "below the prologue")
             if v.end_offset >= limit:
                 raise _Die("variant_out_of_range", p + f"end_offset 0x{v.end_offset:x} out of range")
-            for r in loaded:
-                if v.tb_offset < r.end_offset and r.tb_offset < v.end_offset:
-                    raise _Die("variant_overlaps_record",
-                               p + f"overlaps record at tb_offset 0x{r.tb_offset:x}")
-            for k in range(i):
-                w = tab.variants[k]
-                if v.tb_offset < w.end_offset and w.tb_offset < v.end_offset:
-                    raise _Die("variant_overlaps_variant", p + f"overlaps variant {k}")
+            if v.tb_offset < public_end:
+                for r in loaded:
+                    if v.tb_offset < r.end_offset and r.tb_offset < v.end_offset:
+                        raise _Die("variant_overlaps_record",
+                                   p + f"overlaps record at tb_offset 0x{r.tb_offset:x}")
+            if v.tb_offset < max_end:
+                for k in range(i):
+                    w = tab.variants[k]
+                    if v.tb_offset < w.end_offset and w.tb_offset < v.end_offset:
+                        raise _Die("variant_overlaps_variant", p + f"overlaps variant {k}")
             max_end = max(max_end, v.end_offset)
         if vmax != max_end:
             raise _Die("variants_max_end", f"variants_max_end 0x{vmax:x} != 0x{max_end:x}")
@@ -404,11 +412,15 @@ def ext_problem(header: ScHeader, loaded: Sequence[ScRecord], read: Any, *,
         for i in range(nv):
             if i not in var_link:
                 raise _Die("variant_unlinked", f"variant {i}: has no link")
-        if check_hashes:
+        bodies = []
+        if check_hashes or variant_bodies is not None:
             for i, v in enumerate(tab.variants):
-                if fnv1a64(read(SC_CODE_OFFSET + v.tc_offset, v.end_offset - v.tc_offset)) \
-                        != v.code_fnv64:
+                body = read(SC_CODE_OFFSET + v.tc_offset, v.end_offset - v.tc_offset)
+                if check_hashes and fnv1a64(body) != v.code_fnv64:
                     raise _Die("variant_code_hash", f"variant {i}: code hash mismatch")
+                if variant_bodies is not None:
+                    bodies.append(body)
+        if check_hashes:
             for i, s in enumerate(tab.slots):
                 r = by_tb[s.src_tb_offset]
                 if fnv1a64(read(SC_CODE_OFFSET + r.tc_offset + s.guard_off, s.guard_len)) \
@@ -416,6 +428,8 @@ def ext_problem(header: ScHeader, loaded: Sequence[ScRecord], read: Any, *,
                     raise _Die("guard_hash", f"slot {i}: guard hash mismatch")
     except _Die as d:
         return tab, (d.code, d.msg)
+    if variant_bodies is not None:
+        variant_bodies.extend(bodies)
     return tab, None
 
 
@@ -518,18 +532,16 @@ def read_semantic_payload(sc: ScFile, *, host_page_size: int | None = None,
             b = _pread_exact(fd, n, off) if n else b""
             return b + bytes(n - len(b))
 
-        loaded = [sc.records[i] for i in sc.valid_slots]
+        loaded = [record for record in sc.records if record is not None]
+        bodies = []
         tab, prob = ext_problem(ext_header, loaded, read, host_page_size=host_page_size,
                                 check_hashes=check_hashes,
+                                variant_bodies=bodies if include_bodies else None,
                                 arrays_limit=COMPOSED_DIR_OFFSET if composed else
                                 SC_CODE_OFFSET)
-        bodies: tuple[bytes, ...] = ()
-        if include_bodies and tab is not None and prob is None:
-            bodies = tuple(read(SC_CODE_OFFSET + v.tc_offset, v.end_offset - v.tc_offset)
-                           for v in tab.variants)
     finally:
         os.close(fd)
-    return SemanticCache(sc, tab, prob, bodies)
+    return SemanticCache(sc, tab, prob, tuple(bodies))
 
 
 def semantic_snapshot_id(f: "SemanticCache") -> str:
