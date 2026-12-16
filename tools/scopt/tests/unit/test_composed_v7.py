@@ -392,6 +392,21 @@ def test_proof_audits_composed_payloads_once_per_run_phase(tmp_path, monkeypatch
     assert (semantic.call_count, directory.call_count) == (2, 2)
 
 
+def test_frozen_trial_accepts_composed_cache_only_with_both_payload_proofs(tmp_path):
+    from scopt.run.proof import deployed_state, frozen_append_counts, prove
+
+    path = _write(tmp_path, _fixture())
+    proof = prove(deployed_state(path, None, frontend="none"))
+    run = {"verdict": "PASS", "appended": proof["appended"], "proof": proof}
+    assert frozen_append_counts(run) == {
+        "initial_records": proof["n"], "record_count_after": proof["n"], "appended": 0,
+    }
+    for missing in ("semantic_header", "ext", "v7_header", "firmware_regions"):
+        checks = [c for c in proof["checks"] if c["check"] != missing]
+        with pytest.raises(ValueError, match="incomplete cache identity checks"):
+            frozen_append_counts({**run, "proof": {**proof, "checks": checks}})
+
+
 def test_b3_semantic_edits_still_require_trusted_regions():
     fx = _fixture()
     uid = fx.unit.uid

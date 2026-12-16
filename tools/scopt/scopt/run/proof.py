@@ -61,6 +61,15 @@ __all__ = ["deployed_state", "prove", "prove_run", "deploy_refusal", "VERDICT_PA
 VERDICT_PASS = "PASS"
 VERDICT_INVALID = "INVALID_artifact_not_used"
 
+_SEMANTIC_CHECKS = ("semantic_header", "ext")
+_REGION_CHECKS = ("v7_header", "firmware_regions")
+V7_PAYLOAD_CHECKS = {
+    "public": (),
+    "semantic": _SEMANTIC_CHECKS,
+    "firmware": _REGION_CHECKS,
+    "composed": _SEMANTIC_CHECKS + _REGION_CHECKS,
+}
+
 _HEADER_FIELDS = ("magic", "version", "header_size", "code_size", "code_address",
                   "prologue_end", "runtime_signature", "host_page_size", "target_page_bits",
                   "tb_size", "reserved")
@@ -285,7 +294,7 @@ def prove(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def frozen_append_counts(run):
-    """Verify that the sealed deployment survived and count late translations."""
+    """Verify a training-frozen deployment and report any late translations."""
     proof = run.get("proof") or {}
     if run.get("verdict") != "PASS" or proof.get("verdict") != "PASS" or proof.get("failed") != []:
         raise ValueError("frozen deployment failed the cache identity proof")
@@ -294,12 +303,10 @@ def frozen_append_counts(run):
     required = {"sc_exists", "header", "records", "inode", "manifest"}
     if proof.get("file_version") != SC_VERSION:
         raise ValueError("frozen deployment is not a canonical-v7 cache")
-    if proof.get("v7_kind") not in ("public", "semantic", "firmware"):
+    kind = proof.get("v7_kind")
+    if not isinstance(kind, str) or kind not in V7_PAYLOAD_CHECKS:
         raise ValueError("frozen deployment has no canonical-v7 subtype")
-    if proof.get("v7_kind") == "firmware":
-        required.update(("v7_header", "firmware_regions"))
-    elif proof.get("v7_kind") == "semantic":
-        required.update(("semantic_header", "ext"))
+    required.update(V7_PAYLOAD_CHECKS[kind])
     if not required <= names or any(c.get("ok") is not True for c in checks):
         raise ValueError("frozen deployment has incomplete cache identity checks")
     initial, after, appended = proof.get("n"), proof.get("record_count_after"), run.get("appended")

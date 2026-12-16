@@ -10,6 +10,7 @@ import random
 from ..formats.sc_records import sha256_sparse
 from .deploy import resolve_artifact
 from .launcher import file_sha256, norm_b0, norm_guest, parse_bench
+from .proof import V7_PAYLOAD_CHECKS
 from .warm_selection import ARMS, DEFAULT_ALPHA, MIN_PAIRS, _paired_evidence, _paired_orders
 
 
@@ -121,12 +122,9 @@ def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runti
     _require(deploy["state"]["file_version"] == 7,
              f"{path.name}: deployed cache is not canonical v7")
     kind = deploy["state"].get("v7_kind")
-    _require(kind in ("public", "semantic", "firmware", "composed"),
+    _require(isinstance(kind, str) and kind in V7_PAYLOAD_CHECKS,
              f"{path.name}: deployed cache has no canonical-v7 subtype")
-    if kind in ("semantic", "composed"):
-        required.update(("semantic_header", "ext"))
-    if kind in ("firmware", "composed"):
-        required.update(("v7_header", "firmware_regions"))
+    required.update(V7_PAYLOAD_CHECKS[kind])
     if ordinary_use is not None:
         required.add("immutable_starting_cache")
     appended = ordinary_use["appended"] if ordinary_use is not None else 0
