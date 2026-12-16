@@ -83,3 +83,35 @@ SCOPT now binds the sealed coverage manifest to the original raw cache digest wh
 Both independent selections chose the same O4 artifact. The first used an explicit sealed request with the old snapshot, and the second used a new import with no replay switch. The 156 warm-up and measured runs passed the deployment proof and matched the reference guest transcripts with zero appends. A subsequent launch from each selected deployment passed with zero appends. The final deployment check used a held-out input already included in selection to verify that the chosen image runs as measured. A fresh end-to-end tuning run trained on input 1, confirmed on input 3, and deployed on input 2. The last launch matched all 16 expected words with zero appends. These inputs had appeared in the earlier selection campaigns. A separately packaged identity pipeline also retained its raw baseline through the identical-cache shortcut.
 
 The `counted` and `clock` rows in the CSV include the two release controls. The `repeat-*` rows measure the two slot orders in one executable. Nonpositive block numbers are discarded from those timings. The `*-selection` rows instead use block −1 for the discarded warm-up pair and blocks 0–11 for the selector's guest-window comparisons. [Per-launch measurements](2026-12-16-compute-helper-slots-and-selection.csv)
+
+## How much of the no-file cost is translation?
+
+On the 25 MHz board with its normal clock, SC-enabled QEMU used an additional **6.16 ms of process CPU** per run on average. **5.70 ms** of that difference landed on the vCPU between the firmware's benchmark markers. The release binaries ran directly with a diagnostic shared library that read the process and thread CPU clocks at the two markers. A second pair of diagnostic executables also timed entry to return of every `tb_gen_code` call on the translating thread. The table gives mean SC-enabled minus ordinary CPU milliseconds per launch and paired 95% intervals.
+
+| Measurement | Normal clock | Instruction counting |
+|---|---:|---:|
+| Release process CPU, markers only | +6.16 [+4.45, +7.83] | −3.49 [−14.34, +2.94] |
+| Release startup through first marker | +0.14 [−0.06, +0.31] | +0.11 [−0.00, +0.21] |
+| Release vCPU between markers | +5.70 [+4.04, +7.33] | −3.78 [−14.54, +2.61] |
+| Diagnostic process CPU, all translations timed | +3.95 [+2.53, +5.36] | −5.85 [−19.96, +8.31] |
+| Diagnostic CPU inside translation, whole run | −0.04 [−0.11, +0.03] | −0.10 [−0.18, −0.02] |
+| Diagnostic vCPU between markers, excluding translation | +3.67 [+2.29, +5.05] | −5.94 [−19.98, +8.18] |
+
+The normal-clock diagnostic spent 9.57 ms translating in ordinary QEMU and 9.53 ms in the SC-enabled build. The counted diagnostic translated exactly 570 blocks before the start marker and 1,212, 1,232 or 1,247 between the markers, with both builds agreeing for each input. Every entry had a matching return. The normal-clock gap persisted outside translation. The counted cohort had wide intervals for total CPU and does not resolve the smaller counted difference in the preceding experiment.
+
+Each clock used 96 four-arm blocks across four cores and three inputs. All 864 warm-up and measured launches matched the 16-word oracle. Positive blocks enter the estimates. The two release controls carried only the marker probe, so their translation columns in the CSV are unmeasured. The diagnostic wrap changes executable layout. Compare builds within each pair. Intervals resample whole blocks within core and input. [Per-launch CPU and translation counts](2026-12-16-compute-translation-phases.csv)
+
+A separate normal-clock cohort sampled the vCPU roughly once per millisecond between the firmware markers. QEMU's perf map associated generated host instructions with guest PCs. The firmware ELF identified instructions from `main_compute.c`. In 96 paired blocks, the SC-enabled build added 6.72 samples per run [4.70, 8.74]. The difference in translated Compute code was +3.71 [−2.06, +10.67], TB and hash lookup +1.23 [−2.07, +4.67], and the NVIC functions +0.74 [−0.42, +1.90]. Named loader functions added 0.22 samples [0.14, 0.31]. The 200 measured and warm-up launches matched the guest oracle. This confirms additional vCPU time with the sampler present. The individual intervals do not identify the cause of the full difference. [Per-launch samples by code category](2026-12-16-compute-vcpu-samples.csv)
+
+## What did checking the sealed replay mode cost SCOPT?
+
+Checking the mode of a private deployment previously read every valid TB body and built the full public cache model. The mode query needs only the set of execution flags present among valid records. SCOPT now reads the header and public record array. For each distinct flags value, it checks commit, checksum and bounds until it finds one valid record. A damaged first record with a given value leaves later records eligible. The full validation and deployment proof still run at their normal entry points.
+
+| Mean wall time for this Compute cache | Previous | Revised | Paired change, 95% interval |
+|---|---:|---:|---:|
+| Raw mode query | 235.7 ms | 5.6 ms | −230.0 ms [−232.9, −227.6] |
+| O4 mode query | 234.5 ms | 5.5 ms | −228.9 ms [−231.2, −227.1] |
+| Raw selector deployment, before guest launch | 910.5 ms | 711.8 ms | −198.7 ms [−266.6, −116.4] |
+| O4 selector deployment, before guest launch | 1,393.2 ms | 1,129.5 ms | −263.7 ms [−342.9, −191.9] |
+
+Both queries returned the same 58 distinct values in 64 paired blocks per image. The deployment comparison used 32 additional paired blocks per image across four cores. Each arm created a fresh run directory, copied the cache, passed the identity checks and recorded the same header, record count, record-array digest and counted replay mode. A fresh end-to-end selection on input 3 chose O4, and deployment of that decision on input 2 reproduced every expected word with zero appends. The time saved is in offline selection and deployment. It is excluded from the guest throughput numbers. [Per-operation wall times](2026-12-16-scopt-replay-mode-cost.csv)

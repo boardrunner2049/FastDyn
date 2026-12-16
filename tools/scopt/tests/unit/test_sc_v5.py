@@ -20,7 +20,7 @@ from click.testing import CliRunner
 from scopt import canon
 from scopt.formats.sc_records import (
     HEADER_SIZE, RECORD_SIZE, SC_CODE_OFFSET, SC_RECORD_COMMIT, ScFormatError, ScHeader,
-    ScRecord, ScUnit, identity_copy, read_sc, sha256_sparse, sparse_copy, structural_findings,
+    ScRecord, ScUnit, identity_copy, read_record_cflags, read_sc, sha256_sparse, sparse_copy, structural_findings,
     _pread_exact, write_sc,
 )
 
@@ -52,6 +52,37 @@ def _set_record(path, sc, slot, rec: ScRecord, *, fix=True):
 
 def _set_header(path, hdr: ScHeader, *, fix=True):
     _patch(path, 0, hdr.to_bytes(fix_checksum=fix))
+
+
+def test_read_record_cflags_matches_valid_slots(tmp_path, monkeypatch):
+    from tests.synth import builders
+
+    path = tmp_path / "flags.sc"
+    builders.build_sc(builders.simple_units(6), path=str(path))
+    sc = read_sc(path)
+    # The first record for 7 is invalid. Flags 8 and 9 occur only in bad slots.
+    _set_record(path, sc, 0, sc.records[0].replace(cflags=7, committed=0))
+    _set_record(path, sc, 1, sc.records[1].replace(cflags=8, checksum=0), fix=False)
+    _set_record(path, sc, 2, sc.records[2].replace(cflags=9, end_offset=0))
+    _set_record(path, sc, 3, sc.records[3].replace(cflags=7))
+    _set_record(path, sc, 4, sc.records[4].replace(cflags=7))
+    _set_record(path, sc, 5, sc.records[5].replace(cflags=10))
+    full = read_sc(path)
+    assert {full.records[i].cflags for i in full.valid_slots} == {7, 10}
+    pread = os.pread
+
+    def read_metadata(fd, size, offset):
+        assert offset < HEADER_SIZE or offset >= sc.header.records_offset
+        return pread(fd, size, offset)
+
+    monkeypatch.setattr(os, "pread", read_metadata)
+    assert read_record_cflags(path) == {7, 10}
+    os.truncate(path, path.stat().st_size - 1)
+    assert read_record_cflags(path) == {7}
+    _patch(path, 0, b"badmagic")
+    assert read_record_cflags(path) == set()
+    os.truncate(path, HEADER_SIZE - 1)
+    assert read_record_cflags(path) == set()
 
 
 @pytest.fixture

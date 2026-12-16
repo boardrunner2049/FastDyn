@@ -51,7 +51,7 @@ from .layouts import SC_CODE_OFFSET, SC_HEADER, SC_MAGIC, SC_RECORD, SC_RECORD_C
 
 __all__ = [
     "ScHeader", "ScRecord", "ScFile", "ScUnit", "SkippedRecord", "Finding",
-    "ScFormatError", "read_sc", "write_sc", "sparse_copy", "sha256_sparse",
+    "ScFormatError", "read_sc", "read_record_cflags", "write_sc", "sparse_copy", "sha256_sparse",
     "structural_findings", "identity_copy", "IdentityResult", "data_extents",
     "SC_CODE_OFFSET", "SC_MAGIC", "SC_VERSION", "SC_RECORD_COMMIT", "trusted_record_input",
     "HEADER_SIZE", "RECORD_SIZE", "TB_ALIGN",
@@ -431,6 +431,44 @@ def _pread_exact(fd: int, n: int, off: int) -> bytes:
     return bytes(out)
 
 
+def _read_record_array(fd: int, path: str, hdr: ScHeader, size: int) -> tuple[int, bytes]:
+    offset = hdr.records_offset
+    available = max(0, (size - offset) // RECORD_SIZE)
+    length = min(hdr.record_count, available) * RECORD_SIZE
+    blob = _pread_exact(fd, length, offset) if length else b""
+    if len(blob) != length:
+        raise ScFormatError(f"{path}: short read of the record array")
+    return available, blob
+
+
+def read_record_cflags(path: str | os.PathLike) -> set[int]:
+    """Return the distinct cflags of records the loader accepts, without reading TB bodies."""
+    path = os.fspath(path)
+    with open(path, "rb") as stream:
+        fd = stream.fileno()
+        size = os.fstat(fd).st_size
+        raw = _pread_exact(fd, HEADER_SIZE, 0)
+        if len(raw) != HEADER_SIZE:
+            return set()
+        hdr = ScHeader.from_bytes(raw)
+        if hdr.problems():
+            return set()
+        _, blob = _read_record_array(fd, path, hdr, size)
+
+    flags = set()
+    for slot, fields in enumerate(SC_RECORD.iter_unpack(blob)):
+        cflags = fields[10]
+        if cflags in flags:
+            continue
+        # One valid record proves membership. An invalid one proves nothing
+        # about later records with the same flags.
+        offset = slot * RECORD_SIZE
+        record = ScRecord.from_bytes(blob[offset:offset + RECORD_SIZE])
+        if record.problem(hdr.code_size, hdr.tb_size) is None:
+            flags.add(cflags)
+    return flags
+
+
 def read_sc(path: str | os.PathLike, *, expect: Mapping[str, int] | None = None,
             strict: bool = False) -> ScFile:
     """Parse the public records of a SuperCache the way QEMU's ``valid_header`` + ``load_records`` do.
@@ -464,17 +502,13 @@ def read_sc(path: str | os.PathLike, *, expect: Mapping[str, int] | None = None,
         available = 0
         # A wrong magic or version means the record layout is unknown: stop there.
         if "magic" not in hprobs and "version" not in hprobs:
-            roff = hdr.records_offset
-            available = (size - roff) // RECORD_SIZE if size >= roff else 0
-            count = min(hdr.record_count, available)
+            available, blob = _read_record_array(fd, path, hdr, size)
+            count = len(blob) // RECORD_SIZE
             if hdr.record_count > available:
                 problems.append(Finding(
                     "truncated_records",
                     f"record_count={hdr.record_count} but the file holds {available} "
-                    f"(file_size={size}, record_offset={roff})"))
-            blob = _pread_exact(fd, count * RECORD_SIZE, roff) if count else b""
-            if len(blob) != count * RECORD_SIZE:  # file shrank under us
-                raise ScFormatError(f"{path}: short read of the record array")
+                    f"(file_size={size}, record_offset={hdr.records_offset})"))
             for i in range(count):
                 b = blob[i * RECORD_SIZE:(i + 1) * RECORD_SIZE]
                 rec = ScRecord.from_bytes(b)

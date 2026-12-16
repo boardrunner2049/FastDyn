@@ -86,17 +86,16 @@ def _load_json(p: str | os.PathLike) -> dict[str, Any]:
 
 
 def _target_cflags(target: str | os.PathLike) -> set[int]:
-    from ..formats.sc_records import ScFormatError, read_sc
+    from ..formats.sc_records import ScFormatError, read_record_cflags
     from .deploy import resolve_artifact
 
     sc = Path(resolve_artifact(target)["sc"])
     if not sc.is_file():
         return set()
     try:
-        f = read_sc(sc)
+        return read_record_cflags(sc)
     except (OSError, ScFormatError):
         return set()
-    return {f.records[i].cflags for i in f.valid_slots}
 
 
 def _key_mode(flags: set[int]) -> str | None:
