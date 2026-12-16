@@ -568,3 +568,24 @@ In the SC-disabled executable, switching just those generated inputs and relinki
 | Unseeded SC-disabled vs pinned SC-disabled | +2.56% [−3.83, +9.70] | +2.30% [−2.77, +7.83] |
 
 There were 48 paired four-arm blocks across two pairs of physical cores and three held-out inputs. The former +0.99% no-file process CPU finding remains within the measurement interval. The firmware oracle matched in all 192 timed launches. Executable SHA-256 prefixes were `c85cb144` (SC-disabled), `b68f1e40` (bare SC-enabled), `b949f3df` (catalog) and `45d1b245` (unseeded SC-disabled). The seeded bare executable also passed the host-inline fixture’s capture, warm replay, profile, identity reimport and both held-out dynamic validations. The seeded catalog passed the reordered flat-cache and sealed deadline regressions. [Per-launch results](2026-12-15-flat-host-order.csv)
+
+On Kernbench, the seed-pinned catalog executable also recorded 629 generic TBs. All three training profiles completed with zero appends. SCOPT published O4 with 25 helper-site edits and zero downgraded passes. With fixed host addresses, 24 paired blocks across two cores and three held-out inputs gave the following results. Each of the 120 timed and probe launches matched the 128-digit checksum, and every cache replay appended zero TBs. Each instrumented replay recorded 629 restore attempts.
+
+| Kernbench using the pinned decoder build | Guest elapsed change (95% interval) | Process CPU change (95% interval) |
+|---|---:|---:|
+| O4 vs raw | −17.44% [−20.98, −13.30] | −13.26% [−15.56, −10.76] |
+| O4 vs SC-disabled, no file | −18.34% [−21.21, −15.45] | −16.96% [−20.15, −13.86] |
+| Raw vs SC-disabled, no file | −1.10% [−6.41, +4.18] | −4.26% [−8.76, −0.08] |
+| SC-enabled catalog, no file vs SC-disabled, no file | +0.61% [−5.12, +7.43] | −0.62% [−6.38, +6.02] |
+
+For the no-file comparison against `main`, the benchmark rebuilt the QEMU revision in FastDyn's `main` gitlink (`2a1911da`) with the same GCC 13.3.0, decoder seed, plugin support and target selection. This `main` already contains an earlier SC loader. All three binaries had the same dynamic library dependencies. All 12 generated decoders in `main` matched the other two builds after removing C comments that embed the build-relative source path. The 1,153 machine-code bytes for `nvic_recompute_state` in the relocatable object had the same SHA-256 prefix `97f21cf715cf5df0` in all three. The linker placed the function at within-page offsets `0x860` on `main`, `0x990` on SC-disabled `treb-wip`, and `0xf80` on SC-enabled `treb-wip`.
+
+In 36 further paired blocks, a vCPU sampler took approximately one sample per millisecond between the Compute firmware markers. The SC-disabled build averaged 56.64 samples in `nvic_recompute_state` and 173.25 in the combined indirect TB and hash lookups. The SC-enabled catalog added **4.33 interrupt-controller samples [+1.36, +7.36]** and **6.75 lookup samples [+1.22, +12.42]** relative to SC-disabled. Its total change was +13.44 samples [−1.06, +31.11]. SC-disabled versus `main` saved 14.61 interrupt-controller samples [11.19, 18.25 fewer]. The samples locate two contributors to the SC-enabled cost. Guest timer interrupt counts also varied across arms, so they do not identify a per-interrupt penalty. [Measurements including sample counts](2026-12-15-flat-host-order.csv)
+
+| No-file Compute, fresh pinned builds | Guest elapsed change (95% interval) | Process CPU change (95% interval) |
+|---|---:|---:|
+| SC-disabled `treb-wip` vs `main` | +0.33% [−2.46, +3.30] | −0.11% [−2.48, +2.45] |
+| SC-enabled catalog vs SC-disabled `treb-wip` | +1.61% [−1.18, +4.47] | +0.87% [−1.67, +3.40] |
+| SC-enabled catalog vs `main` | +1.95% [−0.82, +4.88] | +0.76% [−1.79, +3.43] |
+
+These timings used 144 balanced three-arm blocks across four physical cores, with a single-core affinity per launch. Each core exercised all six run orders twice per held-out input. All 432 timed launches produced the expected 16 words and had distinct executable bases. The sampler was absent. The `main` executable had SHA-256 prefix `854e58a4`. This comparison finds no measurable whole-process penalty for ordinary SC-disabled users. The earlier roughly 1% SC-enabled CPU increase remains compatible with these results. [Per-launch measurements](2026-12-15-flat-host-order.csv)

@@ -59,6 +59,8 @@
       "--disable-docs"
     ],
     "qemu_build": [
+      "env",
+      "PYTHONHASHSEED=0",
       "make",
       "-C",
       "third_party/common/qemu/build-sc",
