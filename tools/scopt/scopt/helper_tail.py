@@ -207,6 +207,28 @@ def _residual_specializations(source, linked, effective, bindings, choose_sites)
     return targets
 
 
+def _placed_specializations(unit, linked, choose_sites):
+    """Re-prove surviving calls on the linked bytes of an ordinary whole-TB move."""
+    if (unit.native_fragments or not unit.reloc.relocatable
+            or linked.old_tb_offset != unit.tb_offset or linked.rebound_helper_slots):
+        return unit, {}
+    original = choose_sites(unit)
+    if not original:
+        return unit, {}
+    try:
+        placed = relocate_unit(unit, linked.new_tb_offset)
+    except LinkError:
+        return unit, {}
+    if linked.record != placed.record or linked.body != placed.body:
+        return unit, {}
+    delta = linked.delta
+    moved = replace(unit, tb_offset=unit.tb_offset + delta, tc_offset=unit.tc_offset + delta,
+                    end_offset=unit.end_offset + delta, record=placed.record,
+                    code=placed.body[:len(unit.code)])
+    return moved, {off: target for off, target in choose_sites(moved).items()
+                   if original.get(off) == target}
+
+
 def rebind_helper_slots(link, bindings, choose_sites=None):
     src = bindings.source
     private = _private_sources(link)
@@ -224,11 +246,17 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
         except KeyError:
             output.append(linked)
             continue
-        if linked.uid in private or linked.moved:
+        if linked.uid in private:
             output.append(linked)
             continue
         verified_splice = False
-        if linked.record == unit.record and linked.body == unit.code + unit.search:
+        source_tc = unit.tc_offset
+        if linked.moved:
+            if choose_sites is None or linked.uid in link.grown or linked.uid in link.rewritten:
+                output.append(linked)
+                continue
+            unit, targets = _placed_specializations(unit, linked, choose_sites)
+        elif linked.record == unit.record and linked.body == unit.code + unit.search:
             targets = choose_sites(unit) if choose_sites is not None else None
         elif choose_sites is not None and linked.uid not in link.grown and linked.uid not in link.rewritten:
             effective = link.effective.get(linked.uid)
@@ -241,9 +269,8 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
         edits = (_slot_edits(unit, bindings, refusals, targets, verified_splice=verified_splice)
                  if targets is None or targets else [])
         if edits:
-            low = src.header.code_address + unit.tc_offset
             refs = foreign
-            if verified_splice:
+            if verified_splice or linked.moved:
                 if native_foreign is None:
                     # Native graph calls can introduce relocations without a captured site.
                     base = src.header.code_address
@@ -252,10 +279,16 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
                         f.target_abs for other in link.effective.values() for f in other.reloc.fixups
                         if f.target_abs is not None and base <= f.target_abs < end))
                 refs = native_foreign
-            i = bisect_right(refs, low)
-            if i < len(refs) and refs[i] < low + len(linked.body):
-                refusals["external_interior_reference"] += len(edits)
-                edits = []
+            # At final placement an absolute reference can enter this block even
+            # if its target was outside the original block's address range.
+            offsets = (source_tc, unit.tc_offset) if linked.moved else (unit.tc_offset,)
+            for tc_offset in offsets:
+                low = src.header.code_address + tc_offset
+                i = bisect_right(refs, low)
+                if i < len(refs) and refs[i] < low + len(linked.body):
+                    refusals["external_interior_reference"] += len(edits)
+                    edits = []
+                    break
         if edits:
             body = bytearray(linked.body)
             for slot, calls, target in edits:

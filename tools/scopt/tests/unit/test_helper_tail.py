@@ -120,12 +120,7 @@ def test_skips_interacting_link_edits(changed):
     assert not fold_helper_tails(link, binding)["public_sites"]
 
 
-@pytest.mark.parametrize("case", ["surviving_call", "different_input", "modified_body", "owned_by_b3", "foreign_fixup"])
-def test_specialization_follows_a_certified_splice(case):
-    from scopt.formats.sc_records import ScRecord
-    from scopt.helper_tail import rebind_helper_slots
-    from scopt.link import LinkResultV2, relocate_unit
-    from scopt.splice_layout import materialize_splices, splice_group_offsets
+def _source_with_pool_call():
     from tests.unit.test_native_splice_scm import _short_branch_fixture
 
     _, source, request, base = _short_branch_fixture(())
@@ -140,6 +135,18 @@ def test_specialization_follows_a_certified_splice(case):
                 helper.id, helper.func, 0, relative)
     source = replace(source, code=bytes(code), sites=(*source.sites, site), body_end=slot,
                      ldst_end=slot, pool_start=slot, pool=(PoolEntry(call + 2, slot, 2, 1, -4, helper.func),))
+    return source, request, base, call, slot
+
+
+@pytest.mark.parametrize("case", ["surviving_call", "different_input", "modified_body", "owned_by_b3", "foreign_fixup"])
+def test_specialization_follows_a_certified_splice(case):
+    from scopt.formats.sc_records import ScRecord
+    from scopt.helper_tail import rebind_helper_slots
+    from scopt.link import LinkResultV2, relocate_unit
+    from scopt.splice_layout import materialize_splices, splice_group_offsets
+
+    source, request, base, call, slot = _source_with_pool_call()
+    helper = source.bindings.helpers[0]
     native = materialize_splices(source, (request,), base)
     placed = relocate_unit(native, source.tb_offset + 512)
     rec = ScRecord.from_bytes(placed.record)
@@ -172,3 +179,44 @@ def test_specialization_follows_a_certified_splice(case):
     after, = link.units
     word = TARGET if expected else helper.func
     assert after.body == published.body[:shifted_slot] + word.to_bytes(8, "little") + published.body[shifted_slot + 8:]
+
+
+@pytest.mark.parametrize("case", ["moved", "modified_body", "modified_record", "different_target",
+                                  "foreign_original", "foreign_destination", "owned_by_b3"])
+def test_specialization_after_whole_tb_relocation(case):
+    from scopt.helper_tail import rebind_helper_slots
+    from scopt.link import LinkResultV2, relocate_unit
+    from scopt.model.unit import Fixup
+
+    source, _, base, call, slot = _source_with_pool_call()
+    helper = source.bindings.helpers[0]
+    placed = relocate_unit(source, source.tb_offset + 512)
+    if case == "modified_body":
+        placed = replace(placed, body=placed.body[:-1] + bytes([placed.body[-1] ^ 1]))
+    if case == "modified_record":
+        placed = replace(placed, record=source.record)
+    snapshot = SimpleNamespace(unit=lambda uid: source, units=lambda: (source,),
+                               header=SimpleNamespace(code_address=base, code_size=65536))
+    binding = HelperTailBindings(snapshot, helper.module, {})
+    link = LinkResultV2(ok=True, header=snapshot.header, units=(placed,), effective={source.uid: source})
+    if case == "owned_by_b3":
+        link.rewritten = {source.uid}
+    if case.startswith("foreign_"):
+        interior = base + source.tc_offset + slot
+        if case == "foreign_destination":
+            interior += placed.delta
+        ref = Fixup(0, 4, "rel_minus_delta", 0, "other", interior)
+        link.effective["other"] = replace(source, uid="other", reloc=replace(source.reloc, fixups=(ref,)))
+    target = TailTarget(helper.symbol, "specialized", TARGET)
+
+    def choose(unit):
+        if case == "different_target" and unit.tc_offset != source.tc_offset:
+            return {}
+        return {call: target}
+
+    stats = rebind_helper_slots(link, binding, choose)
+    after, = link.units
+    assert stats["public_sites"] == int(case == "moved")
+    assert after.record == placed.record
+    expected = TARGET if case == "moved" else helper.func
+    assert after.body == placed.body[:slot] + expected.to_bytes(8, "little") + placed.body[slot + 8:]

@@ -4,6 +4,8 @@
 
 When native inlining has changed a public TB, SCOPT can still specialize a surviving helper call. It matches the splice certificates to the captured TB, reproduces its placed bytes, then maps the original argument proof to the surviving call. The linker checks every captured and decoded reader of the destination pool word before rebinding it. A call removed by inlining has no slot to rebind.
 
+When the linker moves a whole TB, SCOPT reproduces the relocation and verifies the linked bytes. It rechecks the helper arguments at the new address and specializes a call only if both placements prove the same target and the destination pool word passes the reader checks.
+
 ## Find a call site
 
 Use the original imported snapshot and the exact unstripped x86-64 System V QEMU executable that produced it. Listing sites reads the capture and executable and needs no LLVM build. A matching helper-site profile adds measured call counts.

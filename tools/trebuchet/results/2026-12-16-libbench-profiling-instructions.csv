@@ -1,0 +1,133 @@
+clock,build,frames,metric,count
+regular,plain,128,arm_get_tb_cpu_state,20361480
+regular,plain,128,helper_lookup_tb_ptr,27088136
+regular,plain,128,tb_htable_lookup,231856
+regular,plain,128,all,184816628
+regular,plain,128,lookup entries,338412
+regular,plain,256,arm_get_tb_cpu_state,40674780
+regular,plain,256,tb_htable_lookup,400416
+regular,plain,256,helper_lookup_tb_ptr,54172768
+regular,plain,256,all,326080682
+regular,plain,256,lookup entries,676774
+regular,catalog,128,tcg_supercache_needs_exec_hooks,2904
+regular,catalog,128,tb_htable_lookup,264319
+regular,catalog,128,helper_lookup_tb_ptr,28107626
+regular,catalog,128,arm_get_tb_cpu_state,20361060
+regular,catalog,128,all,186128161
+regular,catalog,128,lookup entries,338412
+regular,catalog,128,hit profiling block,338242
+regular,catalog,128,miss profiling block,170
+regular,catalog,128,read profiling return PC,338412
+regular,catalog,128,call hit profiler,0
+regular,catalog,128,call miss profiler,0
+regular,catalog,256,tcg_supercache_needs_exec_hooks,4356
+regular,catalog,256,tb_htable_lookup,454536
+regular,catalog,256,helper_lookup_tb_ptr,56211252
+regular,catalog,256,arm_get_tb_cpu_state,40674660
+regular,catalog,256,all,328444446
+regular,catalog,256,lookup entries,676774
+regular,catalog,256,hit profiling block,676604
+regular,catalog,256,miss profiling block,170
+regular,catalog,256,read profiling return PC,676774
+regular,catalog,256,call hit profiler,0
+regular,catalog,256,call miss profiler,0
+regular,both,128,tcg_supercache_needs_exec_hooks,2992
+regular,both,128,arm_get_tb_cpu_state,20361900
+regular,both,128,helper_lookup_tb_ptr,28107792
+regular,both,128,tb_htable_lookup,264416
+regular,both,128,all,186179616
+regular,both,128,lookup entries,338414
+regular,both,128,hit profiling block,338244
+regular,both,128,miss profiling block,170
+regular,both,128,read profiling return PC,338414
+regular,both,128,call hit profiler,0
+regular,both,128,call miss profiler,0
+regular,both,256,arm_get_tb_cpu_state,40675500
+regular,both,256,tcg_supercache_needs_exec_hooks,4400
+regular,both,256,tb_htable_lookup,454245
+regular,both,256,helper_lookup_tb_ptr,56211584
+regular,both,256,all,328466397
+regular,both,256,lookup entries,676778
+regular,both,256,hit profiling block,676608
+regular,both,256,miss profiling block,170
+regular,both,256,read profiling return PC,676778
+regular,both,256,call hit profiler,0
+regular,both,256,call miss profiler,0
+icount,plain,128,helper_lookup_tb_ptr,27103706
+icount,plain,128,tb_htable_lookup,255936
+icount,plain,128,arm_get_tb_cpu_state,20417340
+icount,plain,128,all,203903886
+icount,plain,128,lookup entries,338598
+icount,plain,256,arm_get_tb_cpu_state,40798380
+icount,plain,256,tb_htable_lookup,450210
+icount,plain,256,helper_lookup_tb_ptr,54208054
+icount,plain,256,all,361611676
+icount,plain,256,lookup entries,677198
+icount,catalog,128,tcg_supercache_needs_exec_hooks,7260
+icount,catalog,128,tb_htable_lookup,292224
+icount,catalog,128,helper_lookup_tb_ptr,28123856
+icount,catalog,128,arm_get_tb_cpu_state,20417340
+icount,catalog,128,all,205326241
+icount,catalog,128,lookup entries,338598
+icount,catalog,128,hit profiling block,338430
+icount,catalog,128,miss profiling block,168
+icount,catalog,128,read profiling return PC,338598
+icount,catalog,128,call hit profiler,0
+icount,catalog,128,call miss profiler,0
+icount,catalog,256,arm_get_tb_cpu_state,40798380
+icount,catalog,256,tcg_supercache_needs_exec_hooks,13904
+icount,catalog,256,helper_lookup_tb_ptr,56248028
+icount,catalog,256,tb_htable_lookup,511891
+icount,catalog,256,all,364148595
+icount,catalog,256,lookup entries,677198
+icount,catalog,256,hit profiling block,677030
+icount,catalog,256,miss profiling block,168
+icount,catalog,256,read profiling return PC,677198
+icount,catalog,256,call hit profiler,0
+icount,catalog,256,call miss profiler,0
+icount,both,128,helper_lookup_tb_ptr,28123856
+icount,both,128,tb_htable_lookup,292224
+icount,both,128,tcg_supercache_needs_exec_hooks,7260
+icount,both,128,arm_get_tb_cpu_state,20417340
+icount,both,128,all,205326295
+icount,both,128,lookup entries,338598
+icount,both,128,hit profiling block,338430
+icount,both,128,miss profiling block,168
+icount,both,128,read profiling return PC,338598
+icount,both,128,call hit profiler,0
+icount,both,128,call miss profiler,0
+icount,both,256,helper_lookup_tb_ptr,56248028
+icount,both,256,tb_htable_lookup,511891
+icount,both,256,tcg_supercache_needs_exec_hooks,13904
+icount,both,256,arm_get_tb_cpu_state,40798380
+icount,both,256,all,364145719
+icount,both,256,lookup entries,677198
+icount,both,256,hit profiling block,677030
+icount,both,256,miss profiling block,168
+icount,both,256,read profiling return PC,677198
+icount,both,256,call hit profiler,0
+icount,both,256,call miss profiler,0
+icount,compact,128,helper_lookup_tb_ptr,27108062
+icount,compact,128,tb_htable_lookup,292224
+icount,compact,128,arm_get_tb_cpu_state,20417340
+icount,compact,128,tcg_supercache_needs_exec_hooks,7260
+icount,compact,128,all,204312349
+icount,compact,128,lookup entries,338598
+icount,compact,256,helper_lookup_tb_ptr,54216434
+icount,compact,256,tb_htable_lookup,511891
+icount,compact,256,arm_get_tb_cpu_state,40798380
+icount,compact,256,tcg_supercache_needs_exec_hooks,13904
+icount,compact,256,all,362116398
+icount,compact,256,lookup entries,677198
+icount,clean,128,tcg_lookup_no_file,27103706
+icount,clean,128,tb_htable_lookup,292224
+icount,clean,128,arm_get_tb_cpu_state,20417340
+icount,clean,128,tcg_supercache_needs_exec_hooks,7260
+icount,clean,128,all,204307074
+icount,clean,128,lookup entries,338598
+icount,clean,256,arm_get_tb_cpu_state,40798380
+icount,clean,256,tcg_lookup_no_file,54208054
+icount,clean,256,tb_htable_lookup,511891
+icount,clean,256,tcg_supercache_needs_exec_hooks,13904
+icount,clean,256,all,362106331
+icount,clean,256,lookup entries,677198

@@ -684,3 +684,49 @@ The 28 source TBs accounted for 1,820,801 of 63,415,312 steady-phase lookup-hit 
 On the 25 MHz, 32-IRQ board, 96 paired held-out blocks compared the prior O4 cache against O4 with the 28 new bindings, using the released QEMU at fixed addresses with single-thread TCG and the same 2 GiB arena. The candidate changed process CPU by **−0.91% [−1.98, +0.11]** and guest-window time by **−0.81% [−1.91, +0.23]**. These intervals include zero. A separate four-arm, 24-block run found the candidate used 26.15% less CPU than ordinary uncached QEMU [18.69, 32.54 less]. The extra bindings account for only the incremental comparison against prior O4. The pass remains opt-in.
 
 All 336 launches in the two replay comparisons matched the held-out checksum. All 306 cache replays appended zero TBs. A separate V10 audit passed all three candidate/baseline pairs with zero appends. Native lookup fixtures executed both fixed-key and live-Thumb bindings on M3 and M4, with 56 validated records on each. M3 chain fixtures also exercised BL, unconditional branch and page fallthrough across SysTick deadlines, MPU faults and debugger stepping. [Per-run measurements](2026-12-16-libbench-indirect-lookup.csv)
+
+### Three profiling instructions execute on ordinary Libbench lookup hits
+
+Libbench makes frequent indirect transfers even when QEMU opens no cache file. In the released SC-enabled x86-64 executable (`b949f3df`), `helper_lookup_tb_ptr` reads the caller's return address before it knows whether SC profiling is active. On successful lookup it tests the profiling flag and conditionally branches. With profiling off, the value read from the stack goes unused. This work comes from supporting profile collection. Looking for a file on disk is outside this path.
+
+Callgrind counted instructions on the vCPU with the normal FastDyn plugin. Two lengths, 128 and 256 frames, used the first held-out seed. Each produced the same 16 output words as ordinary native QEMU at that length. Under the normal timer, the additional 128 frames made 338,362 indirect lookups in both builds. The helper accounted for 1,018,994 of the 1,052,231 extra vCPU instructions (96.8%). Interrupt counts can vary with elapsed time in this mode.
+
+A second comparison used instruction counting to hold guest SysTicks fixed at 151 and 302 for the two lengths. The additional work made 338,600 lookups in each build. The released helper executed 28,124,172 instructions over that increment versus 27,104,348 in ordinary QEMU. Each successful lookup loaded the return address, compared the profiling flag and took the profiling-disabled path. Removing them from a local diagnostic copy of that helper reduced its count by exactly 1,015,800, or three instructions per lookup. The hash lookup retained its existing SC behavior. In a separate source build, selecting an ordinary helper once at no-file setup brought the helper count to exactly 27,104,348. These are instructions, not measured cycles. [Instruction and execution counts](2026-12-16-libbench-profiling-instructions.csv)
+
+Native no-file comparisons used randomized addresses, three held-out inputs and paired runs. The compact diagnostic removed five static instructions, including the miss-side test and branch, and relocated the remaining instructions inside the helper. The previous diagnostic replaced the tests with no-ops of equal length and retained the eager return-address load.
+
+| No-file change and comparator | Paired blocks | Process CPU change (95% interval) |
+|---|---:|---:|
+| Libbench, compact diagnostic vs released | 96 | −1.76% [−3.36, −0.30] |
+| Libbench, independent repeat on four other cores | 96 | −0.86% [−1.64, −0.09] |
+| Compute, compact diagnostic vs released on the default board | 36 | +0.25% [−0.33, +0.97] |
+| Libbench, source build with setup-time selection vs released | 96 | −2.79% [−5.75, +0.30] |
+| Libbench, source build vs released on four other cores | 96 | −3.07% [−4.78, −1.70] |
+| Kernbench, source build vs released | 96 | −0.05% [−1.64, +1.57] |
+| Compute, source build vs released on the default board | 36 | −3.17% [−7.46, +0.66] |
+| Libbench, ordinary vs instrumentable helper selected in the same diagnostic build | 96 | −2.82% [−5.86, +0.33] |
+
+The source build changes compiled code placement as well as helper selection. These results attribute real extra work to the profiler and show a repeatable Libbench cost. They do not establish a fixed percentage for every workload.
+
+### Why one fresh O4 cache gave a different answer
+
+Two complete preparations ran on the same source-build executable (`15fbf094`) with the same Libbench firmware, training inputs and board. The first captured 570 TBs and the second captured 558. Eight extra TBs belonged to FreeRTOS `xTaskIncrementTick` and four to `xTaskResumeAll`. All 12 had exactly zero entries across the subsequent three-input profile, including boot. The 558 common raw TBs had the same native sizes. Of those, 280 had different native start offsets. After O4 specialized the same 25 helper sites in each cache, 305 common TBs had different start offsets. The second preparation matched the released O4 offsets and sizes for all 558 TBs. SCOPT retained every captured TB.
+
+In 36 three-arm held-out blocks, the first candidate O4 cache used **2.07% more CPU** than released O4 [+0.53, +4.07]. The second candidate cache changed CPU by **−0.12% [−0.69, +0.39]** against released O4. Comparing the two candidate caches on the **same executable**, the second used **2.14% less CPU [0.67, 4.05 less]**. All cache replays in these blocks appended zero TBs. Both candidates independently passed V10 on all three inputs with their own raw snapshots. Clock-dependent capture contents and the resulting native layout can move held-out timings even though a no-file helper is never selected during cache replay. The two captures also had independently collected profiles, so the timing difference alone does not isolate layout.
+
+The timing CSV labels the compact diagnostic cohorts `look`, `repeat` and `compute`. The source-build no-file comparisons are `source`, `cleanrepeat` and `ccpu`, with `select` denoting the same-binary control. `warm` and `wrepeat` compare the first preparation with released replay. In `capture`, `candidate-o4` and `second-o4` are the 570- and 558-TB preparations on the same executable. A nonpositive block denotes a probe or warm-up. [Run order, timings and restore counts](2026-12-16-libbench-profiling-timing.csv)
+
+### Helper specialization after SCOPT moves a TB
+
+Two offline placement experiments kept the 570-TB capture, training profile and QEMU executable fixed. Both moved the 12 unobserved TBs to the end. The first kept capture order for the remaining TBs. The second assigned all 558 common TBs the start offsets of the independently captured 558-TB O4 cache. Before the fix, SCOPT skipped helper specialization for every relocated TB. The two layouts consequently specialized only 14 and 13 of the 25 eligible calls.
+
+SCOPT now reproduces a whole-TB relocation, checks the final bytes and proves the same helper target from its arguments at both addresses. Both layouts recovered all 25 calls. Comparing each repaired artifact to its own predecessor, all 570 public TB records, their cache headers and their search data matched byte for byte. The only changed words in public TB code were the 11 and 12 additional helper target pointers. Each repaired artifact passed dynamic audit against its raw capture on all three held-out inputs. Neither arm appended a TB.
+
+| Placement | Paired blocks | Process CPU change after specialization repair, same layout (95% interval) |
+|---|---:|---:|
+| Capture order for common TBs | 24 | +1.62% [−0.32, +4.66] |
+| Common TBs at the reference offsets | 48 | +1.31% [−0.39, +4.07] |
+
+Both timing intervals include zero. The fix restores the optimization across relocation. These measurements leave its throughput effect unresolved. The two placement strategies were diagnostic. The shipped change keeps placement policy in SCOPT and introduces no default reordering.
+
+In the timing data, `placement` compares the original two captures with the first experimental layout before repair. `packedbench` and `referencebench` label the before/after experiments. Within each, `reference-o4` is the layout before the repair and `fixed-o4` is the same layout after it. All 360 launches across those two studies matched the expected output and appended zero TBs. `kern` covers the separate no-file Kernbench experiment. [Paired run data](2026-12-16-libbench-profiling-timing.csv)
