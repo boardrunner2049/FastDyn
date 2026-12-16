@@ -61,19 +61,25 @@ def _file_hash(p: Path) -> str:
     return "sha256:" + h.hexdigest()
 
 
-def tree_hashes(paths: Sequence[str | os.PathLike]) -> dict[str, Any]:
+def _fingerprint(path: Path) -> dict[str, Any]:
+    st = path.stat()
+    return {"sha256": _file_hash(path), "size": st.st_size,
+            "ino": st.st_ino, "mtime_ns": st.st_mtime_ns}
+
+
+def tree_hashes(paths: Sequence[str | os.PathLike], *, initial: Mapping[str, Any] | None = None
+                ) -> dict[str, Any]:
     """``{path: {"sha256", "size", "ino", "mtime_ns"}}`` of every regular file under
-    ``paths`` (a ``.sc`` is hashed sparse-aware: data runs plus holes)."""
-    out: dict[str, Any] = {}
+    ``paths`` (a ``.sc`` is hashed sparse-aware: data runs plus holes).
+    Entries already observed during the same check keep their original fingerprints."""
+    out = dict(initial or {})
     for root in paths:
         root = Path(root)
         files = [root] if root.is_file() else sorted(p for p in root.rglob("*") if p.is_file())
         for p in files:
             if str(p) in out:
                 continue
-            st = p.stat()
-            out[str(p)] = {"sha256": _file_hash(p), "size": st.st_size, "ino": st.st_ino,
-                           "mtime_ns": st.st_mtime_ns}
+            out[str(p)] = _fingerprint(p)
     return out
 
 
@@ -223,10 +229,15 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
     if out.exists() and any(out.iterdir()):
         raise ProfileRunError("out_not_fresh", f"{out} exists and is not empty")
     watched = [tgt, *[Path(w).resolve() for w in watch]]
-    before = tree_hashes(watched)
-    cache = tgt / "cache.sc" if tdir else tgt
+    observed = {}
+
+    def observe_cache(path):
+        entry = _fingerprint(path)
+        observed[str(path)] = entry
+        return entry["sha256"]
+
     try:
-        captured = captured_sealed_mode(tgt, before.get(str(cache), {}).get("sha256"))
+        captured = captured_sealed_mode(tgt, read_digest=observe_cache)
     except (OSError, ValueError) as exc:
         raise ProfileRunError("sealed_capture_binding", str(exc)) from exc
     sealed = sealed or captured is not None
@@ -240,6 +251,7 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
     if captured is not None and mode != captured:
         raise ProfileRunError("sealed_mode_mismatch", "capture manifest disagrees with cache records")
     replay_env = _replay_env(sealed, trusted, mode == "icount")
+    before = tree_hashes(watched, initial=observed)
     out.mkdir(parents=True, exist_ok=True)
     phase_spec = ",".join(phases)
 

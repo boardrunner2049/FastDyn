@@ -79,7 +79,11 @@ def sealed_preparation_binding(prep, sc):
     return {"sc_sha256": digest, "sealed_mode": "icount" if mode == "icount" else "1"}
 
 
-def published_sealed_binding(snapshot, digest=None, *, deployed_cache=None):
+def _cache_digest(path):
+    return "sha256:" + sha256_sparse(path)
+
+
+def published_sealed_binding(snapshot, digest=None, *, deployed_cache=None, read_digest=_cache_digest):
     """Check the portable mode declaration against the bytes used by this consumer."""
     snapshot = Path(snapshot)
     sidecar = snapshot / SIDECAR
@@ -95,14 +99,14 @@ def published_sealed_binding(snapshot, digest=None, *, deployed_cache=None):
     if mode not in ("icount", "1"):
         raise ValueError(f"unknown published sealed mode: {sidecar}")
     if digest is None:
-        digest = "sha256:" + sha256_sparse(deployed_cache or snapshot / "cache.sc")
+        digest = read_digest(deployed_cache or snapshot / "cache.sc")
     known = {"cache.sc": _hex(digest), SIDECAR: hashlib.sha256(metadata).hexdigest()}
     if verify_manifest(snapshot, known=known):
         raise ValueError(f"sealed mode does not bind the published cache: {sidecar}")
     return {"sc_sha256": digest, "sealed_mode": mode}
 
 
-def captured_sealed_mode(snapshot, digest=None, *, deployed_cache=None):
+def captured_sealed_mode(snapshot, digest=None, *, deployed_cache=None, read_digest=_cache_digest):
     """Return the verified replay mode of an imported snapshot or published cache."""
     snapshot = Path(snapshot).resolve()
     if snapshot.name == "cache.sc" and snapshot.is_file():
@@ -112,11 +116,12 @@ def captured_sealed_mode(snapshot, digest=None, *, deployed_cache=None):
         sid = "sha256:" + snapshot.name
         path = _origin_dir(snapshot.parent.parent, sid) / "sealed" / "capture.json"
     if path is None or not path.is_file():
-        binding = published_sealed_binding(snapshot, digest, deployed_cache=deployed_cache)
+        binding = published_sealed_binding(snapshot, digest, deployed_cache=deployed_cache,
+                                           read_digest=read_digest)
         return binding["sealed_mode"] if binding is not None else None
     doc = _read(path)
     if digest is None:
-        digest = "sha256:" + sha256_sparse(deployed_cache or snapshot / "cache.sc")
+        digest = read_digest(deployed_cache or snapshot / "cache.sc")
     if (not isinstance(doc, dict) or doc.get("snapshot_id") != sid or doc.get("sc_sha256") != digest
             or doc.get("sealed_mode") not in ("1", "icount")):
         raise ValueError(f"sealed capture binding changed: {path}")

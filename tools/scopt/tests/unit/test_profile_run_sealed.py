@@ -92,9 +92,10 @@ def test_sealed_audit_requires_matching_replay_modes(tmp_path, icount, mode):
     (False, True, "sealed_needs_exact_pc"),
     (True, False, "exact_pc_needs_sealed"),
 ])
-def test_key_mode_refusals_before_any_run(tmp_path, exact_pc, sealed, code):
+def test_key_mode_refusals_before_any_run(tmp_path, monkeypatch, exact_pc, sealed, code):
     base, b, r = _docs(tmp_path)
     sc = _sc(tmp_path / "x.sc", exact_pc=exact_pc)
+    monkeypatch.setattr(PR, "tree_hashes", lambda *a, **kw: pytest.fail("hashed rejected input"))
     with pytest.raises(ProfileRunError) as e:
         profile_run(base, sc, tmp_path / "o", bundle=b, runtime_identity=r, sealed=sealed)
     assert e.value.code == code
@@ -202,6 +203,9 @@ def test_profile_hashes_sealed_cache_once_per_isolation_check(tmp_path, monkeypa
     assert reads == [cache, cache]
     assert doc["isolation"]["changed"] == [f"changed {cache}"]
     assert doc["isolation"]["before"][str(cache)]["sha256"] == digest
+    cache.unlink()
+    with pytest.raises(ProfileRunError, match="sealed_capture_binding"):
+        profile_run(base, snapshot, tmp_path / "missing", bundle=bundle, runtime_identity=runtime)
 
 
 def test_cli_passes_sealed_and_trusted(tmp_path, monkeypatch):
