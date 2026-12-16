@@ -467,9 +467,14 @@ PYTHONPATH=tools/scopt scopt-env/bin/scopt audit "$ARTIFACT" \
   --snapshot "$SNAP" --json
 ```
 
-For held-out behavior evidence, use `scopt audit "$ARTIFACT" --dynamic` with the
-matching configuration, inputs, baseline, and output directory. Do not interpret a
-successful `load` as a successful static or dynamic audit.
+For held-out execution, audit both exact-PC images in sealed mode. SCOPT reads the
+instruction-count flag from both caches and uses the matching QEMU mode for each
+launch, including interrupt-trace diagnostics.
+
+```sh
+scopt audit "$ARTIFACT" --dynamic --sealed --baseline "$SNAP" \
+  -c "$SEALED_PREP/run.toml" --inputs "$HELDOUT" --out "$AUDIT"
+```
 
 Deploy and compile the launcher before timing:
 

@@ -74,6 +74,20 @@ def test_target_key_mode(tmp_path):
     assert target_key_mode(tmp_path / "missing-dir") is None
 
 
+@pytest.mark.parametrize("icount,mode", [(False, "1"), (True, "icount")])
+def test_sealed_audit_requires_matching_replay_modes(tmp_path, icount, mode):
+    artifact = _sc(tmp_path / "o4.sc", exact_pc=True, icount=icount)
+    raw = _sc(tmp_path / "raw.sc", exact_pc=True, icount=icount)
+    assert PR.sealed_audit_env(artifact, raw) == {"QEMU_SC_SEALED": mode}
+
+    _sc(raw, exact_pc=True, icount=not icount)
+    with pytest.raises(ProfileRunError, match="sealed_mode_mismatch"):
+        PR.sealed_audit_env(artifact, raw)
+    _sc(raw, exact_pc=True, mixed=True)
+    with pytest.raises(ProfileRunError, match="sealed_needs_exact_pc"):
+        PR.sealed_audit_env(artifact, raw)
+
+
 @pytest.mark.parametrize("exact_pc, sealed, code", [
     (False, True, "sealed_needs_exact_pc"),
     (True, False, "exact_pc_needs_sealed"),

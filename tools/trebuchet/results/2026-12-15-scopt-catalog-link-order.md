@@ -4,6 +4,8 @@ On this x86-64 host, adding SCOPT's passive helper objects at the front of the e
 
 The December 16 Compute measurements cover the remaining no-file cost and the eight translations missing from the raw capture. [No-file profiling](#where-the-remaining-no-file-compute-cost-occurs) · [Raw and O4 replay](#why-a-freshly-recorded-raw-compute-cache-can-lose-throughput) · [Coverage fix and verification](#covering-the-missing-compute-paths-during-capture) · [Release plugin and offline specialization](#the-release-plugin-raw-capture-and-offline-helper-specialization)
 
+The counted sealed follow-up compares ordinary execution, no-file SC, raw and O4 on the 25 MHz fixture. [Sealed replay, audit failure and hash-lookup diagnostics](2026-12-16-sealed-compute-audit.md)
+
 ## What executed
 
 Each of four million guest loop iterations jumped to two targets and checked the result of adding one and three. Two register-indirect jumps to guest addresses `0x08004180` and `0x080041c4` evicted each other from QEMU's per-CPU jump cache. Moving the second target to `0x08004240` allowed both entries to remain resident. In a Callgrind comparison of 2,048 and 1,024 iterations, the additional iterations made exactly 2,048 indirect lookups in each build. Every lookup reached the TB hash table in the collision case, and zero reached it in the distinct-slot case. Direct branches with the same targets and arithmetic made zero indirect lookups. The real Compute input-1 trace had 620,284 hash lookups from 18,394,748 indirect lookups in plain QEMU, about 3.4%. The all-collision timing therefore cannot be applied to the whole guest.

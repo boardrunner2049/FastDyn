@@ -201,9 +201,10 @@ def prepare_diag(run_dir: str | os.PathLike, out: str | os.PathLike, *, d_items:
     if sc is None:
         dep = src.root / "deploy.json"
         sc = json.loads(dep.read_text())["artifact"]["sc"] if dep.is_file() else src.cache
+    rj = src.root / "run.json"
+    run = json.loads(rj.read_text()) if rj.is_file() else {}
     if inputs is None:
-        rj = src.root / "run.json"
-        rec_inputs = json.loads(rj.read_text()).get("inputs") if rj.is_file() else None
+        rec_inputs = run.get("inputs")
         inputs = {k: v["path"] for k, v in (rec_inputs or {}).items()}
     # check every input against its bank before anything is written: an input
     # larger than the bank would spill past the guest RAM region
@@ -262,9 +263,13 @@ def prepare_diag(run_dir: str | os.PathLike, out: str | os.PathLike, *, d_items:
     if leaks:
         raise DiagError("argv_rewrite", f"source run-dir paths left in argv: {leaks}")
 
-    env, env_diff = scrub_env(qemu=None)
+    replay_env = {}
+    if run.get("sealed_mode") in ("1", "icount"):
+        replay_env["QEMU_SC_SEALED"] = run["sealed_mode"]
+    env, env_diff = scrub_env(qemu=None, extra=replay_env)
     for k in orec.get("env_unset", []):
-        env.pop(k, None)
+        if k not in replay_env:
+            env.pop(k, None)
     for k, v in (orec.get("env_set") or {}).items():
         if not k.startswith("QEMU_SC_"):
             env[k] = v.replace(src_prefix, str(out) + os.sep) if isinstance(v, str) else v

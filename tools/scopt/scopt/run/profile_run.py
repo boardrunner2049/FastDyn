@@ -118,6 +118,28 @@ def target_key_mode(target: str | os.PathLike) -> str | None:
     return _key_mode(_target_cflags(target))
 
 
+def _sealed_mode(target: Path, flags: set[int]) -> str:
+    from ..formats.sealed_firmware import CF_USE_ICOUNT
+
+    if _key_mode(flags) != "exact_pc":
+        raise ProfileRunError("sealed_needs_exact_pc",
+                              f"{target} needs a readable cache with only exact-PC records")
+    counted = {bool(value & CF_USE_ICOUNT) for value in flags}
+    if len(counted) != 1:
+        raise ProfileRunError("mixed_sealed_icount",
+                              f"{target} contains both counted and uncounted TBs")
+    return "icount" if counted == {True} else "1"
+
+
+def sealed_audit_env(artifact: Path, baseline: Path) -> dict[str, str]:
+    """Select one sealed execution mode compatible with both sides of an audit."""
+    mode = _sealed_mode(artifact, _target_cflags(artifact))
+    if _sealed_mode(baseline, _target_cflags(baseline)) != mode:
+        raise ProfileRunError("sealed_mode_mismatch",
+                              "artifact and baseline use different instruction counting modes")
+    return {"QEMU_SC_SEALED": mode}
+
+
 def _replay_env(sealed: bool, trusted: bool, icount: bool) -> dict[str, str]:
     env = {}
     if sealed:
@@ -153,7 +175,6 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
     from ..formats.profile_v1 import (ProfileError, check_flow, ingest, merge,
                                       publish_profile, write_profile)
     from ..formats.qprof_v1 import QprofFormatError
-    from ..formats.sealed_firmware import CF_USE_ICOUNT
     from .deploy import DeployError, deploy_new
     from .launcher import launch
 
@@ -179,19 +200,12 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
         raise ProfileRunError("out_not_fresh", f"{out} exists and is not empty")
     flags = _target_cflags(tgt)
     key_mode = _key_mode(flags)
-    if sealed and key_mode in ("pcrel", "mixed"):
-        raise ProfileRunError("sealed_needs_exact_pc",
-                              f"{tgt} has CF_PCREL records; a sealed replay misses them "
-                              "fatally (profile it without --sealed)")
     if not sealed and key_mode == "exact_pc":
         raise ProfileRunError("exact_pc_needs_sealed",
                               f"{tgt} is an exact-PC (sealed) capture; an ordinary replay "
                               "matches none of its records (use --sealed)")
-    counted = {bool(value & CF_USE_ICOUNT) for value in flags} if sealed else set()
-    if len(counted) > 1:
-        raise ProfileRunError("mixed_sealed_icount",
-                              f"{tgt} contains both counted and uncounted TBs")
-    replay_env = _replay_env(sealed, trusted, counted == {True})
+    mode = _sealed_mode(tgt, flags) if sealed else None
+    replay_env = _replay_env(sealed, trusted, mode == "icount")
     out.mkdir(parents=True, exist_ok=True)
     phase_spec = ",".join(phases)
     watched = [tgt, *[Path(w).resolve() for w in watch]]

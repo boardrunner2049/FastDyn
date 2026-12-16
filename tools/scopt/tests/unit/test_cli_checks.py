@@ -99,7 +99,8 @@ def test_static_validate_refuses_b3_b4_artifacts(tmp_path):
 
 @pytest.mark.parametrize("oracles", [False, True])
 @pytest.mark.parametrize("explicit_baseline", [False, True])
-def test_dynamic_audit_baseline_in_separate_store(tmp_path, monkeypatch, oracles, explicit_baseline):
+@pytest.mark.parametrize("sealed", [False, True])
+def test_dynamic_audit_baseline_in_separate_store(tmp_path, monkeypatch, oracles, explicit_baseline, sealed):
     snap = make_snapshot(tmp_path, RT.rich_units(2))
     result = optimize(snap, "identity", tmp_path / "other-store")
     baseline = tmp_path / "comparison"
@@ -109,13 +110,15 @@ def test_dynamic_audit_baseline_in_separate_store(tmp_path, monkeypatch, oracles
     seen = []
 
     def record_baseline(*args, **kwargs):
-        seen.append(kwargs["baseline"])
+        seen.append((kwargs["baseline"], kwargs["sealed"]))
         return {"verdict": "pass"}
 
     monkeypatch.setattr("scopt.validate.validate_dynamic", record_baseline)
     monkeypatch.setattr("scopt.run.oracles.dynamic_oracles", record_baseline)
     args = ["audit", result.artifact_dir, "--dynamic", "--snapshot", snap.path,
             "-c", str(cfg), "--out", str(tmp_path / "audit"), "--json"]
+    if sealed:
+        args.append("--sealed")
     if explicit_baseline:
         args.extend(["--baseline", str(baseline)])
     if oracles:
@@ -123,7 +126,7 @@ def test_dynamic_audit_baseline_in_separate_store(tmp_path, monkeypatch, oracles
     load_commands()
     r = CliRunner().invoke(cli, args)
     assert r.exit_code == 0, r.output
-    assert seen == [str(baseline) if explicit_baseline else snap.path]
+    assert seen == [(str(baseline) if explicit_baseline else snap.path, sealed)]
 
 
 def test_dynamic_audit_refuses_a_different_input_snapshot(tmp_path):

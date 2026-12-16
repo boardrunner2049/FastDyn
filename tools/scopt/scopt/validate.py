@@ -1626,7 +1626,8 @@ def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.Path
                      out_dir: str | os.PathLike, *, baseline: str | os.PathLike | None = None,
                      reps: int = 1, qemu: str | os.PathLike | None = None,
                      timeout_s: float = 300.0, quiet: bool = False, clock=utc_now,
-                     inputs: Sequence[str | os.PathLike] = (), input_bank: str = "input"
+                     inputs: Sequence[str | os.PathLike] = (), input_bank: str = "input",
+                     sealed: bool = False
                      ) -> dict[str, Any]:
     """V10 (§5.8): for each config (held-out input) and repetition, deploy the
     artifact and the baseline (default: the input snapshot's store directory)
@@ -1641,12 +1642,14 @@ def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.Path
     ``validated_dynamic`` row)."""
     from .run.deploy import DeployError, deploy_new
     from .run.launcher import launch
+    from .run.profile_run import sealed_audit_env
 
     art = Path(art_dir).resolve()
     info = A.read_artifact(art)
     if baseline is None:
         baseline = art.parent.parent / "snapshots" / A.id_hex(info.input_snapshot_id)
     baseline = Path(baseline).resolve()
+    replay_env = sealed_audit_env(art, baseline) if sealed else {}
     if qemu is None and info.runtime_identity:
         qemu = (info.runtime_identity.get("qemu_exe_stat") or {}).get("path")
     out = Path(out_dir)
@@ -1669,7 +1672,7 @@ def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.Path
                                  "detail": e.detail}
                     fails.append(f"{tag} r{rep} {arm}: deploy refused {e.code}")
                     continue
-                doc = launch(rd, timeout_s=timeout_s,
+                doc = launch(rd, timeout_s=timeout_s, extra_env=replay_env,
                              inputs={input_bank: inp} if inp else None)
                 pair[arm] = {"run_dir": str(rd_path), "verdict": doc["verdict"],
                              "exit_code": doc["exit_code"], "appended": doc["appended"],
@@ -1697,6 +1700,8 @@ def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.Path
            "verdict": verdict, "failures": fails, "runs": runs,
            "appended": {"artifact": [r.get("artifact", {}).get("appended") for r in runs],
                         "baseline": [r.get("baseline", {}).get("appended") for r in runs]}}
+    if sealed:
+        doc["sealed_mode"] = replay_env["QEMU_SC_SEALED"]
     data = A.write_json_file(out / "dynamic.json", doc)
     led = Ledger(clock=clock)
     led.emit("artifact", info.artifact_id or str(art), "validated_dynamic", verdict,

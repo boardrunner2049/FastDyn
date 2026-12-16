@@ -801,6 +801,8 @@ def _launch(rd: RunDir, *, timeout_s: float = DEFAULT_TIMEOUT_S,
         "stray_capture_files": stray,
         "cache_invalidated_by_frontend": "Invalidated stale QEMU supercache" in text,
     }
+    if env.get("QEMU_SC_SEALED") in ("1", "icount"):
+        doc["sealed_mode"] = env["QEMU_SC_SEALED"]
     if (rd.root / "deploy.json").is_file():
         checks = json.loads((rd.root / "deploy.json").read_text()).get("artifact_checks", {})
         if "ordinary_replay" in checks:

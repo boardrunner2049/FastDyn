@@ -89,3 +89,24 @@ def test_prepare_direct_diag_rewrites_the_cache_path(tmp_path):
     with pytest.raises(DiagError) as e:
         prepare_direct_diag(src, tmp_path / "d2")
     assert e.value.code == "argv_rewrite"
+
+
+def test_diag_uses_source_runs_sealed_mode(tmp_path, monkeypatch):
+    import json
+
+    from scopt.run.diag import prepare_diag
+
+    src = RunDir(tmp_path / "source")
+    src.work.mkdir(parents=True)
+    src.meta_path.write_text("{}")
+    src.toml.write_text("[Machine]\n")
+    (src.root / "oracle.json").write_text(json.dumps({
+        "argv": ["/q/qemu"], "env_unset": ["QEMU_SC_SEALED"],
+    }))
+    monkeypatch.setenv("QEMU_SC_SEALED", "1")
+    ordinary = prepare_diag(src.root, tmp_path / "ordinary", sc=tmp_path / "cache.sc")
+    assert "QEMU_SC_SEALED" not in ordinary["env"]
+
+    (src.root / "run.json").write_text(json.dumps({"sealed_mode": "icount"}))
+    sealed = prepare_diag(src.root, tmp_path / "sealed", sc=tmp_path / "cache.sc")
+    assert sealed["env"]["QEMU_SC_SEALED"] == "icount"

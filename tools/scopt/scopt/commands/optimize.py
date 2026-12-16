@@ -1029,6 +1029,8 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
               help="Input snapshot directory (default: <store>/snapshots/<input id> next to "
                    "the artifact's store).")
 @click.option("--dynamic", is_flag=True, help="V10: deploy and run (WP8 harness).")
+@click.option("--sealed", is_flag=True,
+              help="--dynamic: replay both exact-PC caches in their captured instruction counting mode.")
 @click.option("-c", "--config", "configs", multiple=True,
               type=click.Path(exists=True, dir_okay=False),
               help="--dynamic: base FastDyn TOML; repeat for several held-out inputs.")
@@ -1063,7 +1065,7 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
 @click.option("--test-policy", "test_policies", multiple=True,
               help="--oracles: admit an artifact built under this test policy.")
 @click.option("--json", "as_json", is_flag=True)
-def validate_cmd(artifact, snapshot, dynamic, configs, out_dir, reps, qemu, baseline,
+def validate_cmd(artifact, snapshot, dynamic, sealed, configs, out_dir, reps, qemu, baseline,
                  inputs, input_bank, timeout_s, oracles, mode, fixture_expected,
                  fixture_inputs, o3_json, hit_targets, negative_control, test_policies,
                  as_json):
@@ -1079,8 +1081,11 @@ def validate_cmd(artifact, snapshot, dynamic, configs, out_dir, reps, qemu, base
     and icount-entry artifacts, whose specialized audit inputs are separate).
     """
     from ..formats.artifact import id_hex, read_artifact
+    from ..run.profile_run import ProfileRunError
     from ..validate import validate_artifact, validate_dynamic
 
+    if sealed and not dynamic:
+        raise click.UsageError("--sealed requires --dynamic")
     if dynamic and baseline is None and snapshot is not None:
         from ..importer.join import ImportRejected
 
@@ -1108,8 +1113,8 @@ def validate_cmd(artifact, snapshot, dynamic, configs, out_dir, reps, qemu, base
                                   o3_requirements=json.loads(o3_json) if o3_json else None,
                                   hit_targets=list(hit_targets) or None,
                                   allow_negative_control=negative_control,
-                                  test_policies=test_policies)
-        except OracleRefused as e:
+                                  test_policies=test_policies, sealed=sealed)
+        except (ProfileRunError, OracleRefused) as e:
             click.echo(f"REFUSED: {e.code}: {e.detail}", err=True)
             sys.exit(2)
         if as_json:
@@ -1131,9 +1136,12 @@ def validate_cmd(artifact, snapshot, dynamic, configs, out_dir, reps, qemu, base
     if dynamic:
         if not configs or not out_dir:
             raise click.UsageError("--dynamic needs -c BASE.toml and --out DIR")
-        doc = validate_dynamic(artifact, configs, out_dir, baseline=baseline, reps=reps,
-                               qemu=qemu, timeout_s=timeout_s, inputs=inputs,
-                               input_bank=input_bank)
+        try:
+            doc = validate_dynamic(artifact, configs, out_dir, baseline=baseline, reps=reps,
+                                   qemu=qemu, timeout_s=timeout_s, inputs=inputs,
+                                   input_bank=input_bank, sealed=sealed)
+        except ProfileRunError as e:
+            raise click.BadParameter(e.detail, param_hint="--sealed") from e
         if as_json:
             click.echo(json.dumps(doc, indent=2, sort_keys=True))
         else:

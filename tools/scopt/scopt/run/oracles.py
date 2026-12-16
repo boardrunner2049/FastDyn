@@ -705,7 +705,7 @@ def dynamic_oracles(art_dir: str | os.PathLike, configs: Sequence[str | os.PathL
                     o3_requirements: Mapping[str, Any] | None = None,
                     hit_targets: Sequence[str] | None = None, v6_stats: bool = True,
                     allow_negative_control: bool = False, test_policies: Iterable[str] = (),
-                    quiet: bool = False) -> dict[str, Any]:
+                    quiet: bool = False, sealed: bool = False) -> dict[str, Any]:
     """Run the artifact and the reference (``baseline``: default the input
     snapshot's store directory, i.e. ``warm``) once per config x input x rep in
     fresh run directories and evaluate ``oracles`` (see the module docstring).
@@ -745,6 +745,7 @@ def dynamic_oracles(art_dir: str | os.PathLike, configs: Sequence[str | os.PathL
     from .diag import (DiagError, artifact_probe_addrs, diag_exec, diag_twin, gdb_hits,
                        read_v6_stats, stats_env)
     from .launcher import launch
+    from .profile_run import sealed_audit_env
 
     want = [o.strip() for o in oracles if o.strip()]
     negative = bool(allow_negative_control)
@@ -764,6 +765,7 @@ def dynamic_oracles(art_dir: str | os.PathLike, configs: Sequence[str | os.PathL
             raise ValueError("no baseline given and the artifact has no sidecar")
         baseline = art.parent.parent / "snapshots" / A.id_hex(info.input_snapshot_id)
     baseline = Path(baseline).resolve()
+    replay_env = sealed_audit_env(art, baseline) if sealed else {}
     if qemu is None and info is not None and info.runtime_identity:
         qemu = (info.runtime_identity.get("qemu_exe_stat") or {}).get("path")
     why = _semantic_runtime_refusal(art, qemu)
@@ -818,7 +820,7 @@ def dynamic_oracles(art_dir: str | os.PathLike, configs: Sequence[str | os.PathL
                     sp = rd.root / "v6-stats.json"
                     doc = launch(rd, timeout_s=timeout_s,
                                  inputs={input_bank: inp} if inp else None,
-                                 extra_env=stats_env(sp) if v6_stats else None)
+                                 extra_env=replay_env | (stats_env(sp) if v6_stats else {}))
                     doc["v6_stats"] = read_v6_stats(sp) if v6_stats else None
                     runs[arm] = doc
                 case["runs"] = {k: {x: v.get(x) for x in ("run_dir", "verdict", "exit_code",
@@ -927,6 +929,8 @@ def dynamic_oracles(art_dir: str | os.PathLike, configs: Sequence[str | os.PathL
            "input_bank": input_bank, "reps": reps, "verdict": verdict, "failures": fails,
            "incomplete": incomplete,
            "probes": [{**p, "addr": f"0x{p['addr']:x}"} for p in probes], "cases": cases}
+    if sealed:
+        doc["sealed_mode"] = replay_env["QEMU_SC_SEALED"]
     data = A.write_json_file(out / "dynamic_oracles.json", doc)
     led = Ledger()
     led.emit("artifact", (info.artifact_id if info is not None and info.artifact_id else str(art)),
