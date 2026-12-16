@@ -284,6 +284,23 @@ def relocate_unit(u: TBUnit, new_tb: int) -> UnitLink:
                     inline_start=u.inline_start)
 
 
+def verified_whole_tb_move(unit: TBUnit, linked: UnitLink) -> TBUnit | None:
+    """Recover the placed unit only when the linked record and body reproduce the move."""
+    if (not linked.moved or unit.native_fragments or not unit.reloc.relocatable
+            or linked.old_tb_offset != unit.tb_offset or linked.rebound_helper_slots):
+        return None
+    try:
+        placed = relocate_unit(unit, linked.new_tb_offset)
+    except LinkError:
+        return None
+    if linked.record != placed.record or linked.body != placed.body:
+        return None
+    delta = linked.delta
+    return replace(unit, tb_offset=linked.new_tb_offset, tc_offset=unit.tc_offset + delta,
+                   end_offset=unit.end_offset + delta, record=placed.record,
+                   code=placed.body[:len(unit.code)])
+
+
 def _branch_disp(start: int, end: int, uid: str) -> bytes:
     value = end - start
     if not int32_ok(value):

@@ -14,7 +14,7 @@ from .canon import canonical_json, sha256_id
 from .decode.x86 import sweep
 from .helper_spec.collect import mapped_vaddr, signatures, symbols
 from .formats.envlayout_v1 import EnvLayout
-from .link import _artifact_id8, lookup_tails
+from .link import _artifact_id8, lookup_tails, verified_whole_tb_move
 from .model.cache_snapshot import CacheSnapshot
 
 _WRAPPER = re.compile(r"scopt_lookup_tb_ptr_arm(_live_thumb)?_f([0-9a-f]{8})_b([0-9a-f]{16})")
@@ -178,31 +178,61 @@ def _external_arena_targets(snapshot, *, link=None):
     return sorted(targets)
 
 
+def _with_native_targets(targets, src, link):
+    # Native graphs can introduce absolute relocations without a captured site.
+    base = src.header.code_address
+    end = base + src.header.code_size
+    return sorted(set(targets).union(
+        f.target_abs for other in link.effective.values() for f in other.reloc.fixups
+        if f.target_abs is not None and base <= f.target_abs < end))
+
+
+def _interior_reference(targets, address, size):
+    i = bisect_right(targets, address)
+    return i < len(targets) and targets[i] < address + size
+
+
 def rebind_public(link, bindings):
     """Rewrite only the callee address in an exclusively owned lookup pool slot."""
     src = bindings.source
     private = _private_sources(link)
     external_targets = _external_arena_targets(src, link=link)
+    native_targets = None
     reasons = Counter()
     symbols_used = Counter()
     rows = []
     outputs = []
     for linked in link.units:
         unit = src.unit(linked.uid)
-        if (unit.uid in private or linked.moved or linked.body != unit.code + unit.search
-                or linked.record != unit.record):
+        if (unit.uid in private
+                or (linked.moved and (unit.uid in link.grown or unit.uid in link.rewritten))
+                or (not linked.moved and (linked.record != unit.record
+                                          or linked.body != unit.code + unit.search))):
             reasons["changed_or_private_units"] += 1
             outputs.append(linked)
             continue
+
         edits = _unit_edits(unit, bindings, reasons)
+        placed = unit
+        refs = external_targets
+        if edits and linked.moved:
+            placed = verified_whole_tb_move(unit, linked)
+            if placed is None:
+                reasons["changed_or_private_units"] += 1
+                outputs.append(linked)
+                continue
+            original = set(edits)
+            edits = [e for e in _unit_edits(placed, bindings, reasons) if e in original]
+            if native_targets is None:
+                native_targets = _with_native_targets(external_targets, src, link)
+            refs = native_targets
         if not edits:
             outputs.append(linked)
             continue
-        # A foreign entry in the middle of the body could bypass its entry
-        # contract. A foreign pointer into the pool could alias the rebound slot.
-        entry = src.header.code_address + unit.tc_offset
-        idx = bisect_right(external_targets, entry)
-        if idx < len(external_targets) and external_targets[idx] < entry + len(linked.body):
+        # A foreign entry can bypass the entry proof or alias the target word.
+        offsets = (unit.tc_offset, placed.tc_offset) if linked.moved else (unit.tc_offset,)
+        if any(_interior_reference(refs, src.header.code_address + off, len(linked.body))
+               for off in offsets):
             reasons["external_interior_reference"] += len(edits)
             outputs.append(linked)
             continue

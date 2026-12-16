@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import io
 import json
-from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -13,8 +12,10 @@ from .decode.symbols import read_elf
 from .decode.x86 import sweep
 from .formats.enums import Encoding, SiteKind
 from .helper_spec.collect import check_host_abi, mapped_vaddr, signatures
-from .link import LinkError, _artifact_id8, relocate_unit
-from .lookup_state_reuse import _external_arena_targets, _private_sources
+from .link import LinkError, _artifact_id8, relocate_unit, verified_whole_tb_move
+from .lookup_state_reuse import (
+    _external_arena_targets, _interior_reference, _private_sources, _with_native_targets,
+)
 from .model.cache_snapshot import CacheSnapshot
 
 
@@ -209,22 +210,12 @@ def _residual_specializations(source, linked, effective, bindings, choose_sites)
 
 def _placed_specializations(unit, linked, choose_sites):
     """Re-prove surviving calls on the linked bytes of an ordinary whole-TB move."""
-    if (unit.native_fragments or not unit.reloc.relocatable
-            or linked.old_tb_offset != unit.tb_offset or linked.rebound_helper_slots):
-        return unit, {}
     original = choose_sites(unit)
     if not original:
         return unit, {}
-    try:
-        placed = relocate_unit(unit, linked.new_tb_offset)
-    except LinkError:
+    moved = verified_whole_tb_move(unit, linked)
+    if moved is None:
         return unit, {}
-    if linked.record != placed.record or linked.body != placed.body:
-        return unit, {}
-    delta = linked.delta
-    moved = replace(unit, tb_offset=unit.tb_offset + delta, tc_offset=unit.tc_offset + delta,
-                    end_offset=unit.end_offset + delta, record=placed.record,
-                    code=placed.body[:len(unit.code)])
     return moved, {off: target for off, target in choose_sites(moved).items()
                    if original.get(off) == target}
 
@@ -272,20 +263,14 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
             refs = foreign
             if verified_splice or linked.moved:
                 if native_foreign is None:
-                    # Native graph calls can introduce relocations without a captured site.
-                    base = src.header.code_address
-                    end = base + src.header.code_size
-                    native_foreign = sorted(set(foreign).union(
-                        f.target_abs for other in link.effective.values() for f in other.reloc.fixups
-                        if f.target_abs is not None and base <= f.target_abs < end))
+                    native_foreign = _with_native_targets(foreign, src, link)
                 refs = native_foreign
             # At final placement an absolute reference can enter this block even
             # if its target was outside the original block's address range.
             offsets = (source_tc, unit.tc_offset) if linked.moved else (unit.tc_offset,)
             for tc_offset in offsets:
                 low = src.header.code_address + tc_offset
-                i = bisect_right(refs, low)
-                if i < len(refs) and refs[i] < low + len(linked.body):
+                if _interior_reference(refs, low, len(linked.body)):
                     refusals["external_interior_reference"] += len(edits)
                     edits = []
                     break

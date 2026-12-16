@@ -2,6 +2,8 @@ from collections import Counter
 from dataclasses import replace
 from types import SimpleNamespace
 
+import pytest
+
 from scopt.analysis.return_edges import THUMB_BIT
 from scopt.formats.enums import Encoding, SiteKind
 from scopt.formats.envlayout_v1 import EnvField, EnvLayout
@@ -47,6 +49,19 @@ def candidate(prefix):
     wrappers = {(0x10, THUMB_BIT | 0x400, False): (SPECIALIZED, "exact"),
                 (0x10, 0x400, True): (SPECIALIZED + 16, "live_thumb")}
     return unit, LookupStateBindings(src, layout, "cortex-m4", "qemu", HELPER, wrappers)
+
+
+def snapshot_unit(source):
+    from tests.synth.builders import SynthUnit
+    from tests.synth.fake_snapshot import fake_snapshot
+
+    encoded = SynthUnit(key=source.key, tb_offset=256, code=source.code,
+                        guest_bytes=b"\x70\x47", search=b"", meta={
+                            "sites": source.sites, "pool": source.pool,
+                            "body_end": source.body_end, "ldst_end": source.ldst_end,
+                            "pool_start": source.pool_start})
+    fake = fake_snapshot([encoded])
+    return fake, replace(fake.units()[0], bindings=source.bindings)
 
 
 def test_binds_public_pool_only_and_preserves_dynamic_return():
@@ -123,18 +138,10 @@ def test_published_cache_rebinds_only_proven_site_and_records_no_change(tmp_path
     from scopt.link import B3Plan, _artifact_id8
     from scopt.model.cache_snapshot import CacheSnapshot
     from scopt.validate import package_b3
-    from tests.synth.builders import SynthUnit
-    from tests.synth.fake_snapshot import fake_snapshot
 
     # Rebinding here requires the SMT proof of the restored condexec bytes.
     source, bindings = candidate(bytes.fromhex("83 45 44 01 83 6d 44 01"))
-    encoded = SynthUnit(key=source.key, tb_offset=256, code=source.code,
-                        guest_bytes=b"\x70\x47", search=b"", meta={
-                            "sites": source.sites, "pool": source.pool,
-                            "body_end": source.body_end, "ldst_end": source.ldst_end,
-                            "pool_start": source.pool_start})
-    fake = fake_snapshot([encoded])
-    unit = replace(fake.units()[0], bindings=source.bindings)
+    fake, unit = snapshot_unit(source)
     snap = CacheSnapshot(fake.snapshot_id, fake.header, fake.header.to_bytes(), (unit,))
     bindings.source = snap
     for count in (1, 0):
@@ -156,6 +163,53 @@ def test_published_cache_rebinds_only_proven_site_and_records_no_change(tmp_path
         assert ext.artifact_id8.hex() == sidecar["x_ext_artifact_id8"]
         expected = SPECIALIZED if count else HELPER
         assert cache.bodies[0] == unit.code[:source.pool_start] + expected.to_bytes(8, "little") + unit.search
+
+
+@pytest.mark.parametrize("case", ["move", "relocated_exit", "final_state_changed", "modified_body", "modified_record",
+                                  "foreign_original", "foreign_destination", "grown", "rewritten"])
+def test_lookup_binding_after_relocation(case):
+    from scopt.link import LinkResultV2, relocate_unit
+    from scopt.model.unit import Fixup
+
+    # The captured write clears condexec_bits. A relocation of its immediate
+    # changes the final state even though the record and body reproduce the move.
+    if case == "relocated_exit":
+        source, bindings = candidate(bytes.fromhex("74 05 e9 00 40 00 00"))
+    else:
+        source, bindings = candidate(bytes.fromhex("c7 45 44 00 00 00 00"))
+    fake, unit = snapshot_unit(source)
+    if case == "relocated_exit":
+        address = fake.header.code_address + unit.tc_offset + 7 + 0x4000
+        site = Site(3, 2, 4, Encoding.REL32, SiteKind.EXIT_TB_EPI_JMP, 0, address, None, 0x4000)
+        fixup = Fixup(3, 4, "rel_minus_delta", int(site.kind), "epilogue", address)
+        unit = replace(unit, sites=(site, *unit.sites), reloc=replace(unit.reloc, fixups=(fixup,)))
+    elif case == "final_state_changed":
+        fixup = Fixup(3, 4, "abs_plus_delta", 0, "other", None)
+        unit = replace(unit, reloc=replace(unit.reloc, fixups=(fixup,)))
+    bindings.source = SimpleNamespace(header=fake.header, unit=lambda uid: unit, units=lambda: (unit,))
+    assert len(_unit_edits(unit, bindings, Counter())) == 1
+    placed = relocate_unit(unit, unit.tb_offset + 512)
+    if case == "modified_body":
+        placed = replace(placed, body=bytes([placed.body[0] ^ 1]) + placed.body[1:])
+    elif case == "modified_record":
+        placed = replace(placed, record=unit.record)
+    link = LinkResultV2(ok=True, header=fake.header, units=(placed,), effective={unit.uid: unit})
+    if case in ("grown", "rewritten"):
+        setattr(link, case, {unit.uid: ()})
+    if case.startswith("foreign_"):
+        off = unit.tc_offset + unit.pool_start
+        if case == "foreign_destination":
+            off += placed.delta
+        fixup = Fixup(0, 4, "rel_minus_delta", 0, "other", fake.header.code_address + off)
+        link.effective["other"] = replace(unit, uid="other", reloc=replace(unit.reloc, fixups=(fixup,)))
+    result = rebind_public(link, bindings)
+    accepted = case in ("move", "relocated_exit")
+    assert result["public_sites"] == int(accepted)
+    after, = link.units
+    assert after.record == placed.record
+    slot = unit.pool_start
+    expected = SPECIALIZED if accepted else HELPER
+    assert after.body == placed.body[:slot] + expected.to_bytes(8, "little") + placed.body[slot + 8:]
 
 
 def test_exclusive_pass_selection_rejects_extra_link_pass(tmp_path):
