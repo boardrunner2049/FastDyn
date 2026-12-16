@@ -41,11 +41,12 @@ def _selected_cache(path, config):
         _arm_receipt(selected, chosen)
     runtime = doc.get("runtime") if selected == "candidate" or "ordinary_replay" in chosen else None
     return (chosen["path"], chosen["cache_sha256"], runtime, chosen.get("restore_hints", {}).get("sha256"),
-            chosen.get("ordinary_replay"))
+            chosen.get("ordinary_replay"), chosen.get("sealed_mode"))
 
 
 @click.command("deploy")
 @click.argument("artifact", required=False, type=click.Path(exists=True))
+@click.option("--sealed", is_flag=True, help="Deploy an exact-PC cache in its captured sealed mode.")
 @click.option("--selection", type=click.Path(exists=True, dir_okay=False, path_type=Path),
               help="Verify and use the cache chosen by scopt select-warm. Keep the candidate "
                    "decision with its complete timing evidence directory.")
@@ -66,7 +67,7 @@ def _selected_cache(path, config):
               type=click.Path(exists=True, dir_okay=False),
               help="Testing only: replace the oracle manifest with this file after the copy.")
 @click.option("--json", "as_json", is_flag=True)
-def deploy_cmd(artifact, selection, base_toml, run_dir, check, method, quiet, qemu, timeout_s,
+def deploy_cmd(artifact, selection, sealed, base_toml, run_dir, check, method, quiet, qemu, timeout_s,
                manifest_override, as_json):
     """Create RUN_DIR from BASE.toml and deploy ARTIFACT (artifact dir or .sc) into it.
 
@@ -76,17 +77,21 @@ def deploy_cmd(artifact, selection, base_toml, run_dir, check, method, quiet, qe
 
     if bool(artifact) == bool(selection):
         raise click.UsageError("Supply one of ARTIFACT or --selection.")
-    cache_digest = measured_runtime = hint_digest = replay = None
+    cache_digest = measured_runtime = hint_digest = replay = sealed_mode = None
     if selection:
         try:
-            artifact, cache_digest, measured_runtime, hint_digest, replay = _selected_cache(selection, base_toml)
+            (artifact, cache_digest, measured_runtime, hint_digest,
+             replay, sealed_mode) = _selected_cache(selection, base_toml)
+            if sealed and sealed_mode is None:
+                raise ValueError("selection was made without sealed replay")
         except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
             raise click.ClickException(f"Invalid cache selection: {exc}") from exc
     try:
         rd, doc = deploy_new(artifact, base_toml, run_dir, check=check, method=method,
                              quiet=quiet, qemu=qemu, timeout_s=timeout_s,
                              manifest_override=manifest_override, expected_sc_sha256=cache_digest,
-                             measured_runtime=measured_runtime, expected_hint_sha256=hint_digest, ordinary_replay=replay)
+                             measured_runtime=measured_runtime, expected_hint_sha256=hint_digest,
+                             ordinary_replay=replay, expected_sealed_mode=sealed_mode, sealed=sealed)
     except DeployError as e:
         click.echo(f"deploy refused: {e.code}: {e.detail}", err=True)
         sys.exit(2)

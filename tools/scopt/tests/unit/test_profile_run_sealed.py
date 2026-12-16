@@ -227,3 +227,31 @@ def test_sealed_exact_pc_profile_admits_b3_passes(tmp_path):
         names.add(d.name)
         assert d.requires_profile_phase == "steady" and match >= d.min_profile_match
     assert names == {"chain-returns", "chain-static", "specialize-returns"}
+
+
+def test_sealed_deployment_applies_its_mode_after_scrubbing(tmp_path, monkeypatch):
+    (tmp_path / "deploy.json").write_text(json.dumps({"artifact_checks": {"sealed_mode": "icount"}}))
+    monkeypatch.setenv("QEMU_SC_SEALED", "1")
+    bound = LA.deployed_replay_env(tmp_path, {"QEMU_SC_PROFILE": "/tmp/profile"})
+    env, _ = LA.scrub_env(extra=bound)
+    assert env["QEMU_SC_SEALED"] == "icount" and env["QEMU_SC_PROFILE"] == "/tmp/profile"
+    for override in ("1", None):
+        with pytest.raises(LA.RunDirError, match="replay_mode_conflict"):
+            LA.deployed_replay_env(tmp_path, {"QEMU_SC_SEALED": override})
+
+
+@pytest.mark.parametrize("icount,mode", [(True, "icount"), (False, "1")])
+def test_identical_sealed_selection_keeps_replay_mode(tmp_path, icount, mode):
+    from scopt.commands.deploy import _selected_cache
+    from scopt.run.warm_selection import select_warm_cache
+
+    raw = _sc(tmp_path / "raw.sc", exact_pc=True, icount=icount)
+    out = tmp_path / "identical"
+    report = select_warm_cache(raw, raw, out, inputs=[], sealed=True)
+    assert report["reason"] == "identical_cache_bytes"
+    assert _selected_cache(out / "selection.json", tmp_path / "config")[-1] == mode
+
+    other = _sc(tmp_path / "other.sc", exact_pc=False)
+    failed = select_warm_cache(raw, other, tmp_path / "mismatch", inputs=[], sealed=True)
+    assert failed["reason"] == "preflight_failed"
+    assert "sealed_needs_exact_pc" in failed["detail"]

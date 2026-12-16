@@ -131,13 +131,33 @@ def _sealed_mode(target: Path, flags: set[int]) -> str:
     return "icount" if counted == {True} else "1"
 
 
-def sealed_audit_env(artifact: Path, baseline: Path) -> dict[str, str]:
-    """Select one sealed execution mode compatible with both sides of an audit."""
-    mode = _sealed_mode(artifact, _target_cflags(artifact))
-    if _sealed_mode(baseline, _target_cflags(baseline)) != mode:
+def target_sealed_mode(target: Path) -> str:
+    return _sealed_mode(target, _target_cflags(target))
+
+
+def paired_sealed_mode(artifact: Path, baseline: Path, *, requested: bool,
+                       baseline_digest: str | None = None) -> str | None:
+    """Bind a sealed comparison to both caches and the producer receipt, when available."""
+    from ..importer.warm_origin import captured_sealed_mode
+
+    try:
+        captured = captured_sealed_mode(baseline, baseline_digest)
+    except (OSError, ValueError) as exc:
+        raise ProfileRunError("sealed_capture_binding", str(exc)) from exc
+    if not requested and captured is None:
+        return None
+    mode = target_sealed_mode(artifact)
+    if target_sealed_mode(baseline) != mode:
         raise ProfileRunError("sealed_mode_mismatch",
                               "artifact and baseline use different instruction counting modes")
-    return {"QEMU_SC_SEALED": mode}
+    if captured is not None and captured != mode:
+        raise ProfileRunError("sealed_mode_mismatch", "capture manifest disagrees with cache records")
+    return mode
+
+
+def sealed_audit_env(artifact: Path, baseline: Path, *, requested: bool = True) -> dict[str, str]:
+    mode = paired_sealed_mode(artifact, baseline, requested=requested)
+    return {"QEMU_SC_SEALED": mode} if mode is not None else {}
 
 
 def _replay_env(sealed: bool, trusted: bool, icount: bool) -> dict[str, str]:
@@ -175,6 +195,7 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
     from ..formats.profile_v1 import (ProfileError, check_flow, ingest, merge,
                                       publish_profile, write_profile)
     from ..formats.qprof_v1 import QprofFormatError
+    from ..importer.warm_origin import captured_sealed_mode
     from .deploy import DeployError, deploy_new
     from .launcher import launch
 
@@ -198,6 +219,11 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
     out = Path(out).resolve()
     if out.exists() and any(out.iterdir()):
         raise ProfileRunError("out_not_fresh", f"{out} exists and is not empty")
+    try:
+        captured = captured_sealed_mode(tgt)
+    except (OSError, ValueError) as exc:
+        raise ProfileRunError("sealed_capture_binding", str(exc)) from exc
+    sealed = sealed or captured is not None
     flags = _target_cflags(tgt)
     key_mode = _key_mode(flags)
     if not sealed and key_mode == "exact_pc":
@@ -205,6 +231,8 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
                               f"{tgt} is an exact-PC (sealed) capture; an ordinary replay "
                               "matches none of its records (use --sealed)")
     mode = _sealed_mode(tgt, flags) if sealed else None
+    if captured is not None and mode != captured:
+        raise ProfileRunError("sealed_mode_mismatch", "capture manifest disagrees with cache records")
     replay_env = _replay_env(sealed, trusted, mode == "icount")
     out.mkdir(parents=True, exist_ok=True)
     phase_spec = ",".join(phases)
@@ -223,7 +251,8 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
             runs.append(rec)
             try:
                 rd, _dep = deploy_new(tgt, base_toml, rd_path, qemu=qemu, quiet=quiet,
-                                      timeout_s=min(timeout_s, 300.0), label=f"profile:{name}")
+                                      timeout_s=min(timeout_s, 300.0), label=f"profile:{name}",
+                                      expected_sealed_mode=mode)
             except DeployError as e:
                 rec["deploy_refused"] = e.code
                 fails.append(f"{name}: deploy refused {e.code}: {e.detail}")

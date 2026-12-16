@@ -95,3 +95,48 @@ def test_convergent_sources_require_an_explicit_capture(tmp_path):
     (tmp_path/"prep-1/prep.json").write_text('{"verdict":"FAIL"}')
     with pytest.raises(ValueError, match="invalid ordinary capture receipt"):
         ordinary_warm(target_path, baseline=first, prep=tmp_path/"prep-1")
+
+
+def test_sealed_producer_binds_default_replay_to_original_cache(tmp_path):
+    from dataclasses import replace
+
+    import pytest
+
+    from scopt.formats.sealed_firmware import MANIFEST_SCHEMA
+    from scopt.importer.join import ImportRejected
+    from scopt.run.profile_run import sealed_audit_env
+    from scopt.run.warm_selection import select_warm_cache
+    from tests.synth import builders as B
+
+    key = replace(B.DEFAULT_KEY, cflags=B.DEFAULT_KEY.cflags & ~B.CF_PCREL)
+    snap = make_snapshot(tmp_path, B.simple_units(2, key=key, icount_entry=True))
+    path, prep = Path(snap.path), tmp_path / "prep-s"
+    digest = "sha256:" + sha256_sparse(path / "cache.sc")
+    assert sealed_audit_env(path, path, requested=False) == {}
+    (prep / "prep.json").write_text(json.dumps({"schema": "scopt.prepare/1", "verdict": "PASS",
+                    "runs": [{"kind": "cold"}], "sc_sha256": digest}))
+    manifest = {"schema": MANIFEST_SCHEMA, "identities": {"cache": digest},
+                "coverage": {"complete": True}, "contract": {"jit_fallback": False,
+                "user_verified_immutable_firmware": True, "sealed_runtime": "icount"}}
+    coverage = prep / "sealed-firmware.json"
+    coverage.write_text(json.dumps(manifest))
+    import_snapshot(prep, store=tmp_path / "store")
+    assert ordinary_warm(path).path == path
+    assert sealed_audit_env(path, path, requested=False) == {"QEMU_SC_SEALED": "icount"}
+    report = select_warm_cache(path, path, tmp_path / "selection", inputs=[])
+    assert report["artifacts"]["warm"]["sealed_mode"] == "icount"
+    assert report["reason"] == "identical_cache_bytes"
+
+    manifest["identities"]["cache"] = "sha256:" + "0" * 64
+    coverage.write_text(json.dumps(manifest))
+    fresh = tmp_path / "other-store"
+    with pytest.raises(ImportRejected, match="sealed_capture_binding"):
+        import_snapshot(prep, store=fresh)
+    assert not fresh.exists()
+
+    # A separate SC override can reuse the preparation for its capture metadata.
+    other = tmp_path / "override.sc"
+    shutil.copyfile(prep / "s.sc", other)
+    imported = import_snapshot(prep, sc=str(other), store=fresh)
+    alt = Path(imported.store_dir)
+    assert sealed_audit_env(alt, alt, requested=False) == {}

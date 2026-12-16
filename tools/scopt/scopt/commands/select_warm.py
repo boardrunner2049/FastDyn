@@ -29,6 +29,8 @@ def _cases(path):
 def selection_timing_options(command):
     """Use the same timing protocol on standalone and end-to-end optimization."""
     options = (
+        click.option('--sealed-replay', is_flag=True,
+                     help='Use the captured sealed mode for warm selection and deployment.'),
         click.option('--qemu', type=click.Path(path_type=Path, exists=True, dir_okay=False)),
         click.option('--pairs', type=click.IntRange(min=12), default=12, show_default=True),
         click.option('--seed', type=int, default=193483, show_default=True),
@@ -52,12 +54,14 @@ def selection_timing_options(command):
               help='Replay-contract JSON for a JIT-capable ordinary-cache comparison.')
 @selection_timing_options
 @click.option('--json', 'as_json', is_flag=True)
-def select_warm(warm, candidate, cases, out, qemu, pairs, seed, timeout, alpha, as_json, ordinary_replay):
+def select_warm(warm, candidate, cases, out, qemu, pairs, seed, timeout, alpha, as_json,
+                ordinary_replay, sealed_replay):
     """Choose between the original WARM cache and a packaged CANDIDATE for deployment."""
     try:
         inputs, training = _cases(cases)
         result = select_warm_cache(warm, candidate, out, inputs=inputs, training_inputs=training,
-                                   qemu=qemu, pairs=pairs, seed=seed, timeout_s=timeout, alpha=alpha, ordinary_replay=ordinary_replay)
+                                   qemu=qemu, pairs=pairs, seed=seed, timeout_s=timeout, alpha=alpha,
+                                   ordinary_replay=ordinary_replay, sealed=sealed_replay)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
     if as_json:
@@ -81,7 +85,7 @@ def select_warm(warm, candidate, cases, out, qemu, pairs, seed, timeout, alpha, 
 @selection_timing_options
 @click.option('--json', 'as_json', is_flag=True)
 def tune_warm(warm, candidates, training_cases, cases, training_pairs, out, qemu, pairs, seed,
-              timeout, alpha, as_json, ordinary_replay):
+              timeout, alpha, as_json, ordinary_replay, sealed_replay):
     """Rank complete CANDIDATES on training inputs, then confirm the winner against WARM."""
     from ..run.warm_tuning import tune_warm_cache
 
@@ -91,7 +95,8 @@ def tune_warm(warm, candidates, training_cases, cases, training_pairs, out, qemu
         result = tune_warm_cache(warm, candidates, out, training=training, confirmation=held_out,
                                  earlier_inputs=train_excluded, qemu=qemu, pairs=pairs,
                                  training_pairs=training_pairs, seed=seed, timeout_s=timeout, alpha=alpha,
-                                 confirmation_exclusions=confirm_excluded, ordinary_replay=ordinary_replay)
+                                 confirmation_exclusions=confirm_excluded, ordinary_replay=ordinary_replay,
+                                 sealed=sealed_replay)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(json.dumps(result, sort_keys=True, indent=2) if as_json else

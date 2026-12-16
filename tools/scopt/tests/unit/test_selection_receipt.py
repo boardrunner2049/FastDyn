@@ -52,6 +52,9 @@ def campaign(tmp_path, monkeypatch):
                             "v7_kind": "public"}}
         if a.get("restore_hints"):
             deploy["restore_hint_sha256"] = file_sha256(a["restore_hints"])
+        mode = options.get("sealed_mode")
+        if mode:
+            deploy["artifact_checks"] = {"sealed_mode": mode}
         write_json(path / "deploy.json", deploy)
         write_json(path / "rundir.json", {"base_toml_sha256": file_sha256(config),
                    "run_toml_sha256": file_sha256(path / "run.toml"), "cache_name": "test.sc",
@@ -66,7 +69,7 @@ def campaign(tmp_path, monkeypatch):
                  "failed": [], "file_version": 7, "v7_kind": "public",
                  "checks": [{"check": name, "ok": True}
                             for name in ("sc_exists", "header", "records", "inode", "manifest")]}
-        write_json(path / "run.json", {"run_dir": str(path), "exit_code": 0, "timed_out": False,
+        write_json(path / "run.json", {**({"sealed_mode": mode} if mode else {}), "run_dir": str(path), "exit_code": 0, "timed_out": False,
                    "verdict": "PASS", "appended": 0, "proof": proof, "qemu_sha256": qemu_hash,
                    "inputs": {"input": {"sha256": file_sha256(inputs.bank_inputs["input"])}},
                    "guest_norm": norm_guest(stdout), "output_norm_sha256": file_sha256(path / "output.norm"),
@@ -83,9 +86,9 @@ def campaign(tmp_path, monkeypatch):
 
     monkeypatch.setattr(gate, "_trial", trial)
 
-    def run():
+    def run(**options):
         return gate.select_warm_cache(warm, candidate, receipt_path.parent,
-                                      inputs=[case], training_inputs=[training])
+                                      inputs=[case], training_inputs=[training], **options)
 
     return run, receipt_path, config, warm, candidate, elapsed
 
@@ -94,6 +97,26 @@ def test_existing_candidate_receipt_with_complete_trial_data(campaign):
     run, receipt, config, _, candidate, _ = campaign
     assert run()["selected"] == "candidate"
     assert _selected_cache(receipt, config)[0] == str(candidate)
+
+
+@pytest.mark.parametrize("counted,mode", [(False, "1"), (True, "icount")])
+def test_selected_cache_binds_trials_and_deployment_to_sealed_mode(campaign, counted, mode):
+    from dataclasses import replace
+    from tests.synth import builders as B
+
+    run, receipt, config, warm, candidate, _ = campaign
+    key = replace(B.DEFAULT_KEY, cflags=B.DEFAULT_KEY.cflags & ~B.CF_PCREL)
+    for i, arm in enumerate((warm, candidate), 1):
+        B.build_sc(B.simple_units(1, start=i * 4096, key=key, icount_entry=counted),
+                   path=str(arm / "cache.sc"))
+    assert run(sealed=True)["selected"] == "candidate"
+    assert _selected_cache(receipt, config)[-1] == mode
+    path = receipt.parent / "trial-00" / "run.json"
+    trial = json.loads(path.read_bytes())
+    del trial["sealed_mode"]
+    write_json(path, trial)
+    with pytest.raises(ValueError, match="measured sealed mode differs"):
+        _selected_cache(receipt, config)
 
 
 def test_pre_hint_deployment_records_remain_verifiable(campaign):

@@ -140,9 +140,12 @@ def _paired_evidence(samples: list[dict[str, int | str]], *,
 def _trial(
     artifact: str, case: _Case, root: Path, *, qemu: Path | None, timeout_s: float,
     restore_probe: bool = False, helper_spec: bool = False, ordinary_replay: dict | None = None,
+    sealed_mode: str | None = None,
 ) -> dict[str, Any]:
     rd = create_run_dir(case.config, root, qemu=qemu, label="trial")
     replay_args = {"ordinary_replay": ordinary_replay} if ordinary_replay is not None else {}
+    if sealed_mode is not None:
+        replay_args["expected_sealed_mode"] = sealed_mode
     deployment = deploy(artifact, rd, timeout_s=timeout_s, **replay_args)
     identity = deployment["identity"]
     if (identity["checked"] is not True or not identity.get("bundle_id")
@@ -158,6 +161,8 @@ def _trial(
     if restore_probe or ordinary_replay is not None:
         env["QEMU_SC_RESTORE_STATS"] = str(stats_path)
     doc = launch(rd, timeout_s=timeout_s, prove=True, inputs=case.bank_inputs, extra_env=env)
+    if doc.get("sealed_mode") != sealed_mode:
+        raise RunDirError("sealed_mode_mismatch", str(root))
     if doc["exit_code"] != 0 or doc["timed_out"]:
         raise RunDirError("launch_failed", str(root))
     if doc["verdict"] != "PASS" or (ordinary_replay is None and doc["appended"] != 0):
@@ -208,7 +213,7 @@ def select_warm_cache(
     seed: int = 193483, timeout_s: float = 90, alpha: float = DEFAULT_ALPHA,
     training_only: bool = False, expected_artifacts: Mapping[str, Any] | None = None,
     expected_cases: Mapping[str, Any] | None = None, expected_warm_sha256: str | None = None,
-    ordinary_replay: Path | None = None,
+    ordinary_replay: Path | None = None, sealed: bool = False,
 ) -> dict[str, Any]:
     """Run a predeclared paired campaign; retain warm on weak or invalid candidate evidence.
 
@@ -251,6 +256,19 @@ def select_warm_cache(
                   "cache_sha256": "sha256:" + sha256_sparse(caches[arm])}
             for arm, artifact in artifacts.items()
         }
+        from .profile_run import ProfileRunError, paired_sealed_mode
+        try:
+            mode = paired_sealed_mode(caches["candidate"], Path(warm), requested=sealed,
+                                      baseline_digest=report["artifacts"]["warm"]["cache_sha256"])
+        except ProfileRunError as exc:
+            raise ValueError(str(exc)) from exc
+        sealed_args = {}
+        if mode is not None:
+            if ordinary_replay is not None:
+                raise ValueError("sealed and ordinary replay are mutually exclusive")
+            sealed_args["sealed_mode"] = mode
+            for arm in ARMS:
+                report["artifacts"][arm]["sealed_mode"] = mode
         if expected_warm_sha256 is not None and report["artifacts"]["warm"]["cache_sha256"] != expected_warm_sha256:
             return finish("error", None, "warm_baseline_changed")
         same = (report["artifacts"]["warm"]["cache_sha256"] ==
@@ -349,7 +367,8 @@ def select_warm_cache(
                     probes = {}
                     for arm in ARMS:
                         probe = _trial(artifacts[arm]["path"], case, output / f"probe-{case_index}-{arm}",
-                                       qemu=qemu, timeout_s=timeout_s, restore_probe=True, helper_spec=helper_spec)
+                                       qemu=qemu, timeout_s=timeout_s, restore_probe=True,
+                                       helper_spec=helper_spec, **sealed_args)
                         if workload is not None and probe["workload"] != workload:
                             return finish("error", None, "compared_workloads_differ")
                         workload = probe["workload"]
@@ -379,7 +398,8 @@ def select_warm_cache(
                         replay = report["artifacts"][arm].get("ordinary_replay")
                         replay_args = {"ordinary_replay": replay} if replay is not None else {}
                         trial = _trial(artifacts[arm]["path"], case, run_path,
-                                       qemu=qemu, timeout_s=timeout_s, helper_spec=helper_spec, **replay_args)
+                                       qemu=qemu, timeout_s=timeout_s, helper_spec=helper_spec,
+                                       **sealed_args, **replay_args)
                         if workload is not None and trial["workload"] != workload:
                             return finish("error", None, "compared_workloads_differ")
                         workload = trial["workload"]

@@ -171,6 +171,11 @@ def deployed_replay_env(root: Path, extra: Mapping[str, str | None] | None
             return replay_environment(checks["ordinary_replay"], extra)
         except ValueError as exc:
             raise RunDirError("replay_mode_conflict", str(exc)) from exc
+    if "sealed_mode" in checks:
+        mode = checks["sealed_mode"]
+        if mode not in ("1", "icount") or (extra or {}).get("QEMU_SC_SEALED", mode) != mode:
+            raise RunDirError("replay_mode_conflict", "launch conflicts with deployed sealed mode")
+        extra = {**(extra or {}), "QEMU_SC_SEALED": mode}
     return helper_replay_env(checks.get("helper_spec"), extra)
 
 

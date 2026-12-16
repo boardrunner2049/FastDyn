@@ -386,7 +386,8 @@ def deploy(artifact: str | os.PathLike, rd: RunDir, *, check: bool = False,
            test_policies: Any = (), expected_sc_sha256: str | None = None,
            measured_runtime: dict[str, str] | None = None,
            expected_hint_sha256: str | None = None,
-           ordinary_replay: dict | None = None) -> dict[str, Any]:
+           ordinary_replay: dict | None = None, sealed: bool = False,
+           expected_sealed_mode: str | None = None) -> dict[str, Any]:
     """Deploy ``artifact`` into the fresh run directory ``rd``; writes ``deploy.json``.
 
     ``manifest_override`` replaces the oracle's manifest with the given file
@@ -497,6 +498,26 @@ def deploy(artifact: str | os.PathLike, rd: RunDir, *, check: bool = False,
                 or file_sha256(hint) != declared_hint.get("sha256")):
             raise DeployError("restore_hints_unsealed", "restore hint failed manifest or digest verification")
     sparse_copy(art["sc"], rd.cache)
+    if expected_sealed_mode is None:
+        from ..importer.warm_origin import captured_sealed_mode
+
+        try:
+            expected_sealed_mode = captured_sealed_mode(art["path"], expected_sc_sha256, deployed_cache=rd.cache)
+        except (OSError, ValueError) as exc:
+            write_json(rd.root / "deploy.json", {**doc, "refused": ["sealed_capture_binding"]})
+            raise DeployError("sealed_capture_binding", str(exc)) from exc
+    if sealed or expected_sealed_mode is not None:
+        from .profile_run import ProfileRunError, target_sealed_mode
+
+        try:
+            captured = target_sealed_mode(rd.cache)
+        except ProfileRunError as exc:
+            write_json(rd.root / "deploy.json", {**doc, "refused": [exc.code]})
+            raise DeployError(exc.code, exc.detail) from exc
+        if ordinary_replay is not None or expected_sealed_mode not in (None, captured):
+            write_json(rd.root / "deploy.json", {**doc, "refused": ["sealed_mode_mismatch"]})
+            raise DeployError("sealed_mode_mismatch", f"deployed cache requires {captured}")
+        doc["artifact_checks"]["sealed_mode"] = captured
     if hint:
         shutil.copyfile(hint, dest_hint)
         doc["restore_hint_sha256"] = file_sha256(dest_hint)

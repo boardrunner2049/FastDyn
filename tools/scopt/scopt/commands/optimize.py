@@ -568,7 +568,7 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
 @click.option("--json", "as_json", is_flag=True)
 def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, params_file, b3_mode,
                  ri_file, semantic_exes, v7_exes, trusted_v7_exes, member_skip_exes, selftest_file, prep,
-                 elf, as_json, select_with=None, selection_out=None,
+                 elf, as_json, select_with=None, selection_out=None, sealed_replay=False,
                  qemu=None, pairs=12, seed=193483, timeout=90.0, alpha=0.05, warm_baseline=None, warm_stage=(),
                  helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None,
                  o4_runtime=None, helper_site_profile=None, helper_spec=None, lookup_state_reuse=False,
@@ -748,7 +748,11 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         click.get_current_context().with_resource(trusted_record_input())
     if bool(select_with) != bool(selection_out):
         raise click.UsageError("Use --select-with and --selection-out together.")
+    if sealed_replay and not select_with:
+        raise click.UsageError("--sealed-replay requires --select-with")
     timing = dict(qemu=qemu, pairs=pairs, seed=seed, timeout_s=timeout, alpha=alpha)
+    if sealed_replay:
+        timing["sealed"] = True
     origin = None
     if warm_baseline or warm_stage or select_with:
         from ..formats.artifact import ArtifactError

@@ -1649,7 +1649,7 @@ def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.Path
     if baseline is None:
         baseline = art.parent.parent / "snapshots" / A.id_hex(info.input_snapshot_id)
     baseline = Path(baseline).resolve()
-    replay_env = sealed_audit_env(art, baseline) if sealed else {}
+    replay_env = sealed_audit_env(art, baseline, requested=sealed)
     if qemu is None and info.runtime_identity:
         qemu = (info.runtime_identity.get("qemu_exe_stat") or {}).get("path")
     out = Path(out_dir)
@@ -1666,7 +1666,8 @@ def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.Path
                 rd_path = out / f"{tag}-r{rep}-{arm}"
                 try:
                     rd, dep = deploy_new(src, cfg, rd_path, qemu=qemu, quiet=quiet,
-                                         timeout_s=min(timeout_s, 300.0))
+                                         timeout_s=min(timeout_s, 300.0),
+                                         expected_sealed_mode=replay_env.get("QEMU_SC_SEALED"))
                 except DeployError as e:
                     pair[arm] = {"run_dir": str(rd_path), "deploy_refused": e.code,
                                  "detail": e.detail}
@@ -1700,7 +1701,7 @@ def validate_dynamic(art_dir: str | os.PathLike, configs: Sequence[str | os.Path
            "verdict": verdict, "failures": fails, "runs": runs,
            "appended": {"artifact": [r.get("artifact", {}).get("appended") for r in runs],
                         "baseline": [r.get("baseline", {}).get("appended") for r in runs]}}
-    if sealed:
+    if replay_env:
         doc["sealed_mode"] = replay_env["QEMU_SC_SEALED"]
     data = A.write_json_file(out / "dynamic.json", doc)
     led = Ledger(clock=clock)

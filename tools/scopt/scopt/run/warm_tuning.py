@@ -31,6 +31,7 @@ def tune_warm_cache(
     confirmation_exclusions: Sequence[Path] = (),
     training_pairs: int = MIN_PAIRS, pairs: int = MIN_PAIRS, seed: int = 193483,
     timeout_s: float = 90, alpha: float = DEFAULT_ALPHA, ordinary_replay: Path | None = None,
+    sealed: bool = False,
 ) -> dict:
     """Keep warm when each changed candidate loses a training case or the final comparison."""
     warm = Path(warm).resolve(strict=True)
@@ -87,7 +88,7 @@ def tune_warm_cache(
         result = select_warm_cache(warm, paths[index], output / "training" / str(index),
                                    inputs=training, training_inputs=earlier, qemu=qemu,
                                    pairs=training_pairs, seed=seeds[index], timeout_s=timeout_s,
-                                   training_only=True, expected_cases=train_inputs, ordinary_replay=ordinary_replay)
+                                   training_only=True, expected_cases=train_inputs, ordinary_replay=ordinary_replay, sealed=sealed)
         summaries[str(index)] = {"reason": result["reason"], "score": None}
         if ordinary_replay is not None:
             summaries[str(index)].update(
@@ -116,7 +117,7 @@ def tune_warm_cache(
     result = select_warm_cache(warm, warm if best is None else paths[best], output / "confirmation",
                                inputs=confirmation, training_inputs=held_out_exclusions, qemu=qemu,
                                pairs=pairs, seed=confirmation_seed, timeout_s=timeout_s, alpha=alpha,
-                               expected_artifacts=best_artifacts, expected_cases=confirm_inputs, ordinary_replay=ordinary_replay)
+                               expected_artifacts=best_artifacts, expected_cases=confirm_inputs, ordinary_replay=ordinary_replay, sealed=sealed)
     report = {"schema": "scopt.warm_tuning/1", "status": result["status"], "training_winner": best,
               "reason": "no_training_winner" if best is None and result["status"] == "ok" else result["reason"],
               "selected": result["selected"], "selected_artifact": result["selected_artifact"],

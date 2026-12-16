@@ -1,6 +1,6 @@
 # Counted sealed replay on FreeRTOS Compute
 
-On the 25 MHz Cortex-M3 fixture with 32 external IRQs, the raw sealed cache used **1.51% less whole-process CPU** than ordinary uncached treb-wip. SCOPT O4 used **19.35% less**. Both comparisons use the same three held-out inputs. The SC-enabled build still showed a no-file cost. Changes in this investigation are confined to SCOPT's audit tooling, documentation and results.
+On the 25 MHz Cortex-M3 fixture with 32 external IRQs, the raw sealed cache used **1.51% less whole-process CPU** than ordinary uncached treb-wip. SCOPT O4 used **19.35% less**. Both comparisons use the same three held-out inputs. The SC-enabled build still showed a no-file cost. SCOPT now carries the sealed capture mode through import, audit, warm selection and deployment. QEMU and the FastDyn runtime use the same revisions throughout the release comparisons.
 
 ## Why the original audit rejected both caches
 
@@ -47,3 +47,39 @@ A second experiment isolated the two calls into the loader when QEMU recovers gu
 Each column contains 96 four-arm blocks across three held-out inputs and four pinned cores. Removing both calls did not reproduce the measured 1.01% no-file CPU cost. The earlier deterministic trace establishes an instruction cost inside these calls. This experiment distinguishes that cost from a whole-process timing fix.
 
 The CSV contains all six cohorts. Positive block numbers enter the estimates. Nonpositive blocks are warm-ups or restore probes. The process and guest-window columns are nanoseconds. Intervals use 20,000 paired bootstrap samples stratified by core and input. [Individual launches](2026-12-16-sealed-compute-timings.csv) · [Earlier no-file instruction counts, native samples and appendable results](2026-12-15-scopt-catalog-link-order.md#where-the-remaining-no-file-compute-cost-occurs)
+
+## Does the SC-enabled build generate slower code with no file?
+
+Ordinary and SC-enabled QEMU generated the same sequence of guest blocks for each counted held-out input. We logged `-d in_asm,out_asm` with fixed addresses on the 25 MHz fixture and compared the emitted x86-64 bytes. The prologues, guest code, TB sizes and addresses matched. Every differing instruction byte was part of the displacement of a reference to a helper in the TB's constant pool. The target of each reference matched by symbol, allowing for the SC build's dedicated no-file lookup function. No extra guest or host instruction was emitted in these translations.
+
+| Input | TBs generated per build | Host instruction bytes per build | TBs with changed instruction bytes | Helper-pool slots reordered | References to reordered slots |
+|---|---:|---:|---:|---:|---:|
+| 1 | 1,782 | 833,328 | 426 | 1,112 | 2,553 |
+| 2 | 1,802 | 844,732 | 426 | 1,109 | 2,536 |
+| 3 | 1,817 | 844,792 | 415 | 1,085 | 2,476 |
+
+QEMU sorts equal-width constant-pool entries by comparing their stored bytes. The two builds link helper functions at different addresses, which can change this ordering. A diagnostic SC binary selected either release's slot order during translation while calling its own actual helpers. Its instruction bytes, TB addresses and slot assignments reproduced the chosen release for all three counted inputs. [TCG pool insertion](https://github.com/boardrunner2049/qemu/blob/3ecddb2a96e3fb234706c2c1476bc7e5785e8837/tcg/tcg.c#L688)
+
+| Uncached Compute, whole-process CPU | Counted | Normal clock |
+|---|---:|---:|
+| Released SC-enabled vs released ordinary | +0.71% [+0.52%, +0.90%] | +1.13% [+0.53%, +2.14%] |
+| Ordinary slot order vs SC slot order, same diagnostic binary | −0.40% [−1.21%, +0.11%] | −0.44% [−1.43%, +0.17%] |
+| Independent repeat of slot-order comparison | −0.03% [−0.61%, +0.56%] | −0.30% [−0.79%, +0.02%] |
+
+Each clock and cohort used 96 paired blocks across four cores and three inputs. Each independent repeat rotated two labels per slot order, with equal-length environment settings and a common executable pathname. All 1,728 timed and warm-up launches matched the expected 16 guest words. These results narrow the no-file question to execution costs outside the emitted instruction sequence and possible costs of placement. They leave the timing effect of pool order unresolved. The comparator was confined to the diagnostic binary.
+
+## Can SCOPT select and deploy the faster sealed image?
+
+The original `select-warm` path attempted ordinary replay of both arms. On a counted sealed raw cache, its first warm control finished the guest but failed deployment proof. The selector returned `warm_control_invalid` and issued no deployment decision. A first attempt at this control overlapped a pathname timing experiment that changed the QEMU executable's link count. SCOPT correctly rejected that attempt as `source_changed`. The clean control ran after those links stopped changing.
+
+SCOPT now binds the sealed coverage manifest to the original raw cache digest when importing a preparation. Profiling and deploying that raw snapshot, auditing against it, and measuring a warm selection reuse the captured mode. Both of a selection's arms must agree on their actual TB instruction-count flags. The candidate receipt checks the mode in every paired run and its deployment. A selected deployment applies the measured mode on launch. Historical imports can request the mode with `--sealed-replay`. [Selection and deployment commands](../../scopt/docs/workflow.md#sealed-caches)
+
+| Held-out input | O4 wins / measured pairs, fresh import | Median raw time / O4 time, fresh import | Same ratio, historical import with explicit sealed replay |
+|---|---:|---:|---:|
+| 1 | 12 / 12 | 1.2255× | 1.2207× |
+| 2 | 12 / 12 | 1.2205× | 1.2232× |
+| 3 | 12 / 12 | 1.2238× | 1.2195× |
+
+Both independent selections chose the same O4 artifact. The first used an explicit sealed request with the old snapshot, and the second used a new import with no replay switch. The 156 warm-up and measured runs passed the deployment proof and matched the reference guest transcripts with zero appends. A subsequent launch from each selected deployment passed with zero appends. The final deployment check used a held-out input already included in selection to verify that the chosen image runs as measured. A fresh end-to-end tuning run trained on input 1, confirmed on input 3, and deployed on input 2. The last launch matched all 16 expected words with zero appends. These inputs had appeared in the earlier selection campaigns. A separately packaged identity pipeline also retained its raw baseline through the identical-cache shortcut.
+
+The `counted` and `clock` rows in the CSV include the two release controls. The `repeat-*` rows measure the two slot orders in one executable. Nonpositive block numbers are discarded from those timings. The `*-selection` rows instead use block −1 for the discarded warm-up pair and blocks 0–11 for the selector's guest-window comparisons. [Per-launch measurements](2026-12-16-compute-helper-slots-and-selection.csv)

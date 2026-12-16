@@ -765,7 +765,7 @@ def dynamic_oracles(art_dir: str | os.PathLike, configs: Sequence[str | os.PathL
             raise ValueError("no baseline given and the artifact has no sidecar")
         baseline = art.parent.parent / "snapshots" / A.id_hex(info.input_snapshot_id)
     baseline = Path(baseline).resolve()
-    replay_env = sealed_audit_env(art, baseline) if sealed else {}
+    replay_env = sealed_audit_env(art, baseline, requested=sealed)
     if qemu is None and info is not None and info.runtime_identity:
         qemu = (info.runtime_identity.get("qemu_exe_stat") or {}).get("path")
     why = _semantic_runtime_refusal(art, qemu)
@@ -801,7 +801,8 @@ def dynamic_oracles(art_dir: str | os.PathLike, configs: Sequence[str | os.PathL
                             kw = {"allow_negative_control": allow_negative_control,
                                   "test_policies": tuple(test_policies)}
                         rd, _dep = deploy_new(src, cfg, rd_path, qemu=qemu, quiet=quiet,
-                                              timeout_s=min(timeout_s, 300.0), **kw)
+                                              timeout_s=min(timeout_s, 300.0),
+                                              expected_sealed_mode=replay_env.get("QEMU_SC_SEALED"), **kw)
                     except DeployError as e:
                         detail = e.detail
                         if quiet and e.code == "bundle_mismatch":
@@ -929,7 +930,7 @@ def dynamic_oracles(art_dir: str | os.PathLike, configs: Sequence[str | os.PathL
            "input_bank": input_bank, "reps": reps, "verdict": verdict, "failures": fails,
            "incomplete": incomplete,
            "probes": [{**p, "addr": f"0x{p['addr']:x}"} for p in probes], "cases": cases}
-    if sealed:
+    if replay_env:
         doc["sealed_mode"] = replay_env["QEMU_SC_SEALED"]
     data = A.write_json_file(out / "dynamic_oracles.json", doc)
     led = Ledger()

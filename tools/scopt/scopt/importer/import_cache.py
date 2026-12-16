@@ -687,6 +687,14 @@ def import_snapshot(prep: str | os.PathLike | None = None, *, sc: str | None = N
         raise ImportRejected("inputs", "no .sc given")
     if manifest is None and os.path.isfile(str(sc) + ".fastdyn.json"):
         manifest = str(sc) + ".fastdyn.json"
+    sealed_binding = None
+    # An explicit --sc may reimport a compiler output using the original capture metadata.
+    if store is not None and prep is not None and Path(sc).resolve() == Path(sc0).resolve():
+        from .warm_origin import sealed_preparation_binding
+        try:
+            sealed_binding = sealed_preparation_binding(prep, sc)
+        except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+            raise ImportRejected("sealed_capture_binding", str(exc)) from exc
     if progress is not None:
         progress(f"import: reading {sc} and {len(scms or [])} capture file(s)")
     res = ImportCache(sc, scms or [], manifest=manifest, **kw).run()
@@ -696,7 +704,7 @@ def import_snapshot(prep: str | os.PathLike | None = None, *, sc: str | None = N
                      f"writing the snapshot to {Path(store) / 'snapshots'}")
         write_store(res, store, progress=progress)
         from .warm_origin import record_import
-        record_import(res.store_dir, sc, prep)
+        record_import(res.store_dir, sc, prep, sealed_binding=sealed_binding)
     return res
 
 

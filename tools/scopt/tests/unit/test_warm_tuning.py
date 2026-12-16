@@ -40,9 +40,20 @@ def trial(elapsed):
             "bundle_id": "bundle", "runtime_identity_id": "runtime"}
 
 
-def test_train_freeze_confirm_through_cli(tmp_path, monkeypatch):
+@pytest.mark.parametrize("sealed", [False, True])
+def test_train_freeze_confirm_through_cli(tmp_path, monkeypatch, sealed):
     warm, paths, (train, final), earlier = fixture(tmp_path)
+    if sealed:
+        from dataclasses import replace
+        from tests.synth import builders as B
+
+        key = replace(B.DEFAULT_KEY, cflags=B.DEFAULT_KEY.cflags & ~B.CF_PCREL)
+        for i, path in enumerate((warm, *paths), 1):
+            B.build_sc(B.simple_units(1, start=i * 4096, key=key, icount_entry=True),
+                       path=str(path / "cache.sc"))
+
     def mock_trial(path, case, *args, **kwargs):
+        assert kwargs.get("sealed_mode") == ("icount" if sealed else None)
         times = {"warm":100,"candidate-a":90,"candidate-b":80}
         if case.bank_inputs["input"] == final.bank_inputs["input"]:
             assert Path(path) in (warm, paths[1])
@@ -59,7 +70,8 @@ def test_train_freeze_confirm_through_cli(tmp_path, monkeypatch):
              "bank_inputs":{"input":str(case.bank_inputs["input"])}}]}))
         definitions.append(file)
     cmd=CliRunner().invoke(tune_warm,[*map(str,[warm,*paths]),"--training-cases",str(definitions[0]),
-                  "--cases",str(definitions[1]),"--out",str(tmp_path/"out"),"--json"])
+                  "--cases",str(definitions[1]),"--out",str(tmp_path/"out"),"--json",
+                  *(["--sealed-replay"] if sealed else [])])
     assert cmd.exit_code==0, cmd.output
     report=json.loads(cmd.output)
     assert report["training_winner"]==1 and report["selected"]=="warm"

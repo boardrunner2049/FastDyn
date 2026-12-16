@@ -313,6 +313,27 @@ scopt deploy --selection "$RUN/tuning/confirmation/selection.json" \
 
 Both case files use the `select-warm` format. For cases with input banks, give each phase its own bank data and list the original profile inputs under `training_inputs`. For a fixed workload without banks, the two phases use separate launches. The tuning directory records the candidate order, training scores and frozen artifact identity.
 
+#### Sealed caches
+
+SCOPT imports the verified sealed producer mode alongside the original warm-cache receipt.
+Profiling or deploying that snapshot, auditing a candidate against it, and warm selection
+use that mode automatically. For older imports without that receipt, pass
+`--sealed-replay` to `select-warm`, `tune-warm`, or `optimize --select-with`.
+SCOPT reads the instruction-count mode from each cache
+and requires the two arms to agree before running the timing cases. Deploying the
+selection binds subsequent SCOPT launches to the measured sealed mode.
+
+```sh
+scopt select-warm "$SNAPSHOT" "$CANDIDATE" --sealed-replay --cases cases.json \
+  --out "$RUN/selection" --qemu "$QEMU"
+scopt deploy --selection "$RUN/selection/selection.json" -c "$CONFIG" \
+  --qemu "$QEMU" --run-dir "$RUN/selected"
+scopt rundir launch "$RUN/selected" --inputs "$HELDOUT"
+```
+
+To deploy a sealed image directly, use `scopt deploy "$ARTIFACT" --sealed` with
+the same configuration and run-directory options.
+
 #### Ordinary caches that can translate missing TBs
 
 Pass `--ordinary-replay replay.json` to `tune-warm` or `select-warm` when new inputs can legitimately generate TBs. Supply a directory with the original ordinary cache, its deployment bundle and its runtime identity. Each compiled candidate also needs its published sidecar. Name the exact captured binary with `--qemu`.

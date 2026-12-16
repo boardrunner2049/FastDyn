@@ -77,7 +77,7 @@ def _case_inputs(case, excluded):
 
 
 def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runtime, bundle_id,
-                    ordinary_replay=None):
+                    ordinary_replay=None, sealed_mode=None):
     deploy = _read(path / "deploy.json")
     run = _read(path / "run.json")
     rundir = _read(path / "rundir.json")
@@ -101,7 +101,10 @@ def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runti
              f"{path.name}: invalid deployed cache path")
     actual_cache = path / "cache" / cache_name
     ordinary_use = None
-    observed = deploy.get("artifact_checks", {}).get("ordinary_replay")
+    checks = deploy.get("artifact_checks", {})
+    _require(checks.get("sealed_mode") == run.get("sealed_mode") == sealed_mode,
+             f"{path.name}: measured sealed mode differs")
+    observed = checks.get("ordinary_replay")
     _require(observed == ordinary_replay, f"{path.name}: measured replay contract differs")
     if ordinary_replay is None:
         _require(_same_cache(artifact["sc"], actual_cache), f"{path.name}: measured cache differs")
@@ -150,13 +153,13 @@ def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runti
 
 
 def _restore_probe(path, index, case, document, runtime, artifacts, expected_inputs, expected_guest,
-                   bundle_id):
+                   bundle_id, sealed_mode=None):
     skips = {}
     tags = set()
     for arm in ARMS:
         trial = path / f"probe-{index}-{arm}"
         timer, _, _ = _trial_evidence(trial, artifacts[arm], case, expected_inputs, expected_guest,
-                                      runtime, bundle_id)
+                                      runtime, bundle_id, sealed_mode=sealed_mode)
         tags.add(timer["tag"])
         stats = _read(trial / "restore-stats.json")
         attempted, nominated, skipped = (stats["benchmark"][k] for k in
@@ -204,6 +207,18 @@ def verify_candidate_receipt(path, doc, config):
              "missing measured runtime")
     artifacts = {arm: _arm_receipt(arm, doc["artifacts"][arm]) for arm in ARMS}
     modes = {arm: doc["artifacts"][arm].get("ordinary_replay") for arm in ARMS}
+    sealed_mode = doc["artifacts"]["warm"].get("sealed_mode")
+    _require(sealed_mode == doc["artifacts"]["candidate"].get("sealed_mode")
+             and sealed_mode in (None, "1", "icount") and not (sealed_mode and any(modes.values())),
+             "inconsistent sealed replay contracts")
+    from .profile_run import ProfileRunError, paired_sealed_mode
+    try:
+        captured = paired_sealed_mode(Path(artifacts["candidate"]["path"]), Path(artifacts["warm"]["path"]),
+                                      requested=sealed_mode is not None,
+                                      baseline_digest=doc["artifacts"]["warm"]["cache_sha256"])
+    except ProfileRunError as exc:
+        raise ValueError(str(exc)) from exc
+    _require(captured == sealed_mode, "selected mode disagrees with the measured caches")
     if any(modes.values()):
         _require(all(modes.values()) and modes["warm"]["source_kind"] == "ordinary_capture"
                  and modes["warm"]["modes"]["stable_plugin_layout"] is modes["candidate"]["modes"]["stable_plugin_layout"],
@@ -245,7 +260,7 @@ def verify_candidate_receipt(path, doc, config):
         tags = set()
         if same:
             tags = _restore_probe(root, index, case, doc["restore_probes"][name], runtime, artifacts,
-                                  banks, guest, bundle_id)
+                                  banks, guest, bundle_id, sealed_mode)
         orders = _paired_orders(pairs, rng)
         _require([list(order) for order in orders] == plan["orders"][name], "timing orders changed")
         samples = []
@@ -260,7 +275,7 @@ def verify_candidate_receipt(path, doc, config):
                 _require((row["input"], row["block"], row["arm"], row["trial"])
                          == (name, block, arm, trial), "paired trial does not match the plan")
                 timer, identity, use = _trial_evidence(root / trial, artifacts[arm], case, banks, guest,
-                                                      runtime, bundle_id, modes[arm])
+                                                      runtime, bundle_id, modes[arm], sealed_mode)
                 if use is not None:
                     _require(row.get("ordinary_use") == use and row.get("workload") == timer["tag"],
                              "ordinary replay counters or workload differ")
