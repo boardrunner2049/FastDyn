@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Replay a scopt-emitted multi-instruction Thumb BL slot on real Cortex-M4 TCG.
+"""Replay a scopt-emitted multi-instruction Thumb BL slot on Cortex-M3 or Cortex-M4 TCG.
 
 Run with FastDyn scopt, its CPU layout (SCOPT_ENVLAYOUT_PATH or QEMU DWARF),
 Arm binutils, setarch and the matching QEMU.
@@ -30,7 +30,7 @@ from scopt.link import B3Plan, NativeLinkerV2
 from scopt.validate import write_b3_files
 
 
-def captured_fixture(capture, scm, symbols, elf, executable, *, source_icount=4):
+def captured_fixture(capture, scm, symbols, elf, executable, *, source_icount=4, cpu_model="cortex-m4"):
     snapshot = import_snapshot(sc=str(capture), scms=[str(scm)], firmware=elf).snapshot
     units = tuple(snapshot.units())
     source, = (u for u in units if symbols["source"] in u.vaddrs and u.icount == source_icount)
@@ -41,14 +41,15 @@ def captured_fixture(capture, scm, symbols, elf, executable, *, source_icount=4)
     assert not any(_has_runtime_marker(u, image, header.target_page_bits, header.code_address, tb_ret)
                    for u in units)
     layout = find_envlayout(sha256_file(executable)) or produce_envlayout(executable)
-    # This fixture launches its own M4 without a plugin and uses the helper
+    # This fixture launches its own guest without a plugin and uses the helper
     # binding from the live capture. Run the production proof and publisher.
-    lookup = LookupStateBindings(snapshot, layout, "cortex-m4", executable.name, tail.func, {})
+    lookup = LookupStateBindings(snapshot, layout, cpu_model, executable.name, tail.func, {})
     return source, units, MultiBL(lookup, image, frozenset(), None, tb_ret)
 
 
-def publish_fixture(capture, scm, output, symbols, elf, executable, *, pcrel=False, pure_static=False):
-    source, units, binding = captured_fixture(capture, scm, symbols, elf, executable)
+def publish_fixture(capture, scm, output, symbols, elf, executable, *, pcrel=False, pure_static=False,
+                    cpu_model="cortex-m4"):
+    source, units, binding = captured_fixture(capture, scm, symbols, elf, executable, cpu_model=cpu_model)
     assert bool(source.key.cflags & CF_PCREL) == pcrel
     header = binding.source.header
     link = LinkResultV2(ok=True, header=header,
@@ -163,7 +164,7 @@ def warm_breakpoint(gdb, symbols):
     assert (regs[15], regs[5]) == (target + 2, 128)
 
 
-def setup_guest(root, source, executable, *, assembler_options=()):
+def setup_guest(root, source, executable, *, assembler_options=(), cpu_model="cortex-m4"):
     obj, elf = root / "guest.o", root / "guest.elf"
     subprocess.run(["arm-none-eabi-as", *assembler_options, source, "-o", obj], check=True)
     subprocess.run(["arm-none-eabi-ld", "-Ttext=0x08004000", "-e", "reset", obj, "-o", elf],
@@ -172,7 +173,7 @@ def setup_guest(root, source, executable, *, assembler_options=()):
     symbols = {name: int(addr, 16) for addr, _, name in
                (line.split() for line in syms.splitlines() if len(line.split()) == 3)}
     args = ["setarch", os.uname().machine, "-R", executable, "-M", "cortexm,memory-backend=ram0",
-            "-cpu", "cortex-m4", "-m", "32M", "-object", "memory-backend-ram,id=ram0,size=32M",
+            "-cpu", cpu_model, "-m", "32M", "-object", "memory-backend-ram,id=ram0,size=32M",
             "-global", "cortexm-soc.ram_baseaddr0=0x20000000", "-global",
             "armv7m.init-nsvtor=0x08004000", "-display", "none", "-icount",
             "shift=4,sleep=off,align=off", "-semihosting-config", "enable=on,target=native",
@@ -194,6 +195,7 @@ def main():
     parser.add_argument("--pcrel", action="store_true", help="Exercise ordinary PC-relative translation.")
     parser.add_argument("--pure-static", choices=("branch", "fallthrough"),
                         help="Exercise the non-linking exit in ordinary PC-relative translation.")
+    parser.add_argument("--cpu", choices=("cortex-m3", "cortex-m4"), default="cortex-m4")
     args = parser.parse_args()
     executable = args.qemu.resolve(strict=True)
     source = Path(__file__).with_suffix(".S")
@@ -202,7 +204,7 @@ def main():
         asm = ["--defsym", "SCOPT_PURE_STATIC=1"] if args.pure_static else []
         if args.pure_static == "fallthrough":
             asm.extend(("--defsym", "SCOPT_PAGE_FALLTHROUGH=1"))
-        elf, symbols, command, env = setup_guest(root, source, executable, assembler_options=asm)
+        elf, symbols, command, env = setup_guest(root, source, executable, assembler_options=asm, cpu_model=args.cpu)
         pcrel = bool(args.pcrel or args.pure_static)
         if pcrel:
             env.pop("QEMU_SCOPT_SEALED_RANGES")
@@ -211,7 +213,7 @@ def main():
         reference = root / "control.trace"
         run(command(capture) + ["-d", "exec,cpu", "-D", reference], env | {"QEMU_SC_CAPTURE": str(scm)})
         host_source = publish_fixture(capture, scm, candidate, symbols, elf, executable, pcrel=pcrel,
-                                      pure_static=bool(args.pure_static))
+                                      pure_static=bool(args.pure_static), cpu_model=args.cpu)
         trace = root / "trace"
         stats = root / "restore.json"
         run(command(candidate) + ["-d", "exec,cpu", "-D", trace], env | {"QEMU_SC_RESTORE_STATS": str(stats)})

@@ -500,7 +500,7 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
 @click.option("--chain-pure-static", is_flag=True,
               help="Chain proved off-page unconditional branches and fallthroughs from single-page integer TBs.")
 @click.option("--chain-multi-bl", is_flag=True,
-              help="Chain proven immediate Thumb calls at the end of public multi-instruction Cortex-M4 TBs.")
+              help="Chain proven immediate Thumb calls at the end of public multi-instruction Cortex-M3/M4 TBs.")
 @click.option("--relax-region-helper-calls", is_flag=True,
               help="Also relax proven helper calls in private WHOPR members. Requires --relax-helper-calls.")
 @click.option("--relax-helper-calls", is_flag=True,
@@ -508,7 +508,7 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
 @click.option("--fold-helper-tails", is_flag=True,
               help="Call the final function directly when a captured x86-64 helper only jumps to it.")
 @click.option("--lookup-state-reuse", is_flag=True,
-              help="Use proven ARM state at eligible public lookup exits (Cortex-M4).")
+              help="Use proven ARM state at eligible public lookup exits (Cortex-M3/M4).")
 @click.option("--helper-spec/--no-helper-spec", default=None,
               help="Bind proven constant helper arguments while linking the cache. "
                    "O4 enables this when the capture executable contains an offline helper catalog.")

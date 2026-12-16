@@ -25,6 +25,9 @@ from .hostops import reg_family
 from .return_edges import CONDEXEC_SHIFT, THUMB_BIT
 
 
+LOOKUP_STATE_CPUS = ("cortex-m3", "cortex-m4")
+
+
 @dataclass(frozen=True, slots=True)
 class LookupStateProof:
     flags: int
@@ -169,7 +172,7 @@ def _restored_key_fields(unit: TBUnit, base: int, helper: HelperBinding, call_of
 def prove_lookup_state(unit: TBUnit, call_off: int, *, code_address: int,
                        layout: EnvLayout | None, cpu_model: str | None) -> LookupStateProof | None:
     """Return proven exit fields for this native call. Dynamic PC and cflags stay live."""
-    if (cpu_model != "cortex-m4" or layout is None or unit.meta_status != "ok"
+    if (cpu_model not in LOOKUP_STATE_CPUS or layout is None or unit.meta_status != "ok"
             or not unit.key.cs_base & THUMB_BIT or unit.splice_applied or unit.native_fragments
             or unit.inline_start is not None or unit.stub_start is not None or unit.ldst
             or not (0 <= call_off < unit.body_end == unit.ldst_end <= len(unit.code))):

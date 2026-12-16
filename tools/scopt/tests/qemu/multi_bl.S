@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 .syntax unified
-.cpu cortex-m4
+.arch armv7-m
 .thumb
 .section .text,"ax"
 .word 0x20002000, reset, fail, fail, memfault

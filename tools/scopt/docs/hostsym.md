@@ -44,7 +44,7 @@ same value. A second feasible value disproves constancy. A solver timeout or an
 unmodelled effect yields an inconclusive query. V12 can also compare symbolic memory
 bytes on matching paths. These queries add no per-transfer runtime checks.
 
-For Cortex-M4, `--lookup-state-reuse` first checks the decoded block's memory and
+For Cortex-M3 and Cortex-M4, `--lookup-state-reuse` first checks the decoded block's memory and
 call effects. On eligible blocks with stores to Thumb, IT state or cached translation
 flags, it can also prove that a field is restored on every path reaching the lookup.
 This proof uses exact instruction semantics and reads of vCPU-owned register and key

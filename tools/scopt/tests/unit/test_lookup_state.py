@@ -48,10 +48,11 @@ def prove(unit, *, layout=LAYOUT, cpu="cortex-m4"):
                               layout=layout, cpu_model=cpu)
 
 
-def test_dynamic_pc_and_multiple_internal_paths():
+@pytest.mark.parametrize("cpu", ["cortex-m3", "cortex-m4"])
+def test_dynamic_pc_and_multiple_internal_paths(cpu):
     # mov eax,[rbp+LR]; test eax,eax; jz +1; nop; mov [rbp+PC],eax
     unit = unit_with("8b 45 38 85 c0 74 01 90 89 45 3c")
-    assert prove(unit) == LookupStateProof(16, CS_BASE)
+    assert prove(unit, cpu=cpu) == LookupStateProof(16, CS_BASE)
 
 
 def test_bx_keeps_live_thumb_even_if_the_other_arm_preserves_it():
@@ -100,14 +101,15 @@ def test_compares_cached_hflags_with_raw_entry_and_requires_modeled_inputs():
     "eb 03",                  # enter tail directly at the helper
     "64 89 45 3c",            # FS override invalidates [rbp+disp] identification
 ])
-def test_unknown_effect_fails_closed(prefix):
-    assert prove(unit_with(prefix)) is None
+@pytest.mark.parametrize("cpu", ["cortex-m3", "cortex-m4"])
+def test_unknown_effect_fails_closed(prefix, cpu):
+    assert prove(unit_with(prefix), cpu=cpu) is None
 
 
 def test_capture_and_execution_binding_required():
     unit = unit_with("")
     assert prove(unit, layout=None) is None
-    assert prove(unit, cpu="cortex-m3") is None
+    assert prove(unit, cpu="cortex-m33") is None
     unit.sites = (replace(unit.sites[0], value=HELPER + 1), unit.sites[1])
     assert prove(unit) is None
     unit = unit_with("")

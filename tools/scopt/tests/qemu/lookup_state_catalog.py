@@ -101,9 +101,9 @@ def captured_bindings(qemu, folder, elf, command, ordinary, metadata):
     return prepare_bindings(snapshot, qemu)
 
 
-def check(qemu, folder):
+def check(qemu, folder, cpu_model="cortex-m4"):
     funcs = catalog(qemu)
-    elf, _, command, env = setup_guest(folder, Path(__file__).with_name("multi_bl.S"), qemu)
+    elf, _, command, env = setup_guest(folder, Path(__file__).with_name("multi_bl.S"), qemu, cpu_model=cpu_model)
     ordinary, metadata = folder / "ordinary.sc", folder / "ordinary.scm"
     run(command(ordinary), env | {"QEMU_SC_CAPTURE": str(metadata)})
     bindings = captured_bindings(qemu, folder, elf, command, ordinary, metadata)
@@ -140,6 +140,7 @@ def check(qemu, folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("qemu", type=Path)
+    parser.add_argument("--cpu", choices=("cortex-m3", "cortex-m4"), default="cortex-m4")
     args = parser.parse_args()
     with TemporaryDirectory() as directory:
-        print(json.dumps(check(args.qemu.resolve(strict=True), Path(directory)), indent=2))
+        print(json.dumps(check(args.qemu.resolve(strict=True), Path(directory), args.cpu), indent=2))
