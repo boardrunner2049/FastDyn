@@ -215,3 +215,30 @@ Each of three cohorts compared the three links and both release executables in 1
 | `0xf30` | +0.03% [−0.15%, +0.32%] | −0.12% [−0.31%, +0.08%] | +0.72% [+0.35%, +1.29%] |
 
 The geometric-mean intervals for all six comparisons included zero. At the ordinary helper offset, the normal-clock Compute median remained +0.67% [+0.48%, +0.97%] above the ordinary executable. Matching this individual offset did not recover the slowdown and increased typical Libbench CPU relative to the diagnostic control. The production link keeps its existing placement. [Per-launch timings](2026-12-16-compute-lookup-placement.csv)
+
+## When does an O4 cache cost more than raw?
+
+On counted Compute, O4 used 3.96% more QEMU process CPU than raw at 64 frames even though it ran the timed firmware section 11.27% faster. The guest starts that timer after QEMU has loaded the cache. At 64 frames O4 saved a median 0.288 ms inside that window, while the complete emulator used an extra 0.865 ms of CPU. At 256 frames the guest saved enough time to cover the extra loading work. These are points measured on this firmware and host.
+
+| Frames × passes | Raw vs ordinary, process CPU | O4 vs ordinary, process CPU | O4 vs raw, process CPU [95% interval] | O4 vs raw, guest timer |
+|---|---:|---:|---:|---:|
+| 4 × 1 | −3.11% | +1.98% | +5.50% [+4.81%, +6.45%] | +0.87% |
+| 64 × 1 | −11.78% | −7.85% | +3.96% [+3.24%, +4.80%] | −11.27% |
+| 256 × 1 | −10.08% | −11.95% | −1.59% [−2.30%, −0.98%] | −16.37% |
+| 1,024 × 1 | −7.05% | −15.48% | −9.59% [−10.23%, −8.74%] | −18.34% |
+| 2,400 × 1 | −4.90% | −17.09% | −13.06% [−13.34%, −12.75%] | −17.91% |
+| 2,400 × 14 | −1.48% | −18.97% | −17.76% [−18.12%, −17.41%] | −18.19% |
+
+The table reports paired medians. Ordinary means the uncached ordinary treb-wip build. Each of the first four rows uses 144 blocks on four cores and three inputs. The final two use 96 blocks each. Bootstrap intervals resample blocks within core and input. Each of the 2,736 warm-up and measured launches reproduced the oracle. Every cache ran from a fresh private copy and appended zero TBs. The process clock excludes copying the image before launch. [Per-launch timings](2026-12-16-compute-sealed-work-length.csv)
+
+In 72 separate debugger launches, the median CPU inside the cache loader was 4.210 ms for raw and 5.022 ms for O4. O4 spent 0.782 ms loading its extension, including 0.616 ms sorting 19,866 record indices by host-code offset. Raw's public cache skipped this extension. The sealed lookup preparation sort shared by both images took 0.877 ms for raw and 0.875 ms for O4. The O4-only extension work accounts for most of the observed loader difference. Each diagnostic used the released executable, process CPU clocks at the function or call boundaries, and a guest output check. The throughput table uses separate launches without debugger probes. [Loader phase measurements](2026-12-16-compute-loader-phases.csv)
+
+The native intermediate produced by the same O4 compilation also uses the public format. In a separate 72-block comparison per length, it used more process CPU than raw at 4 frames (+1.44%, 95% interval [+0.58%, +2.79%]), 64 frames (+1.75% [+1.05%, +2.76%]) and 256 frames (+1.68% [+0.67%, +2.29%]). The guest-timer intervals included zero at all three lengths. All 504 launches matched the oracle and appended zero TBs. This intermediate also failed to improve on raw for the short workloads. [Intermediate vs raw timings](2026-12-16-compute-native-stage-short.csv)
+
+The previous SCOPT selector promoted O4 at 64 frames. It won 11 of 12 guest measurements, but its 12 complete launches took 2.782 seconds against 2.716 seconds for raw. SCOPT now reuses the launcher's monotonic clock from process start through exit, covering FastDyn startup, QEMU, guest execution and shutdown. It requires a lower total and paired evidence of improvement on both clocks for every confirmation case. Training ranks candidates on both clocks too. A new 64-frame campaign retained raw. O4 won all 12 guest measurements and just 3 complete launches. At 2,400 frames × 14 passes O4 won all 12 pairs on both clocks, with total launch time of 13.551 seconds against 15.820 seconds. Both selections deployed in counted sealed mode and matched their guest oracle with zero appends. Deployment also accepted the earlier long-run candidate receipt and rejected the older short-run promotion after recomputing the launch evidence. [Selection trial times](2026-12-16-scopt-whole-launch-selection.csv)
+
+## Does the placement of the CPU and jump cache explain the no-file cost?
+
+With the normal clock, the median SC-enabled vs ordinary process CPU gap was +0.69% [+0.46%, +0.84%] at the allocator's original addresses. Giving both builds the same address for the Cortex-M CPU object yielded +0.63% [+0.49%, +0.82%]. Matching the TB jump cache yielded +0.52% [+0.30%, +0.76%]. Matching both yielded +0.60% [+0.40%, +0.83%]. The paired median change from matching both was −0.09% [−0.66%, +0.35%]. With instruction counting, the median gap at matched addresses was +0.21% [−0.08%, +0.41%].
+
+Each clock used 96 eight-arm blocks on four cores. All 1,728 launches matched the guest oracle. A diagnostic allocator supplied the same page-aligned buffers to both released builds, and eight independent debugger launches verified the addresses used at CPU execution. The normal-clock geometric-mean interaction for matching both was −3.92% [−7.38%, −0.59%], indicating sensitivity to long runs. The typical no-file gap persisted. Its cause remains open. [Per-launch addresses and timings](2026-12-16-compute-cpu-state-placement.csv)

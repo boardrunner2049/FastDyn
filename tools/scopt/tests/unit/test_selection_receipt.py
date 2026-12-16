@@ -73,9 +73,9 @@ def campaign(tmp_path, monkeypatch):
                    "verdict": "PASS", "appended": 0, "proof": proof, "qemu_sha256": qemu_hash,
                    "inputs": {"input": {"sha256": file_sha256(inputs.bank_inputs["input"])}},
                    "guest_norm": norm_guest(stdout), "output_norm_sha256": file_sha256(path / "output.norm"),
-                   "bench": parse_bench(stdout)})
+                   "timings": {"wall_s": n / 1e9}, "bench": parse_bench(stdout)})
         sample = {"qemu_sha256": qemu_hash, "ram_storage": "tmpfs-private-file", "bundle_id": "bundle",
-                  "runtime_identity_id": "runtime", "elapsed_ns": n, "workload": "bench"}
+                  "runtime_identity_id": "runtime", "elapsed_ns": n, "launch_elapsed_ns": n, "workload": "bench"}
         if options.get("restore_probe"):
             hinted = bool(a.get("restore_hints"))
             probe = {"attempted": 1, "nominated": int(hinted), "skipped": int(hinted)}
@@ -277,3 +277,28 @@ def test_deployment_rejects_old_mostly_faster_candidate_that_took_longer(campaig
     write_json(receipt, doc)
     with pytest.raises(ValueError, match="paired trials do not establish"):
         _selected_cache(receipt, config)
+
+
+@pytest.mark.parametrize("legacy,slower", [(True, False), (True, True), (False, True)])
+def test_deploy_rechecks_whole_launch_from_archive(campaign, legacy, slower):
+    run, receipt, config, _, candidate, _ = campaign
+    doc = run()
+    samples = receipt.parent / "samples.jsonl"
+    rows = [json.loads(line) for line in samples.read_text().splitlines()]
+    if legacy:
+        del doc["inputs"]["case"]["launch"]
+        write_json(receipt, doc)
+    for row in rows:
+        if legacy:
+            del row["launch_elapsed_ns"]
+        if slower and row["arm"] == "candidate":
+            path = receipt.parent / row["trial"] / "run.json"
+            record = json.loads(path.read_text())
+            record["timings"]["wall_s"] = 120e-9
+            write_json(path, record)
+    samples.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    if slower:
+        with pytest.raises(ValueError, match="whole-launch"):
+            _selected_cache(receipt, config)
+    else:
+        assert _selected_cache(receipt, config)[0] == str(candidate)

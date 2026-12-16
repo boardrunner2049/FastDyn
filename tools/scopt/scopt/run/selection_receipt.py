@@ -11,7 +11,8 @@ from ..formats.sc_records import sha256_sparse
 from .deploy import resolve_artifact
 from .launcher import file_sha256, norm_b0, norm_guest, parse_bench
 from .proof import V7_PAYLOAD_CHECKS
-from .warm_selection import ARMS, DEFAULT_ALPHA, MIN_PAIRS, _paired_evidence, _paired_orders
+from .warm_selection import (ARMS, DEFAULT_ALPHA, MIN_PAIRS, _case_evidence,
+                             _launch_elapsed_ns, _paired_orders)
 
 
 def _require(ok, detail):
@@ -149,7 +150,8 @@ def _trial_evidence(path, artifact, case, expected_inputs, expected_guest, runti
     _require(timers == run["bench"] and len(timers) == 1
              and type(timers[0]["elapsed_ns"]) is int and timers[0]["elapsed_ns"] > 0,
              f"{path.name}: missing or inconsistent benchmark timer")
-    return timers[0], (ids["bundle_id"], ids["runtime_identity_id"]), ordinary_use
+    timer = {**timers[0], "launch_elapsed_ns": _launch_elapsed_ns(run)}
+    return timer, (ids["bundle_id"], ids["runtime_identity_id"]), ordinary_use
 
 
 def _restore_probe(path, index, case, document, runtime, artifacts, expected_inputs, expected_guest,
@@ -285,18 +287,26 @@ def verify_candidate_receipt(path, doc, config):
                          and (row["bundle_id"], row["runtime_identity_id"]) == identity
                          and row["elapsed_ns"] == timer["elapsed_ns"]
                          and ids.setdefault(arm, identity) == identity, "sample disagrees with launch proof")
+                if "launch" in doc["inputs"][name] or "launch_elapsed_ns" in row:
+                    _require(row.get("launch_elapsed_ns") == timer["launch_elapsed_ns"],
+                             "sample disagrees with whole-launch timer")
+                sample[arm + "_launch_ns"] = timer["launch_elapsed_ns"]
                 tags.add(timer["tag"])
                 sample[arm] = timer["elapsed_ns"]
             if block >= 0:
                 samples.append(sample)
         _require(len(tags) == 1 and ids["warm"][0] == ids["candidate"][0],
                  "compared arms have different workloads")
-        evidence = _paired_evidence(samples, alpha=alpha)
+        evidence = _case_evidence(samples, alpha=alpha)
+        _require(evidence["passes"], "paired trials do not establish the recorded speedup")
+        _require(evidence["launch"]["passes"], "whole-launch trials do not establish speedup")
+        if "launch" not in doc["inputs"][name]:
+            evidence.pop("launch")
         # Older receipts omit totals. Still require their recorded trial times
         # to pass the current throughput check before using the selected cache.
         if "total_elapsed_ns" not in doc["inputs"][name]:
             evidence.pop("total_elapsed_ns")
-        _require(evidence["passes"] and doc["inputs"][name] == {
+        _require(doc["inputs"][name] == {
             **evidence, "bundle_id": ids["warm"][0],
             "runtime_identity_ids": {arm: pair[1] for arm, pair in ids.items()},
             **({"workload": next(iter(tags)), "appended": appended} if modes["warm"] else {}),

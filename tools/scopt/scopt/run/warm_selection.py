@@ -137,6 +137,28 @@ def _paired_evidence(samples: list[dict[str, int | str]], *,
                        and Fraction(tail, total) <= Fraction(str(alpha)))}
 
 
+def _launch_elapsed_ns(run: Mapping[str, Any]) -> int:
+    timings = run.get("timings")
+    seconds = timings.get("wall_s") if isinstance(timings, dict) else None
+    if type(seconds) not in (int, float):
+        raise ValueError("missing or invalid whole-launch elapsed time")
+    ns = seconds * 1_000_000_000
+    if isinstance(ns, float) and not math.isfinite(ns):
+        raise ValueError("invalid whole-launch elapsed time")
+    elapsed = round(ns)
+    if elapsed <= 0:
+        raise ValueError("invalid whole-launch elapsed time")
+    return elapsed
+
+
+def _case_evidence(samples, *, alpha):
+    evidence = _paired_evidence(samples, alpha=alpha)
+    launches = [{"first": row["first"], "second": row["second"],
+                 **{arm: row[arm + "_launch_ns"] for arm in ARMS}} for row in samples]
+    evidence["launch"] = _paired_evidence(launches, alpha=alpha)
+    return evidence
+
+
 def _trial(
     artifact: str, case: _Case, root: Path, *, qemu: Path | None, timeout_s: float,
     restore_probe: bool = False, helper_spec: bool = False, ordinary_replay: dict | None = None,
@@ -176,7 +198,12 @@ def _trial(
         raise RunDirError("invalid_benchmark_timer", str(root))
     if not doc.get("qemu_sha256"):
         raise RunDirError("runtime_digest_missing", str(root))
-    result = {"elapsed_ns": timers[0]["elapsed_ns"], "workload": timers[0]["tag"],
+    try:
+        launch_ns = _launch_elapsed_ns(doc)
+    except ValueError as exc:
+        raise RunDirError("invalid_launch_timer", str(root)) from exc
+    result = {"elapsed_ns": timers[0]["elapsed_ns"], "launch_elapsed_ns": launch_ns,
+              "workload": timers[0]["tag"],
               "qemu_sha256": doc["qemu_sha256"],
             "ram_storage": rd.meta.get("ram_storage", "as-configured"),
             "bundle_id": identity["bundle_id"], "runtime_identity_id": identity["runtime_identity_id"]}
@@ -416,6 +443,7 @@ def select_warm_cache(
                         if case_ids.setdefault(arm, observed_ids) != observed_ids:
                             return finish("error", None, "identity_changed", input=case_name, arm=arm)
                         sample[arm] = trial["elapsed_ns"]
+                        sample[arm + "_launch_ns"] = trial["launch_elapsed_ns"]
                         print(json.dumps({"input": case_name, "block": block, "arm": arm,
                                           "trial": run_path.name, **trial}),
                               file=log, flush=True)
@@ -424,7 +452,7 @@ def select_warm_cache(
                 if case_ids["warm"][0] != case_ids["candidate"][0]:
                     return finish("error", None, "comparison_bundle_mismatch", input=case_name)
                 report["inputs"][case_name] = {
-                    **_paired_evidence(samples, alpha=alpha), "bundle_id": case_ids["warm"][0],
+                    **_case_evidence(samples, alpha=alpha), "bundle_id": case_ids["warm"][0],
                     "runtime_identity_ids": {arm: ids[1] for arm, ids in case_ids.items()},
                     **({"workload": workload, "appended": appended} if ordinary_replay is not None else {}),
                 }
@@ -441,5 +469,7 @@ def select_warm_cache(
     if not _sources_unchanged(frozen):
         return finish("error", None, "source_changed")
     if all(result["passes"] for result in report["inputs"].values()):
+        if not all(result["launch"]["passes"] for result in report["inputs"].values()):
+            return finish("fallback", "warm", "launch_speedup_not_established")
         return finish("ok", "candidate", "speedup_established")
     return finish("fallback", "warm", "insufficient_speedup_evidence")

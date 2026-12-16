@@ -14,7 +14,7 @@ def simulated_lock(monkeypatch):
 
 
 def _trial_result(elapsed):
-    return {"elapsed_ns": elapsed, "workload": "bench", "qemu_sha256": "sha256:runtime", "ram_storage": "tmpfs-private-file",
+    return {"elapsed_ns": elapsed, "launch_elapsed_ns": elapsed, "workload": "bench", "qemu_sha256": "sha256:runtime", "ram_storage": "tmpfs-private-file",
             "bundle_id": "bundle", "runtime_identity_id": "runtime"}
 
 
@@ -203,6 +203,8 @@ def test_compared_runs_must_use_same_ram_storage_and_qemu(tmp_path, monkeypatch)
 
 @pytest.mark.parametrize(("patch", "reason"), [
     ({"guest_norm": ["wrong"]}, "guest_output_mismatch"),
+    ({"timings": {}}, "invalid_launch_timer"),
+    ({"timings": {"wall_s": float("nan")}}, "invalid_launch_timer"),
     ({"appended": 1}, "cache_proof_failed"),
     ({"inputs": {"input": {"sha256": "other"}}}, "input_digest_mismatch"),
 ])
@@ -216,7 +218,7 @@ def test_trial_refuses_invalid_launch_evidence(tmp_path, monkeypatch, patch, rea
     monkeypatch.setattr(gate, "deploy", lambda *a, **kw: {"identity": checked})
     valid = {"exit_code": 0, "timed_out": False, "verdict": "PASS", "appended": 0,
              "guest_norm": ["expected"], "inputs": {"input": {"sha256": "sha256:input"}},
-             "bench": [{"tag": "bench", "elapsed_ns": 1}], "qemu_sha256": "sha256:runtime"}
+             "timings": {"wall_s": 1e-9}, "bench": [{"tag": "bench", "elapsed_ns": 1}], "qemu_sha256": "sha256:runtime"}
     monkeypatch.setattr(gate, "launch", lambda *a, **kw: {**valid, **patch})
     with pytest.raises(gate.RunDirError, match=reason):
         gate._trial("artifact", case, tmp_path / "run", qemu=None, timeout_s=3)
@@ -236,7 +238,7 @@ def test_trial_replays_candidate_with_its_published_helper_mode(tmp_path, monkey
     def launch(*args, extra_env, **kwargs):
         assert extra_env[gate.HELPER_SPEC_ENV] == ("on" if candidate_mode else "off")
         return {"exit_code": 0, "timed_out": False, "verdict": "PASS", "appended": 0,
-                "guest_norm": ["expected"], "inputs": {}, "bench": [{"tag": "bench", "elapsed_ns": 1}],
+                "guest_norm": ["expected"], "inputs": {}, "timings": {"wall_s": 1e-9}, "bench": [{"tag": "bench", "elapsed_ns": 1}],
                 "qemu_sha256": "sha256:runtime"}
 
     monkeypatch.setattr(gate, "launch", launch)
@@ -326,3 +328,19 @@ def test_different_benchmark_tags_do_not_select_a_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(gate, "_trial", trial)
     result = gate.select_warm_cache(*args, **kwargs)
     assert result["selected"] is None and result["reason"] == "compared_workloads_differ"
+
+
+def test_guest_win_cannot_hide_slower_launch(tmp_path, monkeypatch):
+    args, kwargs = _fixture(tmp_path)
+
+    def trial(artifact, *unused, **options):
+        if Path(artifact).name == "candidate":
+            return {**_trial_result(80), "launch_elapsed_ns": 120}
+        return _trial_result(100)
+
+    monkeypatch.setattr(gate, "_trial", trial)
+    result = gate.select_warm_cache(*args, **kwargs)
+    assert result["selected"] == "warm"
+    assert result["reason"] == "launch_speedup_not_established"
+    for evidence in result["inputs"].values():
+        assert evidence["passes"] and not evidence["launch"]["passes"]

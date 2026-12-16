@@ -36,7 +36,7 @@ def fixture(root):
 
 
 def trial(elapsed):
-    return {"elapsed_ns": elapsed, "workload": "bench", "qemu_sha256": "test:qemu", "ram_storage": "tmpfs-private-file",
+    return {"elapsed_ns": elapsed, "launch_elapsed_ns": elapsed, "workload": "bench", "qemu_sha256": "test:qemu", "ram_storage": "tmpfs-private-file",
             "bundle_id": "bundle", "runtime_identity_id": "runtime"}
 
 
@@ -159,7 +159,8 @@ def test_optional_hint_appearing_during_training_invalidates_tuning(tmp_path, mo
     assert not (tmp_path/"out/confirmation/selection.json").exists()
 
 
-def test_slow_total_on_training_case_does_not_displace_consistent_winner(tmp_path, monkeypatch):
+@pytest.mark.parametrize("clock", ["guest", "launch"])
+def test_slow_total_on_training_case_does_not_displace_consistent_winner(tmp_path, monkeypatch, clock):
     warm, candidates, (train, final), earlier = fixture(tmp_path)
     count = 0
 
@@ -168,7 +169,8 @@ def test_slow_total_on_training_case_does_not_displace_consistent_winner(tmp_pat
         if Path(path) == candidates[0]:
             assert case.bank_inputs == train.bank_inputs
             count += 1
-            return trial(600 if count == 13 else 70)
+            elapsed = 600 if count == 13 else 70
+            return trial(elapsed) if clock == "guest" else {**trial(70), "launch_elapsed_ns": elapsed}
         return trial(90 if Path(path) == candidates[1] else 100)
 
     monkeypatch.setattr(gate, "_trial", measured)
