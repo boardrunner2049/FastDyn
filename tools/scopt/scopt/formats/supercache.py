@@ -700,6 +700,7 @@ def _read_region_payload(sc: ScFile, *, trusted_input: bool, audit: bool, semant
     for (a, b, al), (c, d, cl) in zip(occupied, occupied[1:]):
         if c < b:
             raise ScFormatError(f"v7 layout overlap: {al} and {cl}")
+    internal_fields: dict[int, list[int]] = {}
     for i, edge in enumerate(rows["edges"]):
         ri = edge["region_index"]
         expected_edge_flags = SC7_EDGE_TRUSTED_SKIP_POLL if directory.trusted else 0
@@ -723,6 +724,8 @@ def _read_region_payload(sc: ScFile, *, trusted_input: bool, audit: bool, semant
             SC7_TRUSTED_ENTRY_OFFSET if directory.trusted else 0)
         if source["tc_offset"] + field + 4 + disp != target_entry:
             raise ScFormatError(f"v7 edge {i}: rel32 target mismatch")
+        if region["flags"] & SC7_REGION_MEMBER_DESCRIPTORS:
+            internal_fields.setdefault(edge["source_member"], []).append(field)
     if directory.trusted:
         from ..link import residual_goto_tb_slots
 
@@ -732,11 +735,9 @@ def _read_region_payload(sc: ScFile, *, trusted_input: bool, audit: bool, semant
             lo = region["first_member"]
             for gi in range(lo, lo + region["n_members"]):
                 member = rows["members"][gi]
-                internal = [edge["field_offset"] for edge in rows["edges"]
-                            if edge["source_member"] == gi]
                 _, problems = residual_goto_tb_slots(
                     by_tb[member["source_tb_offset"]], payloads[gi][1], member["tc_offset"],
-                    internal_fields=internal, code_address=sc.header.code_address,
+                    internal_fields=internal_fields.get(gi, ()), code_address=sc.header.code_address,
                     skip_slots=member["flags"])
                 if problems:
                     raise ScFormatError(f"v7 region {i} member {gi}: residual exit "

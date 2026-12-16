@@ -142,6 +142,32 @@ def test_refused_guard_discards_retained_variant_body(tmp_path):
     assert parsed.variant_bodies == ()
 
 
+def test_internal_fields_belong_to_the_source_member(tmp_path, monkeypatch):
+    from scopt import link
+
+    fx = _fixture()
+    first, second = fx.linked.members
+    field = ScRecord.from_bytes(fx.grown.record).jmp_insn_offset[0]
+    code = bytearray(first.code)
+    target = second.tc_offset + fx.linked.trusted_entry_offset
+    struct.pack_into("<i", code, field, target - first.tc_offset - field - 4)
+    first = replace(first, code=bytes(code), patched_edges=(("x0", field, 1),))
+    fx.link.firmware_regions = (replace(fx.linked, members=(first, second)),)
+    fx.link.firmware_table_size = directory_size(fx.link.firmware_regions)
+    path = _write(tmp_path, fx, check=False)
+
+    observed = []
+    check = link.residual_goto_tb_slots
+
+    def check_fields(*args, **kwargs):
+        observed.append(tuple(kwargs["internal_fields"]))
+        return check(*args, **kwargs)
+
+    monkeypatch.setattr(link, "residual_goto_tb_slots", check_fields)
+    assert read_region_directory(path).n_edges == 1
+    assert observed == [(field,), ()]
+
+
 @pytest.mark.parametrize("member_descriptors", [True, False])
 def test_composed_round_trip(tmp_path, member_descriptors):
     fx = _fixture(member_descriptors=member_descriptors)
