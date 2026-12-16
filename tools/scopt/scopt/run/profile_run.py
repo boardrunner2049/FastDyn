@@ -69,6 +69,8 @@ def tree_hashes(paths: Sequence[str | os.PathLike]) -> dict[str, Any]:
         root = Path(root)
         files = [root] if root.is_file() else sorted(p for p in root.rglob("*") if p.is_file())
         for p in files:
+            if str(p) in out:
+                continue
             st = p.stat()
             out[str(p)] = {"sha256": _file_hash(p), "size": st.st_size, "ino": st.st_ino,
                            "mtime_ns": st.st_mtime_ns}
@@ -220,8 +222,11 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
     out = Path(out).resolve()
     if out.exists() and any(out.iterdir()):
         raise ProfileRunError("out_not_fresh", f"{out} exists and is not empty")
+    watched = [tgt, *[Path(w).resolve() for w in watch]]
+    before = tree_hashes(watched)
+    cache = tgt / "cache.sc" if tdir else tgt
     try:
-        captured = captured_sealed_mode(tgt)
+        captured = captured_sealed_mode(tgt, before.get(str(cache), {}).get("sha256"))
     except (OSError, ValueError) as exc:
         raise ProfileRunError("sealed_capture_binding", str(exc)) from exc
     sealed = sealed or captured is not None
@@ -237,8 +242,6 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
     replay_env = _replay_env(sealed, trusted, mode == "icount")
     out.mkdir(parents=True, exist_ok=True)
     phase_spec = ",".join(phases)
-    watched = [tgt, *[Path(w).resolve() for w in watch]]
-    before = tree_hashes(watched)
 
     plan: list[str | None] = [str(Path(i).resolve()) for i in inputs] or [None]
     runs: list[dict[str, Any]] = []

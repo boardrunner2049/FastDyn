@@ -169,6 +169,41 @@ def test_ordinary_run_records_no_sealed_switches(tmp_path, monkeypatch):
     assert doc["target_key_mode"] == "pcrel" and doc["replay_env"] == {}
 
 
+def test_profile_hashes_sealed_cache_once_per_isolation_check(tmp_path, monkeypatch):
+    from scopt.importer import warm_origin
+    from scopt.run import deploy as D
+
+    base, bundle, runtime = _docs(tmp_path)
+    snapshot = tmp_path / "snapshots" / ("1" * 64)
+    snapshot.mkdir(parents=True)
+    cache = _sc(snapshot / "cache.sc", exact_pc=True)
+    receipt = tmp_path / "warm-origins" / snapshot.name / "sealed" / "capture.json"
+    receipt.parent.mkdir(parents=True)
+    digest = "sha256:" + PR.sha256_sparse(cache)
+    receipt.write_text(json.dumps({"snapshot_id": "sha256:" + snapshot.name,
+                                   "sc_sha256": digest, "sealed_mode": "1"}))
+    reads = []
+    real_hash = PR.sha256_sparse
+
+    def counted_hash(path):
+        reads.append(path)
+        return real_hash(path)
+
+    def stop(target, config, rd, **kw):
+        assert kw["expected_sealed_mode"] == "1"
+        cache.write_bytes(b"changed during campaign")
+        raise D.DeployError("stop", "test")
+
+    monkeypatch.setattr(PR, "sha256_sparse", counted_hash)
+    monkeypatch.setattr(warm_origin, "sha256_sparse", counted_hash)
+    monkeypatch.setattr(D, "deploy_new", stop)
+    doc = profile_run(base, snapshot, tmp_path / "out", bundle=bundle,
+                      runtime_identity=runtime, watch=[cache])
+    assert reads == [cache, cache]
+    assert doc["isolation"]["changed"] == [f"changed {cache}"]
+    assert doc["isolation"]["before"][str(cache)]["sha256"] == digest
+
+
 def test_cli_passes_sealed_and_trusted(tmp_path, monkeypatch):
     from scopt.cli import cli, load_commands
 

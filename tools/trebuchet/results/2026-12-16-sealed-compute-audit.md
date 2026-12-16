@@ -174,3 +174,29 @@ The two release controls and the two diagnostic copies ran in 192 balanced four-
 | Bypass all tested checks vs ordinary treb-wip | +0.36% [−0.74%, +1.29%] | +0.53% [+0.45%, +0.71%] |
 
 The two groups of four cores gave median release gaps of +0.74% and +0.76%. Both gave a −0.14% median change when the combined diagnostic bypassed the checks. The mean intervals were wide. Even after bypassing all tested checks, the typical SC run still consumed more CPU. This experiment leaves the cause of that residual difference open. [Per-launch timings](2026-12-16-compute-inactive-checks.csv)
+
+## Does the placement of translated blocks explain the no-file gap?
+
+Using the same two release executables, a debugger advanced the start of the first translation region by 0, 64, or 2,048 bytes at startup, then detached before the firmware ran. This moved the block descriptors and generated host code together. The host executable and TCG prologue stayed in place. On counted input 1, the six perf maps agreed on the order, lengths and labels of all 12,322 generated entries. Each address moved by exactly the requested offset. All six probes matched the guest oracle.
+
+The normal-clock timing compared all six arms in each of 144 balanced blocks on eight cores and three held-out inputs. All 1,008 timed and warm-up launches matched the 16-word oracle. Process CPU was charged to the QEMU child. The intervals use 20,000 paired block bootstrap samples stratified by core and input.
+
+| Additional bytes before first TB | SC vs ordinary, geometric mean [95% interval] | SC vs ordinary, median [95% interval] |
+|---:|---:|---:|
+| 0 | +1.60% [+0.39%, +2.97%] | +0.82% [+0.70%, +0.94%] |
+| 64 | +0.75% [−0.37%, +1.95%] | +0.63% [+0.52%, +0.84%] |
+| 2,048 | +1.01% [−0.22%, +2.31%] | +0.82% [+0.72%, +0.90%] |
+
+Moving the first TB one cache line increased typical CPU time by 0.36% on ordinary QEMU and 0.29% on SC-enabled QEMU. The paired median change in their ratio was −0.15% [−0.36%, +0.05%] at 64 bytes and −0.08% [−0.27%, +0.08%] at 2,048 bytes. The placement of generated code affected both executables. The gap persisted at each tested placement. [Per-launch timings and addresses](2026-12-16-compute-jit-placement.csv)
+
+## Why profile setup read the sealed cache twice
+
+Before the first profiling launch, SCOPT checked the sealed capture's SHA-256 and then hashed the same cache again for the isolation check. Each pass over the 2.15 GB logical O4 file took about 1.2 CPU seconds, including its sparse holes. SCOPT now uses the initial isolation digest for replay verification. It still checks the artifact manifest and computes a fresh digest at the end of the campaign. Overlapping watch paths share one observation of each file in each check.
+
+Timing from the public profiling entry point to the first deployment used 16 paired blocks per image on four cores. Mean preflight CPU dropped from 3.08 to 1.86 seconds on the raw snapshot, saving 1.21 seconds [1.18, 1.24]. On the compiled O4 artifact it dropped from 2.43 to 1.24 seconds, saving 1.19 seconds [1.18, 1.20]. A real profile of the portable identity artifact with its cache also explicitly watched passed with zero appends. It matched the earlier campaign on all 19,866 units, the edge tables and 122,461,789 dispatches. In a repeat with the same run name, the only differences in the 402,096-byte QEMU profile were the creation timestamp and its header checksum. The resulting SCOPT profile differed only in the recorded QEMU profile digest and the derived profile ID. [Per-block CPU times](2026-12-16-scopt-profile-preflight.csv)
+
+## Does the ordinary dispatcher recover the remaining time?
+
+A private SC executable linked a second copy of the execution loop from the ordinary QEMU object. The control called its usual SC-build loop. Changing four bytes of one call displacement selected the ordinary loop and its local lookup code for the treatment. The generated-code lookup helper, translator, recovery functions, interrupt controller and their addresses remained the same between these two executables. The experiment includes the different address of the selected loop. Each run used the release plugin, the original firmware and no cache file.
+
+On the normal clock, selecting the ordinary loop changed whole-process CPU by −0.01% [−0.47%, +0.44%] using geometric means and −0.10% [−0.25%, +0.06%] using medians. The median difference from the ordinary release was still +0.68% [+0.47%, +0.81%]. With instruction counting, selecting the ordinary loop changed CPU by −1.58% [−4.14%, +0.97%] on the geometric mean and +0.19% [+0.07%, +0.37%] on the median. Each clock used 96 paired four-arm blocks. All 864 measured and warm-up launches matched the guest oracle. These measurements supply no basis for shipping a duplicate execution loop. [Per-launch timings](2026-12-16-compute-dispatch-object.csv)
