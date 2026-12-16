@@ -338,6 +338,24 @@ def test_deploy_and_proof_check_both_payloads(tmp_path):
     assert {"ext", "firmware_regions"} <= failed
 
 
+def test_proof_audits_composed_payloads_once_per_run_phase(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from scopt.formats import sc_semantic, supercache
+    from scopt.run.proof import deployed_state, prove
+
+    path = _write(tmp_path, _fixture(), "cache.sc")
+    semantic = Mock(wraps=sc_semantic.read_semantic_payload)
+    directory = Mock(wraps=supercache._read_region_payload)
+    monkeypatch.setattr(sc_semantic, "read_semantic_payload", semantic)
+    monkeypatch.setattr(supercache, "_read_region_payload", directory)
+
+    state = deployed_state(path, None, frontend="none")
+    assert (semantic.call_count, directory.call_count) == (1, 1)
+    assert all(check["ok"] for check in prove(state)["checks"])
+    assert (semantic.call_count, directory.call_count) == (2, 2)
+
+
 def test_b3_semantic_edits_still_require_trusted_regions():
     fx = _fixture()
     uid = fx.unit.uid

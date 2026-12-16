@@ -141,26 +141,15 @@ def deployed_state(sc_path: str | os.PathLike,
     }
     if ext is not None:
         out.update(ext)
-    from ..formats.supercache import is_composed_features
+    from ..formats.supercache import SC7_FEATURE_FIRMWARE_REGIONS, is_composed_features
 
-    if is_composed_features(h.reserved):
-        # ext_state hashes [0x100, 0x10000), which includes the composed
-        # directory header at 0xFF00; the directory identity covers the rest.
-        from ..formats.sc_semantic import read_semantic_cache
-        from ..formats.supercache import read_region_directory, region_snapshot_id
+    composed = is_composed_features(h.reserved)
+    if composed or h.reserved == SC7_FEATURE_FIRMWARE_REGIONS:
+        from ..formats.supercache import read_region_identity
 
-        semantic = read_semantic_cache(sc_path)
-        if not semantic.loadable or semantic.ext is None:
-            raise ValueError(f"{sc_path}: invalid composed semantic extension")
-        directory = read_region_directory(sc_path)
-        out.update(v7_kind="composed", firmware_artifact_id8=directory.artifact_id8.hex(),
-                   firmware_snapshot_id=region_snapshot_id(sc_path))
-    elif h.reserved == 1:
-        from ..formats.supercache import read_region_directory, region_snapshot_id
-
-        directory = read_region_directory(sc_path)
-        out.update(v7_kind="firmware", firmware_artifact_id8=directory.artifact_id8.hex(),
-                   firmware_snapshot_id=region_snapshot_id(sc_path))
+        directory, sid = read_region_identity(sc_path)
+        out.update(v7_kind="composed" if composed else "firmware",
+                   firmware_artifact_id8=directory.artifact_id8.hex(), firmware_snapshot_id=sid)
     elif ext is not None:
         from ..formats.sc_semantic import read_semantic_cache
 
@@ -247,14 +236,15 @@ def prove(state: dict[str, Any]) -> dict[str, Any]:
                         f"version {dep.version} -> {post.version}, feature_flags "
                         f"{dep.reserved:#x} -> {post.reserved:#x}")
                     try:
-                        from ..formats.supercache import read_region_directory, region_snapshot_id
+                        from ..formats.supercache import read_region_directory, read_region_identity
 
-                        directory = read_region_directory(sc)
-                        # The normal snapshot ID includes the public table. A JIT
-                        # append intentionally changes it. The full-prefix proof
-                        # above already covers the complete original directory and bodies.
-                        sid = (state["firmware_snapshot_id"] if ordinary_prefix and record_count_after > n
-                               else region_snapshot_id(sc))
+                        if ordinary_prefix and record_count_after > n:
+                            # A JIT append changes the full snapshot ID. The prefix
+                            # check already compared the original directory and bodies.
+                            directory = read_region_directory(sc)
+                            sid = state["firmware_snapshot_id"]
+                        else:
+                            directory, sid = read_region_identity(sc)
                         okr = (directory.artifact_id8.hex() ==
                                state.get("firmware_artifact_id8") and
                                sid == state["firmware_snapshot_id"])

@@ -49,7 +49,7 @@ __all__ = ["SC7_VERSION", "SC7_MAGIC", "SC7_DIRECTORY_VERSION",
            "directory_size", "loader_requirement",
            "build_directory", "write_region_cache", "write_public_cache",
            "write_semantic_cache", "read_region_directory", "decode_directory",
-           "region_snapshot_id", "canonical_snapshot_id", "LOADER_V7_CANONICAL",
+           "region_snapshot_id", "read_region_identity", "canonical_snapshot_id", "LOADER_V7_CANONICAL",
            "LOADER_V7", "LOADER_V7_TRUSTED", "LOADER_V7_TRUSTED_SC6",
            "LOADER_V7_TRUSTED_SC6_MEMBER_SKIP",
            "SC7_FEATURE_SC6_REGIONS", "SC7_COMPOSED_DIR_OFFSET", "write_composed_cache",
@@ -827,11 +827,16 @@ def region_snapshot_id(path: str | os.PathLike) -> str:
 
     A composed file is domain-separated and its base is the semantic
     identity (records, extension table and variant bodies)."""
+    return read_region_identity(path)[1]
+
+
+def read_region_identity(path: str | os.PathLike) -> tuple[Sc7Directory, str]:
+    """Return the audited directory and its full snapshot ID from one validation."""
     sc = read_sc(path)
     semantic, directory = read_cache_payloads(sc)
     if directory is None:
         raise ScFormatError("cache has no firmware region directory")
-    return payload_snapshot_id(sc, semantic, directory)
+    return directory, payload_snapshot_id(sc, semantic, directory)
 
 
 def payload_snapshot_id(sc, semantic, directory):
