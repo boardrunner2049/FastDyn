@@ -264,8 +264,10 @@ def prepare_diag(run_dir: str | os.PathLike, out: str | os.PathLike, *, d_items:
         raise DiagError("argv_rewrite", f"source run-dir paths left in argv: {leaks}")
 
     replay_env = {}
-    if run.get("sealed_mode") in ("1", "icount"):
-        replay_env["QEMU_SC_SEALED"] = run["sealed_mode"]
+    # Older run receipts recorded an explicit mode only in the environment diff.
+    mode = run.get("sealed_mode", run.get("env_diff", {}).get("set", {}).get("QEMU_SC_SEALED"))
+    if mode in ("1", "icount"):
+        replay_env["QEMU_SC_SEALED"] = mode
     env, env_diff = scrub_env(qemu=None, extra=replay_env)
     for k in orec.get("env_unset", []):
         if k not in replay_env:

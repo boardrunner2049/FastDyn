@@ -32,6 +32,18 @@ The first three rows use the first cohort. The final four use the second. Defaul
 
 ## What the cache-aware hash lookup costs with no file
 
-Two further 96-block cohorts exercised only the no-file path on the same fixture. Passing the incoming lookup state by pointer changed process CPU by −0.41% [−1.45%, +0.33%] versus the SC release. Passing the descriptor's address changed it by −0.36% [−1.38%, +0.29%]. An outlined file-backed path, selected by a single initial file check, changed CPU by −0.14% [−0.37%, +0.10%]. A diagnostic build that removed the sealed and appendable checks from this function entirely and padded its code section measured −0.20% [−0.43%, +0.02%]. That last build can only test no-file execution. Neither experiment establishes the hash checks as the cause of the whole no-file penalty. The QEMU pin stays at `3ecddb2a`.
+Two further 96-block cohorts exercised the no-file path on the same board with instruction counting disabled. Passing the incoming lookup state by pointer changed process CPU by −0.41% [−1.45%, +0.33%] versus the SC release. Passing the descriptor's address changed it by −0.36% [−1.38%, +0.29%]. An outlined file-backed path, selected by a single initial file check, changed CPU by −0.14% [−0.37%, +0.10%]. A diagnostic build that removed the sealed and appendable checks from this function entirely and padded its code section measured −0.20% [−0.43%, +0.02%]. That last build can only test no-file execution. Neither experiment establishes the hash checks as the cause of the whole no-file penalty. The QEMU pin stays at `3ecddb2a`.
 
-The CSV contains all four cohorts. Positive block numbers enter the estimates. Nonpositive blocks are warm-ups or restore probes. The process and guest-window columns are nanoseconds. Intervals use 20,000 paired bootstrap samples stratified by core and input. [Individual launches](2026-12-16-sealed-compute-timings.csv) · [Earlier no-file instruction counts, native samples and appendable results](2026-12-15-scopt-catalog-link-order.md#where-the-remaining-no-file-compute-cost-occurs)
+## Do recovery checks explain the no-file cost?
+
+A second experiment isolated the two calls into the loader when QEMU recovers guest state from a host PC. On a no-file run both functions return a null pointer. In private diagnostic copies of the SC executable, a five-byte substitution supplied that result at the call site for the host-PC lookup, the search-data lookup, or both. The three copies differed from the original by exactly 5, 5 and 10 bytes. All other code and data stayed at their original addresses. Each of the 864 launches checked all 16 output words. No diagnostic executable was used to load a cache.
+
+| No-file diagnostic vs original SC executable | Normal clock, process CPU (95% interval) | Instruction counting, process CPU (95% interval) |
+|---|---:|---:|
+| Bypass host-PC lookup only | −0.49% [−1.15%, +0.09%] | +0.34% [−0.22%, +1.20%] |
+| Bypass search-data lookup only | +0.44% [−0.24%, +1.44%] | +0.92% [+0.01%, +2.16%] |
+| Bypass both | +0.22% [−0.47%, +1.17%] | −0.06% [−0.33%, +0.19%] |
+
+Each column contains 96 four-arm blocks across three held-out inputs and four pinned cores. Removing both calls did not reproduce the measured 1.01% no-file CPU cost. The earlier deterministic trace establishes an instruction cost inside these calls. This experiment distinguishes that cost from a whole-process timing fix.
+
+The CSV contains all six cohorts. Positive block numbers enter the estimates. Nonpositive blocks are warm-ups or restore probes. The process and guest-window columns are nanoseconds. Intervals use 20,000 paired bootstrap samples stratified by core and input. [Individual launches](2026-12-16-sealed-compute-timings.csv) · [Earlier no-file instruction counts, native samples and appendable results](2026-12-15-scopt-catalog-link-order.md#where-the-remaining-no-file-compute-cost-occurs)

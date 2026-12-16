@@ -110,3 +110,7 @@ def test_diag_uses_source_runs_sealed_mode(tmp_path, monkeypatch):
     (src.root / "run.json").write_text(json.dumps({"sealed_mode": "icount"}))
     sealed = prepare_diag(src.root, tmp_path / "sealed", sc=tmp_path / "cache.sc")
     assert sealed["env"]["QEMU_SC_SEALED"] == "icount"
+
+    (src.root / "run.json").write_text(json.dumps({"env_diff": {"set": {"QEMU_SC_SEALED": "1"}}}))
+    legacy = prepare_diag(src.root, tmp_path / "legacy", sc=tmp_path / "cache.sc")
+    assert legacy["env"]["QEMU_SC_SEALED"] == "1"
