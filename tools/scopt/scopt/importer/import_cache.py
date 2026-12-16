@@ -689,10 +689,16 @@ def import_snapshot(prep: str | os.PathLike | None = None, *, sc: str | None = N
         manifest = str(sc) + ".fastdyn.json"
     sealed_binding = None
     # An explicit --sc may reimport a compiler output using the original capture metadata.
-    if store is not None and prep is not None and Path(sc).resolve() == Path(sc0).resolve():
-        from .warm_origin import sealed_preparation_binding
+    if store is not None:
+        from .warm_origin import published_sealed_binding, sealed_preparation_binding
         try:
-            sealed_binding = sealed_preparation_binding(prep, sc)
+            if Path(sc).name == "cache.sc":
+                sealed_binding = published_sealed_binding(Path(sc).parent)
+            if prep is not None and Path(sc).resolve() == Path(sc0).resolve():
+                producer = sealed_preparation_binding(prep, sc)
+                if producer and sealed_binding and producer != sealed_binding:
+                    raise ValueError("sealed preparation and artifact declarations disagree")
+                sealed_binding = producer or sealed_binding
         except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
             raise ImportRejected("sealed_capture_binding", str(exc)) from exc
     if progress is not None:

@@ -316,8 +316,10 @@ Both case files use the `select-warm` format. For cases with input banks, give e
 #### Sealed caches
 
 SCOPT imports the verified sealed producer mode alongside the original warm-cache receipt.
-Profiling or deploying that snapshot, auditing a candidate against it, and warm selection
-use that mode automatically. For older imports without that receipt, pass
+SCOPT copies the mode into each compiled artifact's manifest-verified sidecar. Direct
+deployment and profiling work with the entire artifact directory, including after moving it.
+The audit and warm selector use the bound mode from either arm. For older imports and
+artifacts without a mode declaration, pass
 `--sealed-replay` to `select-warm`, `tune-warm`, or `optimize --select-with`.
 SCOPT reads the instruction-count mode from each cache
 and requires the two arms to agree before running the timing cases. Deploying the
@@ -331,8 +333,8 @@ scopt deploy --selection "$RUN/selection/selection.json" -c "$CONFIG" \
 scopt rundir launch "$RUN/selected" --inputs "$HELDOUT"
 ```
 
-To deploy a sealed image directly, use `scopt deploy "$ARTIFACT" --sealed` with
-the same configuration and run-directory options.
+For direct deployment use `scopt deploy "$ARTIFACT"` with the same configuration
+and run-directory options. Add `--sealed` for a legacy sealed image.
 
 #### Ordinary caches that can translate missing TBs
 

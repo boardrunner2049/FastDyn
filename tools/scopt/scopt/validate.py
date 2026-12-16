@@ -1221,7 +1221,14 @@ class ValidateAndPackage:
         out = read_sc(stage / "cache.sc")
         out_sid = out.snapshot_id()
         pinned = _pinned_rows(c, link)
+        from .importer.warm_origin import compiled_sealed_fields
+
+        try:
+            sealed_fields = compiled_sealed_fields(snap, stage / "cache.sc")
+        except (OSError, ValueError) as exc:
+            return self._reject("sealed_capture_binding", link=link, extra={"detail": str(exc)})
         sidecar: dict[str, Any] = {
+            **sealed_fields,
             "schema": "fastdyn.artifact_sidecar", "version": 1,
             "input_snapshot_id": snap.snapshot_id, "output_snapshot_id": out_sid,
             "bundle_id": None if snap.bundle is None else snap.bundle.get("bundle_id"),
@@ -3852,7 +3859,14 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                          "outcome": "candidate" if not plan.empty else "no_change",
                          "reason": "", "affected": sorted(set(plan.grow) | set(plan.rewrites)),
                          "edit_digest": None, "duration_s": 0.0}]
+        from .importer.warm_origin import compiled_sealed_fields
+
+        try:
+            sealed_fields = compiled_sealed_fields(snapshot, stage / "cache.sc")
+        except (OSError, ValueError) as exc:
+            return _reject_b3(store, candidate_id, "sealed_capture_binding", led, link, None, str(exc))
         sidecar: dict[str, Any] = {
+            **sealed_fields,
             "schema": "fastdyn.artifact_sidecar", "version": 1,
             "input_snapshot_id": snapshot.snapshot_id, "output_snapshot_id": out_sid,
             "bundle_id": None if snapshot.bundle is None else snapshot.bundle.get("bundle_id"),

@@ -259,7 +259,8 @@ def select_warm_cache(
         from .profile_run import ProfileRunError, paired_sealed_mode
         try:
             mode = paired_sealed_mode(caches["candidate"], Path(warm), requested=sealed,
-                                      baseline_digest=report["artifacts"]["warm"]["cache_sha256"])
+                                      baseline_digest=report["artifacts"]["warm"]["cache_sha256"],
+                                      artifact_digest=report["artifacts"]["candidate"]["cache_sha256"])
         except ProfileRunError as exc:
             raise ValueError(str(exc)) from exc
         sealed_args = {}

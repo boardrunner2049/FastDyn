@@ -1002,7 +1002,14 @@ def package_sfb(snapshot: Any, prop: SfbProposal, store: str | os.PathLike, *,
         vb = A.write_json_file(stage / A.VALIDATION, val.to_json(
             candidate_id=candidate_id, input_snapshot_id=snapshot.snapshot_id,
             output_snapshot_id=out_sid))
+        from ..importer.warm_origin import compiled_sealed_fields
+
+        try:
+            sealed_fields = compiled_sealed_fields(snapshot, stage / "cache.sc")
+        except (OSError, ValueError) as exc:
+            return reject("sealed_capture_binding", str(exc), val, link)
         sidecar = {
+            **sealed_fields,
             "schema": "fastdyn.artifact_sidecar", "version": 1,
             "input_snapshot_id": snapshot.snapshot_id, "output_snapshot_id": out_sid,
             "bundle_id": None if snapshot.bundle is None else snapshot.bundle.get("bundle_id"),

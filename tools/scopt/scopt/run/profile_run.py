@@ -136,22 +136,23 @@ def target_sealed_mode(target: Path) -> str:
 
 
 def paired_sealed_mode(artifact: Path, baseline: Path, *, requested: bool,
-                       baseline_digest: str | None = None) -> str | None:
+                       baseline_digest: str | None = None, artifact_digest: str | None = None) -> str | None:
     """Bind a sealed comparison to both caches and the producer receipt, when available."""
     from ..importer.warm_origin import captured_sealed_mode
 
     try:
         captured = captured_sealed_mode(baseline, baseline_digest)
+        compiled = captured_sealed_mode(artifact, artifact_digest)
     except (OSError, ValueError) as exc:
         raise ProfileRunError("sealed_capture_binding", str(exc)) from exc
-    if not requested and captured is None:
+    if not requested and captured is None and compiled is None:
         return None
     mode = target_sealed_mode(artifact)
     if target_sealed_mode(baseline) != mode:
         raise ProfileRunError("sealed_mode_mismatch",
                               "artifact and baseline use different instruction counting modes")
-    if captured is not None and captured != mode:
-        raise ProfileRunError("sealed_mode_mismatch", "capture manifest disagrees with cache records")
+    if any(value is not None and value != mode for value in (captured, compiled)):
+        raise ProfileRunError("sealed_mode_mismatch", "sealed replay metadata disagrees with cache records")
     return mode
 
 

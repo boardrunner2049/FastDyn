@@ -215,7 +215,8 @@ def verify_candidate_receipt(path, doc, config):
     try:
         captured = paired_sealed_mode(Path(artifacts["candidate"]["path"]), Path(artifacts["warm"]["path"]),
                                       requested=sealed_mode is not None,
-                                      baseline_digest=doc["artifacts"]["warm"]["cache_sha256"])
+                                      baseline_digest=doc["artifacts"]["warm"]["cache_sha256"],
+                                      artifact_digest=doc["artifacts"]["candidate"]["cache_sha256"])
     except ProfileRunError as exc:
         raise ValueError(str(exc)) from exc
     _require(captured == sealed_mode, "selected mode disagrees with the measured caches")

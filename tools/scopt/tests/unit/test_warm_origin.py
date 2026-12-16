@@ -127,6 +127,18 @@ def test_sealed_producer_binds_default_replay_to_original_cache(tmp_path):
     assert report["artifacts"]["warm"]["sealed_mode"] == "icount"
     assert report["reason"] == "identical_cache_bytes"
 
+    # A compiled cache carries the replay mode when moved to a different store.
+    from scopt.importer.warm_origin import captured_sealed_mode
+
+    compiled = package(snap, tmp_path / "compiled", "identity")
+    assert compiled.published
+    artifact = Path(compiled.artifact_dir)
+    portable = tmp_path / "portable"
+    shutil.copytree(artifact, portable)
+    assert captured_sealed_mode(portable) == "icount"
+    child = Path(import_snapshot(sc=str(portable / "cache.sc"), store=tmp_path / "reimport").store_dir)
+    assert captured_sealed_mode(child) == "icount"
+
     manifest["identities"]["cache"] = "sha256:" + "0" * 64
     coverage.write_text(json.dumps(manifest))
     fresh = tmp_path / "other-store"
@@ -140,3 +152,23 @@ def test_sealed_producer_binds_default_replay_to_original_cache(tmp_path):
     imported = import_snapshot(prep, sc=str(other), store=fresh)
     alt = Path(imported.store_dir)
     assert sealed_audit_env(alt, alt, requested=False) == {}
+    assert sealed_audit_env(portable / "cache.sc", alt, requested=False) == {"QEMU_SC_SEALED": "icount"}
+    private = tmp_path / "private.sc"
+    private.write_bytes(b"different")
+    with pytest.raises(ValueError, match="does not bind"):
+        captured_sealed_mode(portable, deployed_cache=private)
+    sidecar = portable / "cache.sc.scopt.json"
+    sidecar.chmod(0o644)
+    sidecar.write_text(sidecar.read_text().replace('"icount"', '"1"'))
+    with pytest.raises(ValueError, match="does not bind"):
+        captured_sealed_mode(portable)
+    with pytest.raises(ImportRejected, match="sealed_capture_binding"):
+        import_snapshot(sc=str(portable / "cache.sc"), store=tmp_path / "broken-import")
+    assert not (tmp_path / "broken-import").exists()
+
+    binding = path.parent.parent / "warm-origins" / path.name / "sealed" / "capture.json"
+    doc = json.loads(binding.read_bytes())
+    doc["sealed_mode"] = "1"
+    binding.write_text(json.dumps(doc))
+    refused = package(snap, tmp_path / "wrong-mode", "identity")
+    assert not refused.published and refused.reason == "sealed_capture_binding"

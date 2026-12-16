@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -78,15 +79,41 @@ def sealed_preparation_binding(prep, sc):
     return {"sc_sha256": digest, "sealed_mode": "icount" if mode == "icount" else "1"}
 
 
+def published_sealed_binding(snapshot, digest=None, *, deployed_cache=None):
+    """Check the portable mode declaration against the bytes used by this consumer."""
+    snapshot = Path(snapshot)
+    sidecar = snapshot / SIDECAR
+    if not sidecar.is_file():
+        return None
+    metadata = sidecar.read_bytes()
+    doc = json.loads(metadata)
+    if not isinstance(doc, dict):
+        raise ValueError(f"invalid published cache metadata: {sidecar}")
+    if "x_sealed_mode" not in doc:
+        return None
+    mode = doc["x_sealed_mode"]
+    if mode not in ("icount", "1"):
+        raise ValueError(f"unknown published sealed mode: {sidecar}")
+    if digest is None:
+        digest = "sha256:" + sha256_sparse(deployed_cache or snapshot / "cache.sc")
+    known = {"cache.sc": _hex(digest), SIDECAR: hashlib.sha256(metadata).hexdigest()}
+    if verify_manifest(snapshot, known=known):
+        raise ValueError(f"sealed mode does not bind the published cache: {sidecar}")
+    return {"sc_sha256": digest, "sealed_mode": mode}
+
+
 def captured_sealed_mode(snapshot, digest=None, *, deployed_cache=None):
-    """Return the original producer mode when its digest matches the cache in use."""
+    """Return the verified replay mode of an imported snapshot or published cache."""
     snapshot = Path(snapshot).resolve()
-    if snapshot.parent.name != "snapshots" or not re.fullmatch(r"[0-9a-f]{64}", snapshot.name):
-        return None
-    sid = "sha256:" + snapshot.name
-    path = _origin_dir(snapshot.parent.parent, sid) / "sealed" / "capture.json"
-    if not path.is_file():
-        return None
+    if snapshot.name == "cache.sc" and snapshot.is_file():
+        snapshot = snapshot.parent
+    path = None
+    if snapshot.parent.name == "snapshots" and re.fullmatch(r"[0-9a-f]{64}", snapshot.name):
+        sid = "sha256:" + snapshot.name
+        path = _origin_dir(snapshot.parent.parent, sid) / "sealed" / "capture.json"
+    if path is None or not path.is_file():
+        binding = published_sealed_binding(snapshot, digest, deployed_cache=deployed_cache)
+        return binding["sealed_mode"] if binding is not None else None
     doc = _read(path)
     if digest is None:
         digest = "sha256:" + sha256_sparse(deployed_cache or snapshot / "cache.sc")
@@ -96,11 +123,34 @@ def captured_sealed_mode(snapshot, digest=None, *, deployed_cache=None):
     return doc["sealed_mode"]
 
 
+def compiled_sealed_fields(snapshot, output_cache):
+    """Carry the verified source replay contract into the published artifact."""
+    source = getattr(snapshot, "path", None)
+    mode = captured_sealed_mode(source) if source else None
+    if mode is None:
+        return {}
+    from ..run.profile_run import ProfileRunError, target_sealed_mode
+
+    try:
+        actual = target_sealed_mode(output_cache)
+    except ProfileRunError as exc:
+        raise ValueError(str(exc)) from exc
+    if actual != mode:
+        raise ValueError("compiled cache records disagree with the sealed source mode")
+    return {"x_sealed_mode": mode}
+
+
 def record_import(snapshot, sc, prep, *, sealed_binding=None):
     """Write local evidence outside the immutable snapshot and its file manifest."""
     snapshot, sc = Path(snapshot), Path(sc)
     sid = _read(snapshot / "snapshot.json")["snapshot_id"]
     root = _origin_dir(snapshot.parent.parent, sid)
+    stored_digest = None
+    if sealed_binding is not None:
+        stored_digest = "sha256:" + sha256_sparse(snapshot / "cache.sc")
+        if stored_digest != sealed_binding["sc_sha256"]:
+            raise ValueError("sealed cache changed while copying it into the store")
+        _write_binding(root / "sealed", "capture.json", {"snapshot_id": sid, **sealed_binding})
     if (sc.parent / SIDECAR).is_file() and sc.name == "cache.sc":
         if not (sc.parent / MANIFEST).is_file():
             return
@@ -114,12 +164,10 @@ def record_import(snapshot, sc, prep, *, sealed_binding=None):
         name, fields = _hex(parent) + ".json", {"parent": parent}
     else:
         digest = _prepared(prep)
-        if digest is None or digest != "sha256:" + sha256_sparse(snapshot / "cache.sc"):
+        if digest is None or digest != (stored_digest or "sha256:" + sha256_sparse(snapshot / "cache.sc")):
             return
         name, fields = "capture.json", {"sc_sha256": digest}
 
-    if sealed_binding is not None and fields.get("sc_sha256") == sealed_binding["sc_sha256"]:
-        _write_binding(root / "sealed", name, {"snapshot_id": sid, **sealed_binding})
     _write_binding(root, name, {"snapshot_id": sid, **fields})
 
 
