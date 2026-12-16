@@ -78,11 +78,14 @@ The QEMU submodule pins the corresponding FastDyn `treb-wip` runtime.
 ## 3. Build QEMU and the FastDyn plugin
 
 ```sh
+export PYTHONHASHSEED="${PYTHONHASHSEED:-0}"
 source ./setup.sh --build-qemu --qemu-root third_party/common/qemu
 tools/trebuchet/runner/build-runtime.sh
 ```
 
 General setup creates `fastdyn-env/`, the default QEMU in `build/` under the submodule, and the FastDyn plugin. The second command builds the SuperCache executable in the submodule's `build-sc/` directory. Use this executable for all capture, qualification, and replay steps.
+
+For timing comparisons, build both executables in fresh build directories with the same Python hash seed. The runtime build script defaults to seed 0. Ninja can reuse decoder files generated in an earlier build.
 
 ### By hand
 
@@ -93,6 +96,7 @@ fastdyn-env/bin/pip install -e src
 . fastdyn-env/bin/activate                  # QEMU's configure finds meson here
 cd third_party/common/qemu
 mkdir -p build-sc && cd build-sc
+export PYTHONHASHSEED="${PYTHONHASHSEED:-0}"
 ../configure --target-list=arm-softmmu --enable-plugins --enable-supercache
 make -j8 qemu-system-arm                    # only this target; see docs/qemu.md
 cd ../../../..

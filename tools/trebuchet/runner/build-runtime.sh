@@ -12,8 +12,13 @@ cd "$root"
 git submodule update --init --depth 1 third_party/common/qemu
 qemu=$root/third_party/common/qemu
 mkdir -p "$qemu/build-sc"
-(cd "$qemu/build-sc" && ../configure --target-list=arm-softmmu --enable-plugins --disable-docs --enable-supercache &&
-    ninja -j"${BUILD_JOBS:-3}" qemu-system-arm)
+(
+    cd "$qemu/build-sc"
+    # QEMU's decoder generator iterates sets of independent fields.
+    export PYTHONHASHSEED="${PYTHONHASHSEED:-0}"
+    ../configure --target-list=arm-softmmu --enable-plugins --disable-docs --enable-supercache
+    ninja -j"${BUILD_JOBS:-3}" qemu-system-arm
+)
 executable=$qemu/build-sc/qemu-system-arm
 if [[ -n $catalog ]]; then
     bundle=$qemu/build-sc/scopt-helper-catalog.o
