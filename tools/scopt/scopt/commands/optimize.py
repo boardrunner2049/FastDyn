@@ -1038,7 +1038,7 @@ def _optimize_b3(snap, pl, store, views, notes, params, disable, only, ri_file,
 @click.option("--qemu", type=click.Path(exists=True, dir_okay=False),
               help="--dynamic: QEMU binary (default: the RuntimeIdentity's executable).")
 @click.option("--baseline", type=click.Path(exists=True, file_okay=False),
-              help="--dynamic: baseline artifact/snapshot dir (default: the input snapshot).")
+              help="--dynamic: baseline artifact/snapshot dir. Overrides --snapshot and defaults to the input snapshot.")
 @click.option("--inputs", "inputs", multiple=True, type=click.Path(exists=True, dir_okay=False),
               help="--dynamic: held-out input files for the input RAM bank (one pair each).")
 @click.option("--input-bank", default="input", show_default=True)
@@ -1080,6 +1080,19 @@ def validate_cmd(artifact, snapshot, dynamic, configs, out_dir, reps, qemu, base
     """
     from ..formats.artifact import id_hex, read_artifact
     from ..validate import validate_artifact, validate_dynamic
+
+    if dynamic and baseline is None and snapshot is not None:
+        from ..importer.join import ImportRejected
+
+        try:
+            snapshot_id = _open_snapshot(snapshot, None, audit=True).snapshot_id
+        except (ImportRejected, OSError, ValueError, KeyError) as exc:
+            raise click.BadParameter(str(exc), param_hint="--snapshot") from exc
+        expected = read_artifact(artifact).input_snapshot_id
+        if snapshot_id != expected:
+            raise click.BadParameter(f"expected artifact input {expected}, got {snapshot_id}",
+                                     param_hint="--snapshot")
+        baseline = snapshot
 
     if dynamic and oracles:
         from ..run.oracles import OracleRefused, dynamic_oracles

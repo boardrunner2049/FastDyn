@@ -97,6 +97,49 @@ def test_static_validate_refuses_b3_b4_artifacts(tmp_path):
     assert r.exit_code == 2 and "canonical public-only v7" in r.output
 
 
+@pytest.mark.parametrize("oracles", [False, True])
+@pytest.mark.parametrize("explicit_baseline", [False, True])
+def test_dynamic_audit_baseline_in_separate_store(tmp_path, monkeypatch, oracles, explicit_baseline):
+    snap = make_snapshot(tmp_path, RT.rich_units(2))
+    result = optimize(snap, "identity", tmp_path / "other-store")
+    baseline = tmp_path / "comparison"
+    baseline.mkdir()
+    cfg = tmp_path / "base.toml"
+    cfg.write_text(BASE_TOML)
+    seen = []
+
+    def record_baseline(*args, **kwargs):
+        seen.append(kwargs["baseline"])
+        return {"verdict": "pass"}
+
+    monkeypatch.setattr("scopt.validate.validate_dynamic", record_baseline)
+    monkeypatch.setattr("scopt.run.oracles.dynamic_oracles", record_baseline)
+    args = ["audit", result.artifact_dir, "--dynamic", "--snapshot", snap.path,
+            "-c", str(cfg), "--out", str(tmp_path / "audit"), "--json"]
+    if explicit_baseline:
+        args.extend(["--baseline", str(baseline)])
+    if oracles:
+        args.extend(["--oracles", "O1"])
+    load_commands()
+    r = CliRunner().invoke(cli, args)
+    assert r.exit_code == 0, r.output
+    assert seen == [str(baseline) if explicit_baseline else snap.path]
+
+
+def test_dynamic_audit_refuses_a_different_input_snapshot(tmp_path):
+    snap = make_snapshot(tmp_path, RT.rich_units(2))
+    other = make_snapshot(tmp_path, RT.rich_units(3), name="other")
+    result = optimize(snap, "identity", tmp_path / "other-store")
+    cfg = tmp_path / "base.toml"
+    cfg.write_text(BASE_TOML)
+    out = tmp_path / "audit"
+    load_commands()
+    r = CliRunner().invoke(cli, ["audit", result.artifact_dir, "--dynamic", "--snapshot", other.path,
+                                 "-c", str(cfg), "--out", str(out)])
+    assert r.exit_code == 2 and "expected artifact input" in r.output
+    assert not out.exists()
+
+
 @pytest.fixture
 def run_dir(tmp_path, fake_runtime_qemu):
     from scopt.run.launcher import create_run_dir
