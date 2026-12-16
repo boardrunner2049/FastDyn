@@ -2,7 +2,7 @@
 
 On this x86-64 host, adding SCOPT's passive helper objects at the front of the emulator link made one uncached Cortex-M3 indirect-branch workload 34.09% slower than the same SC-enabled build without those objects. No cache was open. Moving the three objects behind the emulator objects and ahead of the libraries reduced elapsed time by 25.48% against the old catalog link. That gain depended on where Linux mapped QEMU's generated code. With ordinary address randomization the same link-order comparison gave +0.19% [−0.63, +1.22]. The remaining whole-program no-file Compute difference has only a partial explanation.
 
-The December 16 Compute measurements cover the remaining no-file cost and the eight translations missing from the raw capture. [No-file profiling](#where-the-remaining-no-file-compute-cost-occurs) · [Raw and O4 replay](#why-a-freshly-recorded-raw-compute-cache-can-lose-throughput) · [Coverage fix and verification](#covering-the-missing-compute-paths-during-capture)
+The December 16 Compute measurements cover the remaining no-file cost and the eight translations missing from the raw capture. [No-file profiling](#where-the-remaining-no-file-compute-cost-occurs) · [Raw and O4 replay](#why-a-freshly-recorded-raw-compute-cache-can-lose-throughput) · [Coverage fix and verification](#covering-the-missing-compute-paths-during-capture) · [Release plugin and offline specialization](#the-release-plugin-raw-capture-and-offline-helper-specialization)
 
 ## What executed
 
@@ -891,3 +891,44 @@ In 60 five-arm blocks with fresh deployments, the fully regenerated, expanded O4
 To test placement on one input, SCOPT's existing `activation-layout` pass took the regenerated raw image, placed each shared TB at its reference offset and moved the extra TB to the end. Independent inspection verified all 1,108 shared placements and the dynamic audit passed three of three pairs. In 72 paired blocks the SCOPT placement used **0.66% less CPU [0.10, 1.44 less]** than its own input. In that cohort the unmodified raw image used +0.88% [+0.29, +1.70] versus ordinary treb-wip. After SCOPT changed placement, the difference was **+0.21% [−0.06, +0.47]**. All 168 cached runs appended zero TBs. This establishes a placement contribution on this image. It uses a measured reference layout and does not establish a general layout-selection rule.
 
 In the [run data](2026-12-16-compute-dispatch-timings.csv), `activecompute` compares the original release arms, `compute-stage` measures the offline inlining intermediate, and `inlinecost` measures the full pipeline with and without that pass. `rawphase`, `appendphase` and `durable` use QMP prelaunch and line-buffered firmware markers. `syncdone` measures only the exit handler under GDB. Its process and guest totals include debugger overhead and were excluded from the throughput comparisons. `exactphase` preserves the original raw prefix, `coveragebench` compares fresh captures, and `freshinputs` records the three new oracle checks. `rawgeometry` compares the completed raw images and `layoutbench` measures the offline relocation. All cold and warm capture experiments here used appendable replay. Sealed replay requires complete PC/context coverage.
+
+### The release plugin, raw capture and offline helper specialization
+
+On default-board Compute, the current SCOPT O4 image used **13.67% less process CPU than ordinary uncached treb-wip** with the release plugin. The no-file SC executable used 0.88% more in that same experiment, with an interval spanning zero. A separate no-file comparison resolved a 1.37% penalty. The O4 result includes process startup, cache loading and shutdown.
+
+| Release plugin, default 168 MHz board and 240 external IRQs | Process CPU change (paired 95% interval) |
+|---|---:|
+| Ordinary uncached treb-wip vs ordinary uncached main | −0.07% [−0.94, +1.38] |
+| SC-enabled treb-wip, no file vs ordinary treb-wip | +0.88% [−0.62, +1.86] |
+| Raw vs ordinary treb-wip | +0.72% [−0.89, +2.33] |
+| Raw vs the same executable with no file | −0.15% [−1.11, +1.31] |
+| O4 vs ordinary treb-wip | **−13.67% [−14.95, −12.86]** |
+| O4 vs its own raw capture | **−14.29% [−15.44, −13.54]** |
+| O4 vs ordinary main | **−13.74% [−14.02, −13.44]** |
+
+These five arms shared the unmodified guest, release plugin, single-thread TCG, arena size and fixed addresses. Each of the 60 positive blocks compared all five arms on the same input and core. All 360 launches matched the 16-word oracle. All 144 cached launches appended zero TBs. The three-pair dynamic audit also passed with zero appends. These measurements used appendable replay. They do not quantify sealed-mode throughput.
+
+**Device logging explains a separate cost shared by both builds.** The default device-enabled FastDyn plugin formats and queues an MMIO or IRQ record at each logged event. A writer thread batches the bytes into `io.log` and drains the queue on exit. One 14-pass diagnostic run produced 317,606 lines and 18,024,705 bytes. The existing release build compiles this logging out. Both measured plugins enabled device models and compiled their sources at effective `-O0`. Their generated feature headers differed only in `DEV_LOGGER`. The release plugin omitted the logger source file.
+
+| No-file Compute, randomized host addresses, 96 four-way blocks per experiment | Process CPU change (paired 95% interval) |
+|---|---:|
+| Default plugin vs release plugin, SC-enabled QEMU | +3.91% [+2.91, +4.60] |
+| Default plugin vs release plugin, ordinary QEMU | +4.77% [+4.47, +5.07] |
+| SC-enabled vs ordinary QEMU, same default plugin | +0.54% [+0.26, +0.85] |
+| SC-enabled vs ordinary QEMU, same release plugin | +1.37% [+0.66, +2.39] |
+| Default plugin attached vs detached, SC-enabled QEMU | +5.29% [+4.96, +5.62] |
+| Default plugin attached vs detached, ordinary QEMU | +5.48% [+4.40, +6.25] |
+
+The first experiment retained the original firmware and benchmark virtuals. The attach/detach experiment replaced the six reporting stubs with branches to semihosting output routines so the same guest could report all 16 words with either setting. Both experiments returned the expected output on all 400 launches each. Both builds pay for that logging. The SC-enabled versus ordinary rows hold the plugin constant and isolate the remaining build difference.
+
+**The ordinary FreeRTOS benchmark driver had been suppressing an offline pass.** It copied the generic capture's `helper_spec.enabled=false` into an explicit `scopt optimize --no-helper-spec`. This affected the driver's direct optimization path. An invocation of SCOPT O4 using its own defaults already specialized helpers. The corrected driver lets SCOPT choose from the catalog when compiling O4. The stage verifier reads the capture mode separately and verifies the additional linker pass recorded in the receipt. Its Compute preparation prepends the coverage frame to the first training input and records one cold cache. Helper profiling gets the original first input. Edge profiling gets the three original inputs. The coverage frame has zero profile weight.
+
+On the 168 MHz board, enabling specialization changed the target bytes in 27 TBs. All 1,109 public TB records and their recovery data were byte-identical across the two O4 images. Only 81 public native-code bytes differed. Both images passed three-pair dynamic audits against the raw input. The first 96 paired blocks measured **−1.67% [−3.53, +0.09]** in process CPU for specialization. A fresh 144-block repeat measured **−1.05% [−1.27, −0.84]**. All 528 launches across these two comparisons matched the expected words and appended zero TBs.
+
+The corrected driver also ran with the fixture's 25 MHz clock and 32 IRQs. A first-input-only capture produced 1,091 TBs. The combined cold input produced 1,099 in a single recording. The importer bound all 1,099. Default O4 recorded `captured_enabled=false`, `enabled=true` and 28 specialized call sites. On three held-out inputs the stage verifier restored the cache, matched all 16 words and observed 226 link activations and one armed link per run.
+
+In 48 four-way blocks on that 25 MHz fixture, O4 used **11.72% less process CPU [9.80, 12.82 less]** than ordinary treb-wip. Raw used **0.66% more [+0.35, +1.01]** and the same SC build with no file used **0.58% more [+0.29, +0.87]**. Raw versus the SC build with no file measured +0.08% [−0.35, +0.51]. All 240 launches matched the held-out oracle and all 120 cache deployments appended zero TBs. Main lacks the board's configurable IRQ-count property, so its matched comparison appears only in the 168 MHz table. The experimental memory-call pass requires capture-time execution history supplied by its separate research runtime. The generic QEMU pin does not emit that history and SCOPT refused the optional pass. Default O4 completed with the generic pin.
+
+**Two loader experiments remained inconclusive.** Passing the lookup key by pointer shortened the compiled hash lookup from 581 to 532 bytes. With the descriptor member as its pointer argument, the hash function executed 5,893,384 instructions over 58,924 fixed-clock lookups, up from 5,716,612. Passing the incoming state address instead gave 5,480,916. These changes concern four or fewer host instructions per lookup and gave no repeatable overall CPU improvement. Independently aligning the no-file helper to a cache line moved it by 32 bytes. An initial −0.83% [−1.70, −0.14] in Compute became −0.05% [−0.91, +0.83] over 144 fresh blocks. Separately trained Libbench caches with this alignment changed raw CPU by +0.02% [−0.22, +0.25] and O4 CPU by +0.06% [−0.18, +0.30]. The QEMU pin stayed at `3ecddb2a`.
+
+The data identify separate cohorts by study name. `regular` and `fixed` compare the catalog link to a bare build. `pointer`, `line` and `confirm` are no-file diagnostics. `warm` is the Libbench alignment check. `plugin` and `release` are the two plugin comparisons. `production`, `spec` and `specrepeat` use the release plugin on Compute. `coldfixture` uses the single cold capture and 25 MHz board. Positive blocks enter the paired estimates. Intervals resample complete blocks within core and input. [Individual launches and restore probes](2026-12-16-compute-plugin-and-loader.csv) · [Release plugin build](../../../docs/Building.md#release-build) · [Ordinary FreeRTOS capture and optimization driver](../experiments/o4_fixed_point/ordinary.py)

@@ -105,6 +105,14 @@ No instruction-counting option is supplied, and no guest debugger is configured.
 Helper-counter collection uses a host GDB process only during training; timed
 replays contain neither the counters nor host GDB.
 
+For timing with device models enabled, pass the same release plugin to each
+capture, for example `--plugin "$WORK/release-build/libfastdyn.so"`. Build it
+with `-Drelease=true -Ddevice_models=true` to omit MMIO and IRQ trace logging.
+The raw cache contains generic translations. SCOPT chooses helper specialization
+when it compiles O4. Compute prepends the uppercase-hex and shift frame to the
+first training input for a single cold capture. The edge profile uses all three
+original training inputs. Helper-call profiling uses the first original input.
+
 The memory contract requires complete cold capture history, the reviewed board
 identity, and its matching runtime admission. A bootstrap import obtains that
 admission; the final import binds it before optimization. No runtime identity

@@ -30,7 +30,7 @@ def main():
     root = args.root.resolve(strict=True)
     repo = Path(__file__).resolve().parents[4]
     env = dict(os.environ, SCOPT_ENVLAYOUT_PATH=str(root / 'envlayouts'),
-               QEMU_TB_DIRECT_BL='on', PATH=str(Path(sys.executable).parent) + ':' + os.environ['PATH'])
+               PATH=str(Path(sys.executable).parent) + ':' + os.environ['PATH'])
     pipeline = Path(args.pipeline).resolve() if Path(args.pipeline).is_file() else args.pipeline
     extra = args.extra[1:] if args.extra[:1] == ['--'] else args.extra
     for name in args.workload:

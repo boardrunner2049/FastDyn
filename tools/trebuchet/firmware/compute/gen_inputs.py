@@ -2,10 +2,11 @@
 """Generate the train / heldout / final input sets of the compute fixture.
 
     gen_inputs.py --out DIR
-    gen_inputs.py --capture-coverage-input FILE
+    gen_inputs.py --capture-coverage-input FILE [--training-input TRAIN]
 
 The second command writes one frame for SCOPT cache preparation. Pass FILE as
 an additional `scopt prepare --inputs` argument after the three training inputs.
+With --training-input, prepend the frame to TRAIN for a single cold capture.
 
 Writes <out>/<split>/freertos-mps2-compute/<name>.bin plus
 <out>/<split>/freertos-mps2-compute/MANIFEST.json (sha256, generator
@@ -269,11 +270,29 @@ def main():
     output.add_argument("--out", metavar="DIR")
     output.add_argument("--capture-coverage-input", metavar="FILE",
                         help="write a cache training input for SHR and uppercase hexadecimal digits")
+    ap.add_argument("--training-input", metavar="TRAIN",
+                    help="prepend the coverage frame to this Compute input for a single cold capture")
     args = ap.parse_args()
+    if args.training_input and not args.capture_coverage_input:
+        ap.error("--training-input requires --capture-coverage-input")
     if args.capture_coverage_input is not None:
         stream = frame(T_TEXT, 0, b"SET R0 0xAF;SHR R0 1")
+        seed, frames, passes = 104, 1, 1
+        if args.training_input:
+            with open(args.training_input, "rb") as src:
+                header, original = src.read(32), src.read()
+            if len(header) != 32:
+                ap.error("incomplete Compute input header")
+            magic, version, size, passes, seed, frames, crc, header_crc = struct.unpack("<8I", header)
+            if (magic != MAGIC or version != 1 or not original or size != len(original) or not 1 <= passes <= 1000
+                    or crc != binascii.crc32(original) or header_crc != binascii.crc32(header[:28])):
+                ap.error("invalid Compute input header or stream")
+            stream += original
+            frames += 1
+            if len(stream) + 32 > 1 << 20 or frames > 0xFFFFFFFF:
+                ap.error("extended input exceeds the Compute fixture limits")
         with open(args.capture_coverage_input, "wb") as f:
-            f.write(encode_input(stream, seed=104, frames=1, passes=1))
+            f.write(encode_input(stream, seed=seed, frames=frames, passes=passes))
         return 0
     manifests = collections.defaultdict(dict)
     for split, name, seed, frames, passes in SETS:

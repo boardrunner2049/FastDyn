@@ -71,7 +71,7 @@ def prepare(root, name, arms, optimized, oracle, recname, warm_root=None, refere
     markers = dict(start=sym['vComputeWindowStart'], end=sym['vComputeDone'] + 2,
                    done=sym['vComputeDone'], result=sym[schema(name)[0]])
     files, receipt = {}, None
-    helper_spec = False
+    helper_spec = captured_helper_spec = direct_bl = False
     regions = 0
     plugin_arg = argv[argv.index('--plugin')+1]
     plugin_hash = stable_hash(plugin_arg.split(',')[0])
@@ -96,10 +96,21 @@ def prepare(root, name, arms, optimized, oracle, recname, warm_root=None, refere
         regions = read(files[arm].parent / 'compile-receipt.json')['firmware_regions']
         if o4.get('lowering') == 'public-tbs' or o4.get('disabled_passes'):
             public = [p.name for p in load_pipeline('O4').passes]
+            expected = set(public)
+            for key in ('specialize_helper_calls', 'chain_memory_bl'):
+                if key not in receipt and key not in o4:
+                    continue
+                row = receipt.get(key)
+                policy = o4.get(key, {})
+                pass_name = key.replace('_', '-')
+                if (not row or row.get('pass') != pass_name or row not in passes
+                        or policy.get('enabled') is not True or row['n_edits'] != policy.get('public_sites')):
+                    raise ValueError(f'{name}/{arm}: inconsistent {pass_name} receipt')
+                expected.add(pass_name)
             lowering_valid = (o4.get('lowering') == 'public-tbs'
                               and o4.get('disabled_passes') in ([], ['firmware-inline'])
                               and o4.get('required_stages') == public and regions == 0
-                              and {p['pass'] for p in passes} == set(public))
+                              and {p['pass'] for p in passes} == expected)
         else:
             lowering_valid = any(p['pass'] == 'firmware-inline' and p['stats'].get('whopr_partitions') == 4
                                  for p in passes)
@@ -109,10 +120,22 @@ def prepare(root, name, arms, optimized, oracle, recname, warm_root=None, refere
             raise ValueError(f'{name}/{arm}: invalid published O4 lowering or helper configuration')
         sidecar = files[arm].with_name('cache.sc.scopt.json')
         metadata = read(sidecar) if sidecar.is_file() else {}
-        recorded_mode = o4.get('helper_spec', {}).get('enabled')
-        helper_spec = metadata.get('x_helper_spec', recorded_mode if recorded_mode is not None else False)
-        if type(helper_spec) is not bool or (recorded_mode is not None and recorded_mode is not helper_spec):
+        decision = o4.get('helper_spec', {})
+        helper_spec = decision.get('enabled', metadata.get('x_helper_spec', False))
+        # Historical receipts used 'enabled' for the capture-time option.
+        recorded_capture = decision.get('captured_enabled', helper_spec)
+        legacy = 'captured_enabled' not in decision
+        captured_helper_spec = metadata.get('x_helper_spec', recorded_capture if legacy else False)
+        if (type(helper_spec) is not bool or type(captured_helper_spec) is not bool
+                or recorded_capture is not captured_helper_spec):
             raise ValueError(f'{name}/{arm}: inconsistent helper specialization metadata')
+        if 'x_specialize_helper_calls' in metadata:
+            applied = metadata['x_specialize_helper_calls']['public_sites']
+            if (legacy or captured_helper_spec or not helper_spec
+                    or applied != o4.get('specialize_helper_calls', {}).get('public_sites')):
+                raise ValueError(f'{name}/{arm}: offline helper sites differ from the artifact')
+        if legacy:
+            direct_bl = launch['env_set'].get('QEMU_TB_DIRECT_BL', 'on') == 'on'
     for cache_arm, path in files.items():
         if cache_arm == 'warm':
             continue
@@ -132,7 +155,7 @@ def prepare(root, name, arms, optimized, oracle, recname, warm_root=None, refere
         if trained.intersection(v['sha256'] for v in oracle['inputs'].values()):
             raise ValueError(f'{name}: optimization profile contains a final evaluation input')
     return dict(elf=elf, launch=launch, files=files, markers=markers, helper_spec=helper_spec,
-                regions=bool(regions),
+                captured_helper_spec=captured_helper_spec, direct_bl=direct_bl, regions=bool(regions),
                 receipt=receipt['artifact_id'] if receipt else None,
                 sha256={k: sha256_sparse(f) for k, f in files.items()}, qemu_sha256=qemu_hash, plugin_sha256=plugin_hash)
 
@@ -162,11 +185,11 @@ def fastdyn(spec, arm, name, inp, expected, scratch, base_env, qual, *, prime=No
             argv[i+1] = re.sub(r'mem-path=[^,]+', f'mem-path={bank}', argv[i+1])
     env = dict(base_env, **launch['env_set'])
     env.update(FASTDYN_WORK_DIR=str(scratch), FASTDYN_TIMING_FILE=str(scratch / 'timing.jsonl'))
-    env.pop('QEMU_TB_DIRECT_BL', None)
     opt = arm in ('full', 'scopt')
-    env[HELPER_SPEC_ENV] = 'on' if opt and spec['helper_spec'] else 'off'
+    env[HELPER_SPEC_ENV] = 'on' if opt and spec['captured_helper_spec'] else 'off'
+    env['QEMU_TB_DIRECT_BL'] = 'on' if opt and spec['direct_bl'] else 'off'
     if opt:
-        env.update(QEMU_SC_TRUSTED='1', QEMU_SC_IMMUTABLE_FIRMWARE='1', QEMU_TB_DIRECT_BL='on')
+        env.update(QEMU_SC_TRUSTED='1', QEMU_SC_IMMUTABLE_FIRMWARE='1')
     stats, restore = scratch / 'stats.json', scratch / 'restore.json'
     for path in (stats, restore):
         path.unlink(missing_ok=True)
@@ -263,7 +286,8 @@ def main():
                 manifests[f'{n}/{"rewritten" if rewritten else "original"}'] = {
                     'elf': str(s['elf']), 'elf_sha256': digest(s['elf']), 'markers': s['markers'],
                     'launch_argv': launch_args, 'launch_env': s['launch']['env_set'], 'receipt': s['receipt'],
-                    'optimized_helper_spec': s['helper_spec'],
+                    'optimized_helper_spec': s['helper_spec'], 'captured_helper_spec': s['captured_helper_spec'],
+                    'optimized_direct_bl': s['direct_bl'],
                     'cache_hashes': s['sha256'], 'qemu_sha256': s['qemu_sha256'],
                     'plugin_sha256': s['plugin_sha256']}
     if len({(v['qemu_sha256'], v['plugin_sha256']) for v in specs.values()}) != 1:
@@ -272,10 +296,11 @@ def main():
     s = reference_specs[first,False]
     hardware = {arm: verify_hardware(qemu_args(q, s['elf'], inputs[first,1][0], optimized=(arm=='fastdyn')), base_env)
                 for arm,q in [('stock',args.stock),('fastdyn',s['launch']['argv'][0])]}
+    direct_modes = {s['direct_bl'] for s in specs.values() if s['receipt']}
     dump(args.out/'manifest.json',dict(cpu=args.cpu, cpu_configuration=cpu_description(args.cpu), blocks=args.blocks,
          seed=20261205, order_design='rotated per-input permutation, reversed on alternate complete cycles', host=list(os.uname()), arms=args.arms, oracle_sha256=digest(args.oracle),
          stock_observer_sha256=digest(args.observer), stock_qemu_sha256=digest(args.stock), hardware=hardware,
-         raw_warm_direct_bl=False, optimized_direct_bl=True, sealed=False, icount=False, diagnostics_during_timing=False,
+         raw_warm_direct_bl=False, optimized_direct_bl=next(iter(direct_modes)) if len(direct_modes) == 1 else None, sealed=False, icount=False, diagnostics_during_timing=False,
          reference_qemu=str(args.fastdyn_reference.resolve()) if args.fastdyn_reference else s['launch']['argv'][0],
          reference_qemu_sha256=s['qemu_sha256'],
          reference_cache_hashes={k: v['sha256'] for (k, rw),v in reference_specs.items() if not rw},
