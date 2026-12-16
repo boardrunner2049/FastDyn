@@ -150,7 +150,7 @@ def sc_metrics(path: str | os.PathLike) -> dict[str, Any]:
         doc.update(logical_file_size=st.st_size, allocated_blocks=st.st_blocks,
                    allocated_bytes=st.st_blocks * 512)  # 512-byte units (stat st_blocks)
         sc = read_sc(p)
-        sid = canonical_snapshot_id(p) if sc.loadable and sc.header.reserved else sc.snapshot_id()
+        sid = canonical_snapshot_id(sc) if sc.loadable and sc.header.reserved else sc.snapshot_id()
     except Exception as e:  # noqa: BLE001 - an unreadable file is a row, not a crash
         doc["reason"] = f"unreadable: {type(e).__name__}: {e}"
         return doc

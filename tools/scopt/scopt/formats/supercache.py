@@ -882,9 +882,9 @@ def payload_snapshot_id(sc, semantic, directory):
     return "sha256:" + digest.hexdigest()
 
 
-def canonical_snapshot_id(path: str | os.PathLike) -> str:
-    """Snapshot identity for any canonical top-level v7 subtype."""
-    sc = read_sc(path)
+def canonical_snapshot_id(path: str | os.PathLike | ScFile) -> str:
+    """Snapshot identity for a canonical v7 path or its decoded public records."""
+    sc = path if isinstance(path, ScFile) else read_sc(path)
     return payload_snapshot_id(sc, *read_cache_payloads(sc))
 
 

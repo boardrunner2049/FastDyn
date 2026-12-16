@@ -243,7 +243,7 @@ class SnapshotUnits:
                                  r.icount, r.guest_hash, u.record_bytes, u.body))
         from .supercache import canonical_snapshot_id
 
-        sid = canonical_snapshot_id(sc.path) if sc.header.reserved else sc.snapshot_id()
+        sid = canonical_snapshot_id(sc) if sc.header.reserved else sc.snapshot_id()
         return cls(sid, sc.header, tuple(units), sc.path)
 
     @classmethod

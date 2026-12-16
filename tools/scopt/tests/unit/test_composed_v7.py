@@ -160,6 +160,24 @@ def test_snapshot_uses_private_members_from_the_validated_read(tmp_path):
         canonical_snapshot_id(path)
 
 
+def test_report_and_profile_use_their_decoded_public_records(tmp_path, monkeypatch):
+    from scopt.formats import supercache
+    from scopt.formats.profile_v1 import SnapshotUnits
+    from scopt.formats.sc_records import read_sc
+    from scopt.report.collect import sc_metrics
+
+    path = _write(tmp_path, _fixture())
+    sc = read_sc(path)
+    expected = canonical_snapshot_id(path)
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("snapshot identity reread the public records")
+
+    monkeypatch.setattr(supercache, "read_sc", unexpected_read)
+    assert SnapshotUnits.from_sc(sc).snapshot_id == expected
+    assert sc_metrics(path)["snapshot_id"] == expected
+
+
 def test_internal_fields_belong_to_the_source_member(tmp_path, monkeypatch):
     from scopt import link
 
