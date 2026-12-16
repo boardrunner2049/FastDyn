@@ -589,3 +589,34 @@ In 36 further paired blocks, a vCPU sampler took approximately one sample per mi
 | SC-enabled catalog vs `main` | +1.95% [−0.82, +4.88] | +0.76% [−1.79, +3.43] |
 
 These timings used 144 balanced three-arm blocks across four physical cores, with a single-core affinity per launch. Each core exercised all six run orders twice per held-out input. All 432 timed launches produced the expected 16 words and had distinct executable bases. The sampler was absent. The `main` executable had SHA-256 prefix `854e58a4`. This comparison finds no measurable whole-process penalty for ordinary SC-disabled users. The earlier roughly 1% SC-enabled CPU increase remains compatible with these results. [Per-launch measurements](2026-12-15-flat-host-order.csv)
+
+### Where the SCOPT loader check spent its CPU time
+
+The 17,175-record Compute artifact contains 70 native regions, 8,521 member blocks and 10,003 internal edges. SCOPT's directory validator checked each edge's source, target and displacement. Later, when checking residual exits, it searched that same edge table once for each member. This performed **85,235,563 source-member comparisons**. SCOPT now records each validated displacement field under its source member and uses that index for the residual checks. This changes the offline load and audit commands. QEMU's loader and FastDyn's runtime were unchanged in this experiment.
+
+SCOPT also used to sort all public records before looking up their native offsets, compare each private variant with all public and preceding private extents, and read a variant body again after verifying its hash. Valid offsets now go straight into the lookup table. A variant appended beyond the public and previous private extents is already disjoint. For other layouts the validator retains the original overlap diagnosis and file-slot precedence. When a caller needs the bodies it receives the bytes the validator checked. Two independent checks compared the exact diagnostic on 1,200 generated layouts and the independent parser's verdict on a checked v7 fixture. [SCOPT semantic-validation change](https://github.com/boardrunner2049/FastDyn/commit/dcff44a01b929b070f0b199f4db064d9270733c3)
+
+On Compute, checking and retaining the semantic payload used 19.21% less thread CPU [17.89, 20.63]. The structural-only payload check used 40.16% less [39.85, 40.46]. These figures use pre-read public records. A first whole-command comparison with only the semantic change measured **+0.60% [+0.19, +1.02]** for trusted Compute load. Profiling that full command located the repeated edge search. Whole-command timings below include both fixes.
+
+| Complete SCOPT command, after both fixes | Compute thread CPU change (95% interval) | Kernbench thread CPU change (95% interval) |
+|---|---:|---:|
+| `load --trusted --json` | −88.15% [−88.35, −87.90] | −1.86% [−4.24, +0.90] |
+| `load --json` with checksum checks | −78.03% [−78.19, −77.87] | +0.85% [−4.56, +6.90] |
+| `sc dump --check --no-records --json` | −74.10% [−74.96, −73.16] | −3.22% [−6.75, −0.19] |
+
+The Compute trusted-load median fell from 2.06 s to 0.26 s. Kernbench had 629 public TBs and no firmware-region directory, so the edge index was unused. Each command ran in-process with all imports available to all arms, in 24 paired blocks across two physical cores. Every old and new JSON output was byte-identical. The payload-only comparisons used 36 paired blocks. Intervals use 20,000 bootstrap resamples within core and, for runtime tests, input. [SCOPT region-index fix](https://github.com/boardrunner2049/FastDyn/commit/2dbaf32a6c61b3158cb89a725941142d5a9c3229) · [Per-run measurements](2026-12-16-scopt-validator-and-host-alignment.csv)
+
+The published Kernbench O4 cache passed the dynamic audit on three held-out pairs with zero appended TBs in either arm. Rebuilding the placement candidate preserved its candidate ID, output snapshot ID and the SHA-256 of the executable cache file (`3e40eda54af2` prefix). The archive IDs differed because the ledger records timestamps and the sidecar records pass durations.
+
+### Testing interrupt-controller placement in the SCOPT link
+
+Two diagnostic builds requested 64-byte and 4,096-byte alignment of QEMU's existing interrupt-controller object at SCOPT's final link. Both preserved the generic implementation. The 16-byte control reproduced the deployed seeded catalog executable byte for byte. The candidate builds placed `nvic_recompute_state` at within-page offsets `0xfe0` and `0xc60`, respectively, versus `0xf80` for the control.
+
+| Diagnostic vs released link | Uncached Compute process CPU | O4 Kernbench process CPU |
+|---|---:|---:|
+| 64-byte object alignment | +3.33% [+0.13, +7.10] | +0.78% [−0.02, +1.63] |
+| 4,096-byte object alignment | +3.73% [+0.81, +7.17] | +2.38% [+0.81, +4.69] |
+
+Compute used 72 paired three-arm blocks on four cores with randomized executable addresses and a 16-word oracle. In 36 separate sampled blocks, the two layouts added 10.67 [+7.36, +13.67] and 19.28 [+13.31, +25.08] vCPU samples per run in the interrupt-controller scan. Kernbench used 36 paired three-arm blocks on two cores at fixed addresses. Each executable had its own generic capture and SCOPT O4 artifact with 25 helper-site edits. Every replay matched the 128-digit checksum and appended zero TBs. Both alignment changes stayed out of the release. [Per-launch data](2026-12-16-scopt-validator-and-host-alignment.csv)
+
+To isolate placement, two more catalog links used the same 4 KiB of padding. One placed it after the interrupt-controller object. The other moved 2,576 bytes of padding before that object, placing the scan at the SC-disabled within-page offset of `0x990`. All 30,130 other text symbols kept their addresses and sizes across the two padded executables. Only the object's 32 text symbols moved. Both executables preserved the original IBT and shadow-stack ELF properties. Each run used a normal randomized executable base. In 72 paired blocks, the matched position changed whole-process CPU by −0.37% [−3.61, +2.83] against the padding-after control. In 36 separately sampled blocks it **added 5.58 interrupt-controller samples [+1.86, +9.44]**. Matching this one offset did not reproduce the SC-disabled build's local advantage. This diagnostic also stayed out of the release. [Position-controlled comparisons](2026-12-16-scopt-validator-and-host-alignment.csv)
