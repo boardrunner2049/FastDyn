@@ -276,11 +276,13 @@ def select_warm_cache(
         report["alpha"] = alpha
         artifacts = {arm: resolve_artifact(path) for arm, path in zip(ARMS, (warm, candidate))}
         caches = {arm: Path(art["sc"]) for arm, art in artifacts.items()}
-        for path in caches.values():
-            frozen[path] = _fingerprint(path)
+        # With no training winner, confirmation compares the warm file to itself.
+        cache_paths = dict.fromkeys(caches.values())
+        frozen.update({path: _fingerprint(path) for path in cache_paths})
+        cache_digests = {path: "sha256:" + sha256_sparse(path) for path in cache_paths}
         report["artifacts"] = {
             arm: {"path": artifact["path"], "cache": str(caches[arm]),
-                  "cache_sha256": "sha256:" + sha256_sparse(caches[arm])}
+                  "cache_sha256": cache_digests[caches[arm]]}
             for arm, artifact in artifacts.items()
         }
         from .profile_run import ProfileRunError, paired_sealed_mode

@@ -277,3 +277,50 @@ This cache had 28 distinct entry forms. For each form the offline validator exer
 Across 32 paired measurements on four cores, validating groups of seven real forms used **61.15% less validator CPU [60.98%, 61.23% less]**. Median peak RSS growth over each validation process's initial high-water mark fell from 23,808 to 1,280 KiB. A separate 64-block four-way test isolated the changes. Streaming the comparisons alone saved 9.77% CPU. Initializing the state in one buffer assignment while retaining all old outputs saved 47.87%. Both changes together saved 60.89%. The full old and new runs agreed on all 3,670,016 input combinations, and 84 deliberate entry mutations produced identical rejection diagnostics. [Validation measurements and intermediate versions](2026-12-16-scopt-entry-validation.csv)
 
 Repackaging the raw snapshot produced byte-identical sparse caches (2,149,615,248 logical bytes), capture metadata, sidecars and validation reports. A three-input sealed differential audit of the revised artifact against raw passed with zero appends in all six launches. The artifact directory IDs differ because their acceptance ledgers include publication timestamps. A fresh deployment of the revised package matched the 64-frame oracle with zero appends. The time saving applies to offline validation.
+
+## How much no-file time is attributable to linking the SCOPT catalog?
+
+On the 25 MHz fixture, ordinary treb-wip, the bare SC-enabled QEMU executable from the same build, and its SCOPT relink ran without a cache. All three used the release plugin, a 2 GiB TCG arena, fixed addresses and the same executable pathname. All six launch orders were represented equally per core and input. The 504 launches across the two clock configurations reproduced all 16 expected words. Each clock supplied 72 timed three-arm blocks for the paired estimates below.
+
+| Normal-clock process CPU | Median [95% interval] | Geometric mean [95% interval] |
+|---|---:|---:|
+| Bare SC-enabled build vs ordinary | +0.53% [+0.28%, +0.69%] | +0.87% [+0.29%, +1.55%] |
+| SCOPT relink vs bare SC-enabled build | +0.40% [+0.25%, +0.59%] | +0.07% [−0.69%, +0.73%] |
+| SCOPT relink vs ordinary | +0.85% [+0.66%, +0.94%] | +0.94% [+0.46%, +1.48%] |
+
+The release build already had a measurable no-file cost before SCOPT linked its passive helper catalog. The relink also had a small median cost, with a wider interval for its mean. In that relink, the generic execution and lookup routines moved by 4,096 bytes and retained their offsets within a page. The release-vs-ordinary median on the counted clock was +0.52% [+0.36%, +0.65%]. These comparisons measure executable differences under a fixed configuration. [Individual launches, guest timers and warm-up SysTick probes](2026-12-16-compute-release-catalog.csv)
+
+A second comparison removed the inherited `QEMU_SC_STABLE_PLUGIN_LAYOUT` setting altogether. On Linux the SC build uses the enabled setting to wait for the RCU worker before startup allocations. On the normal clock, SC vs ordinary median process CPU was +0.76% [+0.60%, +0.80%] with the variable absent, +0.78% [+0.65%, +0.95%] with it set to zero, and +0.72% [+0.49%, +0.85%] with it enabled. The counted-clock gap with the variable absent was +0.43% [+0.37%, +0.59%]. All 1,008 launches passed the oracle. Removing the setting left a typical no-file gap. The normal-clock geometric mean with the setting absent was −0.30% [−2.20%, +0.80%], reflecting longer individual runs. [Paired no-file timings with all three settings](2026-12-16-compute-nofile-startup-setting.csv)
+
+## Do public helper calls and entry rewrites repay startup at 64 frames?
+
+SCOPT applied its existing public helper and counted-entry passes directly to the generic raw snapshot. The diagnostic retained all 19,866 public TBs and their entry addresses. It bound 726 helper calls and rewrote 14,460 entries in place. It used the public cache format, so loading it skipped the semantic extension. Two controls were the original raw image and a byte-identical repack. A fourth arm applied helper specialization alone.
+
+| Frames | Helper-only vs raw, process CPU | Both passes vs raw, process CPU [95% interval] | Both passes vs raw, guest timer |
+|---:|---:|---:|---:|
+| 4 | −0.57% | +0.33% [−1.01%, +1.19%] | +0.54% |
+| 64 | −0.96% | −1.52% [−2.88%, +0.20%] | −5.38% |
+| 256 | +0.50% | −1.47% [−2.63%, −0.50%] | −6.15% |
+| 1,024 | −0.27% | −4.28% [−5.07%, −3.34%] | −6.68% |
+
+At 64 frames, the raw guest timer covered a median 2.69 ms and the emulator used 22.57 ms of process CPU. A faster timed guest loop has limited influence on a launch that short. Relative to the byte-identical repack, the combined passes changed median process CPU by −0.17% [−1.09%, +0.95%]. At 256 and 1,024 frames the combined passes beat both raw controls. The table gives paired medians from 96 blocks per length on eight cores and three inputs. All 1,632 launches matched the oracle and appended zero TBs. [Per-launch process and guest timings](2026-12-16-compute-public-helper-entries.csv)
+
+The separately packaged candidate passed the three-pair sealed differential audit with zero appends. On the 64-frame selection case it won 12 of 12 guest timings and 3 of 12 complete launches. Total FastDyn-plus-QEMU time was 2.895 s for the candidate and 2.842 s for raw. The released selector retained raw and its deployment reproduced the expected output with zero appends. The candidate remains experimental.
+
+## Why did confirming the original warm cache take over two seconds?
+
+When tuning found no winning candidate, its final confirmation supplied the same cache pathname for both arms. SCOPT computed SHA-256 over the full 2,149,615,248 logical bytes twice before returning the raw selection. It now freezes the source fingerprint and hashes each distinct cache pathname once per selection. Separate files still receive independent content checks, including when they contain identical bytes.
+
+In 24 paired measurements on four cores, the median CPU for this selection fell from 2.361 s to 1.187 s. The median paired reduction was 49.64% [49.50%, 49.78%]. The old and new commands produced equal selection documents in every block. This saving occurs during SCOPT selection before emulator launch. [Paired confirmation costs and hash counts](2026-12-16-scopt-selection-hashing.csv)
+
+## Can SCOPT save the O4 startup cost by presorting public records?
+
+The sealed loader groups records by guest PC and execution context. The O4 extension also looks up records by host TB offset. The two orders differ. Diagnostic copies rearranged only the on-disk record array, preserving all generated code, host addresses and the relative order of every group of duplicate dispatch keys. Sorting O4 by guest PC and context changed the slots of 19,856 records. Sorting by host offset changed 18,937. The raw cache was already in host order.
+
+| O4 record order | Median sealed key sort | Median extension offset sort | Median entire loader |
+|---|---:|---:|---:|
+| Published | 0.819 ms | 0.604 ms | 4.689 ms |
+| Guest PC and context | 0.642 ms | 0.915 ms | 4.814 ms |
+| Host TB offset | 0.842 ms | 0.500 ms | 4.698 ms |
+
+Guest-key order saved 0.177 ms in the sealed sort and added 0.311 ms in the extension sort. In a separate 72-block timing comparison on 64-frame jobs it increased median O4 process CPU by 1.47% [+1.07%, +1.84%] and guest time by 2.78% [+1.83%, +3.39%]. Host order changed process CPU by −0.98% [−1.80%, +0.98%]. A duplicate raw control, in its existing host order, measured +1.13% [+0.14%, +2.01%] versus raw, showing the scale of run variation at this length. All 504 timing runs and 72 separate debugger probes matched the oracle and appended zero TBs. Presorting the records supplied no end-to-end fix. The published artifact retains its original order. [Whole-process and guest timings](2026-12-16-compute-sealed-record-order.csv) · [Loader phase measurements](2026-12-16-compute-sealed-record-order-phases.csv)

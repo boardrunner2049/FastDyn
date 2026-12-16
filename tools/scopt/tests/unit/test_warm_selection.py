@@ -43,17 +43,30 @@ def _fixture(tmp_path):
     }
 
 
-def test_equal_sparse_bytes_skip_launch_even_without_timing_inputs(tmp_path, monkeypatch):
+@pytest.mark.parametrize("same_path", [True, False])
+def test_equal_sparse_bytes_skip_launch_even_without_timing_inputs(tmp_path, monkeypatch, same_path):
     warm, candidate, out = [tmp_path / p for p in ("warm.sc", "candidate.sc", "evidence")]
     with warm.open("wb") as cache:
         cache.write(b"cache")
         cache.truncate(8192)
-    candidate.write_bytes(warm.read_bytes())
+    if same_path:
+        candidate = warm
+    else:
+        candidate.write_bytes(warm.read_bytes())
+    hashed = []
+    digest = gate.sha256_sparse
+
+    def record_hash(path):
+        hashed.append(path)
+        return digest(path)
+
+    monkeypatch.setattr(gate, "sha256_sparse", record_hash)
     monkeypatch.setattr(gate, "_trial", lambda *a, **kw: pytest.fail("unexpected launch"))
     result = gate.select_warm_cache(warm, candidate, out, inputs=(), training_inputs=())
     assert result["status"] == "ok" and result["selected_artifact"] == str(warm)
     assert result["reason"] == "identical_cache_bytes"
     assert not (out / "samples.jsonl").exists()
+    assert hashed == ([warm] if same_path else [warm, candidate])
 
 
 def test_each_input_must_support_a_win(tmp_path, monkeypatch):
