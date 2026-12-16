@@ -159,3 +159,18 @@ The raw Compute snapshot carried its counted replay mode in a store receipt. Com
 SCOPT now records the verified source mode in the artifact sidecar and checks the output record flags before publication. The artifact manifest binds the sidecar and the compiled cache. Direct deployment of the identity artifact, deployment after copying it to another directory, and deployment after reimporting it all selected counted replay and passed with zero appends. The portable image also passed a paired audit against the historical raw cache and a profile run with 122,461,789 dispatches.
 
 A fresh O4 build from the 19,866-record snapshot produced the same cache SHA-256 as the previously timed O4 image (`63a5385bfb9fe863ea768b5ae14d493a253a794e5b819806e4285c03ea4831f9`). Both its native intermediate and final artifact carried the counted mode. The final artifact deployed directly on held-out input 1 and matched all 16 words with zero appends. On held-out input 3, warm selection used counted replay for both arms and chose O4 in 12 of 12 measured pairs (median paired speedup 1.166×). Deploying that selection on input 2 also matched the oracle with zero appends. None of those commands supplied a manual sealed-mode override.
+
+## Do the inactive checks add up to the normal-clock gap?
+
+Two diagnostics used private copies of the released SC executable with all functions at their original addresses. The first bypassed the inactive profiling checks at exception and IRQ delivery in the ordinary execution loop. The second also bypassed the two cache checks in TB hash lookup, the hook query at loop selection, the exact-PC and sealed deadline checks on re-entry, the two cache recovery calls, and the sealed-mode query and recorder call in translation. Each substitution supplied the result those sites produce with no cache and no profiling. Only no-file runs used these executables.
+
+The two release controls and the two diagnostic copies ran in 192 balanced four-arm blocks on eight cores at the production 1 kHz tick rate. All 864 launches, including warm-ups, matched the 16-word guest oracle. A few runs consumed up to 2.05 seconds of CPU against a typical 1.03 seconds. The table gives both the original geometric mean of paired CPU ratios and a median sensitivity analysis. Both intervals use 20,000 block bootstrap samples within core and input.
+
+| Comparison | Geometric mean change [95% interval] | Median change [95% interval] |
+|---|---:|---:|
+| Released SC vs ordinary treb-wip | −0.68% [−2.04%, +0.49%] | +0.74% [+0.68%, +0.84%] |
+| Bypass exception and IRQ profiling checks vs released SC | +0.19% [−1.02%, +1.42%] | −0.05% [−0.13%, +0.03%] |
+| Bypass all tested checks vs released SC | +1.05% [−0.30%, +2.53%] | −0.14% [−0.21%, −0.01%] |
+| Bypass all tested checks vs ordinary treb-wip | +0.36% [−0.74%, +1.29%] | +0.53% [+0.45%, +0.71%] |
+
+The two groups of four cores gave median release gaps of +0.74% and +0.76%. Both gave a −0.14% median change when the combined diagnostic bypassed the checks. The mean intervals were wide. Even after bypassing all tested checks, the typical SC run still consumed more CPU. This experiment leaves the cause of that residual difference open. [Per-launch timings](2026-12-16-compute-inactive-checks.csv)
