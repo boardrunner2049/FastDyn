@@ -247,7 +247,7 @@ def check_sfb_entry(new: bytes, e: EntryShape, shift: int = SFB_SHIFT, *,
 # ---------------------------------------------------------------------------
 
 class _Native:
-    """One RWX page; ``load(code)`` returns ``f(env_ptr) -> uint64``."""
+    """Append each entry harness to one mapping and return its callable address."""
 
     def __init__(self, size: int = 1 << 14):
         self.m = mmap.mmap(-1, size, prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
@@ -255,9 +255,9 @@ class _Native:
         self.ftype = ctypes.CFUNCTYPE(ctypes.c_uint64, ctypes.c_uint64)
 
     def load(self, code: bytes) -> Any:
-        self.m.seek(0)
+        address = self.addr + self.m.tell()
         self.m.write(code)
-        return self.ftype(self.addr)
+        return self.ftype(address)
 
 
 def _harness(entry: bytes, reg: str) -> bytes:
@@ -284,30 +284,25 @@ def entry_semantics(old: bytes, new: bytes, reg: str, *, lows: Iterable[int] | N
     """Execute ``old`` and ``new`` natively for every ``low`` (default all 65536) and
     ``high ∈ {0, 0xFFFF}``; compare exit decision, env ``[-8, +12)`` and the register."""
     nat = _Native()
-    env = ctypes.create_string_buffer(32)  # env-8 is buffer offset 0
-    fo = nat.load(_harness(old, reg))
-    probs: list[str] = []
-    rows_old: list[tuple] = []
-    los = list(range(65536)) if lows is None else list(lows)
+    old_fn = nat.load(_harness(old, reg))
+    new_fn = nat.load(_harness(new, reg))
+    env = ctypes.create_string_buffer(32)
     base = ctypes.addressof(env) + 8
+    guard = b"\xa5" * (len(env) - 4)  # bytes beyond the two counter halves
+    values = range(65536) if lows is None else tuple(lows)
+    probs: list[str] = []
     for high in (0, 0xFFFF):
-        for low in los:
-            ctypes.memset(env, 0xA5, 32)
-            struct.pack_into("<HH", env, 0, low, high)
-            took = fo(base)
-            rows_old.append((took, env.raw))
-    fn = nat.load(_harness(new, reg))
-    k = 0
-    for high in (0, 0xFFFF):
-        for low in los:
-            ctypes.memset(env, 0xA5, 32)
-            struct.pack_into("<HH", env, 0, low, high)
-            took = fn(base)
-            if (took, env.raw) != rows_old[k]:
-                probs.append(f"high={high:#x} low={low}: old {rows_old[k][0]} new {took}")
+        for low in values:
+            initial = struct.pack("<HH", low, high) + guard
+            env.raw = initial
+            old_exit = old_fn(base)
+            old_state = env.raw
+            env.raw = initial
+            new_exit = new_fn(base)
+            if old_exit != new_exit or old_state != env.raw:
+                probs.append(f"high={high:#x} low={low}: old {old_exit} new {new_exit}")
                 if len(probs) > 5:
                     return probs
-            k += 1
     return probs
 
 
