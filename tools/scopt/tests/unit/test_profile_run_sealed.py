@@ -255,3 +255,76 @@ def test_identical_sealed_selection_keeps_replay_mode(tmp_path, icount, mode):
     failed = select_warm_cache(raw, other, tmp_path / "mismatch", inputs=[], sealed=True)
     assert failed["reason"] == "preflight_failed"
     assert "sealed_needs_exact_pc" in failed["detail"]
+
+
+@pytest.mark.parametrize("watch_input,fail_merge", [(False, False), (True, False), (False, True)])
+def test_profile_uses_staged_inputs_and_publishes_only_after_checks(tmp_path, monkeypatch, watch_input, fail_merge):
+    import hashlib
+    import shutil
+    from types import SimpleNamespace
+
+    from scopt.formats import profile_v1
+    from scopt.formats.profile_v1 import SnapshotUnits
+    from scopt.run import deploy as D
+    from tests.synth.profile_world import RUNTIME, SHA_BUNDLE, SHA_CONTRACT, make_world
+
+    world = make_world(str(tmp_path / "source"))
+    base, bundle, runtime = _docs(tmp_path)
+    bundle.write_text(json.dumps({"bundle_id": SHA_BUNDLE, "contract_id": SHA_CONTRACT}))
+    runtime.write_text(json.dumps(RUNTIME))
+    frame = tmp_path / "frame.bin"
+    frame.write_bytes(b"first")
+    domain_reads = []
+    from_sc = SnapshotUnits.from_sc
+
+    def read_domain(sc):
+        domain_reads.append(sc.path)
+        return from_sc(sc)
+
+    def deploy(target, config, path, **kw):
+        path.mkdir(parents=True)
+        return SimpleNamespace(root=path, cache=world.staged_sc), {}
+
+    def launch(rd, *, inputs, **kw):
+        staged = frame.read_bytes()
+        digest = hashlib.sha256(staged).hexdigest()
+        assert Path(inputs["input"]) == frame
+        frame.write_bytes(b"second")
+        qprof = world.qprof(phase_starts={1: 7 if staged == b"first" else 6})
+        shutil.copyfile(qprof, rd.root / "run.qprof")
+        stdout = rd.root / "stdout.log"
+        stdout.write_text("")
+        return {"verdict": "PASS", "exit_code": 0, "appended": 2, "output_norm_sha256": None,
+                "guest_norm": [], "qemu": "q", "qemu_sha256": None, "stdout_log": str(stdout),
+                "inputs": {"input": {"sha256": "sha256:" + digest}}}
+
+    if fail_merge:
+        check_flow = profile_v1.check_flow
+
+        def check_merged(profile):
+            if len(profile.collection["runs"]) > 1:
+                return SimpleNamespace(ok=False)
+            return check_flow(profile)
+
+        monkeypatch.setattr(profile_v1, "check_flow", check_merged)
+
+    monkeypatch.setattr(SnapshotUnits, "from_sc", staticmethod(read_domain))
+    monkeypatch.setattr(D, "deploy_new", deploy)
+    monkeypatch.setattr(LA, "launch", launch)
+    store = tmp_path / "store"
+    doc = profile_run(base, world.snap_sc, tmp_path / "campaign", bundle=bundle, runtime_identity=runtime,
+                      inputs=[frame], reps=2, watch=[frame] if watch_input else [], store=store)
+    assert domain_reads == [world.snap_sc]
+    merged = json.loads(Path(doc["merged"]["path"]).read_bytes())
+    expected = ["sha256:" + hashlib.sha256(data).hexdigest() for data in (b"first", b"second")]
+    for run, digest in zip(doc["runs"], expected, strict=True):
+        trained = json.loads(Path(run["profile"]).read_bytes())["collection"]["inputs"]
+        assert trained == [{"name": "frame.bin", "sha256": digest, "split": "train"}]
+    assert sorted(i["sha256"] for i in merged["collection"]["inputs"]) == sorted(expected)
+    assert doc["isolation"]["ok"] is (not watch_input)
+    assert doc["merged"]["flow_ok"] is (not fail_merge)
+    if watch_input or fail_merge:
+        assert doc["verdict"] == "FAIL"
+        assert "published" not in doc["merged"] and not store.exists()
+    else:
+        assert doc["verdict"] == "PASS" and Path(doc["merged"]["published"]).is_file()

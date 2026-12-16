@@ -5,8 +5,9 @@ directory through the WP8 deploy oracle (a sparse warm copy, so the target is
 never written), FastDyn runs once with ``QEMU_SC_PROFILE=<rd>/run.qprof`` and
 ``QEMU_SC_PROFILE_PHASES`` set (everything else ``QEMU_SC_*`` scrubbed), the
 §4.8 proof must PASS, and the ``.qprof`` is ingested against the target with
-the run's staged ``.sc`` (§3.6). The per-run profiles are merged into
-``OUT/merged.profile.json`` (published to ``--store`` when given).
+the run's staged ``.sc`` (§3.6) and the digest of its staged bank input. The
+per-run profiles are merged into ``OUT/merged.profile.json``. A passing
+campaign also publishes the merged profile when ``--store`` is given.
 
 Sealed snapshots (``sealed=True``, ``scopt profile run --sealed``): a sealed
 exact-PC capture (every record has ``CF_PCREL`` clear) only matches its records
@@ -191,7 +192,7 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
 
     The selected replay switches are recorded in ``profile_run.json``.
     """
-    from ..formats.profile_v1 import (ProfileError, check_flow, ingest, merge,
+    from ..formats.profile_v1 import (ProfileError, SnapshotUnits, check_flow, ingest, merge,
                                       publish_profile, write_profile)
     from ..formats.qprof_v1 import QprofFormatError
     from ..importer.warm_origin import captured_sealed_mode
@@ -241,6 +242,7 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
     plan: list[str | None] = [str(Path(i).resolve()) for i in inputs] or [None]
     runs: list[dict[str, Any]] = []
     profiles = []
+    snapshot_units = None
     fails: list[str] = []
     for ii, inp in enumerate(plan):
         for rep in range(reps):
@@ -275,9 +277,11 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
             in_rows = []
             if inp:
                 in_rows = [{"name": os.path.basename(inp), "split": input_split,
-                            "sha256": "sha256:" + hashlib.sha256(Path(inp).read_bytes()).hexdigest()}]
+                            "sha256": doc["inputs"][input_bank]["sha256"]}]
             try:
-                p = ingest(str(qprof), str(rd.cache), str(tgt if tdir is None else tdir),
+                if snapshot_units is None:
+                    snapshot_units = SnapshotUnits.from_any(tgt)
+                p = ingest(str(qprof), str(rd.cache), snapshot_units,
                            bundle_id=bdoc["bundle_id"], contract_id=bdoc["contract_id"],
                            runtime_identity=rdoc, run_id=f"{out.name}/{name}", inputs=in_rows,
                            domain_kind="artifact_units" if artifact_domain else "snapshot_units")
@@ -295,6 +299,7 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
                 fails.append(f"{name}: flow conservation fails")
             profiles.append(p)
 
+    del snapshot_units
     after = tree_hashes(watched)
     changed = _diff(before, after)
     if changed:
@@ -315,7 +320,9 @@ def profile_run(base_toml: str | os.PathLike, target: str | os.PathLike,
             res["merged"] = {"path": write_profile(out / "merged.profile.json", m),
                              "profile_id": m.profile_id, "complete": m.complete,
                              "flow_ok": check_flow(m).ok, "runs": len(m.collection["runs"])}
-            if store is not None:
+            if not res["merged"]["flow_ok"]:
+                fails.append("merged profile: flow conservation fails")
+            if store is not None and not fails:
                 res["merged"]["published"] = publish_profile(store, m)
         except ProfileError as e:
             fails.append(f"merge: {e.reason}: {getattr(e, 'detail', '')}")

@@ -48,7 +48,7 @@ def register(group: click.Group) -> None:
               help="runtime_identity.json (default: the target directory's).")
 @click.option("--artifact", "artifact_domain", is_flag=True, help="Domain kind artifact_units.")
 @click.option("--store", type=click.Path(file_okay=False),
-              help="Publish the merged profile to STORE/profiles/<hex>/profile.json.")
+              help="Publish a passing campaign's merged profile to STORE/profiles/<hex>/profile.json.")
 @click.option("--watch", multiple=True, type=click.Path(exists=True),
               help="Extra files/dirs that must be unchanged after profiling (T-B1-7).")
 @click.option("--sealed", is_flag=True,

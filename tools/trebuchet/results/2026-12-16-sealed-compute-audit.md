@@ -115,3 +115,39 @@ Checking the mode of a private deployment previously read every valid TB body an
 | O4 selector deployment, before guest launch | 1,393.2 ms | 1,129.5 ms | −263.7 ms [−342.9, −191.9] |
 
 Both queries returned the same 58 distinct values in 64 paired blocks per image. The deployment comparison used 32 additional paired blocks per image across four cores. Each arm created a fresh run directory, copied the cache, passed the identity checks and recorded the same header, record count, record-array digest and counted replay mode. A fresh end-to-end selection on input 3 chose O4, and deployment of that decision on input 2 reproduced every expected word with zero appends. The time saved is in offline selection and deployment. It is excluded from the guest throughput numbers. [Per-operation wall times](2026-12-16-scopt-replay-mode-cost.csv)
+
+## Does a higher SysTick rate amplify the no-file regression?
+
+The Compute firmware programs SysTick to interrupt every 25,000 input clock cycles. A six-arm comparison ran the original firmware at board clocks of 2.5, 25 and 100 MHz, giving nominal tick rates of 100, 1,000 and 4,000 Hz. The vCPU, 32 external IRQ lines, input bytes, released plugin and both released executables were fixed. The table shows SC-enabled versus ordinary whole-process CPU time, with no cache file. Each interval is a paired 95% interval from 72 six-arm blocks across four cores and three inputs.
+
+| Nominal tick rate | Normal clock | Instruction counting |
+|---|---:|---:|
+| 100 Hz | +1.27% [+0.51%, +2.57%] | +0.14% [−0.97%, +0.83%] |
+| 1,000 Hz, production fixture | +0.62% [+0.40%, +0.85%] | +1.30% [+0.64%, +2.38%] |
+| 4,000 Hz | −0.70% [−2.44%, +0.57%] | −0.26% [−0.45%, −0.07%] |
+
+Raising the tick rate from 100 to 4,000 Hz increased CPU time in both builds. On the normal clock it cost ordinary QEMU 6.53% and SC-enabled QEMU 4.46%. With instruction counting it cost 8.68% and 8.25% respectively. At 1,000 Hz the counted tick probes recorded 1,001, 998 and 1,029 timer expirations on inputs 1, 2 and 3 in each build. At 4,000 Hz those counts became 4,016, 4,004 and 4,127. Only the three warm-up blocks on each core enabled timer tracing. All 1,008 warm-up and measured runs matched the original guest oracle. [Per-launch CPU time and traced expirations](2026-12-16-compute-tick-frequency.csv)
+
+An independent comparison held the board at 25 MHz and changed the immediate in the firmware's SysTick reload instruction from 24,999 to 6,249. Those four instruction bytes were the only difference between the diagnostic firmware files. Each clock used 96 four-arm blocks. All 864 launches matched the guest oracle.
+
+| Fixed 25 MHz board, SC-enabled versus ordinary | Normal clock | Instruction counting |
+|---|---:|---:|
+| 1,000 Hz, original firmware | +0.64% [+0.47%, +0.80%] | +1.10% [+0.60%, +1.87%] |
+| 4,000 Hz, shorter reload | +0.85% [+0.66%, +1.04%] | −0.08% [−0.88%, +0.43%] |
+| Change in the SC/ordinary CPU ratio, 4,000 vs 1,000 Hz | +0.21% [−0.03%, +0.45%] | −1.17% [−2.24%, −0.34%] |
+
+At the production 1,000 Hz rate, both experiments reproduced the no-file penalty. With instruction counting, increasing the tick rate reduced the relative penalty in both experiments. On the normal clock the two interventions disagreed about the direction of that change. These results establish a tick-processing cost shared by both builds. They do not establish that additional SysTick delivery causes the production no-file gap. [Fixed-clock reload experiment](2026-12-16-compute-tick-reload.csv)
+
+A separate test varied the amount of FreeRTOS queue processing. For each of three seeds (21515–21517), the fixture generator encoded 2,400 frames of unknown type 0x60, with consecutive sequence numbers and 64 pseudorandom payload bytes, repeated for 14 passes. One input had correct frame checksums and the other flipped one checksum bit in every frame. The firmware scanned equally long streams. It admitted all 33,600 frames in one arm and discarded all 33,600 before handing them to the worker in the other. An uncached FastDyn main run supplied the 16-word oracle for each of the six inputs.
+
+On the counted probes, accepted frames produced 76,095–76,100 PendSV completions and rejected frames produced 430. Across 96 measured blocks per clock, the change in the SC/ordinary CPU ratio when frames were accepted was +2.87% [−0.13%, +6.06%] with instruction counting and +0.61% [−1.71%, +3.32%] with the normal clock. Each measured block compared both builds and both streams on the same core and seed. All 864 warm-up and measured launches matched the independent oracle. The extra queue and worker activity clearly costs CPU in both builds. These intervals leave its contribution to the build difference unresolved. [Per-launch timings and PendSV probes](2026-12-16-compute-frame-admission.csv)
+
+## Can a rejected profile reach the optimizer store?
+
+A real `scopt profile run --watch ... --store ...` on the sealed Compute snapshot returned `FAIL` after a watched file changed during the run. The command still wrote a profile under `store/profiles/<id>/profile.json`. With the publication fix, the same test reported the failing check, retained its local diagnostic profile, and left the store empty.
+
+A second reproduction replaced a private training input after SCOPT copied it to the RAM bank. Before the fix, the launcher recorded the digest of frame 1 while the published profile identified frame 2. SCOPT was reopening the input pathname after the guest returned. The profile now takes its input identity from the launch record, which hashes the bytes written to guest RAM. Repeating this test recorded frame 1 at both points. The input file was outside the watch set for this test.
+
+Each successful repetition also used to reconstruct the original snapshot's unit table. SCOPT now builds that table once per campaign. It continues to check every staged record and its code against the original during each join. Real three-input campaigns before and after the change agreed on all 19,866 unit rows, edge tables and dispatch counts for each input, with zero cache appends. Both campaigns passed and published their merged profiles. Applying each result to the original snapshot with `scopt profile show` reported complete coverage and the same five hottest boot-phase units and counts.
+
+On the same three saved profiles and staged caches, the three joins took a mean of 11.89 CPU seconds with repeated reconstruction and 11.17 seconds with reuse. That saved **0.73 seconds [0.62, 0.82]**, or 6.10% [5.26%, 6.91%], over 16 paired blocks on four cores. Both arms reproduced all three original profile IDs. This timing covers offline ingestion. [Per-block times](2026-12-16-scopt-profile-ingest.csv)
