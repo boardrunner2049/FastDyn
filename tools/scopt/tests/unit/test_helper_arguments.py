@@ -6,7 +6,7 @@ import pytest
 
 from scopt.analysis.helper_arguments import caller_argument_facts
 from scopt.formats.enums import Encoding, SiteKind
-from scopt.model.unit import Fixup, Insn, Site
+from scopt.model.unit import AnchoredPointer, Fixup, Insn, Site
 from tests.unit.test_native_udiv import _fixture
 
 
@@ -82,3 +82,33 @@ def test_address_taken_inside_instruction_refuses_entire_setup():
     target = base + unit.tc_offset + 1
     fx = Fixup(0, 4, "abs_plus_delta", int(SiteKind.MOVI_CONST), "arena.abs", target)
     assert caller_argument_facts(replace(unit, reloc=replace(unit.reloc, fixups=(fx,))), off, base) == ()
+
+
+@pytest.mark.parametrize("at", [0, 1, 4])
+def test_pointer_materialization_is_not_a_scalar_argument(at):
+    unit, off, base = _caller("be20000000")
+    bindings = replace(unit.bindings, unchecked_host_pointers=(AnchoredPointer("heap", "captured", at),))
+    assert caller_argument_facts(replace(unit, bindings=bindings), off, base) == ()
+
+
+@pytest.mark.parametrize("alternate_entry", [False, True])
+def test_offline_binding_rechecks_the_selected_argument(monkeypatch, alternate_entry):
+    from collections import Counter
+    from types import SimpleNamespace
+
+    from scopt.helper_spec import offline
+    from scopt.helper_tail import TailTarget
+
+    unit, off, base = _caller("be20000000")
+    if alternate_entry:
+        unit = replace(unit, insns=(*unit.insns, replace(unit.insns[0], host_start=off)))
+    helper = unit.bindings.helpers[0].symbol
+    target = TailTarget(helper, "candidate", 0x1000)
+    bindings = offline.OfflineHelpers(SimpleNamespace(header=SimpleNamespace(code_address=base)),
+                                     "qemu", {}, None, {helper: [([(1, 32, 32)], target)]}, None, Counter())
+    # Model a selector that proposed the same constant for both entry shapes.
+    row = {"call_off": off, "helper": helper, "tcg_typemask": (6 << 3) | (2 << 6),
+           "constants": {"1": 32}, "reason": None}
+    monkeypatch.setattr(offline, "unit_sites", lambda *args, **kwargs: [row])
+    monkeypatch.setattr(offline, "rebind_helper_slots", lambda link, b, choose: choose(unit))
+    assert offline.specialize_helper_calls(None, bindings) == ({} if alternate_entry else {off: target})

@@ -33,6 +33,7 @@ def unit_fixture():
                HelperBinding(2, 'ptr', 'qemu', 'helper_ptr', 0, 0x1810))
     return NS(tc_offset=0, uid='unit-A', record=rec.to_bytes(), sites=sites, opmarks=marks,
               code=bytes(code), ldst_end=len(code), bindings=Bindings(helpers), meta_status='ok',
+              insn0_start=0, insns=(), pool=(), recovery=(), ldst=(),
               reloc=RelocInfo(True, (), ()), splice_applied=False, inline_start=None, stub_start=None)
 
 
@@ -106,6 +107,35 @@ def test_local_literal_proof_checks_backward_edges_after_last_candidate(snapshot
     collector.collect(source, None, tmp_path / "qemu", out, inventory=True, quiet=True)
     first = rows(out / "all-sites.jsonl")[0]
     assert first["call_off"] == 5 and first["reason"] == expected
+    assert first["constants"] == ({"0": 7} if expected is None else {})
+
+
+@pytest.mark.parametrize("entry", ["guest", "reset", "recovery", "ldst", "pool", "fixup", "lea"])
+@pytest.mark.parametrize("target,expected", [(0, None), (5, "no_proven_scalar_constant"),
+                                              (1, "unverified_unit_control_flow")])
+def test_helper_argument_entries(snapshot, tmp_path, entry, target, expected):
+    source, snap, unit = snapshot
+    base = snap.header.code_address + unit.tc_offset
+    if entry == "guest":
+        unit.insns = (NS(host_start=target),)
+    elif entry == "reset":
+        unit.record = ScRecord.from_bytes(unit.record).replace(jmp_reset_offset=(target, 0xffff)).to_bytes()
+    elif entry == "recovery":
+        unit.recovery = (NS(host_return_offset=target),)
+    elif entry == "ldst":
+        unit.ldst = (NS(raddr_off=target),)
+    elif entry == "pool":
+        unit.pool = (NS(data0=base + target),)
+    elif entry == "fixup":
+        unit.reloc = replace(unit.reloc, fixups=(NS(target_abs=base + target, field_off=20, width=4),))
+    else:
+        disp = target - len(unit.code) - 7
+        unit.code += bytes.fromhex("488d05") + disp.to_bytes(4, "little", signed=True)
+        unit.ldst_end = len(unit.code)
+    out = tmp_path / "collection"
+    collector.collect(source, None, tmp_path / "qemu", out, inventory=True, quiet=True)
+    first = rows(out / "all-sites.jsonl")[0]
+    assert first["reason"] == expected
     assert first["constants"] == ({"0": 7} if expected is None else {})
 
 

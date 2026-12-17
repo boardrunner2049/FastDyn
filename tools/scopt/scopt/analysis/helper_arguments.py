@@ -14,6 +14,20 @@ from .hostops import reg_family
 _EXTERNAL_JUMPS = (SiteKind.GOTO_PTR, SiteKind.EXIT_TB_RET_JMP, SiteKind.EXIT_TB_EPI_JMP)
 
 
+def recorded_call_entries(unit: TBUnit, base: int) -> set[int]:
+    """Recorded offsets at which a caller must start with unknown registers."""
+    record = ScRecord.from_bytes(unit.record)
+    entries = {0, unit.insn0_start}
+    entries.update(off for off in record.jmp_reset_offset if off != 0xffff)
+    entries.update(i.host_start for i in unit.insns)
+    entries.update(p.host_return_offset for p in unit.recovery)
+    entries.update(d.raddr_off for d in unit.ldst)
+    entries.update(s.value - base for s in unit.sites)
+    entries.update(f.target_abs - base for f in unit.reloc.fixups if f.target_abs is not None)
+    entries.update(p.data0 - base for p in unit.pool)
+    return entries
+
+
 def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tuple[tuple[str, int], ...]:
     """Return only literal facts from a single-entry suffix ending at this CALL.
 
@@ -30,13 +44,7 @@ def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tup
     if call_off not in sites or sites[call_off].kind != SiteKind.HELPER_CALL:
         return ()
     base = code_address + unit.tc_offset
-    record = ScRecord.from_bytes(unit.record)
-    entries = {0, unit.insn0_start, *record.jmp_reset_offset}
-    entries.update(i.host_start for i in unit.insns)
-    entries.update(p.host_return_offset for p in unit.recovery)
-    entries.update(d.raddr_off for d in unit.ldst)
-    entries.update(s.value - base for s in unit.sites)
-    entries.update(f.target_abs - base for f in unit.reloc.fixups if f.target_abs is not None)
+    entries = recorded_call_entries(unit, base)
     captured = unit.code[:unit.ldst_end]
     insns = list(decoder().disasm(captured, base))
     if not insns or insns[-1].address + insns[-1].size != base + len(captured):
@@ -71,6 +79,7 @@ def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tup
     # offset is a decoded boundary. Only facts below the entry reach the CALL.
     entries.add(SC7_TRUSTED_ENTRY_OFFSET)
     floor = max(off for off in entries if 0 <= off <= call_off)
+    anchored = {p.site for p in unit.bindings.unchecked_host_pointers}
     values = {}
     for i in insns:
         off = i.address - base
@@ -100,8 +109,9 @@ def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tup
             elif src.type == X.X86_OP_IMM:
                 # Captured address materialization and relocation fields can
                 # change at link/load time even when these bytes look literal.
-                if off not in sites and not any(off < f.field_off + f.width and f.field_off < off + i.size
-                                                for f in unit.reloc.fixups):
+                if (off not in sites and not any(k in anchored for k in range(off, off + i.size))
+                        and not any(off < f.field_off + f.width and f.field_off < off + i.size
+                                    for f in unit.reloc.fixups)):
                     known = src.imm
             elif src.type == X.X86_OP_REG:
                 source = reg_family(i.reg_name(src.reg))

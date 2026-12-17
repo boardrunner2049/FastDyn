@@ -6,6 +6,43 @@ When native inlining has changed a public TB, SCOPT can still specialize a survi
 
 When the linker moves a whole TB, SCOPT reproduces the relocation and verifies the linked bytes. It rechecks the helper arguments at the new address and specializes a call only if both placements prove the same target and the destination pool word passes the reader checks.
 
+## Checking the caller and the native variant
+
+SCOPT discards scalar argument facts at guest instruction boundaries, recorded
+recovery and load/store continuations, jump reset targets, the alternate trusted
+entry and address-taken local entry points. A target inside an instruction
+invalidates the local proof. Before rebinding a pool slot, the linker also
+decodes the caller operands and checks every required argument at its ABI width.
+A profile count influences selection only after the caller establishes the value.
+
+On Libbench all 25 selected sites passed this second check. All 28 passed on
+full Compute. Both final caches matched the preceding compiler byte for byte.
+The concrete case this fixes is a literal definition before an alternate
+entry. A caller arriving through that entry can supply a different value.
+
+The [native leaf checker](../tests/qemu/helper_leaf_equivalence.py) compares
+two final ELF functions using angr's VEX semantics and a solver. It runs in a
+separate Python environment with `angr==10.0.9`. Supply the captured SysV
+integer signature and the specific bindings to check. For example:
+
+```sh
+python tools/scopt/tests/qemu/helper_leaf_equivalence.py "$QEMU" \
+  helper_shl_cc scopt_spec_helper_shl_cc_a1_i32_1 --argument 1 32 1 --return-bits 32
+```
+
+The checker explores both functions from shared symbolic inputs. At each
+feasible pair of returns it compares the ABI return value, callee-saved
+registers, stack pointer, and every ordered store address, width and value.
+The admitted instruction subset permits local branches and scalar register
+operations. Data reads, child calls, unresolved control flow and path bounds
+prevent a successful verdict.
+
+The shift helper passed on both capture executables, covering one Libbench
+and four Compute sites. Each image had four feasible path pairs. Removing
+the scalar precondition produced a counterexample. This independent check
+does not feed the whole-cache V12 verdict. The remaining 24 sites in each
+capture use helpers outside this leaf model.
+
 ## Find a call site
 
 Use the original imported snapshot and the exact unstripped x86-64 System V QEMU executable that produced it. Listing sites reads the capture and executable and needs no LLVM build. A matching helper-site profile adds measured call counts.

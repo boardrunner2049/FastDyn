@@ -67,7 +67,7 @@ def fixture(*, prefix=b"", malformed=None):
         body[-1] = 4
     helper = HelperBinding(1, "forward", "qemu", "helper_forward", 6, WRAPPER)
     unit = SimpleNamespace(uid="u", tb_offset=0, tc_offset=0, end_offset=44,
-                           meta_status="ok", reloc=SimpleNamespace(relocatable=True),
+                           meta_status="ok", reloc=SimpleNamespace(relocatable=True, fixups=()),
                            native_fragments=(), stub_start=None, pool_start=slot, pool_end=len(body),
                            ldst_end=size, code=bytes(body), search=b"info", record=b"rec", sites=sites,
                            pool=pool, bindings=Bindings((helper,)))
@@ -103,7 +103,7 @@ def test_native_address_taken_without_matching_capture():
     assert not stats["public_sites"]
 
 
-@pytest.mark.parametrize("changed", ["moved", "private", "body", "foreign"])
+@pytest.mark.parametrize("changed", ["moved", "private", "body", "foreign", "foreign_fixup"])
 def test_skips_interacting_link_edits(changed):
     unit, binding, link = fixture()
     linked, = link.units
@@ -115,7 +115,10 @@ def test_skips_interacting_link_edits(changed):
         link.units = (replace(linked, new_tb_offset=128),)
     else:
         site = replace(unit.sites[0], value=BASE + unit.pool_start + 1)
-        other = SimpleNamespace(tb_offset=128, end_offset=256, sites=(site,), pool=())
+        other = SimpleNamespace(tb_offset=128, end_offset=256, sites=(site,), pool=(), reloc=unit.reloc)
+        if changed == "foreign_fixup":
+            other.sites = ()
+            other.reloc = SimpleNamespace(fixups=(SimpleNamespace(target_abs=site.value),))
         binding.source.units = lambda: (unit, other)
     assert not fold_helper_tails(link, binding)["public_sites"]
 

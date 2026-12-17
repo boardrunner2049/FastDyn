@@ -169,12 +169,9 @@ def _external_arena_targets(snapshot, *, link=None):
         high = base + unit.end_offset
         # PC-relative references to the local pool stay within their own TB and
         # are verified independently against the disassembly in _unit_edits.
-        for target in (row.value for row in unit.sites):
-            if base <= target < limit and not low <= target < high:
-                targets.add(target)
-        for pool in unit.pool:
-            if base <= pool.data0 < limit and not low <= pool.data0 < high:
-                targets.add(pool.data0)
+        references = chain((row.value for row in unit.sites), (p.data0 for p in unit.pool),
+                           (f.target_abs for f in unit.reloc.fixups if f.target_abs is not None))
+        targets.update(t for t in references if base <= t < limit and not low <= t < high)
     return sorted(targets)
 
 

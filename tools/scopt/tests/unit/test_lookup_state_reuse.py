@@ -33,7 +33,7 @@ def candidate(prefix):
         uid="unit", tc_offset=0, code=code, search=b"recovery", record=b"unchanged descriptor",
         key=TBKey(0x300, None, 0x10, THUMB_BIT | 0x400, 0),
         body_end=body_end, ldst_end=body_end, pool_start=slot, pool_end=len(code), sites=(site, goto),
-        pool=(PoolEntry(site.field_off, slot, 2, 1, -4, HELPER),), ldst=(), reloc=SimpleNamespace(relocatable=True),
+        pool=(PoolEntry(site.field_off, slot, 2, 1, -4, HELPER),), ldst=(), reloc=SimpleNamespace(relocatable=True, fixups=()),
         bindings=Bindings((HelperBinding(1, "lookup_tb_ptr", "qemu", "helper_lookup_tb_ptr", 6, HELPER),)),
         meta_status="ok", inline_start=None, stub_start=None, native_fragments=(), splice_applied=False,
     )
@@ -102,7 +102,7 @@ def test_refuses_shared_slot_bad_mapping_and_unknown_effect():
 def test_external_public_pool_reference_is_preserved():
     unit, bindings = candidate(b"")
     pointer = replace(unit.sites[0], value=BASE + unit.pool_start + 4)
-    other = SimpleNamespace(tb_offset=0x100, end_offset=0x200, sites=(pointer,), pool=())
+    other = SimpleNamespace(tb_offset=0x100, end_offset=0x200, sites=(pointer,), pool=(), reloc=unit.reloc)
     bindings.source.units = lambda: (unit, other)
     original = UnitLink("unit", 0, 8, 8, unit.record, unit.code + unit.search)
     link = SimpleNamespace(ext=None, units=(original,), variants=(), firmware_regions=())
@@ -115,7 +115,7 @@ def test_external_public_pool_reference_is_preserved():
 def test_native_recompilation_can_introduce_a_new_reference_to_a_lookup_pool():
     unit, bindings = candidate(b"")
     other = SimpleNamespace(uid="foreign", content_hash="before", tb_offset=0x100, end_offset=0x200,
-                            sites=(), pool=())
+                            sites=(), pool=(), reloc=unit.reloc)
     changed = SimpleNamespace(**{**vars(other), "content_hash": "after",
                                  "sites": (replace(unit.sites[0], value=BASE + unit.pool_start),)})
     bindings.source.units = lambda: (unit, other)

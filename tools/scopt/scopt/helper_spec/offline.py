@@ -8,10 +8,11 @@ import re
 
 from elftools.elf.elffile import ELFFile
 
+from ..analysis.helper_arguments import caller_argument_facts
 from ..model.cache_snapshot import CacheSnapshot
 from ..decode.symbols import ElfImage
 from ..helper_tail import TailTarget, captured_helper_elf, rebind_helper_slots
-from .collect import arg_types, exact_selectors, mapped_vaddr, tb_context, unit_sites
+from .collect import ABI_REGS, arg_types, exact_selectors, mapped_vaddr, tb_context, unit_sites
 from .link_catalog import SECTION
 from . import M3_REBUILD
 
@@ -107,12 +108,22 @@ def specialize_helper_calls(link, bindings):
                 continue
             off = row["call_off"]
             types = arg_types(row["tcg_typemask"])
+            confirmed = None
             for args, target in bindings.variants.get(row["helper"], ()):
                 if bindings.selected is not None and (off not in selectors or
                         bindings.selected.get((*context, selectors[off]["ordinal"])) != target.destination):
                     continue
                 if all(i < len(types) and types[i] in ((2, 3) if width == 32 else (4, 5))
                        and row["constants"].get(str(i)) == value for i, width, value in args):
+                    # Recheck the selected precondition from decoded operands.
+                    # Model-only variants have no scalar caller precondition.
+                    if args:
+                        if confirmed is None:
+                            confirmed = dict(caller_argument_facts(unit, off, bindings.source.header.code_address))
+                        if any(ABI_REGS[i] not in confirmed or
+                               confirmed[ABI_REGS[i]] & ((1 << width) - 1) != value
+                               for i, width, value in args):
+                            continue
                     targets[off] = target
                     break
         return targets

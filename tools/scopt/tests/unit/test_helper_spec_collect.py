@@ -3,13 +3,16 @@
 import unittest
 from types import SimpleNamespace
 
+from scopt.formats.sc_records import ScRecord
 from scopt.helper_spec.collect import MD, arg_types, boundaries, literal_args, update
 
 
 def at_call(raw, types=(2, 2, 2)):
     code = bytes.fromhex(raw)
     base = 0x400
-    unit = SimpleNamespace(ldst_end=len(code), sites=(), code=code)
+    unit = SimpleNamespace(ldst_end=len(code), sites=(), code=code, insns=(), pool=(),
+                           insn0_start=0, ldst=(), recovery=(), reloc=SimpleNamespace(fixups=()),
+                           record=bytes(ScRecord.SIZE))
     insns = list(MD.disasm_lite(code, base))
     labels = boundaries(unit, base, insns)
     if labels is None:

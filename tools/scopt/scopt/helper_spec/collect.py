@@ -24,6 +24,7 @@ from pathlib import Path
 
 import capstone as cs
 from elftools.elf.elffile import ELFFile
+from scopt.analysis.helper_arguments import recorded_call_entries
 from scopt.analysis.helper_hot_loop import load_site_counts
 from scopt.analysis.host_calls import _crosscheck
 from scopt.decode.search import is_pcrel
@@ -31,6 +32,7 @@ from scopt.decode.symbols import Maps, load_elf
 from scopt.decode.x86 import decode_one
 from scopt.formats.enums import OpMarkKind, SiteKind
 from scopt.formats.sc_records import ScRecord
+from scopt.formats.supercache import SC7_TRUSTED_ENTRY_OFFSET
 from scopt.formats.scm_v1 import parse_scm
 from scopt.helper_spec import M3_REBUILD
 from scopt.importer.compiler_ir import read_compiler_ir
@@ -136,21 +138,28 @@ def boundaries(unit, base, insns):
     if not insns or insns[-1][0] + insns[-1][1] != end:
         return None
     starts = {row[0] for row in insns}
-    labels = {base}
+    labels = {base + off for off in recorded_call_entries(unit, base) if 0 <= off < unit.ldst_end}
+    if base + SC7_TRUSTED_ENTRY_OFFSET in starts:
+        labels.add(base + SC7_TRUSTED_ENTRY_OFFSET)
     sites = collections.defaultdict(list)
     for site in unit.sites:
         sites[base + site.insn_off].append(site)
     for addr, size, mnemonic, ops in insns:
         kind = control_group(unit.code, addr, size, mnemonic, base)
         if kind == "ordinary":
+            if mnemonic == "lea" and "rip" in ops:
+                ins = next(DETAIL.disasm(unit.code[addr - base:addr - base + size], addr, 1))
+                for op in ins.operands:
+                    if op.type == cs.x86.X86_OP_MEM and op.mem.base == cs.x86.X86_REG_RIP:
+                        target = addr + size + op.mem.disp
+                        if base <= target < end:
+                            labels.add(target)
             continue
         if kind == "opaque":
             return None
         if ops.startswith("0x") or ops.isdecimal():
             target = int(ops, 0)
             if base <= target < end:
-                if target not in starts:
-                    return None
                 labels.add(target)
         else:
             matching = sites[addr]
@@ -174,7 +183,7 @@ def boundaries(unit, base, insns):
                 if not decoded or not _crosscheck(unit, helper[0], base, decoded)[0]:
                     return None
         labels.add(addr + size)
-    return labels
+    return labels if labels <= starts | {end} else None
 
 
 def mapped_vaddr(maps, addr, path, image):
