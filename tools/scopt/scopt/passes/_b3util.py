@@ -29,12 +29,13 @@ NO_MEM_DHO = frozenset({
 
 
 def nops(n: int) -> bytes:
-    """``n`` bytes of register-free nops (``66 90`` pairs, one ``90`` for an odd length).
-    No multi-byte ``nop [mem]`` form: patched code keeps no memory operand that an
-    analysis could mistake for an access."""
+    """Fill one rewrite's existing byte range with native x86 NOPs."""
+    from ..analysis.syncdead import nop_bytes
+
     if n < 0:
         raise ValueError(n)
-    return b"\x66\x90" * (n // 2) + (b"\x90" if n % 2 else b"")
+    chunks, remainder = divmod(n, 9)
+    return chunks * nop_bytes(9) + (nop_bytes(remainder) if remainder else b"")
 
 
 def xor_zero(reg32: str) -> bytes | None:

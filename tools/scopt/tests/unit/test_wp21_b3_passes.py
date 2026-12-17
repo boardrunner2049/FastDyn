@@ -160,12 +160,35 @@ def run_region(cls, vv, params=None):
 # encodings and the flag model
 # ---------------------------------------------------------------------------
 
+def test_padding_has_no_memory_register_or_flag_effects(tmp_path):
+    from scopt.analysis.hostops import OpKind, build_hostops
+    from scopt.formats.envlayout_v1 import find_envlayout
+    from tests.synth.builders import simple_units
+    from tests.unit.test_wp10_link import make_snapshot
+
+    widths = range(1, 16)
+    prefix = b"".join(nops(width) for width in widths)
+    snap = make_snapshot(tmp_path, simple_units(1, body_prefix=prefix))
+    unit, = snap.units()
+    bound = find_envlayout("sha256:56d8bfb32c91c970fe0a16237b962c02791ce0a7fcc52bf6246343fbef430d90")
+    host = build_hostops(unit, bound, snap.header.code_address)
+    assert host.ok
+    start = unit.insn0_start
+    for width in widths:
+        padding = [op for op in host.ops if start <= op.off < start + width]
+        assert len(padding) == (width + 8) // 9 and sum(op.size for op in padding) == width
+        for op in padding:
+            assert op.kind == OpKind.NOP and not op.env and not op.regs_read and not op.regs_written
+            assert not op.regs_partial and not op.flags_read and not op.flags_written
+        start += width
+
+
 def test_encodings():
     assert xor_zero("ebx") == bytes.fromhex("31db")
     assert xor_zero("r12d") == bytes.fromhex("4531e4")
     assert mov_imm32("eax", 5) == bytes.fromhex("b805000000")
     assert mov_imm32("r9d", 1) == bytes.fromhex("41b901000000")
-    assert nops(3) == bytes.fromhex("669090") and nops(6) == bytes.fromhex("669066906690")
+    assert nops(3) == bytes.fromhex("0f1f00") and nops(6) == bytes.fromhex("660f1f440000")
     assert fold_jcc(bytes.fromhex("0f851c000000"), False) == (nops(6), "bf_jcc_to_nop")
     assert fold_jcc(bytes.fromhex("0f851c000000"), True) == (bytes.fromhex("e91d00000090"),
                                                               "bf_jcc_to_jmp")
@@ -282,7 +305,7 @@ def test_fb3_1_pipeline_expected_bytes():
     # CP: mov ebx,[rbp] -> xor ebx,ebx; nop, then DHO nops the dead xor; BF: jne -> nop;
     # DHO: the dead test -> nop (design §3.5 "Expected F-B3-1 deltas")
     assert ps == {0x15: ("8b5d00", "669090"), 0x18: ("85db", "6690"),
-                  0x1A: ("0f851c000000", "669066906690")}
+                  0x1A: ("0f851c000000", "660f1f440000")}
     assert m.pass_bytes == {"constant-propagation": 3, "branch-folding": 6, "dead-host-ops": 4}
     assert not m.downgraded and len(m.regions) == 1
     # ledger rows carry the per-pass counts
@@ -301,10 +324,10 @@ def test_t_b3_6_static_pass_separation():
         res[off] = (ps, m.pass_bytes)
         assert off not in m.pass_bytes and all(v > 0 for v in m.pass_bytes.values())
     assert res["constant-propagation"][0] == {0x18: ("85db", "6690"),
-                                              0x1A: ("0f851c000000", "669066906690")}
+                                              0x1A: ("0f851c000000", "660f1f440000")}
     assert res["branch-folding"][0] == {0x15: ("8b5d00", "31db90")}
     assert res["dead-host-ops"][0] == {0x15: ("8b5d00", "31db90"),
-                                       0x1A: ("0f851c000000", "669066906690")}
+                                       0x1A: ("0f851c000000", "660f1f440000")}
     keys = [json.dumps(sorted(v[0].items())) for v in res.values()]
     assert len(set(keys)) == 3
     pm, cand = run_b3(s, pv, disable=("constant-propagation", "branch-folding",

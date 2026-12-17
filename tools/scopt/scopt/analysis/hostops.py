@@ -357,6 +357,9 @@ def _replace(op: "HostOp", **kw: Any) -> "HostOp":
 
 def _regs(ci: capstone.CsInsn) -> tuple[set[str], set[str], set[str], bool]:
     """(reads, full writes, partial writes, other_regs) as GPR families."""
+    if ci.mnemonic == "nop":
+        # The ModRM/SIB operands of a long NOP do not read an address register.
+        return set(), set(), set(), False
     try:
         rr, rw = ci.regs_access()
     except capstone.CsError:

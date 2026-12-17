@@ -312,3 +312,37 @@ instruction counts. The paired timing measures the complete transformation
 and does not isolate the cost of its padding. Enabling the generalized
 predicate produced byte-identical caches to the previous edge-specialization
 implementation on the Compute and Libbench captures.
+
+### Native padding after local simplification
+
+SCOPT now fills each scalar rewrite's byte range with x86 NOPs up to nine
+bytes per instruction. All original guest-instruction boundaries and host
+patch positions retain their offsets. A long NOP can name an address
+register in its encoding. The host analysis records zero register, memory,
+and flag effects for that instruction.
+
+On the register fixture the inspected region of the private TB went from
+21 NOPs to 15. Constant propagation, branch folding, and dead-host-op
+elimination made the same edits in both builds. A separate symbolic check
+of the actual linked bytes found all four rewritten predecessors and the
+private consumer equivalent under their contracts, verified all four
+guards, and derived the exact 32-bit value at the private slot. The checked
+cache was byte-identical to the timed cache. Held-out replay matched both
+outputs with zero appended TBs. [Machine-code proof](global-specialization-padding-proof.json)
+
+| Workload | New vCPU time vs previous padding | 95% paired interval |
+|---|---:|---:|
+| Register fixture, matching | −2.14% | −5.55% to +2.98% |
+| Register fixture, conflicting | +1.62% | −3.72% to +7.78% |
+| Libbench | −0.35% | −0.85% to +0.36% |
+| Compute, original | −0.02% | −0.38% to +0.25% |
+| Compute, short | +1.69% | −1.29% to +3.39% |
+
+Each row uses 48 paired vCPU measurements. The two register rows balance
+all six orders of three arms and share a compact ordinary-chain control.
+Against that control the new encoding measured +3.27% (−0.33% to +11.96%)
+on matching input and +0.11% (−3.81% to +7.78%) on conflicting input.
+Libbench changed two private bodies. The two Compute caches were
+byte-identical, so their measured differences show run-to-run variation.
+The change reduces the number of padding instructions. These measurements
+establish no vCPU speedup. [Paired timings](global-specialization-padding-vcpu.csv)
