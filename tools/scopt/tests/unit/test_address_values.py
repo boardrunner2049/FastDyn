@@ -122,3 +122,23 @@ def test_native_address_reuse_on_fast_and_returning_slow_paths():
         for delta in (0, 1, 2**32 - 12, 2**32 - 1, 2**64 - 1):
             for slow in (0, 1):
                 assert fn(base)(delta, slow) == fn(base + len(code))(delta, slow) == (delta + 12) & 0xffffffff
+
+
+def test_full_width_index_inputs_agree_after_a_returning_miss():
+    from scopt.analysis.address_values import zero_extended_inputs
+
+    code, ops, cfg = _graph('lea r12d,[rbx+12]; mov rdi,r12; test esi,esi; je slow;'
+                            'jmp join; slow: call 0x400; join: lea r13d,[rbx+12]; mov rdi,r13; ret')
+    reads = {ops[1].off: 'r12', ops[-2].off: 'r13'}
+    keys = zero_extended_inputs(code, ops, cfg, reads)
+    assert len(keys) == 2 and len(set(keys.values())) == 1
+    keys = zero_extended_inputs(code, ops, cfg, reads, entries={ops[-3].off})
+    assert len(keys) == 2 and len(set(keys.values())) == 2
+
+
+def test_full_width_index_refuses_equal_low_words_with_an_unknown_high_word():
+    from scopt.analysis.address_values import zero_extended_inputs
+
+    code, ops, cfg = _graph('lea r12d,[rbx+12]; mov rdi,r12; lea r13,[rbx+12]; mov rdi,r13; ret')
+    reads = {ops[1].off: 'r12', ops[3].off: 'r13'}
+    assert set(zero_extended_inputs(code, ops, cfg, reads)) == {ops[1].off}

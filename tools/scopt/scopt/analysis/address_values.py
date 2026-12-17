@@ -58,8 +58,8 @@ def _order(graph, roots):
                 ready.append(nxt)
 
 
-def available_addresses(code, ops, graph, *, entries=()):
-    """Yield the available registers and whether the destination is already zero-extended.
+def _register_values(code, ops, graph, entries):
+    """Yield incoming register state before transferring the decoded instruction.
 
     Each unknown definition has a unique origin. A join keeps an expression
     only when every reaching predecessor agrees. Cycles and their descendants
@@ -93,10 +93,7 @@ def available_addresses(code, ops, graph, *, entries=()):
             dest, base, delta = expr
             origin, reg, displacement = state[base]
             value = (origin, reg, (displacement + delta) & _MASK)
-            if ci.operands[0].size == 4 and ci.mnemonic != 'mov':
-                sources = tuple(r for r in _REGS if state[r] == value)
-                if sources:
-                    yield i, dest, sources, dest in zero
+        yield i, ci, state, zero, expr, value
         for r in op.regs_written | op.regs_partial:
             state.pop(r, None)
             zero.discard(r)
@@ -115,3 +112,29 @@ def available_addresses(code, ops, graph, *, entries=()):
             zero.add(written)
         after[i] = state
         zero_after[i] = zero
+
+
+def available_addresses(code, ops, graph, *, entries=()):
+    """Yield available low-word replacements and the destination's zero-extension fact."""
+    for i, ci, state, zero, expr, value in _register_values(code, ops, graph, entries):
+        if expr and ci.operands[0].size == 4 and ci.mnemonic != 'mov':
+            dest = expr[0]
+            sources = tuple(r for r in _REGS if state[r] == value)
+            if sources:
+                yield i, dest, sources, dest in zero
+
+
+def zero_extended_inputs(code, ops, graph, reads, *, entries=()):
+    """Value numbers for full-width register reads with a proven zero high word.
+
+    The shift that computes a software TLB index reads all 64 bits, before
+    narrowing the result. Equality of just the low words is insufficient.
+    Keys in reads are byte offsets. Unreachable or unproved reads are omitted.
+    """
+    values = {}
+    for i, _, state, zero, _, _ in _register_values(code, ops, graph, entries):
+        offset = ops[i].off
+        reg = reads.get(offset)
+        if reg in zero:
+            values[offset] = state[reg]
+    return values

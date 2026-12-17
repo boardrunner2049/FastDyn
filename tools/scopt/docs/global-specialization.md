@@ -795,3 +795,71 @@ full-CFG liveness scan, three of the five pairs had a free callee-saved
 register between the two access windows. Saving a TLB slot there would also
 require proving that its table is still valid or recomputing it after a
 returning miss.
+
+### Reusing a software TLB slot across adjacent accesses
+
+SCOPT's full native CFG can establish when two index calculations consume
+the same zero-extended guest address. Both must shift it by the same amount
+and use the same MMU descriptor. The analysis checks the ordinary path, the
+returning memory helper and independent entry points. Run the inventory
+from `tools/scopt` with the capturing executable's bound CPU layout.
+
+```sh
+python -m experiments.tlb_slot_pairs "$SNAPSHOT" --include-code
+```
+
+| Capture | TBs with pairs | Adjacent pairs | Pairs with scratch registers for the guarded lookup |
+| --- | ---: | ---: | ---: |
+| Compute | 135 | 207 | 120 |
+| Libbench | 50 | 83 | 42 |
+
+The two highest-ranked eligible Compute TBs had 29,101,107 and 28,975,557
+steady-state training entries. Three disjoint pairs in them had spare
+registers. The guarded candidate saved the slot pointer, mask and table
+base at the first access. The second access reused the pointer only after
+checking the saved geometry. A returning first miss cleared the saved
+pointer. Both accesses kept their own permission comparison, addend load,
+guest access and slow helper. The guarded bodies grew by 56 and 112 bytes.
+A relocation control placed the original blocks at the same two addresses
+as the guarded blocks. A second candidate kept just the shifted guest
+address across the pair and read both descriptor fields afresh. This fit
+in the original combined prefix lengths and kept both TBs at their
+original addresses. The rest of each cache, including the private bodies
+and the semantic extension, matched ordinary O4.
+
+The figures are geometric mean changes in vCPU thread time between the
+guest START and DONE markers. Each cell uses 36 matched comparisons across
+three held-out inputs and two physical cores. The replication used different
+cores and all execution orders. Both trials exclude warm-up, cache loading
+and shutdown and check the guest output in every arm. Brackets give 95%
+percentile bootstrap intervals from 20,000 resamplings of log ratios
+within core and input.
+
+| Compute workload and comparison | First trial | Replication |
+| --- | ---: | ---: |
+| Full, guarded vs O4 | +1.23% [+0.76%, +1.71%] | +1.68% [+0.90%, +2.33%] |
+| Full, guarded vs relocation control | +0.25% [−2.61%, +1.95%] | +1.62% [+0.66%, +2.40%] |
+| Full, shifted address vs O4 | +0.27% [−0.20%, +0.75%] | +0.46% [+0.03%, +0.90%] |
+| Short, guarded vs O4 | −1.30% [−3.21%, +0.67%] | −0.74% [−2.95%, +1.38%] |
+| Short, guarded vs relocation control | +0.54% [−1.35%, +2.40%] | +0.10% [−2.03%, +2.27%] |
+| Short, shifted address vs O4 | −1.78% [−4.05%, +0.42%] | +0.79% [−0.92%, +2.55%] |
+
+The guarded fast path still reads the descriptor four times per pair. It
+trades a second shift, mask and add for permission-independent geometry
+checks and extra branches. The shifted-address variant also retains all
+four descriptor reads and pays to preserve the shifted value. The timing
+results support leaving both variants experimental. These comparisons
+measure incremental cost over O4.
+
+In separate debugger replays we forced the first access down its real slow
+path once at each of the three sites, then let the next visit branch
+normally. Across the three caches, three inputs and both workload lengths,
+all 54 forced paths entered the original slow code. All 108 second-slot
+observations matched an independent calculation from the live guest
+register and descriptor. All 18 guest outputs matched their oracles.
+Native tests also execute the emitted prefixes with changing masks, table
+bases, permissions and addends, including a returning helper whose volatile
+registers happen to match the *new* geometry.
+
+[Per-run vCPU windows](native-program-evaluation/tlb-index-vcpu.csv) ·
+[Capture identities and exact experimental records and bodies](native-program-evaluation/tlb-index-artifacts.json)
