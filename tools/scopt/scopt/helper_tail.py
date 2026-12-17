@@ -5,8 +5,10 @@ import io
 import json
 from collections import Counter, defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+
+from elftools.elf.elffile import ELFFile
 
 from .canon import canonical_json, sha256_id
 from .decode.symbols import read_elf
@@ -35,6 +37,7 @@ class HelperTailBindings:
     source: CacheSnapshot
     module: str
     targets: dict[tuple[str, int], TailTarget]
+    landed_targets: dict[tuple[str, int], TailTarget] = field(default_factory=dict)
 
 
 def _jump_target(entry, body):
@@ -50,8 +53,7 @@ def has_text_relocations(elf):
                for segment in elf.iter_segments(type="PT_DYNAMIC") for tag in segment.iter_tags())
 
 
-def _resolve(image, binary, module, maps, masks):
-    targets = {}
+def _resolved_tails(image, binary, module, maps, masks):
     biases = {m.load_bias(module, image) for m in maps}
     if len(biases) != 1 or None in biases:
         raise ValueError("captured process mappings disagree on the QEMU load address")
@@ -81,8 +83,11 @@ def _resolve(image, binary, module, maps, masks):
         destination = image.lookup(dest)
         if (destination is not None and destination[1] == 0
                 and image.bounded_function(destination[0], dest)):
-            targets[name, func] = TailTarget(wrapper.name, destination[0], bias + dest)
-    return targets
+            yield (name, func), TailTarget(wrapper.name, destination[0], bias + dest), body.startswith(ENDBR64)
+
+
+def _resolve(image, binary, module, maps, masks):
+    return {key: target for key, target, _ in _resolved_tails(image, binary, module, maps, masks)}
 
 
 def captured_helper_elf(snapshot, qemu=None):
@@ -109,7 +114,13 @@ def captured_helper_elf(snapshot, qemu=None):
 
 def prepare_helper_tails(snapshot, qemu=None):
     image, binary, module, masks, maps = captured_helper_elf(snapshot, qemu)
-    return HelperTailBindings(snapshot, Path(module).name, _resolve(image, binary, module, maps, masks))
+    targets, landed = {}, {}
+    if not has_text_relocations(ELFFile(io.BytesIO(binary))):
+        for key, target, source_landing in _resolved_tails(image, binary, module, maps, masks):
+            targets[key] = target
+            if source_landing:
+                landed[key] = target
+    return HelperTailBindings(snapshot, Path(module).name, targets, landed)
 
 
 def _slot_edits(unit, bindings, refusals, site_targets=None, *, verified_splice=False):
@@ -215,10 +226,19 @@ def _residual_specializations(source, linked, effective, bindings, choose_sites)
     return targets
 
 
-def _placed_specializations(unit, linked, choose_sites, patches=()):
-    """Re-prove original call targets after declared same-size edits and placement."""
-    original = choose_sites(unit)
-    if not original or unit.native_fragments or linked.rebound_helper_slots:
+def _placed_helper_sites(unit, linked, bindings, choose_sites, refusals, patches):
+    """Check source and placed call sites around a reproduced TB relocation or rewrite."""
+    if unit.native_fragments or linked.rebound_helper_slots:
+        return unit, {}
+    if choose_sites is None:
+        # Constant-free forwarding still requires exclusive ownership of
+        # the pool word in the original caller and in the emitted caller.
+        landed = replace(bindings, targets=bindings.landed_targets)
+        edits = _slot_edits(unit, landed, refusals)
+        original = {off: target for _, calls, target in edits for off in calls}
+    else:
+        original = choose_sites(unit)
+    if not original:
         return unit, {}
     if any(p.host_off + len(p.old_bytes) > unit.ldst_end for p in patches):
         return unit, {}
@@ -232,6 +252,8 @@ def _placed_specializations(unit, linked, choose_sites, patches=()):
             return unit, {}
     elif linked.record != current.record or linked.body != current.code + current.search:
         return unit, {}
+    if choose_sites is None:
+        return current, original
     return current, {off: target for off, target in choose_sites(current).items()
                      if original.get(off) == target}
 
@@ -300,10 +322,11 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
         rewritten = linked.uid in rewrites
         patches = rewrites.get(linked.uid, ()) if isinstance(rewrites, Mapping) else ()
         if linked.moved or rewritten:
-            if choose_sites is None or linked.uid in link.grown or (rewritten and not patches):
+            if ((choose_sites is None and not bindings.landed_targets)
+                    or linked.uid in link.grown or (rewritten and not patches)):
                 output.append(linked)
                 continue
-            unit, targets = _placed_specializations(unit, linked, choose_sites, patches)
+            unit, targets = _placed_helper_sites(unit, linked, bindings, choose_sites, refusals, patches)
         elif linked.record == unit.record and linked.body == unit.code + unit.search:
             targets = choose_sites(unit) if choose_sites is not None else None
         elif choose_sites is not None and linked.uid not in link.grown and linked.uid not in link.rewritten:
@@ -318,9 +341,10 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
                  if targets is None or targets else [])
         if edits:
             refs = foreign
+            check_final_code = verifier is not None or (choose_sites is None and (linked.moved or rewritten))
             if verified_splice or linked.moved or rewritten or verifier is not None:
                 if native_foreign is None:
-                    if verifier is None:
+                    if not check_final_code:
                         native_foreign = _with_native_targets(foreign, src, link)
                     else:
                         from .validate_sym.helper_rebinding import foreign_targets
@@ -330,7 +354,7 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
             # At final placement an absolute reference can enter this block even
             # if its target was outside the original block's address range.
             source_address = src.header.code_address + source_tc
-            if verifier is not None:
+            if check_final_code:
                 interior = refs.enters(source_address, linked.delta, len(linked.body))
             else:
                 interior = any(_interior_reference(refs, address, len(linked.body))

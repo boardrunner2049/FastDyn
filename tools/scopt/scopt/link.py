@@ -230,6 +230,26 @@ def arena_limit(header: ScHeader) -> int:
     return header.code_size - header.host_page_size - 1024
 
 
+def _placement_range(unit: TBUnit, floor: int, limit: int) -> tuple[int, int]:
+    """Descriptor offsets that keep the effective unit's fixups representable."""
+    low, high = floor, limit - (unit.end_offset - unit.tb_offset) - 1
+    for fix in unit.reloc.fixups:
+        if not 0 <= fix.field_off <= len(unit.code) - fix.width:
+            continue  # relocate_unit diagnoses malformed fixups on a move
+        raw = unit.code[fix.field_off:fix.field_off + fix.width]
+        if fix.rule == "rel_minus_delta" and fix.width == 4:
+            value = int.from_bytes(raw, "little", signed=True)
+            lo, hi = value - INT32_MAX, value - INT32_MIN
+        elif fix.rule == "abs_plus_delta" and fix.width in (4, 8):
+            value = int.from_bytes(raw, "little")
+            lo, hi = -value, (INT32_MAX if fix.width == 4 else (1 << 64) - 1) - value
+        else:
+            continue
+        low = max(low, unit.tb_offset + lo)
+        high = min(high, unit.tb_offset + hi)
+    return low, high
+
+
 def apply_fixup(code: bytearray, f: Fixup, d: int, *, uid: str = "") -> None:
     """Apply one fixup for a whole-TB move by ``d`` in place (raises :class:`LinkError`)."""
     if f.field_off < 0 or f.field_off + f.width > len(code):
@@ -689,10 +709,28 @@ class NativeLinker:
                 flow.append(uid)
         obstacles.sort()
         cursor = floor
+        earliest = {}
+        limit = arena_limit(self.header)
+        # With no fixed obstacles, shift the entire packed sequence together
+        # when possible. This keeps adjacent hot TBs adjacent even when a
+        # late block must stay within reach of a distant external address.
+        packed_end, min_shift, max_shift = floor, 0, limit
+        for uid in (*flow, *trailing):
+            u = effective[uid] if uid in effective else ws.unit(uid)
+            low, high = _placement_range(u, floor, limit)
+            earliest[uid] = low
+            if not obstacles:
+                start = round_up(packed_end, TB_ALIGN)
+                min_shift = max(min_shift, low - start)
+                max_shift = min(max_shift, high - start)
+                packed_end = start + u.end_offset - u.tb_offset
+        shift = round_up(min_shift, TB_ALIGN)
+        if not obstacles and shift <= max_shift:
+            cursor += shift
         for uid in flow:
             u = effective[uid] if uid in effective else ws.unit(uid)
             span = u.end_offset - u.tb_offset
-            tb = round_up(cursor, TB_ALIGN)
+            tb = round_up(max(cursor, earliest[uid]), TB_ALIGN)
             moved = True
             while moved:
                 moved = False
@@ -706,7 +744,7 @@ class NativeLinker:
             cursor = max(cursor, max((end for _, end in obstacles), default=floor))
             for uid in trailing:
                 u = effective[uid]
-                out[uid] = round_up(cursor, TB_ALIGN)
+                out[uid] = round_up(max(cursor, earliest[uid]), TB_ALIGN)
                 cursor = out[uid] + u.end_offset - u.tb_offset
         return {uid: out[uid] for uid in ws.unit_ids()}
 

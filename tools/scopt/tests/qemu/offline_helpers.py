@@ -10,14 +10,16 @@ import tempfile
 from scopt.formats.bundle_v1 import runtime_identity
 from scopt.canon import sha256_id
 from scopt.formats.sc_records import read_sc
+from scopt.helper_tail import prepare_helper_tails
 from scopt.helper_spec import captured_helper_spec
 from scopt.helper_spec.offline import prepare_offline_helpers
 from scopt.importer.import_cache import import_snapshot, open_compiler_snapshot
 from scopt.link import B3Plan
+from scopt.model.snapshot import WorkingSet
 from scopt.validate import package_b3
 
 
-def check_mixed_link(snap, result, qemu, runtime, work, solver):
+def check_link(snap, result, qemu, runtime, solver, stats):
     from scopt.formats.envlayout_v1 import find_envlayout
     from scopt.importer.import_cache import open_snapshot
     from scopt.validate_sym.link_check import certify_link
@@ -27,7 +29,13 @@ def check_mixed_link(snap, result, qemu, runtime, work, solver):
     checked = certify_link(snap, result.link, **options)
     assert not checked.rejected, checked.failures()
     calls = sum(len(v.to_json().get("data", {}).get("helper_calls", ())) for _, v in checked.equiv)
-    assert calls == result.specialize_helper_calls["stats"]["public_sites"] > 0
+    assert calls == stats["stats"]["public_sites"] > 0
+    return options
+
+
+def check_mixed_link(snap, result, qemu, runtime, work, options):
+    from scopt.validate_sym.link_check import certify_link
+
     automatic = package_b3(snap, B3Plan(), work / "automatic", runtime=runtime,
                            candidate_id=sha256_id(b"mixed-control"),
                            offline_helpers=prepare_offline_helpers(snap, qemu))
@@ -43,11 +51,11 @@ def check_mixed_link(snap, result, qemu, runtime, work, solver):
 
 
 def exercise(qemu, work, case="shift", solver=None):
-    forwarding = case in ("forwarding", "mixed")
+    forwarding = case in ("forwarding", "mixed", "placed")
     source = "helper-tail-arguments.S" if forwarding else "helper-specialized-shl.S"
     marker = "LOOP-DONE" if forwarding else "PASS shl x=1 48 calls"
     obj, elf = work / "guest.o", work / "guest.elf"
-    asm_options = ["--defsym", "MIXED_HELPERS=1"] if case == "mixed" else []
+    asm_options = ["--defsym", "MIXED_HELPERS=1"] if case in ("mixed", "placed") else []
     subprocess.run(["arm-none-eabi-as", *asm_options, Path(__file__).with_name(source), "-o", obj], check=True)
     subprocess.run(["arm-none-eabi-ld", "-Ttext=0x08004000", "-e", "reset", obj, "-o", elf], check=True)
     cache, capture = work / "control.sc", work / "cold.scm"
@@ -72,12 +80,21 @@ def exercise(qemu, work, case="shift", solver=None):
     snap = open_compiler_snapshot(imported.store_dir)
     assert not captured_helper_spec(snap.run_info)
     assert all(not (h.symbol or "").startswith("scopt_spec_") for u in snap.units() for h in u.bindings.helpers)
+    if case == "placed":
+        layout = WorkingSet(snap, sections={"hot": tuple(u.uid for u in reversed(snap.units()))})
+        options = dict(placement=layout, helper_tails=prepare_helper_tails(snap, qemu))
+    else:
+        options = dict(offline_helpers=prepare_offline_helpers(snap, qemu, proof_python=solver))
     result = package_b3(snap, B3Plan(), work / "package",
                         candidate_id=sha256_id(f"offline-{case}-fixture".encode()), runtime=runtime,
-                        offline_helpers=prepare_offline_helpers(snap, qemu, proof_python=solver))
+                        **options)
     assert result.status == "published", result.reason
-    stats = result.specialize_helper_calls
-    assert stats["n_edits"] > 0, stats
+    stats = result.fold_helper_tails if case == "placed" else result.specialize_helper_calls
+    assert stats["stats"]["public_sites"] > 0, stats
+    if case == "placed":
+        assert all(unit.moved for unit in result.link.units)
+        if solver:
+            check_link(snap, result, qemu, runtime, solver, stats)
     candidate = Path(result.artifact_dir) / "cache.sc"
     restore = work / "restore.json"
     run(candidate, {"QEMU_SC_RESTORE_STATS": str(restore)})
@@ -90,7 +107,8 @@ def exercise(qemu, work, case="shift", solver=None):
         if case == "mixed" and solver:
             assert any("helper_v7m_mrs" in key for key in stats["stats"]["refusals"])
             assert "helper_v7m_mrs" not in stats["stats"]["wrappers"]
-            check_mixed_link(snap, result, qemu, runtime, work, solver)
+            options = check_link(snap, result, qemu, runtime, solver, stats)
+            check_mixed_link(snap, result, qemu, runtime, work, options)
         print(targets)
         return
     assert stats["stats"]["wrappers"]["helper_shl_cc"] > 0, stats
@@ -113,7 +131,7 @@ def exercise(qemu, work, case="shift", solver=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("qemu", type=Path, help="Capturing executable with a passive catalog for the fixture")
-    parser.add_argument("--case", choices=("shift", "forwarding", "mixed"), default="shift")
+    parser.add_argument("--case", choices=("shift", "forwarding", "mixed", "placed"), default="shift")
     parser.add_argument("--prove-helper-calls", type=Path, metavar="SOLVER_PYTHON")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:

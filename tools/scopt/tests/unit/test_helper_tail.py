@@ -225,6 +225,42 @@ def test_specialization_after_whole_tb_relocation(case):
     assert after.body == placed.body[:slot] + expected.to_bytes(8, "little") + placed.body[slot + 8:]
 
 
+@pytest.mark.parametrize("case", ["placed", "rewritten", "missing_patch", "foreign_native", "bare", "rebound"])
+def test_placed_tail_folding_checks_the_original_and_final_caller(case):
+    from scopt.link import LinkResultV2, relocate_unit, rewrite_unit
+    from scopt.passes.base import Patch
+
+    source, _, base, call, slot = _source_with_pool_call()
+    helper = source.bindings.helpers[0]
+    targets = {(helper.name, helper.func): TailTarget(helper.symbol, "destination", TARGET)}
+    snap = SimpleNamespace(unit=lambda uid: source, units=lambda: (source,),
+                           header=SimpleNamespace(code_address=base, code_size=65536,
+                                                  tb_size=source.tc_offset-source.tb_offset))
+    bindings = HelperTailBindings(snap, helper.module, targets, {} if case == "bare" else targets)
+    patches = (Patch(source.uid, call-2, b"\x90\x90", b"\x66\x90", "dho_nop", "test"),)
+    current = rewrite_unit(source, patches) if case in ("rewritten", "missing_patch") else source
+    placed = relocate_unit(current, source.tb_offset + 512)
+    if case == "rebound":
+        word = TARGET + 8
+        placed = replace(placed, body=placed.body[:slot] + word.to_bytes(8, "little") + placed.body[slot+8:],
+                         rebound_helper_slots=((slot, helper.func, word),))
+    link = LinkResultV2(ok=True, header=snap.header, units=(placed,), effective={source.uid: current})
+    if case == "rewritten":
+        link.rewritten = {source.uid: patches}
+    if case == "foreign_native":
+        # Only a newly emitted private body refers into the final pool.
+        addr = base + source.tc_offset + placed.delta + slot
+        link.effective["other"] = source
+        link.variants = (SimpleNamespace(src_uid="other", tb_offset=8192, tc_offset=8448,
+                                        code=b"\x48\xb8" + addr.to_bytes(8, "little")),)
+    stats = fold_helper_tails(link, bindings)
+    if case in ("placed", "rewritten"):
+        assert stats["public_sites"] == 1
+        assert link.units[0].body == placed.body[:slot] + TARGET.to_bytes(8, "little") + placed.body[slot+8:]
+    else:
+        assert stats["public_sites"] == 0 and link.units == (placed,)
+
+
 @pytest.mark.parametrize("moved", (False, True))
 @pytest.mark.parametrize("case", ("retained", "argument_changed", "undeclared_bytes", "stale_patch"))
 def test_recheck_helper_arguments_after_declared_public_rewrite(moved, case):

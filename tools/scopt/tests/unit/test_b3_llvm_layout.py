@@ -1,11 +1,14 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
+import pytest
+
 from scopt.guard import GuardOffsets
 
 from scopt.formats.sc_records import ScRecord
 from scopt.link import B3Plan, NativeLinker, NativeLinkerV2, TB_ALIGN, round_up
 from scopt.model.snapshot import WorkingSet
+from scopt.model.unit import Fixup
 from scopt.passes.base import Patch
 from tests.synth.fake_snapshot import fake_snapshot
 
@@ -46,6 +49,54 @@ def test_effective_geometry_controls_order_and_checks_growth_in_place():
     fixed = NativeLinker(WorkingSet(snap), derive_captures=False)
     failures = fixed._check_plan(fixed.plan(), effective)
     assert [(f.uid, f.reason) for f in failures] == [(first.uid, "place_overlap")]
+
+
+def with_fixup(unit, rule, width, value):
+    fixup = Fixup(0, width, rule, 0, "external", None)
+    field = value.to_bytes(width, "little", signed=rule == "rel_minus_delta")
+    return replace(unit, code=field + unit.code[width:], reloc=replace(unit.reloc, fixups=(fixup,)))
+
+
+@pytest.mark.parametrize(("rule", "width", "value"), [
+    ("rel_minus_delta", 4, (1 << 31) - 17),
+    ("abs_plus_delta", 4, 16),
+    ("abs_plus_delta", 8, 16),
+])
+def test_implicit_layout_shifts_whole_group_to_keep_fixups_in_range(rule, width, value):
+    from scopt.link import relocate_unit
+
+    snap = fake_snapshot(4)
+    a, b, c, d = snap.units()
+    order = (a, d, b, c)
+    layout = WorkingSet(snap, sections={"hot": tuple(u.uid for u in order)})
+    edited = with_fixup(d, rule, width, value)
+    positions = NativeLinker(layout).plan(effective={d.uid: edited})
+    assert positions[d.uid] == round_up(d.tb_offset - 16, TB_ALIGN)
+    for left, right in zip(order, order[1:]):
+        assert positions[right.uid] == round_up(positions[left.uid] + left.end_offset - left.tb_offset, TB_ALIGN)
+    field = relocate_unit(edited, positions[d.uid]).body[:width]
+    delta = positions[d.uid] - d.tb_offset
+    assert int.from_bytes(field, "little", signed=rule == "rel_minus_delta") == (
+        value - delta if rule == "rel_minus_delta" else value + delta)
+
+
+@pytest.mark.parametrize(("rule", "width", "maximum"), [
+    ("rel_minus_delta", 4, -(1 << 31)),
+    ("abs_plus_delta", 4, (1 << 31) - 1),
+    ("abs_plus_delta", 8, (1 << 64) - 1),
+])
+def test_incompatible_packed_bounds_keep_order_by_leaving_gap(rule, width, maximum):
+    snap = fake_snapshot(4)
+    a, b, c, d = snap.units()
+    order = (a, d, b, c)
+    layout = WorkingSet(snap, sections={"hot": tuple(u.uid for u in order)})
+    effective = {a.uid: with_fixup(a, rule, width, maximum),
+                 d.uid: with_fixup(d, "rel_minus_delta", 4, (1 << 31) - 1)}
+    linker = NativeLinker(layout)
+    positions = linker.plan(effective=effective)
+    assert [positions[u.uid] for u in order] == [a.tb_offset, d.tb_offset, d.end_offset,
+                                                  d.end_offset + b.end_offset - b.tb_offset]
+    assert linker._check_plan(positions, effective) == []
 
 
 def guarded_snapshot():
