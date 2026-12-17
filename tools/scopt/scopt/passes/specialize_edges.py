@@ -223,7 +223,7 @@ class SpecializeEdges(SpecializeReturns):
         info["guarded_origins"] = [
             {"predecessor": d["row"].uid, "exit": d["row"].exit_id, "target": d["cu"].uid,
              **d["srow"]["x_guarded_origin"]}
-            for d in kept if "x_guarded_origin" in d["srow"]
+            for d in kept if any(f["source"] == "guard" for f in d["facts"])
         ]
         info["value_budget_exhausted"] = values.exhausted
         info["refusals"] = refusals

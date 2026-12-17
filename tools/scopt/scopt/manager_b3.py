@@ -52,6 +52,7 @@ from types import MappingProxyType
 from typing import Any
 
 from .analysis.api import ScopeRef
+from .guard import RegisterGuard
 from .passes.base import (B3Reason, EditKind, FactRef, GuardAtom, GuardedSlot, Outcome,
                           Patch, SpecEntry)
 
@@ -214,11 +215,28 @@ class B3Ctx:
             hcfg_of=lambda u: self.hcfg(u.uid), guest=guest_image_for(s, bundle),
             plan=patch_plan_for(s, bundle), bundle=bundle, certify=certify,
             page_bits=self.page_bits)
-        if self.offsets is not None and self.offsets.r0 is not None:
-            linked = self.store.get("linked-entry-values", self._sref) if self.use_linked_entries else None
+        if self.use_linked_entries and self.offsets is not None:
+            from .analysis.hostops import OpKind
+
+            fields = {f"regs[{reg}]": f"r{reg}" for reg, _ in self.offsets.registers}
+            consumers = {}
+
+            def demand(edge):
+                uses = Counter()
+                for target in edge.candidates:
+                    if not target.admitted or target.dst not in self._units or target.vaddr != edge.static_dest:
+                        continue
+                    if target.dst not in consumers:
+                        consumers[target.dst] = Counter(
+                            fields[access.field] for op in self.hostops(target.dst).ops if op.kind == OpKind.ENV_LOAD
+                            for access in op.env if access.exact and access.width == 4 and access.field in fields)
+                    uses.update(consumers[target.dst])
+                return uses
+
             self._rows = guarded_static_summaries(
                 self._rows, self.edges(), lambda uid: self.store.get("local-summary", ScopeRef("unit", uid)),
-                offset=self.offsets.r0, max_hops=self.max_preserving_hops, linked=linked)
+                registers=self.offsets.registers, max_hops=self.max_preserving_hops,
+                linked=self.store.get("linked-entry-values", self._sref), demand=demand)
         return self._rows
 
     @property
@@ -243,7 +261,7 @@ class SlotPlan:
     variant: str | None
     owner: str
     weight: int = 0  # train lookup_hit count of the edge
-    r0_zero: bool = False
+    predicate: RegisterGuard | None = None
     compact: bool = False
     reverse_comparisons: bool = False
 
@@ -292,7 +310,7 @@ class B3Refusal:
 
 def stub_bytes_estimate(n_targets: int, r0_zero: bool = False) -> int:
     """§4.1 size estimate of one guard stub (compares + per-target compare/slot + F)."""
-    return 56 + 24 * n_targets + 11 + (13 if r0_zero else 0)
+    return 56 + 24 * n_targets + 11 + (16 if r0_zero else 0)
 
 
 @dataclass(frozen=True)
@@ -350,7 +368,7 @@ class B3State:
         stubs of exits that carry a SPEC slot. GENERAL-only stubs (chain-returns,
         chain-static) have their own source-unit policy and two QEMU slots per unit. They are
         reported by V21, not budgeted here."""
-        g = sum(stub_bytes_estimate(len(x.slots), any(s.r0_zero for s in x.slots)) for x in self.exits.values()
+        g = sum(stub_bytes_estimate(len(x.slots), any(s.predicate for s in x.slots)) for x in self.exits.values()
                 if any(s.kind == "SPEC" for s in x.slots))
         for v in self.variants.values():
             c = units[v.src_uid]
@@ -368,7 +386,7 @@ class B3State:
               max_growth: int | None = None) -> "tuple[B3State | None, B3Refusal | None]":
         """Check §3.7's manager preconditions for the B3/B4 edits of one pass
         and return the next overlay (or a refusal; the proposal is then dropped)."""
-        from .guard import GuardError, guard_atoms, guard_key
+        from .guard import GuardError, guard_atoms, guard_key, register_guard
         from .link import free_slots, lookup_tails, tail_problem
 
         units = b3.units()
@@ -515,7 +533,7 @@ class B3State:
                 if guard_key(x.key_flags, x.key_cs_base) != kk:
                     return refuse("continuation_key_mismatch",
                                   f"{gs.uid}: second target key differs from the first")
-                companion = (gs.kind == "GENERAL" and len(x.slots) == 1 and x.slots[0].r0_zero
+                companion = (gs.kind == "GENERAL" and len(x.slots) == 1 and x.slots[0].predicate
                              and x.slots[0].vaddr == gs.target_vaddr)
                 if any(s.vaddr == gs.target_vaddr for s in x.slots) and not companion:
                     return refuse("edit_precondition", f"{gs.uid}: Vc {gs.target_vaddr:#x} "
@@ -527,9 +545,9 @@ class B3State:
             c_unit = units.get(cand.dst) if cand.dst else None
             if c_unit is None or c_unit.key != gs.key_C:
                 return refuse("continuation_key_mismatch", f"{gs.uid}: key_C is not C's key")
-            r0_zero = False
+            predicate = None
             weight = int(cand.count)
-            if x is not None and any(s.r0_zero for s in x.slots):
+            if x is not None and any(s.predicate for s in x.slots):
                 if not companion or x.slots[0].c_uid != c_unit.uid:
                     return refuse("slot_budget", f"{gs.uid}: value guard already claimed the exit")
                 weight -= x.slots[0].weight
@@ -540,11 +558,14 @@ class B3State:
                     return refuse("continuation_key_mismatch",
                                   f"SPEC slot of {gs.uid}: variant is not a clone of C")
 
-                r0_zero = any(f.source == "guard" for f in clones[gs.variant_ref].facts)
-                if r0_zero and (x is not None or b3.offsets.r0 is None):
-                    return refuse("slot_budget", f"{gs.uid}: requires a single bound value guard")
-                if r0_zero:
-                    expected = guard_atoms(b3.offsets, *kk, [gs.target_vaddr], r0_zero=True)
+                try:
+                    predicate = register_guard(clones[gs.variant_ref].facts)
+                    expected = guard_atoms(b3.offsets, *kk, [gs.target_vaddr], predicate=predicate)
+                except GuardError as ex:
+                    return refuse(ex.reason, ex.detail)
+                if predicate:
+                    if x is not None:
+                        return refuse("slot_budget", f"{gs.uid}: value guard requires a free exit")
                     actual = [a.to_json() for a in entries[gs.variant_ref].guard_atoms]
                     if expected != actual:
                         return refuse("edit_precondition", f"{gs.uid}: value guard differs")
@@ -552,12 +573,12 @@ class B3State:
                 from .guard import GuardTarget
 
                 spec = GuardedExitSpec(gs.tail_off, gs.exit_class,
-                                       (GuardTarget(gs.target_vaddr, gs.slot_n, "SPEC", r0_zero=r0_zero),),
+                                       (GuardTarget(gs.target_vaddr, gs.slot_n, "SPEC", predicate=predicate),),
                                        gs.key_C.flags, gs.key_C.cs_base)
                 bp = spec_binding_problem(spec, gs.slot_n, c_unit)
                 if bp is not None:
                     return refuse("continuation_key_mismatch", bp)
-                if r0_zero:
+                if predicate:
                     from .analysis.callee_summary import estimated_guard_hits
 
                     guard_fact = next(f for f in clones[gs.variant_ref].facts if f.source == "guard")
@@ -565,7 +586,7 @@ class B3State:
                 variants[gs.variant_ref] = replace(variants[gs.variant_ref], weight=weight)
             from .guard import REVERSED_GENERAL_PAIR, COMPACT_GUARD
             sp = SlotPlan(gs.slot_n, gs.target_vaddr, gs.kind, c_unit.uid, gs.variant_ref,
-                          pass_name, weight, r0_zero, gs.guard_template_id == COMPACT_GUARD,
+                          pass_name, weight, predicate, gs.guard_template_id == COMPACT_GUARD,
                           gs.guard_template_id == REVERSED_GENERAL_PAIR)
             tot = sum(int(c.count) for c in row.candidates)
             if x is None:
@@ -917,12 +938,12 @@ def materialize(state: B3State, b3: B3Ctx, *, register_slots: bool = True) -> Ma
     grow: dict[str, list[GuardedExitSpec]] = {}
     for (uid, toff), x in sorted(state.exits.items()):
         tg = []
-        slots = sorted(x.slots, key=lambda s: not s.r0_zero)
+        slots = sorted(x.slots, key=lambda s: not s.predicate)
         for s in slots:
-            if s.r0_zero and s.variant not in keep and len(slots) == 2:
+            if s.predicate and s.variant not in keep and len(slots) == 2:
                 continue  # The companion already supplies the ordinary chain.
             kind = s.kind if (s.kind != "SPEC" or s.variant in keep) else "GENERAL"
-            tg.append(GuardTarget(s.vaddr, s.slot_n, kind, r0_zero=s.r0_zero and kind == "SPEC",
+            tg.append(GuardTarget(s.vaddr, s.slot_n, kind, predicate=s.predicate if kind == "SPEC" else None,
                                   compact=s.compact and len(x.slots) == 1,
                                   reverse_comparisons=s.reverse_comparisons))
         grow.setdefault(uid, []).append(GuardedExitSpec(toff, x.exit_class, tuple(tg),

@@ -122,11 +122,8 @@ class SpecializeReturns:
                 rs = [x.get("reason") for x in (srow or {}).get("refused", ())]
                 refused[rs[0] if rs and rs[0] else "fact_not_constant"] += 1
                 continue
-            facts = {f["field"]: int(f["value"], 0) for f in cf}
             claimed = st.claimed_slots(row.uid)
             slots = [n for n in row.free_slots if n not in claimed]
-            value_guard = any(f["source"] == "guard" for f in cf)
-            required_slots = 2 if value_guard else 1
             total = sum(int(c.count) for c in row.candidates)
             cands = [c for c in row.candidates if c.admitted and c.dst is not None][:per_exit]
             if not cands:
@@ -137,7 +134,7 @@ class SpecializeReturns:
             for c in cands:
                 if c.dst in represented:
                     continue
-                if len(slots) < required_slots:
+                if not slots:
                     refused["slot_budget"] += 1
                     break
                 cu = units[c.dst]
@@ -158,18 +155,22 @@ class SpecializeReturns:
                 g = b3.hcfg(cu.uid)
                 ctx.analysis("hcfg", ScopeRef("unit", cu.uid))
                 ctx.analysis("hconst", ScopeRef("unit", cu.uid))
-                hc = build_hconst(h, g, facts, code=cu.code)
+                selected, hc = _context_for_target(cf, h, g, cu.code, allow_guard=len(slots) >= 2)
+                if not selected:
+                    refused["slot_budget"] += 1
+                    continue
                 if not hc.ok or not hc.useful:
                     refused["fact_unused"] += 1
                     continue
-                guarded_count = estimated_guard_hits(srow, int(c.count))
+                value_guard = any(f["source"] == "guard" for f in selected)
+                guarded_count = estimated_guard_hits(srow, int(c.count)) if value_guard else int(c.count)
                 sv = exit_saving(guarded_count, total, cal, min_share=min_share)
                 if not sv.profitable:
                     refused["not_profitable"] += 1
                     continue
                 slot = slots.pop(0)
                 general_slot = slots.pop(0) if value_guard else None
-                plans.append({"row": row, "srow": srow, "facts": cf, "c": c, "cu": cu,
+                plans.append({"row": row, "srow": srow, "facts": selected, "c": c, "cu": cu,
                               "slot": slot, "general_slot": general_slot, "weight": guarded_count, "saving": sv,
                               "hconst": hc})
         # budgets: per C (ranked by the R unit's own train weight) and per artifact
@@ -206,6 +207,24 @@ class SpecializeReturns:
         return refusal_result(refused, nothing=self.no_exit_reason, stats=stats, detail=detail or "")
 
 
+def _context_for_target(facts, host, cfg, code, *, allow_guard):
+    """Keep a conditional predicate only when it adds a new simplification."""
+    def analyze(rows):
+        values = {f["field"]: int(f["value"], 0) for f in rows}
+        return build_hconst(host, cfg, values, code=code)
+
+    unconditional = [f for f in facts if f["source"] != "guard"]
+    if not allow_guard or len(facts) == len(unconditional):
+        return unconditional, analyze(unconditional) if unconditional else None
+    combined = analyze(facts)
+    if unconditional:
+        direct = analyze(unconditional)
+        if direct.ok and direct.useful and (
+                not combined.ok or (direct.foldable == combined.foldable and direct.decided == combined.decided)):
+            return unconditional, direct
+    return facts, combined
+
+
 @dataclass(frozen=True, slots=True)
 class PlannedSpecialization:
     source: str
@@ -234,7 +253,7 @@ class PlannedSpecialization:
 def emit_specialization(choice: PlannedSpecialization, offsets: Any, edits: Any,
                         dependencies: tuple[str, ...] = ()) -> None:
     """Emit a selected and certified predecessor-specific variant."""
-    from ..guard import guard_atoms, guard_key
+    from ..guard import guard_atoms, guard_key, register_guard
 
     refs = choice.facts
     vid = variant_key(choice.dest, choice.source, choice.exit_id, [r.to_json() for r in refs], ())
@@ -242,7 +261,7 @@ def emit_specialization(choice: PlannedSpecialization, offsets: Any, edits: Any,
     atoms = tuple(GuardAtom(a["atom"], a["env_field"], a["width"], a["op"],
                             int(a["value"], 16))
                   for a in guard_atoms(offsets, kf, kf2, [choice.vaddr],
-                                       r0_zero=any(r.source == "guard" for r in refs)))
+                                       predicate=register_guard(refs)))
     deps = (tuple(f"fact:{r.fact_id}" for r in refs)
             + (f"summary:{choice.summary_hash}", f"variant:{vid}") + dependencies)
     for ref in refs:
@@ -287,7 +306,7 @@ def _fit_growth(kept: list[dict[str, Any]], st: Any, units: Any, b3: Any,
     variant_bytes = sum(units[v.src_uid].end_offset - units[v.src_uid].tb_offset
                         for v in st.variants.values())
 
-    guarded = {k for k, x in st.exits.items() if any(getattr(s, "r0_zero", False) for s in x.slots)}
+    guarded = {k for k, x in st.exits.items() if any(getattr(s, "predicate", None) for s in x.slots)}
 
     def growth(sl: dict, sp: set, gd: set, vb: int) -> int:
         return vb + sum(stub_bytes_estimate(sl[k], k in gd) for k in sp)

@@ -234,7 +234,7 @@ class GuardAtom:
     value: int
 
     def __post_init__(self) -> None:
-        _chk(self.atom in ("g_bp", "g_thumb", "g_cond", "g_flags", "g_flags2", "g_pc", "g_r0_zero"),
+        _chk(self.atom in ("g_bp", "g_thumb", "g_cond", "g_flags", "g_flags2", "g_pc", "g_r0_zero", "g_reg_eq"),
              f"unknown guard atom {self.atom!r}")
         _chk(self.width in (1, 4, 8), f"atom width {self.width}")
         _chk(self.op in ("eq", "zero"), f"atom op {self.op!r}")
@@ -261,8 +261,8 @@ class FactRef:
         _chk(self.field in _FIELDS, f"fact field {self.field!r}")
         _u32(self.value, "fact value")
         _chk(self.source in ("patch", "guest_code", "guard"), f"fact source {self.source!r}")
-        _chk(self.source != "guard" or (self.field == "r0" and self.value == 0),
-             "guard fact must be r0 == 0")
+        _chk(self.source != "guard" or self.field.startswith("r"),
+             "guard fact must name a general-purpose register")
         _chk(bool(_SHA.match(self.cert_hash)) and bool(_SHA.match(self.summary_row_hash)),
              "cert_hash/summary_row_hash must be sha256 ids")
 

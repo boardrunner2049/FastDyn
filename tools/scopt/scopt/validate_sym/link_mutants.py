@@ -108,12 +108,19 @@ def stub_atoms(code: bytes, off: int) -> list[StubAtom]:
         take("g_flags2", b"\x48\xb8", 17)
     if b[p:p + 2] == b"\x83\xbd":
         take("g_r0_zero", b"\x83\xbd", 7)
+    elif b[p:p + 2] == b"\x81\xbd" and b[p + 10:p + 12] == b"\x0f\x85":
+        take("g_reg_eq", b"\x81\xbd", 10)
     k = 0
     while b[p:p + 2] == b"\x81\xbd":
+        compact = b[p + 10:p + 11] == b"\x75"
         take("g_pc", b"\x81\xbd", 10, k)
         k += 1
-    if b[p:p + 2] == b"\x83\xbd":
-        take("g_r0_zero", b"\x83\xbd", 7)
+        if compact:
+            if b[p:p + 2] == b"\x83\xbd":
+                take("g_r0_zero", b"\x83\xbd", 7)
+            elif b[p:p + 2] == b"\x81\xbd":
+                take("g_reg_eq", b"\x81\xbd", 10)
+            break
     return out
 
 

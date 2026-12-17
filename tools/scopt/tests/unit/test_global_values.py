@@ -138,9 +138,33 @@ def test_changed_file_backed_helper_effect_invalidates_cached_summary(tmp_path, 
     assert after.value == writer.table_id and after.result_hash != before.result_hash
 
 
+def test_one_slot_and_irrelevant_value_predicates_use_proved_local_facts(tmp_path):
+    from scopt.analysis.hcfg import build_hcfg
+    from scopt.analysis.hostops import build_hostops
+    from scopt.passes.specialize_returns import _context_for_target
+    from scopt.formats.envlayout_v1 import find_envlayout
+    from tests.synth.builders import simple_units
+    from tests.unit.test_wp10_link import make_snapshot
+
+    local = {"source": "guest_code", "field": "r1", "value": "0x7"}
+    guard = {"source": "guard", "field": "r3", "value": "0x80000000"}
+    layout = find_envlayout("sha256:56d8bfb32c91c970fe0a16237b962c02791ce0a7fcc52bf6246343fbef430d90")
+    for code, expected in (("8b4504", [local]), ("8b45048b4d0c", [local, guard])):
+        snap = make_snapshot(tmp_path / code, simple_units(1, body_prefix=bytes.fromhex(code)))
+        unit, = snap.units()
+        host = build_hostops(unit, layout, snap.header.code_address)
+        args = (host, build_hcfg(host), unit.code)
+        selected, analysis = _context_for_target([local, guard], *args, allow_guard=True)
+        assert selected == expected and analysis.ok and len(analysis.foldable) == len(expected)
+        selected, analysis = _context_for_target([local, guard], *args, allow_guard=False)
+        assert selected == [local] and analysis.ok and len(analysis.foldable) == 1
+        assert _context_for_target([guard], *args, allow_guard=False) == ([], None)
+
+
 @pytest.mark.parametrize("paired", [False, True])
-def test_value_guard_fact_requires_actual_zero_compare_and_keeps_fallback(paired):
-    from scopt.guard import GuardError, GuardOffsets, GuardTarget, decode_guard, emit_guard
+@pytest.mark.parametrize(("register", "constant"), [(0, 0), (0, 73), (3, 0x80000000), (12, 0xffffffff)])
+def test_value_guard_proves_exact_register_and_preserves_ordinary_path(paired, register, constant):
+    from scopt.guard import GuardError, GuardOffsets, GuardTarget, RegisterGuard, decode_guard, emit_guard
     from scopt.validate_sym.equiv import certify_fact
     from scopt.validate_sym.link_check import declared_atoms
     from scopt.validate_sym.link_mutants import drop_atom_patches, stub_atoms
@@ -149,7 +173,9 @@ def test_value_guard_fact_requires_actual_zero_compare_and_keeps_fallback(paired
     from scopt.validate_sym.program import GSlot, HelperRef, Program, patched
 
     offsets = GuardOffsets.from_layout(MINI_LAYOUT)
-    target = GuardTarget(0x8002000, 0, "SPEC", r0_zero=True)
+    predicate = RegisterGuard(register, constant)
+    offset = offsets.register_offset(register)
+    target = GuardTarget(0x8002000, 0, "SPEC", predicate=predicate)
     tail = bytes.fromhex("488bfdff1513000000ffe0")
     targets = (target, GuardTarget(target.vaddr, 1, "GENERAL")) if paired else (target,)
     st = emit_guard(stub_off=0, tail=tail, pool_slot_off=0x200, lookup_helper_id=0,
@@ -160,44 +186,57 @@ def test_value_guard_fact_requires_actual_zero_compare_and_keeps_fallback(paired
     reg = {s.slot_n: (s.field_off, s.reset_off) for s in st.slots}
     dg = decode_guard(st.code, 0, tc_abs=0x70000000, struct_off=-256,
                       offsets=offsets, registered=reg)
-    assert ("g_r0_zero", offsets.r0, 0) in dg.atoms
-    declared = declared_atoms(offsets, 0x10, 0x400, target.vaddr, r0_zero=True)
+    assert (predicate.atom, offset, constant) in dg.atoms
+    declared = declared_atoms(offsets, 0x10, 0x400, target.vaddr, predicate=predicate)
     native_slots = {s.jmp_off: GSlot(s.slot_n, s.kind, s.vaddr, declared_atoms(
-        offsets, 0x10, 0x400, s.vaddr, r0_zero=s.kind == "SPEC")) for s in st.slots}
+        offsets, 0x10, 0x400, s.vaddr, predicate=predicate if s.kind == "SPEC" else None)) for s in st.slots}
     assert dg.slots == st.slots
     program = Program("guard", st.code.ljust(0x208, b"\0"), 0x70000000, 0x6FFFFF00, 0x70000208,
                       0, 0x200, helpers={st.f_off + 3: HelperRef(0, "lookup_tb_ptr", 0)},
                       slots=native_slots,
                       stub=(0, len(st.code)))
-    assert certify_fact(program, 0, (offsets.r0, 4), layout=MINI_LAYOUT).certified
+    cert = certify_fact(program, 0, (offset, 4), layout=MINI_LAYOUT)
+    assert cert.certified and cert.value == constant
+    from scopt.guard import _E_REL8, _E_REL32
+    branches = {a.jcc_off for a in stub_atoms(st.code, 0)}
+    for site in st.sites:
+        if site[1] in branches:
+            assert site[3] == (_E_REL8 if site[2] == 1 else _E_REL32)
     pre = {(a.off, a.width): a.value for a in declared}
-    pre[(offsets.r0, 4)] = 7
+    pre[(offset, 4)] = constant ^ 1
     result = explore(program, pre, layout=MINI_LAYOUT)
     assert result.complete
     reached = {s.end[2] for s in result.paths if s.end[1] == "guarded_slot"}
     assert reached == ({st.slots[1].jmp_off} if paired else set())
     if paired:
-        assert not certify_fact(program, 1, (offsets.r0, 4), layout=MINI_LAYOUT).certified
+        assert not certify_fact(program, 1, (offset, 4), layout=MINI_LAYOUT).certified
         for key_atom in declared:
-            if key_atom.atom == "g_r0_zero":
+            if key_atom.atom == predicate.atom:
                 continue
             wrong_key = pre | {(key_atom.off, key_atom.width): key_atom.value ^ 1}
-            for value in (0, 7):
-                result = explore(program, wrong_key | {(offsets.r0, 4): value}, layout=MINI_LAYOUT)
+            for value in (constant, constant ^ 1):
+                result = explore(program, wrong_key | {(offset, 4): value}, layout=MINI_LAYOUT)
                 assert result.complete and not any(s.end[1] == "guarded_slot" for s in result.paths)
         # A miss routed directly into the specialized jump would bypass its
         # sole value test. Both the template and the entry proof must reject it.
-        atom = next(a for a in stub_atoms(st.code, 0) if a.atom == "g_r0_zero")
+        atom = next(a for a in stub_atoms(st.code, 0) if a.atom == predicate.atom)
         displacement = slot.jmp_off - (atom.jcc_off + atom.jcc_len)
         bypass = patched(program, [(atom.jcc_off + 1, displacement.to_bytes(1, "little", signed=True))])
-        assert not certify_fact(bypass, 0, (offsets.r0, 4), layout=MINI_LAYOUT).certified
+        assert not certify_fact(bypass, 0, (offset, 4), layout=MINI_LAYOUT).certified
         with pytest.raises(GuardError):
             decode_guard(bypass.code, 0, tc_abs=program.base, struct_off=-256,
                          offsets=offsets, registered=reg)
 
-    atom = next(a for a in stub_atoms(st.code, 0) if a.atom == "g_r0_zero")
+    atom = next(a for a in stub_atoms(st.code, 0) if a.atom == predicate.atom)
+    if predicate.atom == "g_reg_eq":
+        altered = patched(program, [(atom.start + 6, (constant ^ 1).to_bytes(4, "little"))])
+        different = certify_fact(altered, 0, (offset, 4), layout=MINI_LAYOUT)
+        assert different.certified and different.value == constant ^ 1
+        other = offsets.register_offset((register + 1) % 13)
+        wrong_field = patched(program, [(atom.start + 2, other.to_bytes(4, "little", signed=True))])
+        assert not certify_fact(wrong_field, 0, (offset, 4), layout=MINI_LAYOUT).certified
     broken = patched(program, drop_atom_patches(st.code, atom))
-    assert not certify_fact(broken, 0, (offsets.r0, 4), layout=MINI_LAYOUT).certified
+    assert not certify_fact(broken, 0, (offset, 4), layout=MINI_LAYOUT).certified
     with pytest.raises(GuardError):
         decode_guard(broken.code, 0, tc_abs=0x70000000, struct_off=-256,
                      offsets=offsets, registered=reg)
@@ -264,7 +303,7 @@ def _guarded_chain(*, writer_value=0, killed=None, max_hops=3, linked=None):
         return SimpleNamespace(result_hash="sha256:" + uid[3:35] * 2, value=SimpleNamespace(
             effect_id="table", preserved_at_tails=((16, frozenset(preserved)),)))
 
-    return guarded_static_summaries(rows, SimpleNamespace(exits=edges), summary, offset=0, max_hops=max_hops,
+    return guarded_static_summaries(rows, SimpleNamespace(exits=edges), summary, registers=((0, 0),), max_hops=max_hops,
                                     linked=linked)
 
 
@@ -277,7 +316,7 @@ def test_bounded_global_candidate_depends_on_every_preserver():
     assert proof["writer_guarded_origin"]["writer_row"] == rows[0]["row_hash"]
     assert proof["writer_tb_edge_count"] == 99
     assert rows[2]["facts"][0]["status"] == "guarded"
-    assert not any(row["facts"] for row in _guarded_chain(writer_value=1)[1:])
+    assert _guarded_chain(writer_value=1)[1]["facts"][0]["value"] == "0x1"
     assert not any(row["facts"] for row in _guarded_chain(killed=rows[1]["return_unit"])[1:])
 
 
@@ -364,7 +403,8 @@ def test_unused_value_specialization_retains_only_the_general_chain():
     from scopt.manager_b3 import B3State, ExitPlan, SlotPlan, VariantPlan, materialize
 
     general = SlotPlan(1, 0x1000, "GENERAL", "C", None, "specialize-edges")
-    private = SlotPlan(0, 0x1000, "SPEC", "C", "v", "specialize-edges", r0_zero=True)
+    from scopt.guard import RegisterGuard
+    private = SlotPlan(0, 0x1000, "SPEC", "C", "v", "specialize-edges", predicate=RegisterGuard(0, 0))
     edge = ExitPlan("B", "x0", 8, "static", 0x10, 0x400, (private, general))
     variant = VariantPlan("v", "C", ("B", 0), "x0", (), (), b"same")
     state = B3State(exits={("B", 8): edge}, variants={"v": variant})

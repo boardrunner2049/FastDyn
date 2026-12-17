@@ -72,7 +72,7 @@ def _fact_name_value(f: Any) -> tuple[str, int]:
     return str(f.field), int(f.value)
 
 
-def declared_atoms(offsets: Any, kf: int, kf2: int, vaddr: int, *, r0_zero: bool = False) -> tuple[GuardAtom, ...]:
+def declared_atoms(offsets: Any, kf: int, kf2: int, vaddr: int, *, r0_zero: bool = False, predicate=None) -> tuple[GuardAtom, ...]:
     """The six atoms a guard pass must imply for one target (§4.1, §4.2)."""
     o = offsets
     atoms = (GuardAtom("g_bp", o.bp, 8, 0, "zero", o.FIELDS["bp"]),
@@ -82,8 +82,12 @@ def declared_atoms(offsets: Any, kf: int, kf2: int, vaddr: int, *, r0_zero: bool
             GuardAtom("g_flags2", o.flags2, 8, kf2 & ((1 << 64) - 1), "eq", o.FIELDS["flags2"]),
             GuardAtom("g_pc", o.pc, 4, vaddr & 0xFFFFFFFF, "eq", o.FIELDS["pc"]))
     if r0_zero:
-        assert o.r0 is not None
-        return atoms[:-1] + (GuardAtom("g_r0_zero", o.r0, 4, 0, "zero", "regs[0]"), atoms[-1])
+        from ..guard import RegisterGuard
+        predicate = RegisterGuard(0, 0)
+    if predicate is not None:
+        atom = GuardAtom(predicate.atom, o.register_offset(predicate.register), 4, predicate.value,
+                         "zero" if predicate.atom == "g_r0_zero" else "eq", predicate.field)
+        return atoms[:-1] + (atom, atoms[-1])
     return atoms
 
 
@@ -266,9 +270,9 @@ def r_prime(link: Any, uid: str, world: World, *, offsets: Any,
                 kf, kf2 = 0xFFFFFFFF, (1 << 64) - 1
             kind = "SPEC" if (se is not None and se.kind == KIND_SPEC) or si.kind == "SPEC" \
                 else "GENERAL"
-            want_r0 = any(t.slot_n == n and t.r0_zero for t in spec.targets)
+            predicate = next((t.predicate for t in spec.targets if t.slot_n == n), None)
             slots[jmp_off] = GSlot(n, kind, vaddr,
-                                   declared_atoms(offsets, kf, kf2, vaddr, r0_zero=want_r0))
+                                   declared_atoms(offsets, kf, kf2, vaddr, predicate=predicate))
     code = bytes(lu.body[:rec.tc_size])
     return replace(base, uid=uid + "'", code=code, base=ca + rec.tc_offset,
                    struct_base=ca + rec.tb_offset, own_end=ca + rec.end_offset,

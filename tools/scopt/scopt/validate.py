@@ -2780,12 +2780,17 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
                 continue
             names = [a for a, _, _ in dg.atoms]
             mandatory = ["g_bp", "g_thumb", "g_cond", "g_flags", "g_flags2"]
-            if len(spec.targets) == 2 and any(t.r0_zero for t in spec.targets):
-                mandatory.extend(("g_pc", "g_r0_zero"))
+            predicate = next((t.predicate for t in spec.targets if t.predicate is not None), None)
+            if predicate and len(spec.targets) == 2:
+                mandatory.extend(("g_pc", predicate.atom))
             else:
-                if any(t.r0_zero for t in spec.targets):
-                    mandatory.append("g_r0_zero")
+                if predicate:
+                    mandatory.append(predicate.atom)
                 mandatory.extend(["g_pc"] * len(spec.targets))
+            if predicate and off is not None:
+                wanted = (predicate.atom, off.register_offset(predicate.register), predicate.value)
+                if wanted not in dg.atoms:
+                    bad13.append(f"{uid}: value check differs from the declared register or constant")
             if names != mandatory:
                 bad13.append(f"{uid}: atoms {names}")
             try:
@@ -3309,7 +3314,7 @@ def multi_tb_rows(res: Any, link: Any, *, layout: Any = None,
     of a v6 artifact: one per (R, SPEC slot, C') link, from the re-import ``res``
     (its tb_singleton rows and variant rows) and the link result."""
     from .formats.region_v1 import build_multi_tb_region
-    from .guard import GuardOffsets, guard_atoms, guard_key
+    from .guard import GuardOffsets, guard_atoms, guard_key, register_guard
 
     ext = getattr(res, "ext", None)
     if ext is None or not ext.links:
@@ -3345,7 +3350,7 @@ def multi_tb_rows(res: Any, link: Any, *, layout: Any = None,
             raise ValueError(f"multi_tb: R {r.uid} slot {se.slot_n} is not a grown SPEC slot "
                              "of this link result (guard key unknown)")
         atoms = guard_atoms(off, kf, kf2, [se.target_vaddr],
-                            r0_zero=any(f.get("source") == "guard" for f in facts))
+                            predicate=register_guard(facts))
         body = vl.body if vl is not None else None
         rows.append(build_multi_tb_region(
             regions[r.uid], regions[c.uid], slot_n=se.slot_n,

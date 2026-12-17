@@ -201,103 +201,93 @@ def build_callee_summaries(units: Sequence[Any], edges: ReturnEdges, *, snapshot
     return out
 
 
-def guarded_static_summaries(rows, edges, local_of, *, offset: int | None, max_hops: int = 1,
-                             linked=None):
-    """Propose r0 == 0 at B→C from a certified A→B fact and a preserving B.
-
-    The original A→B identity motivates the candidate. B can be entered from
-    anywhere. The final machine-code guard and V14 must establish the value on
-    every admitted incoming path before C's body may use it.
-    """
-    if offset is None:
+def guarded_static_summaries(rows, edges, local_of, *, registers, max_hops: int = 1,
+                             linked=None, demand=None):
+    """Nominate a preserved GPR equality. Only the emitted guard establishes it."""
+    if not registers:
         return rows
     admitted = {(e.uid, e.exit_id): e for e in edges.exits if e.admitted
                 and e.exit_class == "static" and e.tail_off is not None}
-    # Propagate candidate evidence across at most three preserving tails. Only
-    # rows from an earlier round can seed the next. The value at a public
-    # intermediate is conditional; no general entry gets a precondition.
     if not 1 <= max_hops <= 3:
         raise ValueError("max_hops must be 1..3")
     arrivals = {entry.uid: entry for entry in linked.value} if linked is not None else {}
+    fields = {f"r{reg}": offset for reg, offset in registers}
     for hop in range(max_hops):
-        updated = _extend_guarded_static(rows, admitted, local_of, offset,
-                                         arrivals if hop == 0 else {},
-                                         linked.result_hash if linked is not None else None)
+        updated = _extend_guarded_static(rows, admitted, local_of, fields, arrivals if hop == 0 else {},
+                                         linked.result_hash if linked is not None else None, demand)
         if all(before is after for before, after in zip(rows, updated)):
             break
         rows = updated
     return rows
 
 
-def _extend_guarded_static(rows, admitted, local_of, offset, arrivals, linked_hash):
+def _extend_guarded_static(rows, admitted, local_of, fields, arrivals, linked_hash, demand):
     predecessors = {}
     for row in rows:
         edge = admitted.get((row["return_unit"], row["exit_id"]))
         if edge is None:
             continue
         for fact in row["facts"]:
-            if fact["field"] != "r0" or fact["value"] != "0x0":
+            if fact["field"] not in fields:
                 continue
-            origin = row.get("x_guarded_origin")
+            origin = row.get("x_guarded_origin") if fact["source"] == "guard" else None
             if fact["status"] != "certified" and not (
-                    fact["status"] == "guarded" and fact["source"] == "guard" and origin
+                    fact["status"] == "guarded" and origin
                     and fact["cert_hash"] == sha256_id(canonical_json(origin))):
                 continue
             for target in edge.candidates:
                 if (target.admitted and target.vaddr == edge.static_dest
                         and target.dst is not None and target.dst != edge.uid):
                     weight = min(target.count, origin["writer_tb_edge_count"]) if origin else target.count
-                    predecessors.setdefault(target.dst, []).append((row, fact, weight))
+                    proof = {"writer": row["return_unit"], "writer_exit": row["exit_id"],
+                             "writer_fact": fact["fact_id"], "writer_row": row["row_hash"],
+                             "writer_tb_edge_count": weight}
+                    if origin:
+                        proof["writer_guarded_origin"] = origin
+                    predecessors.setdefault(target.dst, []).append((fact["field"], int(fact["value"], 0), proof))
     out = []
-    r0_bytes = frozenset(range(offset, offset + 4))
     for row in rows:
-        uid, exit_id = row["return_unit"], row["exit_id"]
-        edge = admitted.get((uid, exit_id))
-        origins = predecessors.get(uid, ())
-        arrival = arrivals.get(uid)
-        if edge is None or (not origins and arrival is None) or edge.insn is None or any(
-                f["status"] in ("certified", "guarded") and f["field"] == "r0" for f in row["facts"]):
+        uid = row["return_unit"]
+        edge = admitted.get((uid, row["exit_id"]))
+        if edge is None or edge.insn is None or any(f["source"] == "guard" for f in row["facts"]):
             out.append(row)
             continue
+        candidates = list(predecessors.get(uid, ()))
+        arrival = arrivals.get(uid)
         if arrival is not None:
-            constants = dict(arrival.constants)
-            if not all(constants.get(i) == 0 for i in r0_bytes):
-                arrival = None
-        if not origins and arrival is None:
+            values = dict(arrival.constants)
+            for field, off in fields.items():
+                if all(i in values for i in range(off, off + 4)):
+                    value = int.from_bytes(bytes(values[i] for i in range(off, off + 4)), "little")
+                    candidates.append((field, value, {"linked_entry_values": linked_hash,
+                                                       "writer_tb_edge_count": arrival.chain_entries}))
+        if not candidates:
             out.append(row)
             continue
         summary = local_of(uid)
-        if not r0_bytes <= dict(summary.value.preserved_at_tails).get(edge.tail_off, frozenset()):
+        preserved = dict(summary.value.preserved_at_tails).get(edge.tail_off, frozenset())
+        certified = {f["field"] for f in row["facts"] if f["status"] == "certified"}
+        candidates = [(field, value, proof) for field, value, proof in candidates
+                      if field not in certified and all(i in preserved for i in range(fields[field], fields[field] + 4))]
+        if not candidates:
             out.append(row)
             continue
-        best = min(origins, key=lambda rf: (-rf[2], rf[0]["return_unit"], rf[0]["exit_id"]),
-                   default=None)
-        # Both sources are conditional. Only the emitted guard discharges the
-        # private entry obligation. Avoid double-counting overlapping traffic.
-        if arrival is not None and (best is None or arrival.chain_entries > best[2]):
-            proof = {"linked_entry_values": linked_hash, "writer_tb_edge_count": arrival.chain_entries}
-        else:
-            source, fact, weight = best
-            proof = {"writer": source["return_unit"], "writer_exit": source["exit_id"],
-                     "writer_fact": fact["fact_id"], "writer_row": source["row_hash"],
-                     "writer_tb_edge_count": weight}
-            if source.get("x_guarded_origin"):
-                proof["writer_guarded_origin"] = source["x_guarded_origin"]
-        proof.update(preserver_summary=summary.result_hash, at=edge.tail_off,
-                     effect_table=summary.value.effect_id)
-        out.append(_guarded_row(row, edge, proof))
+        uses = demand(edge) if demand is not None and len(candidates) > 1 else {}
+        # Only one predicate fits the incoming stub. Prefer the one with
+        # the most supported consumer loads. Never add overlapping counts.
+        field, value, proof = min(candidates, key=lambda c: (
+            -uses.get(c[0], 0) * c[2]["writer_tb_edge_count"], -c[2]["writer_tb_edge_count"],
+            fields[c[0]], c[1], c[2].get("writer", ""), c[2].get("writer_exit", "")))
+        proof = dict(proof, preserver_summary=summary.result_hash, at=edge.tail_off,
+                     effect_table=summary.value.effect_id, field=field, value=hex(value))
+        id_ = fact_id(uid, row["deps"]["unit"]["content_hash"], row["exit_id"], field, value,
+                      ((edge.tail_off, edge.insn),))
+        claim = {"fact_id": id_, "field": field, "value": hex(value), "source": "guard",
+                 "status": "guarded", "cert_hash": sha256_id(canonical_json(proof)),
+                 "def_host_off": edge.tail_off, "def_insn": edge.insn,
+                 "defs": [{"host_off": edge.tail_off, "insn": edge.insn}]}
+        out.append(seal_row({**row, "facts": [*row["facts"], claim], "x_guarded_origin": proof}))
     return out
-
-
-def _guarded_row(row, edge, proof):
-    uid, exit_id = row["return_unit"], row["exit_id"]
-    id_ = fact_id(uid, row["deps"]["unit"]["content_hash"], exit_id, "r0", 0,
-                  ((edge.tail_off, edge.insn),))
-    claim = {"fact_id": id_, "field": "r0", "value": "0x0", "source": "guard",
-             "status": "guarded", "cert_hash": sha256_id(canonical_json(proof)),
-             "def_host_off": edge.tail_off, "def_insn": edge.insn,
-             "defs": [{"host_off": edge.tail_off, "insn": edge.insn}]}
-    return seal_row({**row, "facts": [*row["facts"], claim], "x_guarded_origin": proof})
 
 
 def estimated_guard_hits(summary: Mapping[str, Any], target_hits: int) -> int:

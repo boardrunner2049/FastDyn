@@ -122,7 +122,7 @@ def _existing_growth_bound(state, units):
 def _exit_bound(exit_plan):
     slots = exit_plan.slots
     return stub_size_bound(len(slots), len(slots) == 1 and slots[0].compact,
-                           any(slot.r0_zero for slot in slots))
+                           any(getattr(slot, "predicate", None) for slot in slots))
 
 
 def general_slots(view: Any, ctx: Any, edits: Any, exit_class: str, *,
@@ -223,7 +223,7 @@ def general_slots(view: Any, ctx: Any, edits: Any, exit_class: str, *,
             refused["slot_budget"] += 1
             continue
         x = st.exit_plan(row.uid, row.tail_off)
-        if (ranked or byte_limit is not None) and x and any(getattr(slot, "r0_zero", False) for slot in x.slots):
+        if (ranked or byte_limit is not None) and x and any(getattr(slot, "predicate", None) for slot in x.slots):
             refused["no_free_slot"] += 1
             continue
         claimed = st.claimed_slots(row.uid)

@@ -22,7 +22,11 @@ benchmark_start:
 dispatch:
     tst r4, #1
     beq source
+    .ifdef register_predicate
+    orr r3, r4, #7
+    .else
     orr r0, r4, #7
+    .endif
     b.w preserve
 
 .section .source_code,"ax",%progbits
@@ -33,6 +37,9 @@ source:
 .global write_r0
 write_r0:
     nop
+    .ifdef register_predicate
+    mov.w r3, #0x80000000
+    .endif
     b.w preserve
 
 .section .preserve_code,"ax",%progbits
@@ -50,7 +57,11 @@ consumer:
 hot_loop:
 
     .ifdef repeated_predicate
+    .ifdef register_predicate
+    cmp r3, #0x80000000
+    .else
     cmp r0, #0
+    .endif
     it eq
     addeq r6, #1
     it ne

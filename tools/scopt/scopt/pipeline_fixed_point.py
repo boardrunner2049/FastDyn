@@ -43,7 +43,7 @@ def code_bytes(ws, b3):
                for u in ws.units())
     if b3 is not None:
         from .manager_b3 import stub_bytes_estimate
-        size += sum(stub_bytes_estimate(len(exit.slots), any(s.r0_zero for s in exit.slots))
+        size += sum(stub_bytes_estimate(len(exit.slots), any(s.predicate for s in exit.slots))
                     for exit in b3.exits.values())
         size += sum(len(v.code) for v in b3.variants.values())
         # Region copies consume code even before final linking.

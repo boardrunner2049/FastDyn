@@ -908,6 +908,7 @@
             "g_flags",
             "g_flags2",
             "g_r0_zero",
+            "g_reg_eq",
             "g_pc"
           ]
         },

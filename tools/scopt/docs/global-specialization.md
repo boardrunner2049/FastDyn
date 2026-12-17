@@ -29,8 +29,8 @@ A mismatched translation key returns to lookup. A value mismatch can use the ord
 The general C entry retains its original instructions. This guarded case
 does not require that every entry of B came from A. The native validator
 checks all admitted paths and the reimported artifact retains the
-correspondence and recovery metadata. This implementation has one
-environment value predicate and does not infer arbitrary multi-hop closure.
+correspondence and recovery metadata. Each private slot can check one 32-bit GPR equality. Propagation through
+preserving lookup tails is bounded by the configured hop limit (one to three).
 
 The planner assigns all decisions for a predecessor to one serial partition.
 Choose `partitions` from 1 through 64. Plan and summary digests include the
@@ -142,9 +142,9 @@ profiled same-page `goto_tb` slots. Each predecessor starts with arbitrary
 register values. Captured destination candidates and per-slot native transfer
 summaries determine what the direct path can establish. A conflicting or
 unknown incoming value drops the affected bits. A preserved, fully known
-value can nominate a private successor at the next static lookup. The
-current value-guard emitter supports `r0 == 0`. Other public entries can
-carry any value. The emitted guard checks it at execution time.
+value can nominate a private successor at the next static lookup. SCOPT can check a 32-bit equality on any of `r0` through `r12` with a
+bound four-byte field. Other public entries can carry any value. The
+emitted guard checks the selected register at execution time.
 
 To exercise this path, use `--fixture global-transitive-linked` in the
 bootstrap command above and run the optimization and held-out validation
@@ -268,3 +268,47 @@ covers 48 pairs over three held-out inputs and two pinned cores, excluding
 the warm-up pair on each core. The interval resamples pairs within each
 core and input. These results establish no additional speedup from enabling
 the pass. [Libbench timings](global-specialization-libbench-vcpu.csv)
+
+### General-purpose register predicates
+
+When several full GPR values survive to a static exit, SCOPT ranks them
+by observed supporting arrivals times the number of exact four-byte loads
+of each register in the destination. This ranking nominates a predicate.
+The host constant analysis then checks whether it actually enables a
+simplification. If locally proved facts enable the same folds, SCOPT drops
+the runtime predicate and can use one slot. With a single slot available,
+locally proved facts can still specialize the successor independently.
+
+The register index and full 32-bit constant in the selected plan determine
+the native comparison. The register offset comes from the executable's
+bound EnvLayout. The structural check compares both operands against the
+plan. Symbolic execution independently derives the register value from the
+emitted bytes at the private slot, starting with arbitrary register values.
+The ordinary slot has no register precondition. Legacy zero guards retain
+their original comparison encoding.
+
+Use `--fixture global-transitive-register` in the bootstrap command to
+exercise a preserved `r3 == 0x80000000`. The private consumer folded three
+loads and four branches, enabling seven dead-host-op edits. In separate
+breakpoint runs, 4,095 matching visits entered the private body after one
+reset. All 4,096 conflicting visits took the ordinary slot, with zero lookup
+fallbacks at that exit. Both held-out outputs matched and neither replay
+appended a TB.
+
+| Input | Median change vs compact ordinary chaining | 95% paired interval |
+|---|---:|---:|
+| Matching | +1.23% | −4.31% to +5.29% |
+| Conflicting | +4.40% | −0.84% to +8.53% |
+
+Each input ran in 48 pairs on two pinned cores using marker-delimited vCPU
+time and the within-core interval method above. Both intervals include zero.
+[Paired timings](global-specialization-register-vcpu.csv)
+
+The emitted x86 also shows a remaining code-generation cost. At consumer
+offsets 0x61, 0x77, and 0x8d, each six-byte load of the saved condition
+became three two-byte NOPs. In the first 0xbf bytes of the TB, the general
+body contains one NOP and the private body contains 21. These are static
+instruction counts. The paired timing measures the complete transformation
+and does not isolate the cost of its padding. Enabling the generalized
+predicate produced byte-identical caches to the previous edge-specialization
+implementation on the Compute and Libbench captures.

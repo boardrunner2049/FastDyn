@@ -53,7 +53,7 @@ from typing import Any
 
 __all__ = [
     "GUARD_TEMPLATE_ID", "COMPACT_GUARD", "NOTCACHED2", "PSTATE_SS", "SS_ACTIVE", "CS_THUMB", "CS_CONDEXEC_MASK",
-    "GuardOffsets", "GuardTarget", "SlotInfo", "GuardStub", "GuardError", "emit_guard",
+    "GuardOffsets", "GuardTarget", "RegisterGuard", "register_guard", "SlotInfo", "GuardStub", "GuardError", "emit_guard",
     "decode_guard", "DecodedGuard", "guard_key", "TAIL_LEN", "ATOMS", "guard_atoms",
 ]
 
@@ -70,7 +70,7 @@ NOTCACHED2 = CS_THUMB | CS_CONDEXEC_MASK | (1 << 2) | (1 << 3) | (1 << 4) | (1 <
 CS_M_FP_BITS = (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5)
 PSTATE_SS = 1 << 2  # TBFLAG_ANY PSTATE__SS (not cached), target/arm/cpu.h:2958
 SS_ACTIVE = 1 << 1  # TBFLAG_ANY SS_ACTIVE, target/arm/cpu.h:2957
-ATOMS = ("g_bp", "g_thumb", "g_cond", "g_flags", "g_flags2", "g_pc", "g_r0_zero")
+ATOMS = ("g_bp", "g_thumb", "g_cond", "g_flags", "g_flags2", "g_pc", "g_r0_zero", "g_reg_eq")
 
 _JNE, _JE = 0x85, 0x84
 _MOV_RDI_RBP = (b"\x48\x8b\xfd", b"\x48\x89\xef")
@@ -127,6 +127,51 @@ class M4FPContext:
 
 
 @dataclass(frozen=True)
+class RegisterGuard:
+    """One equality on a complete guest GPR, discharged on a private incoming slot."""
+
+    register: int
+    value: int
+
+    def __post_init__(self):
+        if type(self.register) is not int or not 0 <= self.register < 13:
+            raise GuardError("guard_contract_violation", "expected a general-purpose register r0..r12")
+        if type(self.value) is not int or not 0 <= self.value < (1 << 32):
+            raise GuardError("guard_contract_violation", "expected a 32-bit register value")
+
+    @property
+    def field(self):
+        return f"regs[{self.register}]"
+
+    @property
+    def atom(self):
+        return "g_r0_zero" if self.register == self.value == 0 else "g_reg_eq"
+
+    def comparison(self, offsets):
+        disp = _d32(offsets.register_offset(self.register))
+        if self.atom == "g_r0_zero":
+            return bytes.fromhex("83bd") + disp + bytes(1)
+        return bytes.fromhex("81bd") + disp + _u32(self.value)
+
+
+def register_guard(facts):
+    """Only a single runtime predicate can protect a private entry."""
+    found = []
+    for fact in facts:
+        if hasattr(fact, "to_json"):
+            fact = fact.to_json()
+        if fact["source"] == "guard":
+            field = fact["field"]
+            if field not in {f"r{n}" for n in range(13)}:
+                raise GuardError("guard_contract_violation", f"unsupported field {field}")
+            value = fact["value"]
+            found.append(RegisterGuard(int(field[1:]), int(value, 0) if isinstance(value, str) else value))
+    if len(found) > 1:
+        raise GuardError("guard_contract_violation", "multiple value predicates on one slot")
+    return found[0] if found else None
+
+
+@dataclass(frozen=True)
 class GuardOffsets:
     """Env displacements from ``%rbp`` (design §0 G21), bound to an EnvLayout."""
 
@@ -139,6 +184,16 @@ class GuardOffsets:
     envlayout_id: str | None = None
     r0: int | None = None
     m4_fp: M4FPContext | None = None
+
+    registers: tuple[tuple[int, int], ...] = ()
+
+    def register_offset(self, register):
+        if register == 0 and self.r0 is not None:
+            return self.r0
+        for reg, offset in self.registers:
+            if reg == register:
+                return offset
+        raise GuardError("guard_layout_unbound", f"regs[{register}] lacks a bound four-byte field")
 
     #: EnvLayout element names (``scopt.formats.envlayout_v1.G21_NAMES`` values)
     FIELDS = {"bp": "cpu.breakpoints.tqh_first", "thumb": "thumb",
@@ -155,9 +210,15 @@ class GuardOffsets:
             vals = {k: layout.offset(n) for k, n in cls.FIELDS.items()}
         except KeyError as e:
             raise GuardError("guard_layout_unbound", str(e)) from None
-        r0 = layout.field("regs[0]") if getattr(layout, "has_field", lambda _name: False)("regs[0]") else None
+        registers = []
+        for n in range(13):
+            name = f"regs[{n}]"
+            if getattr(layout, "has_field", lambda _: False)(name):
+                field = layout.field(name)
+                if field.size == 4:
+                    registers.append((n, field.off))
         return cls(**vals, m4_fp=M4FPContext.from_layout(layout), envlayout_id=getattr(layout, "envlayout_id", None),
-                   r0=r0.off if r0 is not None and r0.size == 4 else None)
+                   r0=dict(registers).get(0), registers=tuple(registers))
 
     def env_field(self, atom: str) -> str:
         if atom == "g_r0_zero":
@@ -177,6 +238,15 @@ class GuardTarget:
     r0_zero: bool = False
     compact: bool = False
     reverse_comparisons: bool = False
+    predicate: RegisterGuard | None = None
+
+    def __post_init__(self):
+        if self.r0_zero:
+            if self.predicate not in (None, RegisterGuard(0, 0)):
+                raise GuardError("guard_contract_violation", "conflicting value checks")
+            object.__setattr__(self, "predicate", RegisterGuard(0, 0))
+        elif self.predicate is not None and self.predicate.atom == "g_r0_zero":
+            object.__setattr__(self, "r0_zero", True)
 
 
 @dataclass(frozen=True)
@@ -231,7 +301,7 @@ def stub_size_bound(n_slots: int, compact: bool, r0_zero: bool = False) -> int:
     targets = tuple(GuardTarget(2 * i, i, "GENERAL", compact=compact) for i in range(n_slots))
     shapes = [targets]
     if r0_zero:
-        spec = GuardTarget(0, 0, "SPEC", r0_zero=True)
+        spec = GuardTarget(0, 0, "SPEC", predicate=RegisterGuard(0, 0xffffffff))
         shapes.append((spec,) if n_slots == 1 else (spec, GuardTarget(0, 1, "GENERAL")))
     sizes = (len(emit_guard(stub_off=align, tail=bytes.fromhex("4889efff1500000000ffe0"),
                             pool_slot_off=0, lookup_helper_id=0, lookup_func=0, kf=0, kf2=1 << 32,
@@ -267,7 +337,7 @@ def guard_key(key_flags: int, key_cs_base: int) -> tuple[int, int]:
 
 
 def guard_atoms(offsets: GuardOffsets, kf: int, kf2: int,
-                vaddrs: Sequence[int], *, r0_zero: bool = False) -> list[dict[str, Any]]:
+                vaddrs: Sequence[int], *, r0_zero: bool = False, predicate: RegisterGuard | None = None) -> list[dict[str, Any]]:
     """The GuardAtom items (CacheRegion ``extra_guards``, design §3.9)."""
     o = offsets
     out = [{"atom": "g_bp", "env_field": o.FIELDS["bp"], "width": 8, "op": "zero",
@@ -281,8 +351,11 @@ def guard_atoms(offsets: GuardOffsets, kf: int, kf2: int,
            {"atom": "g_flags2", "env_field": o.FIELDS["flags2"], "width": 8, "op": "eq",
             "value": hex(kf2)}]
     if r0_zero:
-        out.append({"atom": "g_r0_zero", "env_field": "regs[0]", "width": 4, "op": "zero",
-                    "value": "0x0"})
+        predicate = RegisterGuard(0, 0)
+    if predicate is not None:
+        offsets.register_offset(predicate.register)
+        out.append({"atom": predicate.atom, "env_field": predicate.field, "width": 4,
+                    "op": "zero" if predicate.atom == "g_r0_zero" else "eq", "value": hex(predicate.value)})
     out += [{"atom": "g_pc", "env_field": o.FIELDS["pc"], "width": 4, "op": "eq",
              "value": hex(v)} for v in vaddrs]
     return out
@@ -325,9 +398,9 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
         raise GuardError("slot_budget", f"{len(targets)} targets (1 or 2 per exit)")
     # A private and a general slot may share a PC. The value comparison
     # selects the route and both routes check the complete translation key.
-    companion = (len(targets) == 2 and targets[0].kind == "SPEC" and targets[0].r0_zero
+    companion = (len(targets) == 2 and targets[0].kind == "SPEC" and targets[0].predicate
                  and targets[1].kind == "GENERAL" and targets[1].registered
-                 and not targets[1].r0_zero and targets[0].vaddr == targets[1].vaddr)
+                 and not targets[1].predicate and targets[0].vaddr == targets[1].vaddr)
     if (len({t.slot_n for t in targets}) != len(targets)
             or (len({t.vaddr for t in targets}) != len(targets) and not companion)):
         raise GuardError("no_free_slot", "two targets share a slot or an unqualified vaddr")
@@ -336,10 +409,10 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
             raise GuardError("slot_kind", f"{t}")
         if t.kind == "SPEC" and not t.registered:
             raise GuardError("slot_kind", "a SPEC slot must be registered (v6)")
-    r0_zero = any(t.r0_zero for t in targets)
-    if r0_zero and (offsets.r0 is None or targets[0].kind != "SPEC"
+    predicate = next((t.predicate for t in targets if t.predicate is not None), None)
+    if predicate and (targets[0].kind != "SPEC"
                     or (len(targets) != 1 and not companion)):
-        raise GuardError("guard_contract_violation", "r0 check requires a bound SPEC slot")
+        raise GuardError("guard_contract_violation", "register check requires a bound SPEC slot")
     if len(tail) != TAIL_LEN or tail[:3] not in _MOV_RDI_RBP or tail[3:5] != b"\xff\x15" or \
             tail[9:11] != b"\xff\xe0":
         raise GuardError("exit_not_goto_ptr", f"tail {bytes(tail).hex()}")
@@ -347,7 +420,7 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
     buf = bytearray()
     labels: dict[str, int] = {}
     compact = (len(targets) == 1 and targets[0].compact and targets[0].registered
-               and targets[0].kind == "GENERAL" and not r0_zero)
+               and targets[0].kind == "GENERAL" and not predicate)
     fix: list[tuple[int, str, int]] = []
     sites: list[tuple] = []
     marks: list[tuple] = []
@@ -361,7 +434,7 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
         width = 1 if compact or companion else 4
         buf.extend(bytes([cc - 0x10]) if width == 1 else bytes([0x0F, cc]))
         fix.append((len(buf), lab, width))
-        sites.append([pos(), io, width, _E_REL8 if compact else _E_REL32, _LABEL_JCC, 0, lab])
+        sites.append([pos(), io, width, _E_REL8 if width == 1 else _E_REL32, _LABEL_JCC, 0, lab])
         buf.extend(bytes(width))
 
     def jmp(lab: str) -> None:
@@ -393,9 +466,8 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
                 labels[entry] = len(buf)
             buf += comparison
             jcc(cc, label)
-    if r0_zero and not companion:
-        assert o.r0 is not None
-        buf += b"\x83\xbd" + _d32(o.r0) + b"\x00"
+    if predicate and not companion:
+        buf += predicate.comparison(o)
         jcc(_JNE, "F")
     order = list(range(len(targets)))
     reversed_pair = any(t.reverse_comparisons for t in targets)
@@ -415,7 +487,7 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
         if compact or companion:
             jcc(_JNE, "F")
             if companion:
-                buf += b"\x83\xbd" + _d32(o.r0) + b"\x00"
+                buf += predicate.comparison(o)
                 jcc(_JNE, "L1")
         else:
             jcc(_JE, f"L{k}")
@@ -607,13 +679,24 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
                 fs.append(dest)
             else:
                 skip_fpca = dest
-    r0_zero = b[p:p + 2] == b"\x83\xbd"
-    value_miss = None
-    if r0_zero:
-        d = disp_cmp(b"\x83\xbd", "g_r0_zero")
-        need(b"\x00", "g_r0_zero imm")
-        atoms.append(("g_r0_zero", d, 0))
-        value_miss = jcc(_JNE, "g_r0_zero jne")
+    def read_value():
+        nonlocal p
+        if b[p:p + 2] == b"\x83\xbd":
+            d = disp_cmp(b"\x83\xbd", "g_r0_zero")
+            need(b"\x00", "g_r0_zero imm")
+            atoms.append(("g_r0_zero", d, 0))
+        else:
+            d = disp_cmp(b"\x81\xbd", "g_reg_eq")
+            value = _u32r(b, p)
+            p += 4
+            atoms.append(("g_reg_eq", d, value))
+        return jcc(_JNE, "value mismatch")
+
+    # In the long template a PC equality branches on JE. The optional
+    # native CMP imm32 for an arbitrary register branches on JNE.
+    has_value = (b[p:p + 2] == b"\x83\xbd" or
+                 (not compact and b[p:p + 2] == b"\x81\xbd" and b[p + 10:p + 12] == b"\x0f\x85"))
+    value_miss = read_value() if has_value else None
     pcs = []
     companion = False
     while b[p:p + 2] == b"\x81\xbd":
@@ -624,15 +707,12 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
         atoms.append(("g_pc", d, v))
         if compact:
             f_target = jcc(_JNE, "g_pc jne")
-            companion = b[p:p + 2] == b"\x83\xbd"
+            companion = b[p:p + 2] in (b"\x83\xbd", b"\x81\xbd")
             if companion:
-                if r0_zero:
+                if has_value:
                     raise GuardError(viol, "duplicate value comparison")
-                d = disp_cmp(b"\x83\xbd", "g_r0_zero")
-                need(b"\x00", "g_r0_zero imm")
-                atoms.append(("g_r0_zero", d, 0))
-                r0_zero = True
-                value_miss = jcc(_JNE, "g_r0_zero jne")
+                has_value = True
+                value_miss = read_value()
             pcs.append((co, v, p))
             if companion:
                 pcs.append((co, v, value_miss))
@@ -696,10 +776,10 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
             srel.append(None)
     if reversed_pair and not all(s.registered and s.kind == "GENERAL" for s in slots):
         raise GuardError(viol, "reversed comparisons require two registered GENERAL slots")
-    if compact and not companion and (r0_zero or len(slots) != 1 or not slots[0].registered
+    if compact and not companion and (has_value or len(slots) != 1 or not slots[0].registered
                                       or slots[0].kind != "GENERAL"):
         raise GuardError(viol, "compact guard requires one registered GENERAL slot")
-    if r0_zero:
+    if has_value:
         if slots[0].kind != "SPEC" or not slots[0].registered:
             raise GuardError(viol, "the value check must protect the private slot")
         if companion:
@@ -725,7 +805,10 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
         want = {"g_bp": offsets.bp, "g_thumb": offsets.thumb, "g_cond": offsets.condexec,
                 "g_flags": offsets.flags, "g_flags2": offsets.flags2, "g_pc": offsets.pc,
                 "g_r0_zero": offsets.r0}
-        bad = [a for a, dd, _ in atoms if want[a] != dd]
+        allowed_regs = {d for _, d in offsets.registers}
+        if offsets.r0 is not None:
+            allowed_regs.add(offsets.r0)
+        bad = [a for a, dd, _ in atoms if (dd not in allowed_regs if a == "g_reg_eq" else want[a] != dd)]
         if bad:
             raise GuardError(viol, f"env displacements differ from the EnvLayout: {bad}")
     return DecodedGuard(off, p, f_off, tuple(atoms), kf, kf2, tuple(slots), b[f_off:p], pool,
