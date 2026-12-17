@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any, ClassVar
 
+from ..analysis.hconst import jcc_condition
 from ..analysis.hostops import OpKind
 from ..analysis.profitability import simplification_saving
 from .base import Outcome, PassDescriptor, PassResult, Patch
@@ -43,6 +44,30 @@ def fold_jcc(old: bytes, taken: bool) -> tuple[bytes, str] | None:
             return None
         return b"\xe9" + rel.to_bytes(4, "little", signed=True) + b"\x90", "bf_jcc_to_jmp"
     return None
+
+
+def fold_conditional_value(raw: bytes, taken: bool) -> bytes | None:
+    """Specialize register SETcc or CMOVcc, preserving flags and upper lanes."""
+    rex = raw[:1] if raw and 0x40 <= raw[0] <= 0x4f else b""
+    body = raw[len(rex):]
+    if len(body) != 3 or body[0] != 0x0f or body[2] < 0xc0:
+        return None
+    opcode, modrm = body[1:]
+    if 0x90 <= opcode <= 0x9f:
+        # Keep REX, including an otherwise empty prefix selecting SPL over AH.
+        return rex + bytes((0xc6, 0xc0 | (modrm & 7), int(taken)))
+    if not 0x40 <= opcode <= 0x4f:
+        return None
+    if taken:
+        move = rex + bytes((0x8b, modrm))
+    elif rex and rex[0] & 8:
+        return nops(len(raw))
+    else:
+        # A false 32-bit CMOV still clears the upper half of its destination.
+        low = (modrm >> 3) & 7
+        prefix = b"\x45" if rex and rex[0] & 4 else b""
+        move = prefix + bytes((0x8b, 0xc0 | (low << 3) | low))
+    return move + nops(len(raw) - len(move))
 
 
 def _local_branch(code, op):
@@ -164,7 +189,24 @@ class BranchFolding:
         cap = int(ctx.params.get("max_patches", 64))
         out = out[:cap]
         folded = len(out)
-        threaded = thread_jumps(vv, h, hc.reachable, {p.host_off for p in out}, cap - folded)
+        selections = 0
+        for i in sorted(hc.reachable):
+            if len(out) >= cap:
+                break
+            op = h.ops[i]
+            if (op.block != "insn" or op.log is not None or op.sites or op.ldst is not None
+                    or not op.text.startswith(("set", "cmov"))):
+                continue
+            condition = jcc_condition(op.text.split()[0], hc.flags_at(i))
+            if condition is None:
+                continue
+            old = bytes(vv.code[op.off:op.end])
+            new = fold_conditional_value(old, condition)
+            if new is not None:
+                out.append(Patch(vv.variant_id, op.off, old, new, "bf_conditional_value",
+                                 f"{op.text} has known condition {condition}"))
+                selections += 1
+        threaded = thread_jumps(vv, h, hc.reachable, {p.host_off for p in out}, cap - len(out))
         out.extend(threaded)
         if out:
             _s, ok = simplification_saving(len(out), vv.weight)
@@ -176,10 +218,10 @@ class BranchFolding:
         deps = tuple(f"fact:{f.fact_id}" for f in vv.factrefs) + (f"variant:{vv.variant_id}",)
         for p in out:
             edits.pure_rewrite(p, dependency_additions=deps)
-        stats = {"decided_branches": folded, "threaded_jumps": len(threaded), "removed_work": len(out) * vv.weight}
+        stats = {"decided_branches": folded, "threaded_jumps": len(threaded), "conditional_values": selections, "removed_work": len(out) * vv.weight}
         stats.update(refusal_sites)
         if out:
-            return PassResult(Outcome.CANDIDATE, "", f"{folded} branches folded, {len(threaded)} jumps threaded",
+            return PassResult(Outcome.CANDIDATE, "", f"{folded} branches folded, {selections} conditional values folded, {len(threaded)} jumps threaded",
                               affected=(vv.src.uid,), stats=stats)
         return refusal_result(refused, nothing="no_decided_branch", stats=stats,
                               detail="no decided branch" if refused.get("fact_unused") else "")

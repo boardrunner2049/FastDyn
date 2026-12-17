@@ -97,5 +97,5 @@ def modeled_scalar(ins):
     if pure_expression(ins):
         return True
     return (ins is not None and not any(ins.prefix)
-            and ins.mnemonic in ("and", "or", "cmp", "test")
+            and ins.mnemonic in ("and", "or", "xor", "add", "sub", "adc", "sbb", "cmp", "test")
             and all(a.type in (X.X86_OP_REG, X.X86_OP_IMM) for a in ins.operands))

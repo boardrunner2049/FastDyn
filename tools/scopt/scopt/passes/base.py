@@ -189,7 +189,7 @@ SLOT_KINDS = ("GENERAL", "SPEC")
 EXIT_CLASSES = ("return", "static")
 #: PURE_REWRITE template ids a pass may use (V15 checks the pass/template pair)
 SCALAR_TEMPLATES = ("scalar_repeat_nop", "scalar_test_nop", "scalar_mask_nop", "scalar_forward_nop",
-                    "scalar_range_branch", "scalar_expression_nop")
+                    "scalar_range_branch", "scalar_expression_nop", "scalar_store_forward")
 
 PATCH_TEMPLATES = {
     "fold-exit-pc-update": ("pc_update_mem_add",),
@@ -202,7 +202,7 @@ PATCH_TEMPLATES = {
     "native-scalar-cleanup": SCALAR_TEMPLATES,
     "local-scalar-cleanup": SCALAR_TEMPLATES,
     "constant-propagation": ("cp_xor_zero", "cp_mov_imm", "cp_consumer_imm"),
-    "branch-folding": ("bf_jcc_to_jmp", "bf_jcc_to_nop", "bf_thread_jump"),
+    "branch-folding": ("bf_jcc_to_jmp", "bf_jcc_to_nop", "bf_thread_jump", "bf_conditional_value"),
     "dead-host-ops": ("dho_nop",),
     "eliminate-state-sync": ("b4_nop_store", "b4_nop_pair", "b4_absorb_nop"),
 }

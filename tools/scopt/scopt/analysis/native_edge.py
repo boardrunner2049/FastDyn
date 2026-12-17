@@ -8,7 +8,7 @@ from hostsym.solver import equivalent
 
 from ..formats.sc_records import ScRecord
 from ..graph import ONE_SHOT_CFLAGS, StaticTargets, static_edges
-from ..passes._b3util import REG32, nops
+from ..passes._b3util import REG32, mov_reg32 as _register_move, nops
 from ..validate_sym.equiv import check_native_successor, native_exit_states
 from ..validate_sym.program import patched, program_of, world_of
 from ..validate_sym.state import State, lo
@@ -43,13 +43,6 @@ def _destination(snapshot, src, slot, static_targets=None):
     if len(exits) != 1 or not exits[0].direct or exits[0].dest_vaddr != target:
         raise ValueError("static exit disagrees with destination")
     return dst
-
-
-def _register_move(src, dst, size):
-    s, d = REG32[src], REG32[dst]
-    rex = 0x40 | ((s >> 3) << 2) | (d >> 3)
-    move = (bytes([rex]) if rex != 0x40 else b"") + bytes([0x89, 0xc0 | (s & 7) << 3 | (d & 7)])
-    return move + nops(size - len(move)) if len(move) <= size else None
 
 
 def _proposals(unit, host, samples, code_address, targets):

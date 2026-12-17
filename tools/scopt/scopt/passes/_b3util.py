@@ -9,7 +9,7 @@ from typing import Any
 from ..analysis.return_edges import continuation_guard_supported
 from ..passes.base import B3Reason, Outcome, PassResult
 
-__all__ = ["nops", "xor_zero", "mov_imm32", "REG32", "refusal_result", "FLAG_SET",
+__all__ = ["nops", "xor_zero", "mov_imm32", "mov_reg32", "REG32", "refusal_result", "FLAG_SET",
            "NO_MEM_DHO", "has_mem_operand", "factref_of_row", "certified_facts", "unsupported_guard_result"]
 
 #: 32-bit register name -> number (x86-64 encoding)
@@ -36,6 +36,14 @@ def nops(n: int) -> bytes:
         raise ValueError(n)
     chunks, remainder = divmod(n, 9)
     return chunks * nop_bytes(9) + (nop_bytes(remainder) if remainder else b"")
+
+
+def mov_reg32(src: str, dst: str, size: int) -> bytes | None:
+    """A whole 32-bit register copy padded to the original footprint."""
+    s, d = REG32[src], REG32[dst]
+    rex = 0x40 | ((s >> 3) << 2) | (d >> 3)
+    move = (bytes([rex]) if rex != 0x40 else b"") + bytes([0x89, 0xc0 | (s & 7) << 3 | (d & 7)])
+    return move + nops(size - len(move)) if len(move) <= size else None
 
 
 def xor_zero(reg32: str) -> bytes | None:

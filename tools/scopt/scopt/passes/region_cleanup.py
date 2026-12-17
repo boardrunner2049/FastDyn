@@ -10,7 +10,7 @@ from ..analysis.hconst import decode_one, fact_field_names
 from ..analysis.native_integer import compare_outcome, pure_expression, result_facts
 from ..analysis.obs_contract import D1_FIELDS
 from ..analysis.hostops import OpKind, reg_family
-from ._b3util import nops
+from ._b3util import REG32, mov_reg32, nops
 from .base import Outcome, PassResult, Patch
 from .constant_propagation import region_descriptor
 
@@ -64,9 +64,14 @@ def _adjacent_reason(first, last, op, live_flags):
         return None
     if any(last.prefix) or any(first.prefix) or first.operands[0].size != dst.size:
         return None
-    if (first.mnemonic == "and" and last.mnemonic == "test" and
-            arg.type == X.X86_OP_REG and arg.reg == dst.reg and "AF" not in live_flags):
-        return "scalar_test_nop"
+    if last.mnemonic == "test" and arg.type == X.X86_OP_REG and arg.reg == dst.reg:
+        # TEST reproduces SF, ZF and PF from the result. Logical producers
+        # also clear CF and OF. AF is undefined after TEST.
+        if first.mnemonic in ("and", "or", "xor") and "AF" not in live_flags:
+            return "scalar_test_nop"
+        if first.mnemonic in ("add", "sub", "adc", "sbb") and not (
+                {"CF", "OF", "AF"} & live_flags):
+            return "scalar_test_nop"
     facts = result_facts(first)
     if (facts is not None and arg.type == X.X86_OP_IMM
             and not op.flags_written.intersection(live_flags)):
@@ -74,6 +79,54 @@ def _adjacent_reason(first, last, op, live_flags):
             return "scalar_mask_nop"
         if last.mnemonic == "or" and (arg.imm & facts.mask) & ~facts.one == 0:
             return "scalar_mask_nop"
+    return None
+
+
+def _direct_word(code, op, operand, disp):
+    ins = decode_one(code, op.off, op.size)
+    if ins is None or ins.mnemonic != "mov" or any(ins.prefix) or len(ins.operands) != 2:
+        return False
+    word = ins.operands[operand]
+    return (word.type == X.X86_OP_MEM and word.size == 4 and word.mem.base == X.X86_REG_RBP
+            and not word.mem.index and not word.mem.segment and word.mem.disp == disp)
+
+
+def _stored_register(region, graph, ops, index, code):
+    """Forward a 32-bit CPU-state store through one straight-line native path."""
+    load = ops[index]
+    if (load.kind != OpKind.ENV_LOAD or load.dst_reg not in REG32 or load.alu
+            or len(load.env) != 1 or load.block != "insn" or load.log is not None or load.sites
+            or load.ldst is not None or not region.allows(load.off, load.end)):
+        return None
+    lane = load.env[0]
+    if not lane.exact or lane.width != 4 or lane.field not in D1_FIELDS:
+        return None
+    changed = set()
+    for j in range(index - 1, max(-1, index - 13), -1):
+        old = ops[j]
+        if (old.block != "insn" or old.log is not None or old.sites or old.ldst is not None
+                or old.end != ops[j + 1].off or graph.predecessors(j + 1, atomic=False) != (j,)
+                or not region.allows(old.off, old.end)):
+            break
+        if old.kind == OpKind.ENV_STORE_REG and len(old.env) == 1:
+            store = old.env[0]
+            if (store.exact and store.field == lane.field and store.disp == lane.disp
+                    and store.width == 4 and old.src_reg in REG32
+                    and reg_family(old.src_reg)[0] not in changed):
+                # HostOps also recognizes derived env pointers. Require the actual
+                # RBP-relative MOVs so only the canonical CPU-state slot is reused.
+                if (_direct_word(code, old, 0, lane.disp)
+                        and _direct_word(code, load, 1, lane.disp)):
+                    return mov_reg32(old.src_reg, load.dst_reg, load.size)
+                break
+        if (old.kind not in (OpKind.CONST, OpKind.COPY, OpKind.FLAGS, OpKind.NOP,
+                             OpKind.ENV_LOAD, OpKind.ENV_STORE_REG, OpKind.ENV_STORE_IMM)
+                or any("w" in a.rw and (not a.exact or
+                       a.disp < lane.disp + 4 and lane.disp < a.disp + a.width) for a in old.env)):
+            break
+        changed.update(old.regs_written | old.regs_partial)
+        if "rbp" in changed:
+            break
     return None
 
 
@@ -154,6 +207,12 @@ def scalar_patches(target, code, ops, graph, live, region, cap):
     for i, op in enumerate(ops):
         if i == 0 or count >= cap:
             continue
+        forwarded = _stored_register(region, graph, ops, i, code)
+        if forwarded is not None:
+            yield Patch(target, op.off, bytes(code[op.off:op.end]), forwarded,
+                        "scalar_store_forward", "CPU-state word still held in its source register")
+            count += 1
+            continue
         prev = ops[i - 1]
         if (graph.predecessors(i, atomic=False) != (i - 1,) or prev.end != op.off
                 or prev.insn != op.insn or prev.block != "insn" or op.block != "insn"
@@ -231,7 +290,8 @@ class NativeScalarCleanup:
 
 class OrdinaryScalarCleanup:
     descriptor = replace(NativeScalarCleanup.descriptor, name="local-scalar-cleanup",
-                         unit_scope="snapshot", requires=(("native-region", 1), ("hostops", 1),
+                         unit_scope="snapshot", params_schema={**NativeScalarCleanup.descriptor.params_schema, "max_units": int},
+                         requires=(("native-region", 1), ("hostops", 1),
                                                           ("hlive", 1), ("hcfg", 1),
                                                           ("envlayout", 1)))
 
@@ -248,8 +308,21 @@ class OrdinaryScalarCleanup:
             return PassResult(Outcome.FAILED, "invalid_params", "scalar budgets must be nonnegative")
         layout = ctx.analysis("envlayout", ScopeRef("snapshot", ctx.snapshot_id)).value["layout"]
         state = getattr(snap, "b3", None)
-        stats = Counter(deleted=0, analysis_rounds=0)
-        for uid in snap.unit_ids():
+        units = list(snap.unit_ids())
+        limit = ctx.params.get("max_units", len(units))
+        if limit < 0:
+            return PassResult(Outcome.FAILED, "invalid_params", "max_units must be nonnegative")
+        if limit < len(units):
+            profile = ctx.profile("steady")
+            if profile is not None:
+                def entries(uid):
+                    count = profile.count(uid, "steady", "entries")
+                    return count.value if count.exact else 0
+
+                units.sort(key=entries, reverse=True)
+            units = units[:limit]
+        stats = Counter(deleted=0, analysis_rounds=0, units_considered=len(units))
+        for uid in units:
             ctx.budget()
             scope = ScopeRef("unit", uid)
             region = ctx.analysis("native-region", scope).value
@@ -276,6 +349,7 @@ class OrdinaryScalarCleanup:
                                                        max_patches, max_rounds, ctx.budget)
             for patch in patches:
                 edits.pure_rewrite(patch)
+                stats[patch.template_id] += 1
             stats["deleted"] += len(patches)
             stats["analysis_rounds"] += rounds
             stats[f"stop:{stop}"] += 1

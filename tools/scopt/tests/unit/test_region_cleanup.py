@@ -20,6 +20,11 @@ def operation(raw):
     ("21cb", "85db", {"CF", "SF", "ZF", "OF", "PF"}, "scalar_test_nop"),
     ("21cb", "85db", {"AF"}, None),
     ("01cb", "85db", {"OF"}, None),
+    ("01cb", "85db", {"ZF", "SF", "PF"}, "scalar_test_nop"),
+    ("19cb", "85db", {"CF"}, None),
+    ("19cb", "85db", {"ZF"}, "scalar_test_nop"),
+    ("31cb", "85db", {"CF", "OF", "ZF"}, "scalar_test_nop"),
+    ("4801cb", "85db", {"ZF"}, None),
     ("0fb6d9", "81e3ff000000", set(), "scalar_mask_nop"),
     ("0fb6d9", "81e3ff000000", {"ZF"}, None),
     ("0fb7d9", "81e3ff000000", set(), None),
@@ -232,3 +237,56 @@ def test_ordinary_scalar_refreshes_analyses_and_applies_to_public_code(tmp_path,
         patches = [p for _, p in candidate.b3_state.rewrites[unit.uid]]
         assert [p.host_off for p in patches] == [unit.insn0_start + off for off in (5, 8)[:rewrites]]
         assert unit.code[unit.insn0_start:unit.insn0_start + len(body)] == body
+
+
+def test_store_forwarding_crosses_guest_boundary_only_while_word_and_register_survive():
+    from scopt.passes.region_cleanup import _stored_register
+
+    code = bytes.fromhex("44894d04 90 8b4504")
+    store = HostOp(0, 4, "mov [rbp+4],r9d", OpKind.ENV_STORE_REG, "insn", 0,
+                   env=(EnvAccess("regs[1]", 4, 4, "w", True),), src_reg="r9d")
+    middle = HostOp(4, 1, "nop", OpKind.NOP, "insn", 1)
+    load = HostOp(5, 3, "mov eax,[rbp+4]", OpKind.ENV_LOAD, "insn", 1,
+                  env=(EnvAccess("regs[1]", 4, 4, "r", True),), dst_reg="eax")
+    region = NativeRegion("test", code, "test", (), (), (), (), (), (), frozenset(), "ok")
+    graph = SimpleNamespace(predecessors=lambda i, atomic: (i - 1,))
+
+    def fold(intervening=middle, cfg=graph, bound=region):
+        return _stored_register(bound, cfg, (store, intervening, load), 2, code)
+
+    assert fold() == bytes.fromhex("4489c8")
+    assert fold(replace(middle, kind=OpKind.COPY, regs_partial=frozenset({"r9"}))) is None
+    assert fold(replace(middle, kind=OpKind.ENV_STORE_IMM,
+                        env=(EnvAccess("regs[1]", 6, 2, "w", False),))) is None
+    assert fold(replace(middle, kind=OpKind.CALL)) is None
+    assert fold(bound=replace(region, frozen_offsets=frozenset({4}))) is None
+    assert fold(cfg=SimpleNamespace(predecessors=lambda i, atomic: (0, 1))) is None
+
+
+def test_store_forwarded_register_move_preserves_live_machine_state(tmp_path):
+    from scopt.analysis.hcfg import build_hcfg
+    from scopt.analysis.hlive import build_hlive
+    from scopt.analysis.hostops import build_hostops
+    from scopt.formats.envlayout_v1 import find_envlayout
+    from scopt.validate_sym.equiv import check_equiv
+    from scopt.validate_sym.program import program_of, world_of
+    from tests.synth.b3 import QINT_V6_SHA
+    from tests.synth.builders import simple_units
+    from tests.unit.test_wp10_link import make_snapshot
+
+    body = bytes.fromhex("44894d04 8b4504 894508")
+    snap = make_snapshot(tmp_path, simple_units(1, body_prefix=body))
+    layout = find_envlayout("sha256:" + QINT_V6_SHA)
+    unit, = snap.units()
+    host = build_hostops(unit, layout, snap.header.code_address)
+    graph = build_hcfg(host)
+    region = NativeRegion("test", unit.code, "test", (), (), (), (), (), (), frozenset(), "ok")
+    patches = list(scalar_patches(unit.uid, unit.code, host.ops, graph,
+                                  build_hlive(host, graph), region, 10))
+    patch, = [p for p in patches if p.template_id == "scalar_store_forward"]
+    original = program_of(unit, world_of(snap, layout))
+    off = patch.host_off
+    def change(raw):
+        return replace(original, code=original.code[:off] + raw + original.code[off+len(raw):])
+    assert check_equiv(original, change(patch.new_bytes), layout=layout).ok
+    assert check_equiv(original, change(bytes.fromhex("4489c0")), layout=layout).status == "mismatch"

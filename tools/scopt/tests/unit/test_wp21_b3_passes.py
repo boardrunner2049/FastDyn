@@ -955,3 +955,85 @@ def test_hconst_bmi2_shift_preserves_flags(code, value, count, expected):
         assert _alu(ci, ci.mnemonic, ci.operands, ev)
         assert ev.regs.get("rdx") == result
         assert ev.flags == {"ZF": True, "CF": False}
+
+
+@pytest.mark.parametrize("select,output", [
+    ("0f94c1", "894d04"),      # sete cl; store ecx
+    ("440f45c2", "44894504"),  # cmovne r8d,edx; store r8d
+])
+def test_predicate_specialization_uses_only_the_proven_entry(tmp_path, select, output):
+    from scopt.validate_sym.equiv import check_equiv
+    from scopt.validate_sym.program import program_of, world_of
+    from tests.synth.b3 import QINT_V6_SHA
+    from tests.synth.builders import simple_units
+    from tests.unit.test_wp10_link import make_snapshot
+
+    body = bytes.fromhex("8b4500 85c0 " + select + output)
+    snap = make_snapshot(tmp_path, simple_units(1, body_prefix=body))
+    snap = replace(snap, runtime={"qemu_sha256": "sha256:" + QINT_V6_SHA})
+    unit, = snap.units()
+    assert not run_region(BranchFolding, variant_view(snap, unit, {}))[1]
+    for value in (0, 1):
+        view = variant_view(snap, unit, {"r0": value})
+        _, patches = run_region(BranchFolding, view)
+        patch, = patches
+        assert patch.template_id == "bf_conditional_value"
+        original = program_of(unit, world_of(snap, view.layout))
+        off = patch.host_off
+        code = original.code[:off] + patch.new_bytes + original.code[off + len(patch.old_bytes):]
+        candidate = replace(original, code=code)
+        assert check_equiv(original, candidate, {(0, 4): value}, layout=view.layout).ok
+        assert check_equiv(original, candidate, {(0, 4): 1-value}, layout=view.layout).status == "mismatch"
+
+
+@pytest.mark.parametrize("raw,taken,expected", [
+    ("0f94c4", True, "c6c401"),         # AH
+    ("400f94c4", False, "40c6c400"),    # SPL
+    ("410f94c4", True, "41c6c401"),     # R12B
+    ("450f44ca", False, "458bc9"),      # R9D <- R9D
+    ("410f44ca", False, "8bc9"),        # ECX <- ECX
+    ("4d0f44ca", True, "4d8bca"),       # R9 <- R10
+    ("4d0f44ca", False, None),          # keep the entire old R9
+])
+def test_conditional_value_encodings(raw, taken, expected):
+    from scopt.passes.branch_folding import fold_conditional_value
+    original = bytes.fromhex(raw)
+    result = fold_conditional_value(original, taken)
+    move = bytes.fromhex(expected) if expected else b""
+    assert result == move + nops(len(original)-len(move))
+
+
+@pytest.mark.parametrize("raw", ["0f9400", "0f4400", "660f44c1", "f30f94c1"])
+def test_conditional_value_keeps_memory_and_unhandled_prefixes(raw):
+    from scopt.passes.branch_folding import fold_conditional_value
+    assert fold_conditional_value(bytes.fromhex(raw), False) is None
+
+
+@pytest.mark.parametrize("logic,select,known,unknown", [
+    ("21c8", "0f98c2", 0x7fffffff, 0x80000000),  # AND mask sign clear -> SETS false
+    ("09c8", "0f94c2", 0x80000000, 0),           # OR nonzero -> SETE false
+    ("85c8", "0f94c2", 0, 0xffffffff),           # TEST zero -> SETE true
+])
+def test_edge_mask_specializes_condition_with_unknown_other_operand(tmp_path, logic, select, known, unknown):
+    from scopt.validate_sym.equiv import check_equiv
+    from scopt.validate_sym.program import program_of, world_of
+    from tests.synth.b3 import QINT_V6_SHA
+    from tests.synth.builders import simple_units
+    from tests.unit.test_wp10_link import make_snapshot
+
+    # ECX holds the incoming r0 fact; guest r2 supplies an independent value.
+    body = bytes.fromhex("8b4508 8b4d00 " + logic + select + "895504")
+    snap = make_snapshot(tmp_path, simple_units(1, body_prefix=body))
+    snap = replace(snap, runtime={"qemu_sha256": "sha256:" + QINT_V6_SHA})
+    unit, = snap.units()
+    for facts in ({}, {"r0": unknown}):
+        assert not run_region(BranchFolding, variant_view(snap, unit, facts))[1]
+    view = variant_view(snap, unit, {"r0": known})
+    _, patches = run_region(BranchFolding, view)
+    patch, = patches
+    original = program_of(unit, world_of(snap, view.layout))
+    off = patch.host_off
+    candidate = replace(original, code=original.code[:off] + patch.new_bytes
+                        + original.code[off + len(patch.old_bytes):])
+    assert check_equiv(original, candidate, {(0, 4): known}, layout=view.layout).ok
+    assert check_equiv(original, candidate, {(0, 4): unknown}, layout=view.layout).status == "mismatch"

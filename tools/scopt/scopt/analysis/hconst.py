@@ -219,6 +219,24 @@ def _logic_flags(r: int, bits: int) -> dict[str, bool]:
             "PF": _parity(r)}
 
 
+def _partial_logic(mnemonic, operand, bits):
+    """Flags and result implied by one known operand and one arbitrary operand."""
+    flags = {"CF": False, "OF": False}
+    if operand is None:
+        return None, flags
+    mask = (1 << bits) - 1
+    value = operand[0] & mask
+    conjunction = mnemonic in ("and", "test")
+    if (conjunction and value == 0) or (mnemonic == "or" and value == mask):
+        return value, _logic_flags(value, bits)
+    sign = bool(value & (1 << (bits - 1)))
+    if (conjunction and not sign) or (mnemonic == "or" and sign):
+        flags["SF"] = sign
+    if mnemonic == "or" and value:
+        flags["ZF"] = False
+    return None, flags
+
+
 def _add_flags(a: int, b: int, bits: int, sub: bool) -> tuple[int, dict[str, bool]]:
     m = (1 << bits) - 1
     a &= m
@@ -459,9 +477,12 @@ def _alu(ci: Any, m: str, ops: Any, ev: _Eval) -> bool:
         a = ev.get(ci, ops[0])
         b = ev.get(ci, ops[1])
         if a is None or b is None:
+            result, known_flags = None, None
+            if m in ("and", "or", "xor", "test"):
+                result, known_flags = _partial_logic(m, a or b, bits)
             if m not in ("cmp", "test"):
-                ev.put(ci, ops[0], None)
-            ev.setflags(None)
+                ev.put(ci, ops[0], result)
+            ev.setflags(known_flags)
             return True
         av, bv = a[0], b[0] & ((1 << bits) - 1)
         if m in ("xor", "and", "or", "test"):
