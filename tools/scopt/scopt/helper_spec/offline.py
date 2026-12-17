@@ -6,12 +6,18 @@ import json
 from pathlib import Path
 import re
 
+from capstone import x86 as X
 from elftools.elf.elffile import ELFFile
 
 from ..analysis.helper_arguments import caller_argument_facts, recorded_call_entries
+from ..analysis.hostops import reg_family
 from ..model.cache_snapshot import CacheSnapshot
 from ..decode.symbols import ElfImage
-from ..helper_tail import TailTarget, captured_helper_elf, rebind_helper_slots
+from ..decode.x86 import decoder
+from ..helper_tail import (
+    ENDBR64, TailTarget, _jump_target, _resolve, captured_helper_elf, has_text_relocations,
+    rebind_helper_slots,
+)
 from .collect import ABI_REGS, arg_types, exact_selectors, mapped_vaddr, tb_context, unit_sites
 from .link_catalog import SECTION
 from . import M3_REBUILD
@@ -29,9 +35,57 @@ class OfflineHelpers:
     verifier: object | None = None
 
 
+def _wrapper_bytes(image, binary, name, max_size):
+    symbol = image.symbol(name)
+    if (symbol is None or not 0 < symbol.size <= max_size or
+            not image.bounded_function(name, symbol.value)):
+        return None
+    segment = image.segment_for(symbol.value)
+    if segment is None or segment.flags & 3 != 1:
+        return None
+    off = symbol.value - segment.vaddr
+    if off + symbol.size > segment.filesz:
+        return None
+    pos = segment.offset + off
+    return symbol.value, binary[pos:pos + symbol.size]
+
+
+def _only_reloads_tail_arguments(image, binary, helper, name, bindings):
+    """Recognize a clone that adds only constant moves before the same tail jump."""
+    original = _wrapper_bytes(image, binary, helper, 9)
+    if not original or not original[1].startswith(ENDBR64) or (target := _jump_target(*original)) is None:
+        return False
+    candidate = _wrapper_bytes(image, binary, name, 9 + 10 * len(bindings))
+    if not candidate:
+        return False
+    pc, body = candidate
+    required = {ABI_REGS[i]: (width, value) for i, width, value in bindings if i < len(ABI_REGS)}
+    start = len(body) - len(body.removeprefix(ENDBR64))
+    moved = set()
+    for ins in decoder().disasm(body[start:], pc + start):
+        if ins.mnemonic == "jmp":
+            return bool(moved) and _jump_target(ins.address, body[ins.address - pc:]) == target
+        ops = ins.operands
+        if (ins.mnemonic not in ("mov", "movabs") or len(ops) != 2 or
+                ops[0].type != X.X86_OP_REG or ops[1].type != X.X86_OP_IMM or any(ins.prefix)):
+            return False
+        reg = reg_family(ins.reg_name(ops[0].reg))
+        if reg is None or reg[1] not in (4, 8) or reg[0] in moved:
+            return False
+        bits = reg[1] * 8
+        binding = required.get(reg[0])
+        # A 32-bit MOV also materializes a zero-extended 64-bit binding.
+        if (binding is None or bits > binding[0] or
+                ops[1].imm & ((1 << bits) - 1) != binding[1]):
+            return False
+        moved.add(reg[0])
+    return False
+
+
 def prepare_offline_helpers(snapshot, qemu, *, proof_python=None):
     image, binary, module, masks, maps = captured_helper_elf(snapshot, qemu)
-    section = ELFFile(BytesIO(binary)).get_section_by_name(SECTION)
+    elf = ELFFile(BytesIO(binary))
+    section = elf.get_section_by_name(SECTION)
     if section is None:
         raise ValueError("missing offline helper catalog in capture executable")
     catalog = json.loads(section.data().rstrip(b"\0"))
@@ -42,6 +96,7 @@ def prepare_offline_helpers(snapshot, qemu, *, proof_python=None):
         raise ValueError("inconsistent helper mappings in capture")
     bias = biases.pop()
     variants = defaultdict(list)
+    reloads = defaultdict(list)
     rows = list(catalog["variants"])
     if "selected_sites" not in catalog:
         # A training image can use other system registers but omit APSR.
@@ -75,9 +130,23 @@ def prepare_offline_helpers(snapshot, qemu, *, proof_python=None):
                    for m in maps for off in (0, sym.size - 1)):
             raise ValueError(f"unmapped helper implementation {name}")
         bindings = [(int(i), int(w), constants[i]) for i, w, _ in args]
+        if ("selected_sites" not in catalog and not model and bindings and
+                _only_reloads_tail_arguments(image, binary, helper, name, bindings)):
+            reloads[helper].append(bindings)
+            continue
         variants[helper].append((bindings, TailTarget(helper, name, address)))
     for group in variants.values():
         group.sort(key=lambda entry: (-len(entry[0]), entry[1].destination))
+    # Prefer a clone that does useful work. For matches left over, bypass
+    # the original forwarding wrapper if its destination is a verified
+    # indirect-call entry in the captured executable.
+    if reloads and not has_text_relocations(elf):
+        offsets = {image.symbol(helper).value for helper in reloads}
+        captured = {k: v for k, v in masks.items() if v[1] in offsets}
+        for target in sorted(set(_resolve(image, binary, module, maps, captured).values()),
+                             key=lambda t: (t.wrapper, t.address)):
+            for args in reloads.get(target.wrapper, ()):
+                variants[target.wrapper].append((args, target))
     selected = None
     if "selected_sites" in catalog:
         selected = {}

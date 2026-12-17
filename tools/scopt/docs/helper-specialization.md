@@ -6,6 +6,68 @@ When native inlining has changed a public TB, SCOPT can still specialize a survi
 
 When the linker moves a whole TB, SCOPT reproduces the relocation and verifies the linked bytes. It rechecks the helper arguments at the new address and specializes a call only if both placements prove the same target and the destination pool word passes the reader checks.
 
+## Choosing a native helper that removes work
+
+A specialized function can compile to a move of an already-bound argument
+followed by a jump to the same function as the original helper. Automatic
+selection now inspects the two ELF bodies. Other matching clones, including
+those that fold a branch, take priority. If only redundant moves
+remain, it can bind the caller's pool word directly to the shared
+implementation. This requires an authenticated, bounded destination with
+an indirect-call landing instruction. The ordinary wrapper remains available
+when the destination cannot be verified. Explicit catalog site selections
+retain the requested implementation. The artifact's `destinations` histogram
+counts actual call sites by final symbol.
+
+With `--prove-helper-calls`, SCOPT checks the complete forwarding wrapper and
+its jump destination against the capture executable. Both calls enter the
+same function with the same registers, flags, memory and return address.
+The verifier retains the original helper's effects, including faults and
+nonreturning calls. An `identical_tail_entry` receipt records this proof.
+
+The [Cortex-M4 fixture](../tests/qemu/helper-tail-arguments.S) checks the
+floating-point result and status register. The previous selector rebound
+64 multiply sites and one divide site to wrappers that added an immediate
+move. Automatic selection sent those sites directly to the shared
+implementations. Independent linked-cache validation proved all 65 calls
+across two TBs. A separate debugger replay reached the multiply wrapper in
+the previous cache and went directly to the implementation in the new cache.
+
+To replay the fixture on a build with a passive VFP helper catalog, run
+`python tools/scopt/tests/qemu/offline_helpers.py "$QEMU" --case forwarding`
+with SCOPT installed. Add `--prove-helper-calls "$SOLVER_PYTHON"` to exercise
+the native proof with the capture's CPU-state layout.
+
+| Fixture experiment | Change in vCPU time vs preceding selector | Change vs ordinary warm cache |
+| --- | ---: | ---: |
+| Keep original wrapper at the redundant sites | +0.44% [−0.88%, +1.76%] | −0.26% [−1.27%, +0.79%] |
+| Enable the existing tail-folding pass in both arms | −10.37% [−11.45%, −9.28%] | −10.31% [−11.31%, −9.36%] |
+| Automatic helper selection, standalone tail-folding pass off | −9.89% [−10.81%, −9.00%] | −9.91% [−10.83%, −8.95%] |
+
+Each row used 36 matched triplets over two pinned cores, with all six execution
+orders balanced per core. Brackets give 95% paired bootstrap intervals,
+stratified by core. Each window covers 9.6 million guest multiplies. The
+timing reads the vCPU thread's scheduled time between the guest's ready and
+done markers. These are public-TB linker measurements on the focused fixture.
+Rebuilding ordinary O4 on the Libbench and Compute release snapshots produced
+identical TB bodies, records, private bodies and semantic extensions to the
+preceding release. [Per-window timings](native-program-evaluation/helper-arguments-vcpu.csv)
+
+### Testing an unused caller argument
+
+The standalone native checker accepts `--omit-candidate-argument INDEX`
+alongside an original `--argument INDEX WIDTH VALUE` binding. It gives the
+candidate an independent, unrestricted 64-bit input for that register and
+compares every feasible return and ordered state store. The reported volatile
+register differences still require a caller continuation check.
+
+The release shift helper passed this stronger check for its constant input
+of one. On full and short Compute, an experimental cache replaced all five
+corresponding `mov esi,1` instructions with equal-length NOPs. All held-out
+guest outputs matched. In the independent repeat, 60 paired windows per
+length gave +0.05% [−0.20%, +0.31%] on full Compute and +0.05%
+[−1.92%, +2.11%] on short Compute. SCOPT retains those caller instructions.
+
 ## Checking the caller and the native variant
 
 SCOPT discards scalar argument facts at guest instruction boundaries, recorded

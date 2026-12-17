@@ -51,6 +51,12 @@ def test_continuation_observes_the_changed_volatile_registers_and_flags():
         assert check_equiv(original, candidate, layout=MINI_LAYOUT).ok == (not scratch and not flags)
 
 
+def test_identical_tail_entry_retains_the_same_call_outputs():
+    original, candidate, off = caller(read_scratch=True, read_flags=True)
+    contract = replace(candidate.proved_calls[off], identical_tail_entry=True, differing=(), arguments=())
+    assert check_equiv(original, replace(candidate, proved_calls={off: contract}), layout=MINI_LAYOUT).ok
+
+
 def test_changed_call_binding_or_argument_rejects_projection():
     original, candidate, off = caller()
     proof = candidate.proved_calls[off]
@@ -61,7 +67,8 @@ def test_changed_call_binding_or_argument_rejects_projection():
     assert not check_equiv(original, replace(candidate, proved_calls={}), layout=MINI_LAYOUT).ok
 
 
-@pytest.mark.parametrize("case", ("plain", "declared_edit", "missing_edit", "stale_fixup", "record",
+@pytest.mark.parametrize("case", ("plain", "tail", "wrong_tail", "no_landing", "no_source_landing",
+                                  "declared_edit", "missing_edit", "stale_fixup", "record",
                                   "search", "foreign_source", "foreign_destination", "source_reoccupied", "wrong_program"))
 def test_project_helper_call_at_actual_linked_address(case):
     from types import SimpleNamespace
@@ -86,8 +93,18 @@ def test_project_helper_call_at_actual_linked_address(case):
     verifier.module = helper.module
     verifier.masks = {(helper.name, helper.func): (0, helper.func)}
     verifier.function = lambda addr: (addr, helper.symbol if addr == helper.func else "variant", b"\xc3")
+    tail_cases = ("tail", "wrong_tail", "no_landing", "no_source_landing")
+    if case in tail_cases:
+        prefix = b"" if case == "no_source_landing" else bytes.fromhex("f30f1efa")
+        disp = target - helper.func - len(prefix) - 5 + int(case == "wrong_tail")
+        wrapper = prefix + b"\xe9" + disp.to_bytes(4, "little", signed=True)
+        destination = (b"" if case == "no_landing" else bytes.fromhex("f30f1efa")) + b"\xc3"
+        verifier.function = lambda addr: ((addr, helper.symbol, wrapper) if addr == helper.func
+                                          else (addr, "destination", destination))
 
     def compare(old, new, facts):
+        if case in tail_cases:
+            raise LeafProofError("not an identical tail entry")
         assert (old, new) == (helper.func, target)
         assert dict(facts)["rsi"] == 7
         return {"status": "equivalent", "writes": [], "differing_registers": []}
@@ -119,9 +136,10 @@ def test_project_helper_call_at_actual_linked_address(case):
                       own_end=program.own_end+linked.delta, code=bytes(body[:source.tc_size]))
     if case == "wrong_program":
         program = replace(program, base=program.base-linked.delta)
-    if case in ("plain", "declared_edit", "source_reoccupied"):
+    if case in ("plain", "tail", "declared_edit", "source_reoccupied"):
         projected, reports = verifier.project(source, linked, program, foreign, patches=patches)
         assert projected.proved_calls[off].slot == slot
+        assert projected.proved_calls[off].identical_tail_entry == (case == "tail")
         assert [row["offset"] for row in reports] == [off]
     else:
         with pytest.raises(LeafProofError):

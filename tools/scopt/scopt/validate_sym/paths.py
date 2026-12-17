@@ -584,7 +584,7 @@ def _call(p: Program, st: State, ci: Any, pc: int, nxt: int, keeps) -> int | Non
     st.regs["rax"] = ("ret", seq, tgt)
     for f in _FLAGS:
         st.flags[f] = ("clob", "call", seq, f)
-    if proof is not None:
+    if proof is not None and not proof.identical_tail_entry:
         for reg in proof.differing:
             st.regs[reg] = ("clob", "specialized_call", seq, reg)
         for flag in _FLAGS:

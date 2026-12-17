@@ -10,6 +10,72 @@ from scopt.model.unit import AnchoredPointer, Fixup, Insn, Site
 from tests.unit.test_native_udiv import _fixture
 
 
+@pytest.mark.parametrize("setup,target,extra,expected", [
+    ("be07000000", 100, "", True),             # mov esi,7
+    ("be0700000049b8ffffffffffffffff", 100, "", True),  # also movabs r8,-1
+    ("ba11000000", 100, "", True),             # mov edx,17 materializes the 64-bit binding
+    ("41b8ffffffff", 100, "", False),          # zero-extension would lose the high half
+    ("41baffffffff", 100, "", False),          # R10 is outside the argument registers
+    ("be07000000", 104, "", False),            # different implementation
+    ("be07000000", 100, "90", False),          # unrecognized trailing code
+    ("be08000000", 100, "", False),            # different immediate
+    ("bf07000000", 100, "", False),            # different ABI argument
+    ("be070000008907", 100, "", False),        # store through RDI
+    ("be0700000083c201", 100, "", False),      # arithmetic work
+])
+def test_specialization_that_only_reloads_tail_arguments(setup, target, extra, expected):
+    from scopt.decode.symbols import ElfImage, ElfSegment, ElfSymbol
+    from scopt.helper_spec.offline import _only_reloads_tail_arguments
+    from scopt.helper_tail import ENDBR64
+
+    def wrapper(start, prefix, dest):
+        return prefix + b"\xe9" + (dest - start - len(prefix) - 5).to_bytes(4, "little", signed=True)
+
+    original = wrapper(0, ENDBR64, 100)
+    clone = wrapper(32, ENDBR64 + bytes.fromhex(setup), target) + bytes.fromhex(extra)
+    data = original.ljust(32, b"\0") + clone
+    funcs = (ElfSymbol(0, len(original), "original", "STT_FUNC"),
+             ElfSymbol(32, len(clone), "candidate", "STT_FUNC"))
+    image = ElfImage("qemu", (ElfSegment(0, len(data), 0, len(data), 5),), funcs, True)
+    assert _only_reloads_tail_arguments(image, data, "original", "candidate",
+                                        [(1, 32, 7), (2, 64, 17), (4, 64, (1 << 64) - 1)]) == expected
+
+
+@pytest.mark.parametrize("exact,landing", [(False, True), (False, False), (True, True)])
+def test_catalog_ranks_useful_clone_before_forwarding_and_honors_exact_sites(monkeypatch, exact, landing):
+    import json
+    from types import SimpleNamespace
+    from scopt.decode.symbols import ElfImage, ElfSegment, ElfSymbol, Maps
+    from scopt.helper_spec import offline
+    from scopt.helper_tail import ENDBR64
+
+    helper = "helper_op"
+    real = "scopt_spec_helper_op_a1_i32_7"
+    reload = real + "_a2_i32_1"
+    rows = [{"helper": helper, "symbol": real, "constants": {"1": 7}},
+            {"helper": helper, "symbol": reload, "constants": {"1": 7, "2": 1}}]
+    catalog = {"version": 1, "variants": rows}
+    if exact:
+        catalog["selected_sites"] = []
+    section = SimpleNamespace(data=lambda: json.dumps(catalog).encode())
+    elf = SimpleNamespace(get_section_by_name=lambda _: section, iter_segments=lambda **kw: ())
+    monkeypatch.setattr(offline, "ELFFile", lambda stream: elf)
+    functions = [(0x1020, helper, ENDBR64 + b"\xeb\x5a"), (0x1040, real, b"\x31\xc0\xc3"),
+                 (0x1060, reload, bytes.fromhex("be07000000eb19")),
+                 (0x1080, "shared", (ENDBR64 if landing else b"") + b"\xc3")]
+    binary = bytearray(4096)
+    for va, _, body in functions:
+        binary[va-4096:va-4096+len(body)] = body
+    syms = tuple(ElfSymbol(va, len(body), name, "STT_FUNC") for va, name, body in functions)
+    image = ElfImage("/qemu", (ElfSegment(4096, 4096, 0, 4096, 5),), syms, True)
+    maps = Maps.parse("1000-2000 r-xp 00000000 00:00 0 /qemu\n")
+    capture = image, binary, "/qemu", {("op", 0x1020): (0, 0x1020)}, [maps]
+    monkeypatch.setattr(offline, "captured_helper_elf", lambda *args: capture)
+    selected = offline.prepare_offline_helpers(SimpleNamespace(units=lambda: ()), "/qemu")
+    names = [target.destination for _, target in selected.variants[helper]]
+    assert names == ([reload, real] if exact else [real, "shared"] if landing else [real])
+
+
 def _caller(setup, tail="", *, fixups=()):
     unit, _, base = _fixture(slot=128)
     prefix = bytes.fromhex(setup)

@@ -16,6 +16,32 @@ def test_scalar_width_and_shared_inputs():
     assert check('4889f0c3', 'b807000000c3', args=[(1, 32, 7)], width=64) == 'different'
 
 
+def test_omitted_argument_changes_only_the_candidate_input():
+    # Original returns ESI + EDX. The candidate folds the bound addend seven.
+    old = bytes.fromhex("8d0416c3")
+    new = bytes.fromhex("8d4207c3")
+    def compare_candidate(candidate, **kw):
+        return compare(old, candidate, [(1, 32, 7)], 64, machine_outputs=True, **kw)
+
+    assert compare_candidate(old)["status"] == "equivalent"
+    assert compare_candidate(old, omitted_arguments=[1])["status"] == "different"
+    proof = compare_candidate(new, omitted_arguments=[1])
+    assert proof["status"] == "equivalent"
+    assert proof["differing_registers"] == ["rsi"]
+    with pytest.raises(Unsupported, match="original binding"):
+        compare_candidate(new, omitted_arguments=[2])
+
+
+def test_omitted_arguments_cover_new_paths_and_ordered_stores():
+    # Both bound inputs are zero originally. Candidate branches on its two
+    # independent incoming values and can introduce an extra store.
+    store = bytes.fromhex("c7070000000031c0c3")
+    conditional = bytes.fromhex("39d674028917") + store
+    args = [(1, 32, 0), (2, 32, 0)]
+    assert compare(store, conditional, args, 64)["status"] == "equivalent"
+    assert compare(store, conditional, args, 64, omitted_arguments=[1, 2])["status"] == "different"
+
+
 def test_both_control_paths_and_all_abi_observations():
     # The carry store is observable independently of the integer return.
     store = '89770431c0c3'

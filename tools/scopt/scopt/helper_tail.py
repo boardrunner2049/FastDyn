@@ -44,6 +44,12 @@ def _jump_target(entry, body):
     return entry + len(body) + int.from_bytes(code[1:], "little", signed=True)
 
 
+def has_text_relocations(elf):
+    return any(tag.entry.d_tag == "DT_TEXTREL" or
+               (tag.entry.d_tag == "DT_FLAGS" and tag.entry.d_val & 4)
+               for segment in elf.iter_segments(type="PT_DYNAMIC") for tag in segment.iter_tags())
+
+
 def _resolve(image, binary, module, maps, masks):
     targets = {}
     biases = {m.load_bias(module, image) for m in maps}
@@ -237,6 +243,7 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
     native_foreign = None
     refusals = Counter()
     callees = Counter()
+    destinations = Counter()
     affected = []
     proved = {}
     verifier = getattr(bindings, "verifier", None)
@@ -316,6 +323,7 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
                                     "calls": calls_proved}
             for slot, calls, target in edits:
                 callees[target.wrapper] += len(calls)
+                destinations[target.destination] += len(calls)
                 sites += len(calls)
                 changed.append((linked.uid, slot, calls, target.wrapper, target.destination, target.address))
             linked = candidate
@@ -327,5 +335,5 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
         link.ext = replace(link.ext, checksum=None, artifact_id8=_artifact_id8(link.ext, link.units, link.variants))
     return {"affected": sorted(affected), "public_sites": sites, "pool_slots": len(changed),
             **({"proved_callers": proved} if verifier is not None else {}),
-            "wrappers": dict(callees), "refusals": dict(refusals),
+            "wrappers": dict(callees), "destinations": dict(destinations), "refusals": dict(refusals),
             "edit_digest": sha256_id(canonical_json(changed))}

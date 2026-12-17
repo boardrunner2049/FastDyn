@@ -57,6 +57,7 @@ class ProvedHelperCall:
     arguments: tuple[tuple[str, int], ...]
     differing: tuple[str, ...]
     writes_env: bool
+    identical_tail_entry: bool = False
 
 
 @dataclass(frozen=True, slots=True)

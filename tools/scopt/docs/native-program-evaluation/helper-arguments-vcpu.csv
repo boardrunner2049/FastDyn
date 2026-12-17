@@ -1,0 +1,277 @@
+experiment,workload,core,seed,block,execution_order,previous_vcpu_ns,candidate_vcpu_ns,warm_vcpu_ns
+shift-argument,short,13,202,1,candidate previous,2248120,2279013,
+shift-argument,short,13,201,2,candidate previous,2022652,2038630,
+shift-argument,original,13,201,3,previous candidate,822650165,819608126,
+shift-argument,original,13,203,4,candidate previous,852637167,839357686,
+shift-argument,original,13,201,5,candidate previous,819927735,816969171,
+shift-argument,original,13,202,6,previous candidate,816321309,826632909,
+shift-argument,short,13,203,7,previous candidate,2462773,2498377,
+shift-argument,original,13,203,8,candidate previous,849933015,846709691,
+shift-argument,original,13,202,9,previous candidate,829430395,824328015,
+shift-argument,short,13,201,10,previous candidate,1903556,1809119,
+shift-argument,short,13,202,11,previous candidate,2285570,2283629,
+shift-argument,short,13,201,12,previous candidate,2037220,2091190,
+shift-argument,original,13,201,13,candidate previous,831703059,831513426,
+shift-argument,short,13,201,14,candidate previous,2101008,1945823,
+shift-argument,original,13,202,15,candidate previous,819237015,824779872,
+shift-argument,original,13,202,16,candidate previous,814797151,823983642,
+shift-argument,original,13,203,17,previous candidate,837634102,851692092,
+shift-argument,short,13,202,18,candidate previous,2307047,2213101,
+shift-argument,short,13,203,19,candidate previous,2474615,2289676,
+shift-argument,original,13,203,20,previous candidate,840799383,857108185,
+shift-argument,original,13,201,21,previous candidate,810827017,827672102,
+shift-argument,short,13,203,22,previous candidate,2176267,2352598,
+shift-argument,short,13,202,23,previous candidate,2347534,2166038,
+shift-argument,short,13,203,24,candidate previous,2403171,2454783,
+shift-argument,original,7,202,1,candidate previous,818773608,822772763,
+shift-argument,short,7,203,2,previous candidate,2481842,2429626,
+shift-argument,short,7,201,3,candidate previous,1808789,2027510,
+shift-argument,original,7,203,4,previous candidate,1376880017,855816274,
+shift-argument,original,7,202,5,previous candidate,822147327,830340658,
+shift-argument,original,7,201,6,previous candidate,807918495,815000279,
+shift-argument,original,7,201,7,previous candidate,818653204,822644962,
+shift-argument,short,7,203,8,previous candidate,2202300,2412204,
+shift-argument,short,7,201,9,previous candidate,2085550,2029160,
+shift-argument,original,7,203,10,previous candidate,845108631,836790586,
+shift-argument,short,7,202,11,previous candidate,2265856,2135508,
+shift-argument,short,7,202,12,previous candidate,2300938,2251045,
+shift-argument,original,7,201,13,candidate previous,806273187,815736503,
+shift-argument,original,7,202,14,candidate previous,815970206,819564336,
+shift-argument,short,7,203,15,candidate previous,2356759,2289284,
+shift-argument,short,7,203,16,candidate previous,2438452,2211962,
+shift-argument,original,7,203,17,candidate previous,838497486,832829624,
+shift-argument,short,7,202,18,candidate previous,2224177,2200271,
+shift-argument,short,7,201,19,previous candidate,2040953,2034606,
+shift-argument,original,7,203,20,candidate previous,838943007,844275864,
+shift-argument,original,7,201,21,candidate previous,809272144,828371394,
+shift-argument,short,7,201,22,candidate previous,2045967,2047029,
+shift-argument,original,7,202,23,previous candidate,818302875,811427732,
+shift-argument,short,7,202,24,candidate previous,2232344,2283456,
+shift-argument-repeat,original,15,201,1,previous candidate,808778684,823208397,
+shift-argument-repeat,short,15,202,2,candidate previous,2058484,2392471,
+shift-argument-repeat,original,15,201,3,previous candidate,827097476,811325425,
+shift-argument-repeat,short,15,202,4,candidate previous,2243082,2183644,
+shift-argument-repeat,short,15,201,5,candidate previous,1917831,1905498,
+shift-argument-repeat,short,15,201,6,candidate previous,2088343,2074862,
+shift-argument-repeat,original,15,203,7,previous candidate,842070487,840059622,
+shift-argument-repeat,original,15,201,8,candidate previous,821076534,822497321,
+shift-argument-repeat,original,15,203,9,candidate previous,846233271,840211498,
+shift-argument-repeat,short,15,202,10,previous candidate,2201605,2273870,
+shift-argument-repeat,short,15,203,11,previous candidate,2371667,2496842,
+shift-argument-repeat,original,15,202,12,previous candidate,828008890,833667135,
+shift-argument-repeat,short,15,202,13,candidate previous,2079307,2081462,
+shift-argument-repeat,original,15,203,14,previous candidate,840554278,834361830,
+shift-argument-repeat,original,15,201,15,previous candidate,820944736,821480944,
+shift-argument-repeat,short,15,201,16,previous candidate,2122332,2017220,
+shift-argument-repeat,short,15,201,17,candidate previous,1979781,2071860,
+shift-argument-repeat,original,15,202,18,previous candidate,825422472,828796571,
+shift-argument-repeat,original,15,201,19,candidate previous,815520897,823638989,
+shift-argument-repeat,original,15,202,20,candidate previous,823259900,808352531,
+shift-argument-repeat,original,15,202,21,previous candidate,817753910,821537936,
+shift-argument-repeat,short,15,201,22,previous candidate,1900393,1917071,
+shift-argument-repeat,original,15,202,23,previous candidate,820399905,812799340,
+shift-argument-repeat,original,15,202,24,previous candidate,814505820,824851501,
+shift-argument-repeat,original,15,203,25,previous candidate,841048170,847514178,
+shift-argument-repeat,original,15,202,26,candidate previous,823863932,818037509,
+shift-argument-repeat,short,15,202,27,previous candidate,2263473,2253841,
+shift-argument-repeat,original,15,202,28,candidate previous,827331307,826257035,
+shift-argument-repeat,original,15,203,29,previous candidate,839595866,831996355,
+shift-argument-repeat,short,15,203,30,previous candidate,2471063,2501967,
+shift-argument-repeat,original,15,201,31,previous candidate,815376304,814703444,
+shift-argument-repeat,short,15,203,32,previous candidate,2410146,2478417,
+shift-argument-repeat,original,15,203,33,candidate previous,848040224,845711724,
+shift-argument-repeat,original,15,201,34,candidate previous,813786688,813721142,
+shift-argument-repeat,original,15,201,35,previous candidate,825729360,825061427,
+shift-argument-repeat,original,15,202,36,candidate previous,825034603,832884178,
+shift-argument-repeat,short,15,203,37,candidate previous,2234366,2469654,
+shift-argument-repeat,short,15,202,38,previous candidate,2318363,2318832,
+shift-argument-repeat,short,15,201,39,previous candidate,2024135,2044786,
+shift-argument-repeat,short,15,203,40,previous candidate,2429497,2364120,
+shift-argument-repeat,short,15,201,41,previous candidate,1948475,2081941,
+shift-argument-repeat,original,15,201,42,candidate previous,813516969,823587379,
+shift-argument-repeat,short,15,201,43,candidate previous,1925478,1888224,
+shift-argument-repeat,original,15,202,44,candidate previous,828955629,822928186,
+shift-argument-repeat,short,15,203,45,candidate previous,2367138,2490001,
+shift-argument-repeat,short,15,203,46,candidate previous,2609304,2443854,
+shift-argument-repeat,short,15,203,47,previous candidate,2487969,2419919,
+shift-argument-repeat,original,15,203,48,candidate previous,851366364,842826824,
+shift-argument-repeat,original,15,203,49,previous candidate,837729952,854861760,
+shift-argument-repeat,short,15,201,50,previous candidate,2168175,1961699,
+shift-argument-repeat,short,15,202,51,previous candidate,2049704,2306033,
+shift-argument-repeat,original,15,203,52,candidate previous,843021926,837949458,
+shift-argument-repeat,original,15,203,53,candidate previous,843892636,841371536,
+shift-argument-repeat,short,15,202,54,previous candidate,2346156,2084405,
+shift-argument-repeat,short,15,201,55,candidate previous,2084810,1916261,
+shift-argument-repeat,short,15,202,56,candidate previous,2307683,2249702,
+shift-argument-repeat,short,15,203,57,candidate previous,2498680,2237677,
+shift-argument-repeat,short,15,202,58,candidate previous,2254305,2038062,
+shift-argument-repeat,original,15,201,59,candidate previous,824634183,817045196,
+shift-argument-repeat,short,15,203,60,candidate previous,2193559,2476161,
+shift-argument-repeat,original,5,202,1,previous candidate,809568396,835431708,
+shift-argument-repeat,original,5,203,2,previous candidate,864034400,843048597,
+shift-argument-repeat,short,5,203,3,candidate previous,2220035,2199789,
+shift-argument-repeat,original,5,203,4,candidate previous,849992722,838039744,
+shift-argument-repeat,original,5,202,5,candidate previous,814397435,823772942,
+shift-argument-repeat,short,5,202,6,candidate previous,2271895,2331116,
+shift-argument-repeat,short,5,201,7,previous candidate,1817156,2087056,
+shift-argument-repeat,original,5,201,8,previous candidate,819594842,812008970,
+shift-argument-repeat,short,5,201,9,previous candidate,2103101,1903587,
+shift-argument-repeat,original,5,202,10,candidate previous,819185918,823980948,
+shift-argument-repeat,short,5,201,11,candidate previous,2039058,1836272,
+shift-argument-repeat,short,5,202,12,candidate previous,2316365,2049065,
+shift-argument-repeat,short,5,202,13,candidate previous,2164437,2313928,
+shift-argument-repeat,short,5,202,14,candidate previous,2105562,2248915,
+shift-argument-repeat,short,5,203,15,previous candidate,2482151,2435711,
+shift-argument-repeat,short,5,202,16,previous candidate,2300908,2077633,
+shift-argument-repeat,original,5,202,17,candidate previous,823428181,816643488,
+shift-argument-repeat,original,5,201,18,candidate previous,826062082,819739394,
+shift-argument-repeat,short,5,201,19,previous candidate,2065157,2086180,
+shift-argument-repeat,original,5,202,20,candidate previous,825250587,836711540,
+shift-argument-repeat,short,5,201,21,previous candidate,1830477,2064605,
+shift-argument-repeat,original,5,202,22,previous candidate,813865381,822980506,
+shift-argument-repeat,original,5,201,23,previous candidate,815009181,823513971,
+shift-argument-repeat,original,5,201,24,previous candidate,815572356,819006544,
+shift-argument-repeat,original,5,202,25,previous candidate,830134313,819323711,
+shift-argument-repeat,original,5,203,26,previous candidate,849214834,844914666,
+shift-argument-repeat,original,5,201,27,candidate previous,819270920,825035111,
+shift-argument-repeat,short,5,201,28,candidate previous,2144263,1904950,
+shift-argument-repeat,original,5,202,29,previous candidate,831039305,823386729,
+shift-argument-repeat,original,5,203,30,candidate previous,838235192,838501259,
+shift-argument-repeat,original,5,201,31,candidate previous,814615924,820023294,
+shift-argument-repeat,original,5,202,32,previous candidate,826206719,816771318,
+shift-argument-repeat,original,5,203,33,previous candidate,844689928,851816422,
+shift-argument-repeat,original,5,203,34,candidate previous,841612240,835042725,
+shift-argument-repeat,original,5,202,35,candidate previous,829131762,833625228,
+shift-argument-repeat,short,5,201,36,candidate previous,2102629,1870164,
+shift-argument-repeat,short,5,203,37,previous candidate,2360034,2474748,
+shift-argument-repeat,short,5,203,38,candidate previous,2303558,2493996,
+shift-argument-repeat,short,5,201,39,candidate previous,2099290,2026708,
+shift-argument-repeat,original,5,203,40,previous candidate,858949150,858210623,
+shift-argument-repeat,short,5,203,41,candidate previous,2487876,2389625,
+shift-argument-repeat,original,5,201,42,candidate previous,814878080,827528172,
+shift-argument-repeat,short,5,201,43,candidate previous,1810768,2086790,
+shift-argument-repeat,short,5,202,44,previous candidate,2094291,2695170,
+shift-argument-repeat,short,5,203,45,previous candidate,2489911,2346989,
+shift-argument-repeat,original,5,203,46,previous candidate,858559687,865775949,
+shift-argument-repeat,short,5,202,47,previous candidate,2348014,2290344,
+shift-argument-repeat,short,5,202,48,previous candidate,2048782,2229356,
+shift-argument-repeat,short,5,203,49,candidate previous,2470162,2504300,
+shift-argument-repeat,original,5,201,50,previous candidate,822010351,838453979,
+shift-argument-repeat,original,5,201,51,previous candidate,828630141,834851473,
+shift-argument-repeat,short,5,203,52,candidate previous,2362133,2257182,
+shift-argument-repeat,short,5,202,53,previous candidate,2324200,2172181,
+shift-argument-repeat,short,5,203,54,previous candidate,2574242,2441326,
+shift-argument-repeat,original,5,203,55,candidate previous,851536725,845574013,
+shift-argument-repeat,short,5,202,56,candidate previous,2275628,2163857,
+shift-argument-repeat,short,5,203,57,previous candidate,2453917,2299239,
+shift-argument-repeat,original,5,201,58,candidate previous,817517725,817418565,
+shift-argument-repeat,short,5,201,59,previous candidate,1893852,2077594,
+shift-argument-repeat,original,5,203,60,candidate previous,845920437,843058168,
+skip-clone,fp-multiply,15,,1,candidate previous warm,21591171,22305304,22718350
+skip-clone,fp-multiply,15,,2,previous candidate warm,22104056,22182510,23280956
+skip-clone,fp-multiply,15,,3,candidate warm previous,22555003,23445539,23449304
+skip-clone,fp-multiply,15,,4,warm previous candidate,22591234,22932221,23480382
+skip-clone,fp-multiply,15,,5,previous warm candidate,22234738,22184189,22138121
+skip-clone,fp-multiply,15,,6,warm previous candidate,22093030,22362097,22763143
+skip-clone,fp-multiply,15,,7,previous warm candidate,23101042,21472108,22721263
+skip-clone,fp-multiply,15,,8,candidate previous warm,22936912,23249757,23249919
+skip-clone,fp-multiply,15,,9,warm candidate previous,22614632,23291417,23355190
+skip-clone,fp-multiply,15,,10,candidate warm previous,21869513,21554670,23192339
+skip-clone,fp-multiply,15,,11,warm candidate previous,21722899,23331609,22373047
+skip-clone,fp-multiply,15,,12,previous candidate warm,21514708,23436029,22199869
+skip-clone,fp-multiply,15,,13,warm previous candidate,21058179,22233691,23298378
+skip-clone,fp-multiply,15,,14,warm candidate previous,23022831,22680621,23386065
+skip-clone,fp-multiply,15,,15,candidate previous warm,23322919,21924911,22484815
+skip-clone,fp-multiply,15,,16,candidate warm previous,23849083,22328349,22673772
+skip-clone,fp-multiply,15,,17,previous warm candidate,22823174,23245907,22452273
+skip-clone,fp-multiply,15,,18,previous candidate warm,22521318,23393874,22957795
+skip-clone,fp-multiply,5,,1,warm previous candidate,22480830,22475618,22605578
+skip-clone,fp-multiply,5,,2,previous warm candidate,22632979,23354779,22009903
+skip-clone,fp-multiply,5,,3,candidate previous warm,21848636,23125662,23851742
+skip-clone,fp-multiply,5,,4,previous candidate warm,22534912,23193340,22125806
+skip-clone,fp-multiply,5,,5,candidate warm previous,21822972,23175352,22494603
+skip-clone,fp-multiply,5,,6,candidate previous warm,23088209,23107112,23309329
+skip-clone,fp-multiply,5,,7,warm candidate previous,23085914,22172965,23107536
+skip-clone,fp-multiply,5,,8,candidate warm previous,23713769,23363502,23424293
+skip-clone,fp-multiply,5,,9,warm previous candidate,22898391,23153684,23021035
+skip-clone,fp-multiply,5,,10,previous candidate warm,23686905,22080313,21618285
+skip-clone,fp-multiply,5,,11,previous candidate warm,23135268,22922447,21768075
+skip-clone,fp-multiply,5,,12,warm candidate previous,22371924,22395950,22730374
+skip-clone,fp-multiply,5,,13,warm candidate previous,23092475,21759713,22696647
+skip-clone,fp-multiply,5,,14,previous warm candidate,23236750,22368708,22879005
+skip-clone,fp-multiply,5,,15,previous warm candidate,23367525,23088592,22535782
+skip-clone,fp-multiply,5,,16,candidate warm previous,21853340,23120506,22775486
+skip-clone,fp-multiply,5,,17,candidate previous warm,24229623,23661782,23238103
+skip-clone,fp-multiply,5,,18,warm previous candidate,23376104,23361880,23107410
+fold-tails,fp-multiply,15,,1,candidate previous warm,22154426,20153679,22585023
+fold-tails,fp-multiply,15,,2,previous candidate warm,22312932,20914935,22239456
+fold-tails,fp-multiply,15,,3,candidate warm previous,22532103,20177828,23096961
+fold-tails,fp-multiply,15,,4,warm previous candidate,22879574,19468306,22739243
+fold-tails,fp-multiply,15,,5,previous warm candidate,22609934,19332928,22410002
+fold-tails,fp-multiply,15,,6,warm previous candidate,23506061,20822897,23519739
+fold-tails,fp-multiply,15,,7,previous warm candidate,22376092,20803124,23051964
+fold-tails,fp-multiply,15,,8,candidate previous warm,23599231,20418059,22984465
+fold-tails,fp-multiply,15,,9,warm candidate previous,22866914,20277877,22392619
+fold-tails,fp-multiply,15,,10,candidate warm previous,21492809,20104272,22656470
+fold-tails,fp-multiply,15,,11,warm candidate previous,21090261,19674594,22711474
+fold-tails,fp-multiply,15,,12,previous candidate warm,22893499,18761147,22778973
+fold-tails,fp-multiply,15,,13,warm previous candidate,22007639,20913156,23347280
+fold-tails,fp-multiply,15,,14,warm candidate previous,22942223,19700906,21502541
+fold-tails,fp-multiply,15,,15,candidate previous warm,22948693,20381748,22866525
+fold-tails,fp-multiply,15,,16,candidate warm previous,22375383,20848148,23208823
+fold-tails,fp-multiply,15,,17,previous warm candidate,22075314,19050241,22630830
+fold-tails,fp-multiply,15,,18,previous candidate warm,22205626,19437794,24163381
+fold-tails,fp-multiply,5,,1,warm previous candidate,22494398,19042759,21678172
+fold-tails,fp-multiply,5,,2,previous warm candidate,22096040,20428178,22691317
+fold-tails,fp-multiply,5,,3,candidate previous warm,23403271,19931388,22332562
+fold-tails,fp-multiply,5,,4,previous candidate warm,22682884,20840620,22240710
+fold-tails,fp-multiply,5,,5,candidate warm previous,22410405,20860876,22152999
+fold-tails,fp-multiply,5,,6,candidate previous warm,23393213,20097534,22255203
+fold-tails,fp-multiply,5,,7,warm candidate previous,22968336,21113841,21790858
+fold-tails,fp-multiply,5,,8,candidate warm previous,22622984,19971329,22492505
+fold-tails,fp-multiply,5,,9,warm previous candidate,22252405,20911592,22416028
+fold-tails,fp-multiply,5,,10,previous candidate warm,21916559,20489909,21515279
+fold-tails,fp-multiply,5,,11,previous candidate warm,22396514,20240304,22245132
+fold-tails,fp-multiply,5,,12,warm candidate previous,22725940,20050194,23009878
+fold-tails,fp-multiply,5,,13,warm candidate previous,22606328,20564559,22959183
+fold-tails,fp-multiply,5,,14,previous warm candidate,22463851,20754716,22872409
+fold-tails,fp-multiply,5,,15,previous warm candidate,23942152,20589948,22062545
+fold-tails,fp-multiply,5,,16,candidate warm previous,22625220,20816066,22990839
+fold-tails,fp-multiply,5,,17,candidate previous warm,22475036,20543550,21822152
+fold-tails,fp-multiply,5,,18,warm previous candidate,22193296,19877364,21618327
+automatic,fp-multiply,13,,1,warm candidate previous,22266558,19969429,23344561
+automatic,fp-multiply,13,,2,candidate warm previous,22299379,20336072,22913410
+automatic,fp-multiply,13,,3,candidate previous warm,22183936,20233894,21276198
+automatic,fp-multiply,13,,4,warm previous candidate,22017232,20182690,23050941
+automatic,fp-multiply,13,,5,candidate previous warm,22384964,20704331,22106251
+automatic,fp-multiply,13,,6,previous warm candidate,23756189,19996989,22759611
+automatic,fp-multiply,13,,7,previous warm candidate,22662576,21188471,23416670
+automatic,fp-multiply,13,,8,warm previous candidate,22442470,20181005,22145029
+automatic,fp-multiply,13,,9,candidate previous warm,22450357,21052883,23579875
+automatic,fp-multiply,13,,10,warm candidate previous,22645922,20909891,23153455
+automatic,fp-multiply,13,,11,warm candidate previous,22221339,20677922,24161169
+automatic,fp-multiply,13,,12,candidate warm previous,22706585,19765049,23474957
+automatic,fp-multiply,13,,13,candidate warm previous,22526601,20255396,23185576
+automatic,fp-multiply,13,,14,previous candidate warm,22957293,19848450,22194737
+automatic,fp-multiply,13,,15,previous candidate warm,23305907,20971794,22594504
+automatic,fp-multiply,13,,16,previous warm candidate,22680883,19636409,22350717
+automatic,fp-multiply,13,,17,previous candidate warm,22381081,20555943,22069144
+automatic,fp-multiply,13,,18,warm previous candidate,22577867,20250566,23086845
+automatic,fp-multiply,7,,1,previous candidate warm,23315328,20385204,22693282
+automatic,fp-multiply,7,,2,candidate previous warm,22077188,19885468,22490013
+automatic,fp-multiply,7,,3,candidate warm previous,22669437,21018884,22117085
+automatic,fp-multiply,7,,4,candidate previous warm,23054934,20044077,22131799
+automatic,fp-multiply,7,,5,candidate previous warm,22876883,21127166,22598893
+automatic,fp-multiply,7,,6,previous candidate warm,22493289,20822701,23263189
+automatic,fp-multiply,7,,7,previous warm candidate,22351825,21149737,23171028
+automatic,fp-multiply,7,,8,warm previous candidate,23525152,20403373,22401872
+automatic,fp-multiply,7,,9,previous warm candidate,23461502,20324229,23546501
+automatic,fp-multiply,7,,10,warm candidate previous,22987882,20484760,21895914
+automatic,fp-multiply,7,,11,warm previous candidate,22306941,20475625,21146777
+automatic,fp-multiply,7,,12,candidate warm previous,22220278,20475844,23024464
+automatic,fp-multiply,7,,13,candidate warm previous,23156975,21199472,22429823
+automatic,fp-multiply,7,,14,warm candidate previous,23296384,20472354,22875400
+automatic,fp-multiply,7,,15,warm candidate previous,21575438,20363081,22278763
+automatic,fp-multiply,7,,16,previous candidate warm,22417520,20445386,22255632
+automatic,fp-multiply,7,,17,warm previous candidate,23169551,19658089,22880245
+automatic,fp-multiply,7,,18,previous warm candidate,22959745,20218015,22614998

@@ -17,7 +17,7 @@ from ..formats.enums import SiteKind
 from ..formats.sc_records import ScRecord
 from ..helper_spec.collect import ABI_REGS, mapped_vaddr
 from ..link import LinkError, rewrite_unit, verified_whole_tb_move
-from ..helper_tail import ENDBR64, TailTarget, _slot_edits, captured_helper_elf
+from ..helper_tail import ENDBR64, TailTarget, _jump_target, _slot_edits, captured_helper_elf, has_text_relocations
 from ..lookup_state_reuse import _external_arena_targets, _interior_reference, _with_native_targets
 from .program import ProvedHelperCall
 
@@ -64,10 +64,8 @@ class LeafCallVerifier:
                 raise ValueError("unsupported helper solver version")
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
             raise ValueError("helper proofs need an isolated Python with angr==10.0.9") from exc
-        for segment in ELFFile(BytesIO(self.binary)).iter_segments(type="PT_DYNAMIC"):
-            for tag in segment.iter_tags():
-                if tag.entry.d_tag == "DT_TEXTREL" or (tag.entry.d_tag == "DT_FLAGS" and tag.entry.d_val & 4):
-                    raise ValueError("cannot authenticate native code from an ELF with text relocations")
+        if has_text_relocations(ELFFile(BytesIO(self.binary))):
+            raise ValueError("cannot authenticate native code from an ELF with text relocations")
         # Keep the large ELF and caches local to this verification run.
         self.function = lru_cache(maxsize=512)(self._function)
         self.compare = lru_cache(maxsize=512)(self._compare)
@@ -185,27 +183,37 @@ class LeafCallVerifier:
                 continue
             old, new = slots[slot]
             old_va, old_name, old_code = self.function(old)
-            _, new_name, new_code = self.function(new)
+            new_va, new_name, new_code = self.function(new)
             helpers = [h for h in unit.bindings.helpers if h.id == site.aux and h.func == old
                        and h.module == self.module and h.symbol == old_name]
             if (len(helpers) != 1 or self.masks.get((helpers[0].name, old), (None, None))[1] != old_va):
                 raise LeafProofError("original target disagrees with captured helper signature")
-            sources = set(caller_argument_sources(unit, off, base)) & set(
-                caller_argument_sources(final, off, base, extra_entries=captured_entries))
-            facts = tuple(sorted((reg, value) for reg, value in sources if isinstance(value, int)))
-            proof = self.compare(old, new, facts)
-            if proof["status"] != "equivalent":
-                raise LeafProofError(f"{old_name} -> {new_name}: {proof.get('reason', proof['status'])}")
-            if proof["writes"] and ("rdi", "env") not in sources:
-                raise LeafProofError("store base is not established from the TCG environment on every entry")
-            check_continuation(raw[off + 6:unit.body_end], proof["differing_registers"])
+            same_entry = (old_code.startswith(ENDBR64) and new_code.startswith(ENDBR64)
+                          and _jump_target(old_va, old_code) == new_va)
+            if same_entry:
+                # Both CALLs push the same return address. The authenticated
+                # forwarding JMP changes no other architectural state before
+                # entry to the very same implementation, including on faults.
+                facts = ()
+                proof = {"status": "equivalent", "kind": "identical_tail_entry",
+                         "differing_registers": [], "writes": []}
+            else:
+                sources = set(caller_argument_sources(unit, off, base)) & set(
+                    caller_argument_sources(final, off, base, extra_entries=captured_entries))
+                facts = tuple(sorted((reg, value) for reg, value in sources if isinstance(value, int)))
+                proof = self.compare(old, new, facts)
+                if proof["status"] != "equivalent":
+                    raise LeafProofError(f"{old_name} -> {new_name}: {proof.get('reason', proof['status'])}")
+                if proof["writes"] and ("rdi", "env") not in sources:
+                    raise LeafProofError("store base is not established from the TCG environment on every entry")
+                check_continuation(raw[off + 6:unit.body_end], proof["differing_registers"])
             for disp, width in proof["writes"]:
                 ref = self.layout.classify(disp, width)
                 if ref is None or ref.region != "env":
                     raise LeafProofError("native store is outside a classified guest state field")
             calls[off] = TailTarget(old_name, new_name, new)
             contracts[off] = ProvedHelperCall(old, new, slot, facts, tuple(proof["differing_registers"]),
-                                               bool(proof["writes"]))
+                                               bool(proof["writes"]), same_entry)
             reports.append({"offset": off, "slot": slot, "original": old_name, "candidate": new_name,
                             "original_sha256": sha256_id(old_code), "candidate_sha256": sha256_id(new_code),
                             "arguments": dict(facts), **proof})

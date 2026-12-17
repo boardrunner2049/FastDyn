@@ -137,13 +137,23 @@ def return_states(code, arguments, inputs):
     return returns
 
 
-def compare(old, new, arguments, return_bits, *, machine_outputs=False):
+def compare(old, new, arguments, return_bits, *, machine_outputs=False, omitted_arguments=()):
     if (return_bits not in (0, 32, 64) or len({a[0] for a in arguments}) != len(arguments)
             or any(not 0 <= i < len(ARGUMENTS) or w not in (32, 64) or not 0 <= v < 1 << w
                    for i, w, v in arguments)):
         raise Unsupported("invalid SysV scalar contract")
+    omitted = set(omitted_arguments)
+    if not omitted.issubset(i for i, _, _ in arguments):
+        raise Unsupported("omitted candidate argument requires an original binding")
     inputs = {r: claripy.BVS(r, 64, explicit_name=True) for r in (*GPRS, 'eflags')}
-    left, right = (return_states(code, arguments, inputs) for code in (old, new))
+    # Removing a caller definition can change the entire incoming GPR, even
+    # when only the low 32 bits were bound by the original helper signature.
+    candidate_inputs = inputs.copy()
+    for i in omitted:
+        r = ARGUMENTS[i]
+        candidate_inputs[r] = claripy.BVS("candidate_" + r, 64, explicit_name=True)
+    left = return_states(old, arguments, inputs)
+    right = return_states(new, [a for a in arguments if a[0] not in omitted], candidate_inputs)
     pre = [inputs[ARGUMENTS[i]][width - 1:0] == val for i, width, val in arguments]
     # A nonempty path product alone does not establish coverage of the domain.
     for returns in (left, right):
@@ -202,7 +212,8 @@ def main():
         data = json.load(sys.stdin)
         try:
             result = compare(bytes.fromhex(data["original"]), bytes.fromhex(data["candidate"]),
-                             data["arguments"], 64, machine_outputs=True)
+                             data["arguments"], 64, machine_outputs=True,
+                             omitted_arguments=data.get("omitted_arguments", ()))
         except Unsupported as exc:
             result = {"status": "unsupported", "reason": str(exc)}
         print(json.dumps(result, sort_keys=True))
@@ -214,6 +225,8 @@ def main():
     parser.add_argument('--argument', nargs=3, action='append', default=[],
                         metavar=('INDEX', 'WIDTH', 'VALUE'), type=lambda x: int(x, 0))
     parser.add_argument('--return-bits', required=True, type=int, choices=(0, 32, 64))
+    parser.add_argument('--omit-candidate-argument', type=int, action='append', default=[],
+                        metavar='INDEX', help='leave this bound argument unrestricted in the candidate')
     args = parser.parse_args()
     data = args.elf.read_bytes()
     elf = ELFFile(io.BytesIO(data))
@@ -221,9 +234,12 @@ def main():
                   variant=args.variant, arguments=args.argument, return_bits=args.return_bits)
     try:
         report.update(compare(function_bytes(elf, args.original), function_bytes(elf, args.variant),
-                              args.argument, args.return_bits))
+                              args.argument, args.return_bits, machine_outputs=bool(args.omit_candidate_argument),
+                              omitted_arguments=args.omit_candidate_argument))
     except Unsupported as exc:
         report.update(status='unsupported', reason=str(exc))
+    if args.omit_candidate_argument:
+        report['omitted_candidate_arguments'] = sorted(set(args.omit_candidate_argument))
     print(json.dumps(report, sort_keys=True))
     return {'equivalent': 0, 'different': 1, 'unsupported': 2}[report['status']]
 

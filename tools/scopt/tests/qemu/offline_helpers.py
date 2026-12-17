@@ -1,4 +1,4 @@
-"""Replay the same Cortex-M4 shift test before and after SCOPT links its helper."""
+"""Capture and replay Cortex-M4 helper calls through SCOPT's public linker."""
 import argparse
 import json
 import os
@@ -16,9 +16,12 @@ from scopt.link import B3Plan
 from scopt.validate import package_b3
 
 
-def exercise(qemu, work):
-    obj, elf = work / "shl.o", work / "shl.elf"
-    subprocess.run(["arm-none-eabi-as", Path(__file__).with_name("helper-specialized-shl.S"), "-o", obj], check=True)
+def exercise(qemu, work, case="shift", solver=None):
+    forwarding = case == "forwarding"
+    source = "helper-tail-arguments.S" if forwarding else "helper-specialized-shl.S"
+    marker = "LOOP-DONE" if forwarding else "PASS shl x=1 48 calls"
+    obj, elf = work / "guest.o", work / "guest.elf"
+    subprocess.run(["arm-none-eabi-as", Path(__file__).with_name(source), "-o", obj], check=True)
     subprocess.run(["arm-none-eabi-ld", "-Ttext=0x08004000", "-e", "reset", obj, "-o", elf], check=True)
     cache, capture = work / "control.sc", work / "cold.scm"
     argv = ["setarch", "x86_64", "-R", qemu, "-M", "cortexm,memory-backend=ram0",
@@ -28,8 +31,9 @@ def exercise(qemu, work):
             "enable=on,target=native", "-kernel", elf]
     def run(path, env):
         proc = subprocess.run([*argv, "-accel", f"tcg,thread=single,tb-size=32,supercache={path}"],
-                              env=os.environ | env, capture_output=True, text=True, check=True, timeout=30)
-        assert "PASS shl x=1 48 calls" in proc.stderr + proc.stdout, proc.stderr
+                              env=os.environ | env, input="xxx" if forwarding else None,
+                              capture_output=True, text=True, check=True, timeout=30)
+        assert marker in proc.stderr + proc.stdout, proc.stderr
 
     # Even explicitly setting the retired options must yield generic machine code.
     run(cache, {"QEMU_TB_DIRECT_BL": "on", "QEMU_TCG_HELPER_SPECIALIZE": "on", "QEMU_SC_CAPTURE": str(capture)})
@@ -42,16 +46,23 @@ def exercise(qemu, work):
     assert not captured_helper_spec(snap.run_info)
     assert all(not (h.symbol or "").startswith("scopt_spec_") for u in snap.units() for h in u.bindings.helpers)
     result = package_b3(snap, B3Plan(), work / "package",
-                        candidate_id=sha256_id(b"offline-shift-fixture"), runtime=runtime,
-                        offline_helpers=prepare_offline_helpers(snap, qemu))
+                        candidate_id=sha256_id(f"offline-{case}-fixture".encode()), runtime=runtime,
+                        offline_helpers=prepare_offline_helpers(snap, qemu, proof_python=solver))
     assert result.status == "published", result.reason
     stats = result.specialize_helper_calls
-    assert stats["n_edits"] > 0 and stats["stats"]["wrappers"]["helper_shl_cc"] > 0, stats
+    assert stats["n_edits"] > 0, stats
     candidate = Path(result.artifact_dir) / "cache.sc"
     restore = work / "restore.json"
     run(candidate, {"QEMU_SC_RESTORE_STATS": str(restore)})
     restored = json.loads(restore.read_bytes())
     assert restored["records_validated"] == len(snap.units()), restored
+    if forwarding:
+        targets = stats["stats"]["destinations"]
+        assert targets.get("float32_mul") == stats["stats"]["wrappers"]["helper_vfp_muls"] > 0
+        assert targets.get("float32_div") == stats["stats"]["wrappers"]["helper_vfp_divs"] > 0
+        print(targets)
+        return
+    assert stats["stats"]["wrappers"]["helper_shl_cc"] > 0, stats
     symbol = "scopt_spec_helper_shl_cc_a1_i32_1"
     script = work / "hits.gdb"
     script.write_text(f"set pagination off\nset $hits=0\nset $syncs=0\nbreak *{symbol}\n"
@@ -70,7 +81,9 @@ def exercise(qemu, work):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("qemu", type=Path, help="Executable with a passive shl_cc(x=1) helper catalog")
+    parser.add_argument("qemu", type=Path, help="Capturing executable with a passive catalog for the fixture")
+    parser.add_argument("--case", choices=("shift", "forwarding"), default="shift")
+    parser.add_argument("--prove-helper-calls", type=Path, metavar="SOLVER_PYTHON")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        exercise(args.qemu.resolve(strict=True), Path(tmp))
+        exercise(args.qemu.resolve(strict=True), Path(tmp), args.case, args.prove_helper_calls)
