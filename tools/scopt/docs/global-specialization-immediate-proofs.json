@@ -1,0 +1,488 @@
+{
+  "identity": {
+    "rejected": false,
+    "equiv": [
+      [
+        "R':tb:09be4ef911ea745ee1de257081c68dc4#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:c8b4c43c5e788a19de7c15ecd5d6762c#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "C':tb:d59b008da8d7ca8d45585747744c1d17#0@v0<-tb:09be4ef911ea745ee1de257081c68dc4#0|0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 3 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 3
+        }
+      ]
+    ],
+    "entailment": [
+      [
+        "tb:09be4ef911ea745ee1de257081c68dc4#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:c8b4c43c5e788a19de7c15ecd5d6762c#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ]
+    ],
+    "facts": [
+      {
+        "label": "tb:09be4ef911ea745ee1de257081c68dc4#0|0->v0:r1",
+        "cert": {
+          "field": [
+            4,
+            4
+          ],
+          "status": "certified",
+          "value": 1,
+          "paths": 1,
+          "detail": "constant on every feasible path",
+          "cert_hash": "sha256:72d5f21a5baed3e9899c8c2e41b05e09a969d482ad4a0c676d5c100208618c6b"
+        },
+        "proposed": 1,
+        "provenance": {
+          "summary_row_hash": "sha256:71d51c4937bf03fcba34344e2f97821cfecaa0e79fd55edd54814955fce503b1",
+          "return_unit": "tb:09be4ef911ea745ee1de257081c68dc4#0",
+          "fact_id": "sha256:f70508789fb0f3025fff2489cfdfcac2dd44e24103fb78a710a590c6fa02914f",
+          "source": "guest_code",
+          "status": "certified"
+        }
+      }
+    ],
+    "failures": []
+  },
+  "check": {
+    "rejected": false,
+    "equiv": [
+      [
+        "R':tb:09be4ef911ea745ee1de257081c68dc4#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:c8b4c43c5e788a19de7c15ecd5d6762c#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "C':tb:d59b008da8d7ca8d45585747744c1d17#0@v0<-tb:09be4ef911ea745ee1de257081c68dc4#0|0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 3 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 3
+        }
+      ]
+    ],
+    "entailment": [
+      [
+        "tb:09be4ef911ea745ee1de257081c68dc4#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:c8b4c43c5e788a19de7c15ecd5d6762c#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ]
+    ],
+    "facts": [
+      {
+        "label": "tb:09be4ef911ea745ee1de257081c68dc4#0|0->v0:r1",
+        "cert": {
+          "field": [
+            4,
+            4
+          ],
+          "status": "certified",
+          "value": 1,
+          "paths": 1,
+          "detail": "constant on every feasible path",
+          "cert_hash": "sha256:72d5f21a5baed3e9899c8c2e41b05e09a969d482ad4a0c676d5c100208618c6b"
+        },
+        "proposed": 1,
+        "provenance": {
+          "summary_row_hash": "sha256:71d51c4937bf03fcba34344e2f97821cfecaa0e79fd55edd54814955fce503b1",
+          "return_unit": "tb:09be4ef911ea745ee1de257081c68dc4#0",
+          "fact_id": "sha256:f70508789fb0f3025fff2489cfdfcac2dd44e24103fb78a710a590c6fa02914f",
+          "source": "guest_code",
+          "status": "certified"
+        }
+      }
+    ],
+    "failures": []
+  },
+  "full": {
+    "rejected": false,
+    "equiv": [
+      [
+        "R':tb:09be4ef911ea745ee1de257081c68dc4#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:c8b4c43c5e788a19de7c15ecd5d6762c#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "C':tb:d59b008da8d7ca8d45585747744c1d17#0@v0<-tb:09be4ef911ea745ee1de257081c68dc4#0|0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 3 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 3
+        }
+      ]
+    ],
+    "entailment": [
+      [
+        "tb:09be4ef911ea745ee1de257081c68dc4#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:c8b4c43c5e788a19de7c15ecd5d6762c#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ]
+    ],
+    "facts": [
+      {
+        "label": "tb:09be4ef911ea745ee1de257081c68dc4#0|0->v0:r1",
+        "cert": {
+          "field": [
+            4,
+            4
+          ],
+          "status": "certified",
+          "value": 1,
+          "paths": 1,
+          "detail": "constant on every feasible path",
+          "cert_hash": "sha256:72d5f21a5baed3e9899c8c2e41b05e09a969d482ad4a0c676d5c100208618c6b"
+        },
+        "proposed": 1,
+        "provenance": {
+          "summary_row_hash": "sha256:71d51c4937bf03fcba34344e2f97821cfecaa0e79fd55edd54814955fce503b1",
+          "return_unit": "tb:09be4ef911ea745ee1de257081c68dc4#0",
+          "fact_id": "sha256:f70508789fb0f3025fff2489cfdfcac2dd44e24103fb78a710a590c6fa02914f",
+          "source": "guest_code",
+          "status": "certified"
+        }
+      }
+    ],
+    "failures": []
+  }
+}

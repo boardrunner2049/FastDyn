@@ -432,14 +432,14 @@ def _uninterrupted_profile(phase):
 def test_value_guard_must_remove_incremental_lowerable_work_against_general_chain():
     from scopt.passes.specialize_edges import _value_guard_work
 
-    host = SimpleNamespace(ops=[SimpleNamespace(size=3) for _ in range(3)])
+    host = SimpleNamespace(ops=[HostOp(3 * i, 3, "", OpKind.ENV_LOAD, "insn", i) for i in range(3)])
     b3 = SimpleNamespace(hostops=lambda uid: host, hcfg=lambda uid: _straight_host_cfg(3))
     generic = SimpleNamespace(foldable={}, decided={})
     liveness = SimpleNamespace(live_out=[frozenset() for _ in host.ops])
     ctx = SimpleNamespace(b3=b3, profile=_uninterrupted_profile, analysis=lambda name, scope: SimpleNamespace(
         value={"hconst": generic, "hlive": liveness}[name]))
     folds = {i: ("r0", 0, "eax") for i in range(3)}
-    choice = dict(cu=SimpleNamespace(uid="C"), weight=50, c=SimpleNamespace(count=100),
+    choice = dict(cu=SimpleNamespace(uid="C", code=bytes.fromhex("8b4500") * 3), weight=50, c=SimpleNamespace(count=100),
                   hconst=SimpleNamespace(foldable=folds, decided={}))
     following = {"constant-propagation": {}}
     assert _value_guard_work(choice, following, ctx).improves
@@ -455,7 +455,7 @@ def test_value_guard_must_remove_incremental_lowerable_work_against_general_chai
 def test_one_slot_context_benefits_every_arrival_before_comparing_guard():
     from scopt.passes.specialize_edges import SpecializeEdges
 
-    host = SimpleNamespace(ops=[SimpleNamespace(size=3)] * 8)
+    host = SimpleNamespace(ops=[HostOp(3 * i, 3, "", OpKind.ENV_LOAD, "insn", i) for i in range(8)])
     public = SimpleNamespace(foldable={}, decided={})
     live = SimpleNamespace(live_out=[frozenset()] * 8)
     ctx = SimpleNamespace(b3=SimpleNamespace(hostops=lambda uid: host, hcfg=lambda uid: _straight_host_cfg(8)),
@@ -465,7 +465,7 @@ def test_one_slot_context_benefits_every_arrival_before_comparing_guard():
     planner = SpecializeEdges()
     planner.context_comparisons = []
     folds = {i: ("r0", 0, "eax") for i in range(8)}
-    direct = dict(cu=SimpleNamespace(uid="C"), row=SimpleNamespace(uid="R", exit_id="x"),
+    direct = dict(cu=SimpleNamespace(uid="C", code=bytes.fromhex("8b4500") * 8), row=SimpleNamespace(uid="R", exit_id="x"),
                   c=SimpleNamespace(count=100), weight=100, general_slot=None,
                   hconst=SimpleNamespace(foldable=dict(list(folds.items())[:4]), decided={}))
     guarded = {**direct, "weight": 50, "general_slot": 1, "hconst": SimpleNamespace(foldable=folds, decided={})}

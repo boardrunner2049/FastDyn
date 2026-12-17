@@ -11,9 +11,11 @@ knows under the variant's facts (a *foldable load*):
   else ``no_same_length_encoding`` (§14: non-zero constants of r0..r12 with a
   disp8 load).
 
-Same length, inside the load's own bytes, so search rows and offsets are
-unchanged (§3.4). The load is the only env load CP touches, and it is never
-touched by BF/DHO (disjoint effects, [m-SP13]). Profitability (§10.3): folded
+With fold_immediate_consumers enabled, a known source used by the following register operation or state store can be
+substituted as an immediate when its loaded temporary dies there. Both ops
+must share a guest instruction and have no intervening entry or observation.
+The fixed span keeps search rows and offsets
+unchanged (§3.4). Profitability (§10.3): folded
 loads × C' entries > 0, else ``not_profitable``.
 """
 
@@ -34,6 +36,8 @@ def region_descriptor(name: str, requires: tuple[tuple[str, int], ...]) -> PassD
     params = {"max_patches": int}
     if name in ("constant-propagation", "branch-folding"):
         params["record_encoding_sites"] = bool
+    if name == "constant-propagation":
+        params["fold_immediate_consumers"] = bool
     return PassDescriptor(
         name=name, version=1, unit_scope="region", requires=requires,
         capabilities=frozenset({EditKind.PURE_REWRITE}),
@@ -49,6 +53,22 @@ def constant_load_encoding(reg, value, live_flags, size):
     else:
         enc, template = mov_imm32(reg, value), "cp_mov_imm"
     return (enc, template) if enc is not None and len(enc) <= size else None
+
+
+def constant_rewrite(unit, code, host, cfg, live, i, reg, value, *, fold_consumers):
+    from ._immediate_consumer import fold_consumer
+
+    if fold_consumers:
+        pair = fold_consumer(unit, code, host, cfg, live, i, reg, value)
+        if pair is not None:
+            end, encoding = pair
+            return end, encoding, "cp_consumer_imm"
+    op = host.ops[i]
+    single = constant_load_encoding(reg, value, live.live_out[i], op.size)
+    if single is not None:
+        encoding, template = single
+        return op.end, encoding, template
+    return None
 
 
 class ConstantPropagation:
@@ -68,22 +88,24 @@ class ConstantPropagation:
         refused: Counter[str] = Counter()
         refusal_sites = {}
         out = []
+        fold_consumers = ctx.params.get("fold_immediate_consumers", False)
         for i, (fld, val, reg) in sorted(hc.foldable.items()):
             o = h.ops[i]
             if o.block != "insn" or o.log is not None:
                 continue  # never the coverage LOG_REG block's regs[15] load (close-out)
-            old = bytes(vv.code[o.off:o.end])
             ci = decode_one(vv.code, o.off, o.size)
             if ci is None or ci.mnemonic != "mov":
                 continue
-            encoding = constant_load_encoding(reg, val, lv.live_out[i], len(old))
+            encoding = constant_rewrite(vv.src, vv.code, h, g, lv, i, reg, val, fold_consumers=fold_consumers)
             if encoding is None:
                 refused["no_same_length_encoding"] += 1
                 if ctx.params.get("record_encoding_sites"):
+                    old = bytes(vv.code[o.off:o.end])
                     pred, slot = vv.plan.pred
                     refusal_sites[f"encoding_site|{pred}|{slot}|{vv.src.uid}|{o.off}|{old.hex()}"] = 1
                 continue
-            enc, tmpl = encoding
+            end, enc, tmpl = encoding
+            old = bytes(vv.code[o.off:end])
             new = enc + nops(len(old) - len(enc))
             out.append(Patch(vv.variant_id, o.off, old, new, tmpl,
                              f"{fld} == {val:#x} at C' entry ({reg})"))
@@ -98,7 +120,8 @@ class ConstantPropagation:
         deps = tuple(f"fact:{f.fact_id}" for f in vv.factrefs) + (f"variant:{vv.variant_id}",)
         for p in out:
             edits.pure_rewrite(p, dependency_additions=deps)
-        stats = {"folded_loads": len(out), "removed_work": len(out) * vv.weight}
+        stats = {"folded_loads": len(out), "immediate_consumers": sum(p.template_id == "cp_consumer_imm" for p in out),
+                 "removed_work": len(out) * vv.weight}
         stats.update(refusal_sites)
         if out:
             return PassResult(Outcome.CANDIDATE, "", f"{len(out)} loads folded",

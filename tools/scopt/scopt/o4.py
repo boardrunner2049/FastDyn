@@ -230,6 +230,9 @@ def _knobs():
     for name in ("constant-propagation", "branch-folding", "dead-host-ops"):
         k[(name, "max_patches")] = _inc("default", f"{_IN}: no max_patches refusal in c7b3's "
                                         "receipts")
+    k[("constant-propagation", "fold_immediate_consumers")] = _exc(
+        "measured_slower", "O4.md#immediate-consumers-in-private-copies: enabling a new private copy "
+        "cost 5.37% vCPU time on a held-out input in the repeat", params={"fold_immediate_consumers": True})
     return MappingProxyType(k)
 
 

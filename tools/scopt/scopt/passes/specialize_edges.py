@@ -340,21 +340,25 @@ def _value_guard_work(choice, following, ctx):
     cheapest feasible complete paths, subject to downstream pass caps.
     """
     from .branch_folding import fold_jcc
-    from .constant_propagation import constant_load_encoding
+    from .constant_propagation import constant_rewrite
 
     unit, specialized = choice["cu"], choice["hconst"]
     scope = ScopeRef("unit", unit.uid)
     general = ctx.analysis("hconst", scope).value
     host = ctx.b3.hostops(unit.uid)
+    cfg = ctx.b3.hcfg(unit.uid)
     loads, branches = set(), set()
     if "constant-propagation" in following:
         live = ctx.analysis("hlive", scope).value
-        available = following["constant-propagation"].get("max_patches", 64)
+        params = following["constant-propagation"]
+        available = params.get("max_patches", 64)
+        fold_consumers = params.get("fold_immediate_consumers", False)
         for i, fold in sorted(specialized.foldable.items()):
             if available <= 0:
                 break
             _, value, reg = fold
-            if constant_load_encoding(reg, value, live.live_out[i], host.ops[i].size) is not None:
+            if constant_rewrite(unit, unit.code, host, cfg, live, i, reg, value,
+                                fold_consumers=fold_consumers) is not None:
                 available -= 1
                 if fold != general.foldable.get(i):
                     loads.add(i)
@@ -368,7 +372,6 @@ def _value_guard_work(choice, following, ctx):
                 available -= 1
                 if taken != general.decided.get(i):
                     branches.add(i)
-    cfg = ctx.b3.hcfg(unit.uid)
     return GuardWorkEstimate(choice["weight"], choice["c"].count, len(loads), len(branches),
                              _completed_private_entries(ctx.profile("steady"), unit.uid, choice["weight"]),
                              _minimum_path_folds(cfg, specialized.decided, loads),

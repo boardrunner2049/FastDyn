@@ -46,10 +46,14 @@ write_r0:
 .global preserve
 .thumb_func
 preserve:
+    .ifdef immediate_consumer
+    mov.w r1, #1
+    .else
     .ifdef mixed_facts
     movs r1, #0
     .else
     nop
+    .endif
     .endif
     b.w consumer
 
@@ -59,6 +63,12 @@ preserve:
 consumer:
     .global hot_loop
 hot_loop:
+    .ifdef immediate_consumer
+    add.w r6, r6, r1
+    tst r4, #1
+    it ne
+    addne r6, #2
+    .else
     .ifdef mixed_facts
     cmp r1, #0
     .rept 4
@@ -98,6 +108,7 @@ hot_loop:
     b done
 nonzero:
     adds r6, #3
+    .endif
     .endif
     .endif
     .ifdef local_consumer_exit

@@ -1,0 +1,715 @@
+{
+  "Compute": {
+    "totals": {
+      "unproved_value": 2298323,
+      "equivalent": 65269
+    },
+    "edges": [
+      {
+        "src": "tb:ae66b6e6fd4e84047ee95992886222d4#0",
+        "dst": "tb:ae66b6e6fd4e84047ee95992886222d4#0",
+        "slot": 0,
+        "entries": 862898,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:41dcae5363809cc8ed32b27bc602db39#0",
+        "dst": "tb:bbb881dab020d5048cfcf0326c122a64#0",
+        "slot": 0,
+        "entries": 258600,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:18b76dc0dbb0447ae9251989080d0849#0",
+        "dst": "tb:fa06f043bfc296cdb8c50cc46a055e5f#0",
+        "slot": 0,
+        "entries": 197372,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:bbb881dab020d5048cfcf0326c122a64#0",
+        "dst": "tb:4dde3655a5282ab64aab11b59feebf35#0",
+        "slot": 0,
+        "entries": 154107,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:1fcbb1242fcc794554172a4ac80342dc#0",
+        "dst": "tb:139317083077f3226c9cc464e8e7d956#0",
+        "slot": 0,
+        "entries": 115629,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:4bfbc0bda0cff0fb77488b30ad7404c6#0",
+        "dst": "tb:d639b8e4439036dfe943024dcb7252d4#0",
+        "slot": 1,
+        "entries": 115629,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:8df65976051a26575bea0c5ca6ed1a32#0",
+        "dst": "tb:48ccf06280e5936690dcd086378a29df#0",
+        "slot": 0,
+        "entries": 115629,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:fd8a70b2fdcffe820bb8748056c9cfa9#0",
+        "dst": "tb:1fcbb1242fcc794554172a4ac80342dc#0",
+        "slot": 1,
+        "entries": 115629,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:139317083077f3226c9cc464e8e7d956#0",
+        "dst": "tb:f53c64a291640a81b892bd5b1c00d176#0",
+        "slot": 0,
+        "entries": 115293,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:48ccf06280e5936690dcd086378a29df#0",
+        "dst": "tb:0de359675e077b329a1beffd70ae8df2#0",
+        "slot": 0,
+        "entries": 104484,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:18b76dc0dbb0447ae9251989080d0849#0",
+        "dst": "tb:96616789c4552508e48c8ce4f6f0d312#0",
+        "slot": 1,
+        "entries": 61228,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:c9d4bf521c03dd50dc123c59254e95bb#0",
+        "dst": "tb:ae66b6e6fd4e84047ee95992886222d4#0",
+        "slot": 0,
+        "entries": 24075,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:0cf62ae645bf8bbd346e9bc73e3f8f94#0",
+        "dst": "tb:44898f956eed3d60903d8ea90710efeb#0",
+        "slot": 1,
+        "entries": 19875,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:28688d3f5a4ed913fb5310170b941d58#0",
+        "dst": "tb:9eab3a241d037fdfe81eee39bbc2896c#0",
+        "slot": 1,
+        "entries": 17584,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          80,
+          90
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:1650ce945f6043c52f2309e4753298c5#0",
+        "dst": "tb:0fe95e8916a95c73386efa9f1194482b#0",
+        "slot": 1,
+        "entries": 17274,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          80,
+          90
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:df52fce4e76e3e6ae5beabbffd8e1b92#0",
+        "dst": "tb:2b0bc24e381e0edcaa73942e44a1a4e0#0",
+        "slot": 1,
+        "entries": 16968,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          80,
+          90
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:8705f4123953d8a28305006f10f06ac1#0",
+        "dst": "tb:62909350638c14eb3d6057e2e97275fe#0",
+        "slot": 0,
+        "entries": 13146,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          80,
+          90
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:3f065eef768d1ccd156c89a8ac4c6ccd#0",
+        "dst": "tb:ad5e67517ae07349b5857eda5a9a2750#0",
+        "slot": 1,
+        "entries": 11145,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:997ce79e6385ccd566459bbae9c4f5ba#0",
+        "dst": "tb:3f517ba9cc98c295fd89031ea487809b#0",
+        "slot": 0,
+        "entries": 11142,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:fc9bc3cad2e54917f7fd777e8a395f4f#0",
+        "dst": "tb:d729c8375f03d08feb3d1b6afc135667#0",
+        "slot": 1,
+        "entries": 9338,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:768a73001ffa0ac1dc65912b21dcaff0#0",
+        "dst": "tb:95e8cddb43579d5c53f318ef5d78669b#0",
+        "slot": 0,
+        "entries": 2379,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:60a3bb36bed958a1df4c5fa6b304fb1e#0",
+        "dst": "tb:768a73001ffa0ac1dc65912b21dcaff0#0",
+        "slot": 0,
+        "entries": 2376,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:9eab3a241d037fdfe81eee39bbc2896c#0",
+        "dst": "tb:62909350638c14eb3d6057e2e97275fe#0",
+        "slot": 0,
+        "entries": 448,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:09debda606c6519ba5be6e6f9119f715#0",
+        "dst": "tb:44898f956eed3d60903d8ea90710efeb#0",
+        "slot": 1,
+        "entries": 348,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:152070729f222d91d54527f788a4fcd0#0",
+        "dst": "tb:727c91a3a4b193816cf07c5ef25ec207#0",
+        "slot": 0,
+        "entries": 336,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:28688d3f5a4ed913fb5310170b941d58#0",
+        "dst": "tb:62909350638c14eb3d6057e2e97275fe#0",
+        "slot": 0,
+        "entries": 294,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          80,
+          90
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:4c887ef2e8c83a1810b2f6b3c948b673#0",
+        "dst": "tb:1a92c082d71d3c2f873b4983d305911e#0",
+        "slot": 1,
+        "entries": 179,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:83c1004127d29432e1005816fe40b326#0",
+        "dst": "tb:1a92c082d71d3c2f873b4983d305911e#0",
+        "slot": 1,
+        "entries": 157,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:3cb54c36f01e224d15cbad3e84bb9930#0",
+        "dst": "tb:9e898166dec9fafe19e10c7cdee91105#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:4b04bd8ef9869c1c649e4425584119f2#0",
+        "dst": "tb:fb4732423afc6a9f1fb0752e2736b3bd#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:6885381fe15f5fed0688841a8964610d#0",
+        "dst": "tb:6f0261c8b7c53738520d9b331b8bfe49#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          80,
+          90
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:6f0261c8b7c53738520d9b331b8bfe49#0",
+        "dst": "tb:c1e6121ea784cfe99b0f8e6050dce824#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:846fa750fe473a35d01695e3f2e11580#0",
+        "dst": "tb:768a73001ffa0ac1dc65912b21dcaff0#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:8527287acc34acf029b39f96c8c27adb#0",
+        "dst": "tb:e948b450b545d413f08e985f77f5f9d8#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:9591698f7c8d75d93f1459116d475946#0",
+        "dst": "tb:4b04bd8ef9869c1c649e4425584119f2#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:ad5e67517ae07349b5857eda5a9a2750#0",
+        "dst": "tb:cd2be93f3237349419e44abc2cac1183#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:c1e6121ea784cfe99b0f8e6050dce824#0",
+        "dst": "tb:3cb54c36f01e224d15cbad3e84bb9930#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:cd2be93f3237349419e44abc2cac1183#0",
+        "dst": "tb:d138c75cc01d9bc1488218cb5e443eec#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      }
+    ]
+  },
+  "Libbench": {
+    "totals": {
+      "equivalent": 18436370,
+      "unproved_value": 1440011
+    },
+    "edges": [
+      {
+        "src": "tb:f36c1a13c75f788658cfff09b1a46718#0",
+        "dst": "tb:b1d9a2abeaa45f8560359832b7ed858d#0",
+        "slot": 1,
+        "entries": 16750067,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          33,
+          43
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:a64fea016e9428777ea997ffb8e4c967#0",
+        "dst": "tb:486d7e37a1b16813efbcb19d43836bda#0",
+        "slot": 0,
+        "entries": 1439895,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          77,
+          87
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:c33269bda7db3ba8f83ce6ce4a510d30#0",
+        "dst": "tb:e53b17dd528045f7b5ab26b54cf9f63e#0",
+        "slot": 1,
+        "entries": 1151691,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:d2e3bd09788d2198ac2e74beca51c955#0",
+        "dst": "tb:e53b17dd528045f7b5ab26b54cf9f63e#0",
+        "slot": 1,
+        "entries": 288257,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:addb21980d7554a13102c95bc6f9b1b5#0",
+        "dst": "tb:356e455da4c35e4f08f12bd82a0e9e2b#0",
+        "slot": 0,
+        "entries": 246399,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          89,
+          99
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:25b7024c09ee94191bd0f759eed9fa54#0",
+        "dst": "tb:bc8683ffafb7931659f919653a26a7cb#0",
+        "slot": 1,
+        "entries": 9,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:4731497edf258b18ae01abf93e3b8f3d#0",
+        "dst": "tb:14ecb85dd07fe25292dd879acd839f51#0",
+        "slot": 1,
+        "entries": 6,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:d7e1311cb27256c14a5e127ab4355a80#0",
+        "dst": "tb:73fd73d736381e242d34d251c9f03470#0",
+        "slot": 1,
+        "entries": 6,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:f9c54a7f68f8001cb77a0fdb004c2cb4#0",
+        "dst": "tb:051019826338c2c1841b49bbc7331886#0",
+        "slot": 0,
+        "entries": 6,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:0991db1528df319d1114dcceb69f93f4#0",
+        "dst": "tb:9f07f9694cf9a54b4795a6c7bf861aef#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:0b3f65cc0e3f64574347b14f0a59232a#0",
+        "dst": "tb:3c54d712aa65a22c31339096dac386d2#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:16c374039cf8b0bf2b754fc710e37b22#0",
+        "dst": "tb:e85c854a8327fcd674c7514599eb2b9b#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:1f47b30db981158ebd848e6009e336ba#0",
+        "dst": "tb:4731497edf258b18ae01abf93e3b8f3d#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:22cfb87aaa70eb701f8cccb15b02d6df#0",
+        "dst": "tb:3cecf6227267b09f8e5e426f936026b3#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:3c54d712aa65a22c31339096dac386d2#0",
+        "dst": "tb:0991db1528df319d1114dcceb69f93f4#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:3cecf6227267b09f8e5e426f936026b3#0",
+        "dst": "tb:dc6b9814024de2f155d6c12423d098c8#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          33,
+          43
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:568b9ad7024ad554352c97d79c8c8271#0",
+        "dst": "tb:26de572ee0b4751170dca12754d4104d#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:5e69f6380ca7a0b52e11380c6021dc0f#0",
+        "dst": "tb:22cfb87aaa70eb701f8cccb15b02d6df#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          77,
+          87
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:8838b25e071c0fcb5ede2f7784edf944#0",
+        "dst": "tb:568b9ad7024ad554352c97d79c8c8271#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:dc6b9814024de2f155d6c12423d098c8#0",
+        "dst": "tb:e025646e278b3752352acbd5ce441719#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "equivalent",
+        "detail": "3 original / 3 candidate paths equal",
+        "deleted": [
+          33,
+          43
+        ],
+        "facts": {
+          "528": 1,
+          "532": 0
+        }
+      },
+      {
+        "src": "tb:de6609c4cdcf4c672a907790a35c7316#0",
+        "dst": "tb:d755031bebacfbbeb6f3b14832aa5677#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:e85c854a8327fcd674c7514599eb2b9b#0",
+        "dst": "tb:0a1becc4e37db3c067168b954675b7f1#0",
+        "slot": 0,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:ea411418b56558bed979c61b181e63a1#0",
+        "dst": "tb:16c374039cf8b0bf2b754fc710e37b22#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      },
+      {
+        "src": "tb:f88f1c93f07c5ce2e91dd47586f5caef#0",
+        "dst": "tb:8838b25e071c0fcb5ede2f7784edf944#0",
+        "slot": 1,
+        "entries": 3,
+        "result": "unproved_value",
+        "detail": "no proved store",
+        "deleted": [],
+        "facts": {}
+      }
+    ]
+  },
+  "Libbench_largest_edge_negative_controls": [
+    "no-assumption control mismatch path [F, F]: event 0 (exit:goto_tb@0x4b vs exit:goto_tb@0x4b): env CF@0x210, CF@0x211, CF@0x212, CF@0x213, VF@0x214, VF@0x215",
+    "wrong (528, 4) mismatch path [F, F]: event 0 (exit:goto_tb@0x4b vs exit:goto_tb@0x4b): env CF@0x210",
+    "wrong (532, 4) mismatch path [F, F]: event 0 (exit:goto_tb@0x4b vs exit:goto_tb@0x4b): env VF@0x214"
+  ]
+}

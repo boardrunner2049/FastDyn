@@ -503,3 +503,76 @@ register. The current constant pass cannot put the five-byte immediate
 move in that three-byte slot. This constrains what merely adding direct
 edges could deliver. The survey counts arrivals, with no assumed cycle
 saving. [Per-edge counts and native instructions](global-specialization-direct-survey.json)
+
+### Folding a known load into its consumer
+
+An incoming constant is useful even when it cannot fit in the original
+load instruction. With the experimental pass parameter
+`constant-propagation.fold_immediate_consumers` enabled, SCOPT tries the
+combined space of the load and its sole immediate successor. Both operations
+must belong to the same guest instruction. The loaded host temporary must
+die at the consumer, the pair must have a single entry, and the replacement
+must preserve observation and relocation boundaries. The encoder supports
+32-bit register moves, integer arithmetic and tests, and exact full-word
+stores to supported guest-state fields. It preserves the guest instruction's
+native extent. The six-byte Compute load/store pair above still cannot
+hold its seven-byte immediate store.
+
+The `global-transitive-immediate` fixture exercises this from capture to
+replay. The predecessor establishes r1 = 1. At private entry the original
+seven bytes load r1 into r12d and add r12d to ebx. SCOPT can replace both
+with a single immediate add. The linked-code checks certified the incoming
+value, the four guarded predecessors and the private successor. Each of
+two held-out inputs reached the slot 4,096 times and entered the private
+body 4,095 times. Both produced the expected result. The default pass
+setting leaves the ordinary chained cache byte-identical on this fixture.
+[Linked-code checks for the three private builds](global-specialization-immediate-proofs.json)
+
+| Measured private build and control | Held-out input 0 | Held-out input 1 |
+|---|---:|---:|
+| Short immediate add plus NOP vs ordinary chaining | +2.25% [−0.86%, +4.93%] | −0.29% [−2.56%, +1.19%] |
+| Single seven-byte add vs ordinary chaining | +4.42% [+1.42%, +7.16%] | +5.00% [+0.76%, +9.22%] |
+| Single seven-byte add vs same-layout private copy with original code | +1.25% [−4.04%, +5.39%] | +2.37% [−0.59%, +6.13%] |
+| Independent repeat, single seven-byte add vs ordinary chaining | +1.92% [−0.98%, +5.16%] | +5.37% [+1.10%, +7.06%] |
+
+Positive values mean more vCPU time between the guest markers. Each
+comparison has 96 paired observations per input across two pinned cores
+with balanced execution order. Brackets give 95% bootstrap intervals for
+the median paired log ratio, resampled within core. Only the private body
+bytes varied between the same-layout builds. Their public code, records,
+guards, links and private body address and size matched. The repeat confirms
+the loss on input 1. The comparison that isolates the rewrite leaves its
+individual cost unresolved. A count of folded loads alone cannot justify
+allocating this private copy. This option therefore requires explicit
+selection through `--params` in a pipeline with edge specialization and
+constant propagation. On the Compute and Libbench captures, rebuilding
+the previous specialization pipeline with this option off and on produced
+byte-identical caches to the preceding compiler in all four comparisons. [All 1,728 vCPU timings](global-specialization-immediate-vcpu.csv)
+
+### Redundant state stores on native direct edges
+
+The native-edge survey also compared guest-state writes against incoming
+values. A full-word store of the value already in that field can be
+redundant even if the successor has no constant branch or load to fold.
+For each candidate edge we independently explored the original source
+from unconstrained input, selected all feasible paths reaching its exact
+native goto slot, and checked the proposed value on every such path.
+We then checked the original destination against a copy with the candidate
+stores removed, under just the established values and the capture's
+observation contract.
+
+| Capture | Candidate edges | Profiled arrivals on those edges | Edges passing both checks | Profiled arrivals on those edges |
+|---|---:|---:|---:|---:|
+| Compute | 38 | 2,363,592 | 6 | 65,269 |
+| Libbench | 24 | 19,876,381 | 6 | 18,436,370 |
+
+On the largest accepted edge the predecessor exits with CF = 1 and VF = 0.
+The destination writes those same two values at native offsets 33 and 43.
+All three destination paths checked equivalent when both stores were
+removed. With unconstrained entry, or with either field set to the opposite
+value, the checker reported a mismatch. Other predecessors therefore
+still need the general entry. The 16,750,067 profiled arrivals measure
+opportunity. Realizing it requires binding a specialized body to the
+certified source slot, preserving the general entry, and measuring vCPU
+time against the existing native chain. The surveyed caches execute the
+original stores. [Per-edge proof outcomes and negative controls](global-specialization-native-store-proofs.json)
