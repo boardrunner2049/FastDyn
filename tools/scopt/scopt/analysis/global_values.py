@@ -346,12 +346,13 @@ def solve_program(program: Program, summaries: dict[str, LocalSummary], *,
     units = frozenset(u.uid for u in program.units)
     reachable = program.reachable(roots, covered)
     initial = roots | (units - covered)
+    has_dynamic_entry = False
     arcs = []
     for edge in program.edges:
         if edge.source not in reachable:
             continue
         if edge.dynamic:
-            initial |= covered
+            has_dynamic_entry = True
         transfer = UNKNOWN
         if (edge.kind == "goto_tb" and edge.slot is not None and not edge.dynamic
                 and not edge.fallback):
@@ -363,6 +364,8 @@ def solve_program(program: Program, summaries: dict[str, LocalSummary], *,
                     transfer = exits[0]
         for dest in edge.candidates:
             arcs.append(FlowArc(edge.source, dest, transfer))
+    if has_dynamic_entry:
+        initial |= covered
     # Private variants are not dispatcher roots. Their only entrances are
     # the planned slots and are checked when the artifact is materialized.
     units |= frozenset(arc.target for arc in private)

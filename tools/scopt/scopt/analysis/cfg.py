@@ -12,26 +12,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..graph import static_edges
+from ..graph import StaticTargets
 from .api import AnalysisSpec, ScopeRef
 
 __all__ = ["KNOWN_EDGES", "ANALYSES", "known_edges_value"]
 
 
-class _Snap:
-    def __init__(self, units: Any) -> None:
-        self._u = units
-
-    def units(self) -> Any:
-        return self._u
-
-
 def known_edges_value(units: Any, page_bits: int) -> dict[str, Any]:
-    snap = _Snap(units)
+    targets = StaticTargets(units)
     edges: list[dict[str, Any]] = []
     by_src: dict[str, list[int]] = {}
-    for u in units:
-        for e in static_edges(snap, u, page_bits):
+    for u in targets.units:
+        for e in targets.edges(u, page_bits):
             by_src.setdefault(u.uid, []).append(len(edges))
             edges.append(e)
     return {"edges": edges, "by_src": by_src}

@@ -145,6 +145,16 @@ counts rank candidate paths and bound their possible activity. The final guard c
 the actual register value and branches to the existing fallback on a mismatch. Ordinary
 entries retain their existing preconditions.
 
+On a 53,006-TB ArduCopter snapshot, whole-program graph construction took 1.45
+process CPU seconds with a shared destination index, down from 102.97 seconds
+with a full snapshot scan per static exit. Both runs produced the same 117,292
+edges in the same order. Dynamic exits can admit every covered general entry.
+Applying that rule once per solve cut value analysis from 212.57 to 0.57 process
+CPU seconds on the same graph, with identical results for all 53,006 entries.
+The solver comparison covered every unit, used one root and supplied empty local
+summaries to isolate the cost of computing general entries. Both measurements
+cover offline SCOPT analysis.
+
 ## Pass ledger
 
 | Family | Existing capability and gap | Implementation and method | Check and measurement |

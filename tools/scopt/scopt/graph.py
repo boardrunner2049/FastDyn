@@ -35,7 +35,9 @@ from __future__ import annotations
 
 import json
 import os
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +49,7 @@ from .ids import is_unit_id
 __all__ = [
     "GRAPH_SCHEMA", "RESOLUTIONS", "GraphError", "export_graph", "graph_bytes", "load_graph",
     "validate_graph", "check_graph", "roundtrip_ok", "static_edges", "lookup_cflags",
-    "ONE_SHOT_CFLAGS", "b3_edges", "variant_edges",
+    "ONE_SHOT_CFLAGS", "StaticTargets", "b3_edges", "variant_edges",
 ]
 
 GRAPH_SCHEMA = "scopt.graph"
@@ -75,60 +77,79 @@ def lookup_cflags(src_cflags: int) -> int:
     return src_cflags & ~ONE_SHOT_CFLAGS
 
 
-def _candidates(snap: Any, dest_ram: int, src_cflags: int) -> list[str]:
-    want = lookup_cflags(src_cflags)
-    return [u.uid for u in snap.units() if u.key.page_addr0 == dest_ram and u.key.cflags == want]
+class StaticTargets:
+    """Candidate lists in capture order, shared within one snapshot generation."""
 
+    def __init__(self, units: Iterable[Any]):
+        self.units = tuple(units)
 
-def static_edges(snap: Any, u: Any, page_bits: int) -> list[dict[str, Any]]:
-    """The capture-derived edges of unit ``u`` (no profile data)."""
-    if u.meta_status == "no_meta":
-        return []
-    mask = (1 << page_bits) - 1
-    out = []
-    gx = None
-    for at, e in unit_exits_at(u):
-        ex: dict[str, Any] = {"id": e.id, "kind": e.kind.value, "insn": e.insn}
-        edge: dict[str, Any] = {"src": u.uid, "exit": ex}
-        if e.kind == ExitKind.GUARDED_SLOT:
-            # B3 (WP18): a guard stub slot. The target is the guard's absolute pc
-            # compare; candidates are the units at that vaddr that the lookup could
-            # return (same flags/cflags, one page). The guard decides at run time.
-            if gx is None:
-                from .formats.region_v1 import guarded_exit_rows
+    @cached_property
+    def by_ram(self) -> dict[tuple[int, int], list[str]]:
+        result = defaultdict(list)
+        for u in self.units:
+            result[u.key.page_addr0, u.key.cflags].append(u.uid)
+        return result
 
-                gx = guarded_exit_rows(u)
-            x = gx.get(at, {})
-            ex.update(slot=e.slot, slot_kind=x.get("slot_kind"), site_off=at,
-                      registered=bool(x.get("x_registered", True)))
-            want = lookup_cflags(u.key.cflags)
-            c = [w.uid for w in snap.units() if e.static_dest_vaddr in w.vaddrs
-                 and w.key.cflags == want and w.key.flags == u.key.flags
-                 and w.key.page_addr1 is None]
-            edge.update(dest_vaddr=hexaddr(e.static_dest_vaddr), candidates=c,
-                        resolution=("not_in_snapshot" if not c else
-                                    "candidates_unique" if len(c) == 1 else
-                                    "candidates_multiple"))
-        elif e.kind == ExitKind.GOTO_TB:
-            ex["slot"] = e.slot
-            if e.static_dest_vaddr is None:
-                edge.update(candidates=[], resolution="dynamic")
-            else:
-                dest_ram = (u.key.page_addr0 & ~mask) | (e.static_dest_vaddr & mask)
-                c = _candidates(snap, dest_ram, u.key.cflags)
-                edge.update(dest_vaddr=hexaddr(e.static_dest_vaddr), dest_ram=hexaddr(dest_ram),
-                            candidates=c,
+    @cached_property
+    def by_guard_key(self) -> dict[tuple[int, int, int], list[str]]:
+        result = defaultdict(list)
+        for u in self.units:
+            if u.key.page_addr1 is None:
+                for pc in set(u.vaddrs):
+                    result[pc, u.key.cflags, u.key.flags].append(u.uid)
+        return result
+
+    def edges(self, u: Any, page_bits: int) -> list[dict[str, Any]]:
+        if u.meta_status == "no_meta":
+            return []
+        mask = (1 << page_bits) - 1
+        out = []
+        gx = None
+        for at, e in unit_exits_at(u):
+            ex: dict[str, Any] = {"id": e.id, "kind": e.kind.value, "insn": e.insn}
+            edge: dict[str, Any] = {"src": u.uid, "exit": ex}
+            if e.kind == ExitKind.GUARDED_SLOT:
+                # B3 (WP18): a guard stub slot. The target is the guard's absolute pc
+                # compare; candidates are the units at that vaddr that the lookup could
+                # return (same flags/cflags, one page). The guard decides at run time.
+                if gx is None:
+                    from .formats.region_v1 import guarded_exit_rows
+
+                    gx = guarded_exit_rows(u)
+                x = gx.get(at, {})
+                ex.update(slot=e.slot, slot_kind=x.get("slot_kind"), site_off=at,
+                          registered=bool(x.get("x_registered", True)))
+                want = lookup_cflags(u.key.cflags)
+                c = list(self.by_guard_key.get((e.static_dest_vaddr, want, u.key.flags), ()))
+                edge.update(dest_vaddr=hexaddr(e.static_dest_vaddr), candidates=c,
                             resolution=("not_in_snapshot" if not c else
                                         "candidates_unique" if len(c) == 1 else
                                         "candidates_multiple"))
-        else:
-            ex["site_off"] = at
-            if e.static_dest_vaddr is not None:
-                edge["dest_vaddr"] = hexaddr(e.static_dest_vaddr)
-            edge.update(candidates=[], resolution="dynamic")
-        edge["observed"] = []
-        out.append(edge)
-    return out
+            elif e.kind == ExitKind.GOTO_TB:
+                ex["slot"] = e.slot
+                if e.static_dest_vaddr is None:
+                    edge.update(candidates=[], resolution="dynamic")
+                else:
+                    dest_ram = (u.key.page_addr0 & ~mask) | (e.static_dest_vaddr & mask)
+                    c = list(self.by_ram.get((dest_ram, lookup_cflags(u.key.cflags)), ()))
+                    edge.update(dest_vaddr=hexaddr(e.static_dest_vaddr), dest_ram=hexaddr(dest_ram),
+                                candidates=c,
+                                resolution=("not_in_snapshot" if not c else
+                                            "candidates_unique" if len(c) == 1 else
+                                            "candidates_multiple"))
+            else:
+                ex["site_off"] = at
+                if e.static_dest_vaddr is not None:
+                    edge["dest_vaddr"] = hexaddr(e.static_dest_vaddr)
+                edge.update(candidates=[], resolution="dynamic")
+            edge["observed"] = []
+            out.append(edge)
+        return out
+
+
+def static_edges(snap: Any, u: Any, page_bits: int) -> list[dict[str, Any]]:
+    """The capture-derived edges of one unit. Batch readers share a StaticTargets index."""
+    return StaticTargets(snap.units()).edges(u, page_bits)
 
 
 def _observed(edge: Mapping[str, Any], prof_id: str) -> dict[str, Any]:
@@ -169,7 +190,8 @@ def export_graph(snap: Any, *, units: Iterable[str] | None = None,
     """The graph document of ``snap`` (or of the ``units`` subset of it).
     ``variants`` (v6 artifacts) adds ``variant_link`` edges."""
     page_bits = snap.header.target_page_bits
-    all_units = snap.units()
+    targets = StaticTargets(snap.units())
+    all_units = targets.units
     if units is not None:
         want = set(units)
         missing = sorted(want - {u.uid for u in all_units})
@@ -186,7 +208,7 @@ def export_graph(snap: Any, *, units: Iterable[str] | None = None,
     edges: list[dict[str, Any]] = []
     by_src: dict[str, list[dict[str, Any]]] = {}
     for u in sel:
-        es = static_edges(snap, u, page_bits)
+        es = targets.edges(u, page_bits)
         by_src[u.uid] = es
         edges.extend(es)
     selected = {u.uid for u in sel}

@@ -31,6 +31,33 @@ def _pair_snapshot(tmp: Path, *, dest_present: bool = True):
     return import_snapshot(str(tmp), store=str(tmp / "store"))
 
 
+def test_candidate_index_preserves_contexts_aliases_and_capture_order(tmp_path):
+    from dataclasses import replace
+
+    from scopt.graph import StaticTargets
+
+    snap = _pair_snapshot(tmp_path / "p").snapshot
+    src, dst = snap.units()
+    pc = dst.vaddrs[0]
+    same = replace(dst, uid="other-cs", key=replace(dst.key, cs_base=dst.key.cs_base + 1),
+                   vaddrs=(pc, pc, pc + 2))
+    other_flags = replace(dst, uid="other-flags", key=replace(dst.key, flags=dst.key.flags ^ 1))
+    spanning = replace(dst, uid="two-pages", key=replace(dst.key, page_addr1=dst.key.page_addr0 + 4096))
+    one_shot = replace(dst, uid="one-shot", key=replace(dst.key, cflags=dst.key.cflags | 1))
+    targets = StaticTargets((one_shot, spanning, same, other_flags, dst, src))
+    source = replace(src, key=replace(src.key, cflags=src.key.cflags | 1))
+
+    def candidates():
+        return next(row["candidates"] for row in targets.edges(source, snap.header.target_page_bits)
+                    if row["exit"]["kind"] == "goto_tb")
+
+    assert candidates() == [spanning.uid, same.uid, other_flags.uid, dst.uid]
+    candidates().clear()
+    assert len(candidates()) == 4
+    assert targets.by_guard_key[pc, dst.key.cflags, dst.key.flags] == [same.uid, dst.uid]
+    assert targets.by_guard_key[pc + 2, dst.key.cflags, dst.key.flags] == [same.uid]
+
+
 def test_two_tb_goto_tb_pair_roundtrip(tmp_path):
     res = _pair_snapshot(tmp_path / "p")
     snap = res.snapshot

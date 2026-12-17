@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-from ..graph import static_edges
+from ..graph import StaticTargets
 from .api import AnalysisSpec
 
 
@@ -64,7 +64,8 @@ class Program:
 
 
 def build_program(snap: Any) -> Program:
-    captured = snap.units()
+    targets = StaticTargets(snap.units())
+    captured = targets.units
     by_vaddr: dict[int, list[str]] = defaultdict(list)
     for unit in captured:
         for vaddr in set(unit.vaddrs):
@@ -73,7 +74,7 @@ def build_program(snap: Any) -> Program:
     edges = []
     for unit in captured:
         key = unit.key
-        rows = static_edges(snap, unit, snap.header.target_page_bits)
+        rows = targets.edges(unit, snap.header.target_page_bits)
         opaque = unit.meta_status != "ok" or not rows
         units.append(ProgramUnit(unit.uid, unit.content_hash,
                                  (key.page_addr0, key.page_addr1, key.flags, key.cs_base, key.cflags),

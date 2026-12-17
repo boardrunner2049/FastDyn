@@ -7,7 +7,7 @@ from capstone import x86 as X
 from hostsym.solver import equivalent
 
 from ..formats.sc_records import ScRecord
-from ..graph import ONE_SHOT_CFLAGS, static_edges
+from ..graph import ONE_SHOT_CFLAGS, StaticTargets, static_edges
 from ..passes._b3util import REG32, nops
 from ..validate_sym.equiv import check_native_successor, native_exit_states
 from ..validate_sym.program import patched, program_of, world_of
@@ -20,9 +20,10 @@ from .pc_update import recorded_targets
 from .syncdead import b4_pair_allowed, b4_pair_anchors, nop_bytes
 
 
-def _destination(snapshot, src, slot):
+def _destination(snapshot, src, slot, static_targets=None):
     bits = snapshot.header.target_page_bits
-    rows = [e for e in static_edges(snapshot, src, bits)
+    edges = static_targets.edges(src, bits) if static_targets is not None else static_edges(snapshot, src, bits)
+    rows = [e for e in edges
             if e["exit"]["kind"] == "goto_tb" and e["exit"].get("slot") == slot]
     if len(rows) != 1 or rows[0]["resolution"] != "candidates_unique":
         raise ValueError("no unique captured destination for this native slot")
@@ -112,7 +113,7 @@ def _proposals(unit, host, samples, code_address, targets):
                     yield op, "forward-register", src, move
 
 
-def plan_native_edge(snapshot, uid, slot, layout, contract, max_trials=64, *, observed=None, targets=None):
+def plan_native_edge(snapshot, uid, slot, layout, contract, max_trials=64, *, observed=None, targets=None, static_targets=None):
     """A conditional proof and byte edits at capture placement. Never installs a link."""
     doc = {"snapshot_id": snapshot.snapshot_id, "source": uid, "slot": slot,
            "envlayout_id": layout.envlayout_id, "contract_id": contract.contract_id,
@@ -122,7 +123,7 @@ def plan_native_edge(snapshot, uid, slot, layout, contract, max_trials=64, *, ob
         raise ValueError("expected slot 0 or 1 and a positive trial limit")
     try:
         src = snapshot.unit(uid)
-        dst = _destination(snapshot, src, slot)
+        dst = _destination(snapshot, src, slot, static_targets)
     except (KeyError, ValueError) as exc:
         return dict(doc, status="ineligible", detail=str(exc))
     if observed is not None and dst.uid != observed:
@@ -213,10 +214,11 @@ def plan_profile_edges(snapshot, profile, phase, limit, layout, contract, max_tr
         raise ValueError(f"profile phase {phase!r} was not reached")
     ranked = ranked_native_slots(profile.edges, phase_id)
     targets = recorded_targets(snapshot)
+    static_targets = StaticTargets(snapshot.units())
     reports = []
     for count, uid, slot, observed in ranked[:limit]:
         report = plan_native_edge(snapshot, uid, slot, layout, contract, max_trials, observed=observed,
-                                  targets=targets)
+                                  targets=targets, static_targets=static_targets)
         reports.append(dict(report, entries=count, observed=observed))
     return {"snapshot_id": snapshot.snapshot_id, "profile_id": profile.profile_id, "phase": phase,
             "ranked_slots": len(ranked), "ranked_entries": sum(row[0] for row in ranked),
