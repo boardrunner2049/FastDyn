@@ -238,6 +238,8 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
     refusals = Counter()
     callees = Counter()
     affected = []
+    proved = {}
+    verifier = getattr(bindings, "verifier", None)
     changed = []
     output = []
     sites = 0
@@ -274,7 +276,7 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
                  if targets is None or targets else [])
         if edits:
             refs = foreign
-            if verified_splice or linked.moved or rewritten:
+            if verified_splice or linked.moved or rewritten or verifier is not None:
                 if native_foreign is None:
                     native_foreign = _with_native_targets(foreign, src, link)
                 refs = native_foreign
@@ -291,12 +293,25 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
             body = bytearray(linked.body)
             for slot, calls, target in edits:
                 body[slot:slot + 8] = target.address.to_bytes(8, "little")
+            candidate = replace(linked, body=bytes(body), rebound_helper_slots=tuple(
+                (slot, int.from_bytes(unit.code[slot:slot + 8], "little"), target.address)
+                for slot, _, target in edits))
+            if verifier is not None:
+                from .validate_sym.helper_rebinding import LeafProofError
+
+                try:
+                    calls_proved = verifier.check_edit(unit, linked, candidate, refs)
+                except LeafProofError as exc:
+                    refusals[f"helper proof: {exc}"] += len(edits)
+                    output.append(linked)
+                    continue
+                proved[unit.uid] = {"caller_sha256": sha256_id(candidate.record + candidate.body),
+                                    "calls": calls_proved}
+            for slot, calls, target in edits:
                 callees[target.wrapper] += len(calls)
                 sites += len(calls)
                 changed.append((linked.uid, slot, calls, target.wrapper, target.destination, target.address))
-            linked = replace(linked, body=bytes(body), rebound_helper_slots=tuple(
-                (slot, int.from_bytes(unit.code[slot:slot + 8], "little"), target.address)
-                for slot, _, target in edits))
+            linked = candidate
             affected.append(linked.uid)
         output.append(linked)
     link.units = tuple(output)
@@ -304,5 +319,6 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
     if changed and link.ext is not None:
         link.ext = replace(link.ext, checksum=None, artifact_id8=_artifact_id8(link.ext, link.units, link.variants))
     return {"affected": sorted(affected), "public_sites": sites, "pool_slots": len(changed),
+            **({"proved_callers": proved} if verifier is not None else {}),
             "wrappers": dict(callees), "refusals": dict(refusals),
             "edit_digest": sha256_id(canonical_json(changed))}

@@ -39,7 +39,13 @@ def recorded_call_entries(unit: TBUnit, base: int) -> set[int]:
 
 
 def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tuple[tuple[str, int], ...]:
-    """Return only literal facts from a single-entry suffix ending at this CALL.
+    return tuple((reg, value) for reg, value in caller_argument_sources(unit, call_off, code_address, track_env=False)
+                 if isinstance(value, int))
+
+
+def caller_argument_sources(unit: TBUnit, call_off: int, code_address: int, *,
+                            track_env: bool = True) -> tuple[tuple[str, int | str], ...]:
+    """Recover literals and direct copies of the fixed TCG environment register.
 
     The ordinary TCG entry, guest and slow-path boundaries, local branch
     targets, and recovery addresses all start with unknown registers. An
@@ -91,6 +97,10 @@ def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tup
     floor = max(off for off in entries if 0 <= off <= call_off)
     if anchored_argument_definitions(unit) is None:
         return ()
+    # TCG reserves RBP for the CPU environment. A body that repurposes it
+    # cannot use this evidence at an alternate entry. Literal facts still apply.
+    env_fixed = track_env and all(not any((reg_family(i.reg_name(r)) or (None,))[0] == "rbp"
+                            for r in i.regs_access()[1]) for i in insns)
     values = {}
     for i in insns:
         off = i.address - base
@@ -127,9 +137,11 @@ def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tup
             elif src.type == X.X86_OP_REG:
                 source = reg_family(i.reg_name(src.reg))
                 if source and source[1] == width:
-                    known = values.get(source[0])
+                    known = ("env" if env_fixed and source == ("rbp", 8) else values.get(source[0]))
+                    if known == "env" and width != 8:
+                        known = None
         if known is None:
             values.pop(name, None)
         else:
-            values[name] = known & ((1 << (width * 8)) - 1)
+            values[name] = known if known == "env" else known & ((1 << (width * 8)) - 1)
     return tuple(sorted((name, value) for name, value in values.items() if name in SYSV_INTEGER_ARGUMENTS))

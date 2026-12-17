@@ -26,9 +26,10 @@ class OfflineHelpers:
     variants: dict
     selected: dict | None
     contexts: Counter
+    verifier: object | None = None
 
 
-def prepare_offline_helpers(snapshot, qemu):
+def prepare_offline_helpers(snapshot, qemu, *, proof_python=None):
     image, binary, module, masks, maps = captured_helper_elf(snapshot, qemu)
     section = ELFFile(BytesIO(binary)).get_section_by_name(SECTION)
     if section is None:
@@ -86,7 +87,17 @@ def prepare_offline_helpers(snapshot, qemu):
                 raise ValueError("duplicate helper site")
             selected[key] = site["symbol"]
     contexts = Counter(tb_context(u) for u in snapshot.units()) if selected is not None else Counter()
-    return OfflineHelpers(snapshot, Path(module).name, masks, image, variants, selected, contexts)
+    verifier = None
+    if proof_python is not None:
+        from ..formats.envlayout_v1 import find_envlayout
+        from ..validate_sym.helper_rebinding import LeafCallVerifier
+
+        layout = find_envlayout(snapshot.runtime["qemu_sha256"])
+        if layout is None:
+            raise ValueError("helper verification needs the matching CPU state layout")
+        verifier = LeafCallVerifier(snapshot, qemu, proof_python, layout,
+                                    capture=(image, binary, module, masks, maps))
+    return OfflineHelpers(snapshot, Path(module).name, masks, image, variants, selected, contexts, verifier)
 
 
 def specialize_helper_calls(link, bindings):

@@ -516,6 +516,8 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
               help="Call the final function directly when a captured x86-64 helper only jumps to it.")
 @click.option("--lookup-state-reuse", is_flag=True,
               help="Use proven ARM state at eligible public lookup exits (Cortex-M3/M4).")
+@click.option("--prove-helper-calls", type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              metavar="SOLVER_PYTHON", help="Keep only helper substitutions proved in the emitted caller.")
 @click.option("--helper-spec/--no-helper-spec", default=None,
               help="Bind proven constant helper arguments while linking the cache. "
                    "O4 enables this when the capture executable contains an offline helper catalog.")
@@ -578,7 +580,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                  elf, as_json, select_with=None, selection_out=None, sealed_replay=False,
                  qemu=None, pairs=12, seed=193483, timeout=90.0, alpha=0.05, warm_baseline=None, warm_stage=(),
                  helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None,
-                 o4_runtime=None, helper_site_profile=None, helper_spec=None, lookup_state_reuse=False,
+                 o4_runtime=None, helper_site_profile=None, helper_spec=None, prove_helper_calls=None, lookup_state_reuse=False,
                  lookup_ram_returns=False, lookup_multi_ram_returns=False, group_stack_loads=False, fold_helper_tails=False, relax_helper_calls=False, relax_region_helper_calls=False, icount_entry_sfb=None, fold_tlb_index=False,
                  rank_guarded_slots=False, chain_multi_bl=False, chain_pure_static=False, chain_ram_bl=False, chain_memory_bl=False, chain_private_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False,
                  chain_direct_b=False, chain_page_fallthrough=False, chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False):
@@ -662,7 +664,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     capture_info = getattr(snap, "run_info", None)
     offline_helpers = None
     captured = captured_helper_spec(capture_info)
-    if o4 is not None or helper_spec is not None or captured:
+    if o4 is not None or helper_spec is not None or captured or prove_helper_calls:
         provided = json.loads(Path(ri_file).read_text()) if ri_file else {}
         identities = (snap.runtime or {}, provided)
         paths = ((identity.get("qemu_exe_stat") or {}).get("path") for identity in identities)
@@ -676,9 +678,12 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
             check_capture_mode(decision, capture_info)
             if decision.enabled and (only is not None or not (b3_mode or pl.allowed_capabilities & B3_EDIT_KINDS)):
                 raise ValueError("offline helper specialization requires the full TB-chaining linker or -O4")
+            if prove_helper_calls and not decision.enabled:
+                raise ValueError("--prove-helper-calls requires enabled offline helper specialization")
             if decision.enabled:
                 from ..helper_spec.offline import prepare_offline_helpers
-                offline_helpers = prepare_offline_helpers(snap, target)
+                proof_options = {"proof_python": prove_helper_calls} if prove_helper_calls else {}
+                offline_helpers = prepare_offline_helpers(snap, target, **proof_options)
         except (ValueError, OSError) as exc:
             raise click.UsageError(str(exc)) from exc
         if o4 is not None:

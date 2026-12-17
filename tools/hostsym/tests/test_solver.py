@@ -173,3 +173,17 @@ def test_timeout_on_uniqueness_check_discards_the_first_model(monkeypatch):
     monkeypatch.setattr(z3.Solver, "check", check_once)
     assert constant_value(X, 8) == ("unknown", None)
     assert checks == 2
+
+def test_fact_on_one_trace_keeps_each_post_effect_byte_independent():
+    mem = ByteMem("env", {0: 0, 1: 0})
+    mem.havoc(("ldst", 0, 0))
+    after = mem.byte(0)
+    guards = [(equals(after, 7, 1), True)]
+    assert constant_value(after, 1, guards, single_trace=True) == ("constant", 7)
+    assert constant_value(mem.byte(1), 1, guards, single_trace=True) == ("unknown", None)
+    mem.havoc(("ldst", 1, 1))
+    assert constant_value(mem.byte(0), 1, guards, single_trace=True) == ("unknown", None)
+    assert constant_value(0, 4, guards, single_trace=True) == ("constant", 0)
+    assert constant_value(0, 4, guards + [(equals(after, 8, 1), True)], single_trace=True) == ("unsat", None)
+    assert constant_value(after, 1, guards) == ("unknown", None)
+    assert equivalent(after, after, 1, guards) is None

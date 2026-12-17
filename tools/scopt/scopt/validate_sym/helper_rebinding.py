@@ -1,0 +1,199 @@
+"""Bind an isolated scalar-leaf equivalence check to actual public TCG call instructions."""
+from collections import Counter
+from dataclasses import replace
+from functools import lru_cache
+from io import BytesIO
+import json
+from pathlib import Path
+import subprocess
+
+from elftools.elf.elffile import ELFFile
+
+from ..canon import sha256_id
+from ..analysis.helper_arguments import caller_argument_sources
+from ..analysis.hostops import _regs
+from ..decode.x86 import decoder
+from ..formats.enums import SiteKind
+from ..helper_spec.collect import ABI_REGS, mapped_vaddr
+from ..helper_tail import ENDBR64, TailTarget, _slot_edits, captured_helper_elf
+from ..lookup_state_reuse import _external_arena_targets, _interior_reference, _with_native_targets
+from .program import ProvedHelperCall
+
+
+class LeafProofError(ValueError):
+    """The proof could not establish this substitution."""
+
+
+def check_continuation(code, differing):
+    """Every volatile difference must die within the straight-line caller suffix."""
+    live = set(differing)
+    flags_live = True
+    # Restrict the scan to instructions with unconditional GPR writes and no
+    # implicit use of the incoming arithmetic flags. Require even AF to be
+    # fully redefined before passing any control-flow edge.
+    allowed = {"nop", "mov", "movabs", "movzx", "movsx", "movsxd", "lea",
+               "add", "sub", "cmp", "test", "and", "or", "xor", "shl", "shr", "sar"}
+    for ins in decoder().disasm(code, 0):
+        if ins.mnemonic not in allowed or any(p not in (0, 0x66) for p in ins.prefix):
+            break
+        reads, writes, _, other = _regs(ins)
+        if other or live & reads:
+            break
+        live.difference_update(writes)
+        if ins.mnemonic in ("add", "sub", "cmp"):
+            flags_live = False
+        if not live and not flags_live:
+            return
+    raise LeafProofError("volatile helper outputs reach a use or an unverified continuation")
+
+
+class LeafCallVerifier:
+    def __init__(self, snapshot, qemu, python, layout, *, capture=None):
+        self.source = snapshot
+        self.layout = layout
+        self.python = str(Path(python).absolute())
+        self.image, self.binary, self.path, self.masks, self.maps = capture or captured_helper_elf(snapshot, qemu)
+        self.module = Path(self.path).name
+        self.worker = str(Path(__file__).with_name("helper_leaf.py"))
+        try:
+            probe = subprocess.run([self.python, "-I", self.worker, "--version"], text=True,
+                                   capture_output=True, timeout=30, check=True)
+            if json.loads(probe.stdout) != {"schema": 1, "angr": "10.0.9"}:
+                raise ValueError("unsupported helper solver version")
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            raise ValueError("helper proofs need an isolated Python with angr==10.0.9") from exc
+        for segment in ELFFile(BytesIO(self.binary)).iter_segments(type="PT_DYNAMIC"):
+            for tag in segment.iter_tags():
+                if tag.entry.d_tag == "DT_TEXTREL" or (tag.entry.d_tag == "DT_FLAGS" and tag.entry.d_val & 4):
+                    raise ValueError("cannot authenticate native code from an ELF with text relocations")
+        # Keep the large ELF and caches local to this verification run.
+        self.function = lru_cache(maxsize=512)(self._function)
+        self.compare = lru_cache(maxsize=512)(self._compare)
+
+    def check_edit(self, unit, before, after, foreign):
+        """Prove the substitution in the actual caller that the linker is editing."""
+        from .equiv import check_equiv
+        from .program import program_of, world_of
+
+        captured = self.source.unit(unit.uid)
+        if (unit.native_fragments or unit.inline_start is not None or unit.splice_applied
+                or before.moved or before.record != captured.record):
+            raise LeafProofError("requires a same-placement public caller with captured layout")
+        original = replace(program_of(unit, world_of(self.source, self.layout)),
+                           code=before.body[:unit.tc_size])
+        candidate = replace(original, code=after.body[:unit.tc_size])
+        candidate, evidence = self.project(captured, after, candidate, foreign)
+        result = check_equiv(original, candidate, layout=self.layout)
+        if not result.ok:
+            raise LeafProofError(result.detail)
+        return evidence
+
+    def _function(self, address):
+        offsets = {mapped_vaddr(m, address, self.path, self.image) for m in self.maps}
+        if None in offsets or len(offsets) != 1:
+            raise LeafProofError("helper entry is not bound to one executable mapping")
+        va, = offsets
+        entry = self.image.lookup(va)
+        symbol = self.image.bounded_function(entry[0], va) if entry and entry[1] == 0 else None
+        if symbol is None or not 0 < symbol.size <= 65536:
+            raise LeafProofError("helper is not a bounded native function")
+        segment = self.image.segment_for(va)
+        if va + symbol.size > segment.vaddr + segment.filesz:
+            raise LeafProofError("helper extends outside file-backed executable bytes")
+        for maps in self.maps:
+            mapping = maps.find(address)
+            if address + symbol.size > mapping.end:
+                raise LeafProofError("helper crosses captured mapping")
+        start = segment.offset + va - segment.vaddr
+        code = self.binary[start:start + symbol.size]
+        if len(code) != symbol.size:
+            raise LeafProofError("truncated executable section")
+        return va, symbol.name, code
+
+    def _compare(self, old, new, facts):
+        _, _, a = self.function(old)
+        _, _, b = self.function(new)
+        if a.startswith(ENDBR64) and not b.startswith(ENDBR64):
+            raise LeafProofError("specialized indirect target lacks the original landing instruction")
+        data = {"original": a.hex(), "candidate": b.hex(),
+                "arguments": [(ABI_REGS.index(reg), 64, value) for reg, value in facts]}
+        try:
+            run = subprocess.run([self.python, "-I", self.worker, "--pair"],
+                                 input=json.dumps(data), text=True, capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"status": "unsupported", "reason": f"helper solver unavailable: {type(exc).__name__}"}
+        if run.returncode:
+            return {"status": "unsupported", "reason": "isolated helper solver failed"}
+        try:
+            result = json.loads(run.stdout)
+            if result["status"] == "equivalent" and (result["feasible_path_pairs"] < 1 or
+                    not set(result["differing_registers"]) <= {"rdi", "rsi", "rdx", "rcx", "r8", "r9", "r10", "r11"}):
+                raise ValueError
+            return result
+        except (KeyError, TypeError, ValueError):
+            return {"status": "unsupported", "reason": "invalid isolated helper result"}
+
+    def project(self, unit, linked, program, foreign):
+        """Annotate only verified calls. Leave the final code and pool bytes intact."""
+        if (linked.record != unit.record or linked.moved or unit.stub_start is not None
+                or unit.native_fragments or unit.pool_start is None or unit.splice_applied
+                or len(linked.body) != len(unit.code) + len(unit.search)
+                or linked.body[unit.tc_size:] != unit.search):
+            raise LeafProofError("requires a same-placement public caller with captured layout")
+        base = self.source.header.code_address
+        if _interior_reference(foreign, base + unit.tc_offset, len(linked.body)):
+            raise LeafProofError("foreign entry in public caller")
+        raw = linked.body[:unit.tc_size]
+        final = replace(unit, code=raw)
+        normalized = bytearray(raw)
+        slots = {}
+        for slot, old, new in linked.rebound_helper_slots:
+            if (slot in slots or not unit.pool_start <= slot <= unit.pool_end - 8 or old == new
+                    or int.from_bytes(unit.code[slot:slot + 8], "little") != old
+                    or int.from_bytes(raw[slot:slot + 8], "little") != new):
+                raise LeafProofError("unbound helper pool edit")
+            slots[slot] = old, new
+            normalized[slot:slot + 8] = unit.code[slot:slot + 8]
+        calls, contracts, reports = {}, {}, []
+        for site in unit.sites:
+            if site.kind != SiteKind.HELPER_CALL:
+                continue
+            off = site.insn_off
+            slot = off + 6 + int.from_bytes(unit.code[off + 2:off + 6], "little", signed=True)
+            if slot not in slots:
+                continue
+            old, new = slots[slot]
+            old_va, old_name, old_code = self.function(old)
+            _, new_name, new_code = self.function(new)
+            helpers = [h for h in unit.bindings.helpers if h.id == site.aux and h.func == old
+                       and h.module == self.module and h.symbol == old_name]
+            if (len(helpers) != 1 or self.masks.get((helpers[0].name, old), (None, None))[1] != old_va):
+                raise LeafProofError("original target disagrees with captured helper signature")
+            sources = set(caller_argument_sources(unit, off, base)) & set(caller_argument_sources(final, off, base))
+            facts = tuple(sorted((reg, value) for reg, value in sources if isinstance(value, int)))
+            proof = self.compare(old, new, facts)
+            if proof["status"] != "equivalent":
+                raise LeafProofError(f"{old_name} -> {new_name}: {proof.get('reason', proof['status'])}")
+            if proof["writes"] and ("rdi", "env") not in sources:
+                raise LeafProofError("store base is not established from the TCG environment on every entry")
+            check_continuation(raw[off + 6:unit.body_end], proof["differing_registers"])
+            for disp, width in proof["writes"]:
+                ref = self.layout.classify(disp, width)
+                if ref is None or ref.region != "env":
+                    raise LeafProofError("native store is outside a classified guest state field")
+            calls[off] = TailTarget(old_name, new_name, new)
+            contracts[off] = ProvedHelperCall(old, new, slot, facts, tuple(proof["differing_registers"]),
+                                               bool(proof["writes"]))
+            reports.append({"offset": off, "slot": slot, "original": old_name, "candidate": new_name,
+                            "original_sha256": sha256_id(old_code), "candidate_sha256": sha256_id(new_code),
+                            "arguments": dict(facts), **proof})
+        for body in (unit, replace(unit, code=bytes(normalized))):
+            edits = _slot_edits(body, self, Counter(), calls)
+            if ({slot for slot, _, _ in edits} != set(slots)
+                    or {off for _, refs, _ in edits for off in refs} != set(contracts)):
+                raise LeafProofError("captured and placed pool ownership did not verify")
+        return replace(program, proved_calls=contracts), reports
+
+
+def foreign_targets(snapshot, link):
+    return _with_native_targets(_external_arena_targets(snapshot, link=link), snapshot, link)

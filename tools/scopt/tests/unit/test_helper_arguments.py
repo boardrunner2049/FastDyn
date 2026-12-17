@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from scopt.analysis.helper_arguments import caller_argument_facts
+from scopt.analysis.helper_arguments import caller_argument_facts, caller_argument_sources
 from scopt.formats.enums import Encoding, SiteKind
 from scopt.model.unit import AnchoredPointer, Fixup, Insn, Site
 from tests.unit.test_native_udiv import _fixture
@@ -114,3 +114,12 @@ def test_offline_binding_rechecks_the_selected_argument(monkeypatch, alternate_e
     monkeypatch.setattr(offline, "unit_sites", lambda *args, **kwargs: [row])
     monkeypatch.setattr(offline, "rebind_helper_slots", lambda link, b, choose: choose(unit))
     assert offline.specialize_helper_calls(None, bindings) == ({} if alternate_entry else {off: target})
+
+
+def test_caller_establishes_the_full_env_pointer_after_every_entry():
+    assert caller_argument_sources(*_caller("4889ef")) == (("rdi", "env"),)
+    assert caller_argument_sources(*_caller("89ef")) == ()
+    assert caller_argument_sources(*_caller("4889ef 89fe")) == (("rdi", "env"),)
+    assert caller_argument_sources(*_caller("4889ef 4889fe")) == (("rdi", "env"), ("rsi", "env"))
+    assert caller_argument_sources(*_caller("4889c5 4889ef")) == ()
+    assert caller_argument_sources(*_caller("7403 4889ef")) == ()

@@ -52,13 +52,15 @@ def _concat_le(parts: list[z3.BitVecRef]) -> z3.BitVecRef:
 
 
 class _Query:
-    def __init__(self, conditions: Iterable[Condition], timeout_ms: int):
+    def __init__(self, conditions: Iterable[Condition], timeout_ms: int, *, single_trace: bool = False):
         if type(timeout_ms) is not int or timeout_ms <= 0:
             raise ValueError("a positive solver timeout is required")
         # Z3 contexts must not be shared between concurrent threads.
         if not hasattr(_LOCAL, "context"):
             _LOCAL.context = z3.Context()
             _LOCAL.proofs = OrderedDict()
+        self.single_trace = single_trace
+        self.abstract_effects = False
         self.context = _LOCAL.context
         self.solver = z3.SolverFor("QF_BV", ctx=self.context)
         self.solver.set(timeout=timeout_ms)
@@ -112,6 +114,13 @@ class _Query:
                 _bits(width)
                 return _concat_le([self.symbol(("b0", tag[:-1], offset + i), 8)
                                    for i in range(width)])
+            case ("hv", (_, str(region), int(_)), previous) if self.single_trace and region in ("env", "mem", "frame"):
+                # Within this execution ByteMem emits a fresh epoch per effect.
+                # A read of the same byte after the same effect sees the same
+                # value. Its previous contents impose no constraint on it.
+                self.value(previous, 8)
+                self.abstract_effects = True
+                return self.symbol(term, 8)
             case ("cat", tuple(parts)):
                 return _concat_le([self.value(p, 8) for p in parts])
             case ("byte", child, int(i)) if i >= 0:
@@ -232,11 +241,16 @@ def check_path(conditions: Iterable[Condition], *, timeout_ms: int = 1000) -> Pa
 
 
 def constant_value(term: Term, width: int, conditions: Iterable[Condition] = (), *,
-                   timeout_ms: int = 1000) -> tuple[ValueStatus, int | None]:
-    """Prove a unique unsigned value on a feasible path, or explain its absence."""
+                   timeout_ms: int = 1000, single_trace: bool = False) -> tuple[ValueStatus, int | None]:
+    """Prove a unique unsigned value on a feasible abstract path.
+
+    Use single_trace only for values and conditions from one exploration path
+    whose memory effects have unique epochs. It admits post-effect bytes as
+    fresh symbolic inputs. Cross-execution equality keeps the default.
+    """
     try:
         bits = _bits(width)
-        q = _Query(conditions, timeout_ms)
+        q = _Query(conditions, timeout_ms, single_trace=single_trace)
         feasible = q.solver.check()
         if feasible == z3.unsat:
             return "unsat", None
@@ -248,7 +262,11 @@ def constant_value(term: Term, width: int, conditions: Iterable[Condition] = (),
         alternative = q.solver.check()
         if alternative == z3.unsat:
             return "constant", candidate.as_long()
-        return ("varying", None) if alternative == z3.sat else ("unknown", None)
+        # Different assignments to abstract post-effect bytes are not
+        # concrete counterexamples for the underlying helper or guest access.
+        if alternative == z3.sat and not q.abstract_effects:
+            return "varying", None
+        return "unknown", None
     except _FAILURES:
         return "unknown", None
 

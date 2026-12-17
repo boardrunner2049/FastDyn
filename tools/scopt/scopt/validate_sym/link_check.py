@@ -374,7 +374,7 @@ def certify_link(snapshot: Any, link: Any, *, layout: Any, contract: Any = None,
                  provenance: Callable[[Any, Any], Any] | Mapping[str, Any] | None = None,
                  selftest: Mapping[str, Any] | None = None,
                  env_abs: tuple[int, int] | None = None,
-                 only: Any = None) -> LinkCheck:
+                 only: Any = None, helper_proof_python=None, qemu=None, helper_capture=None) -> LinkCheck:
     """Run the kernel on every changed unit, variant and link of ``link``.
 
     ``provenance`` maps a fact (its ``fact_id``) to its ``patch-join@1`` row, or
@@ -406,13 +406,33 @@ def certify_link(snapshot: Any, link: Any, *, layout: Any, contract: Any = None,
         v = check_guarded_chain(r, project_indices(rp, uid, index_proofs), contract, layout=layout, env_abs=env_abs)
         equiv.append((r_label(uid), v))
         ent.append((uid, v))
+    verifier = None
+    if helper_proof_python and any(u.rebound_helper_slots for u in link.units if keep(u.uid)):
+        from .helper_rebinding import LeafCallVerifier, LeafProofError, foreign_targets
+
+        source = snapshot if helper_capture is None else helper_capture
+        if source.runtime != snapshot.runtime or source.header.code_address != snapshot.header.code_address:
+            raise ValueError("helper capture and linked snapshot have different runtime identities")
+        verifier = LeafCallVerifier(source, qemu, helper_proof_python, layout)
+        foreign = foreign_targets(source, link)
+        rebound_units = {u.uid: u for u in link.units if u.rebound_helper_slots}
     for uid in sorted(_public_rewrites(link)):
         if uid in link.grown or not keep(uid):
             continue
         o = program_of(snapshot.unit(uid), w)
         placed = project_indices(placed_program(link, uid, w), uid, index_proofs)
-        equiv.append((u_label(uid), check_equiv(o, placed, None, None,
-                                               contract, layout=layout, env_abs=env_abs)))
+        evidence = []
+        if verifier is not None and uid in rebound_units:
+            linked = rebound_units[uid]
+            try:
+                placed, evidence = verifier.project(verifier.source.unit(uid), linked, placed, foreign)
+            except LeafProofError as exc:
+                equiv.append((u_label(uid), Verdict("inconclusive", "unproved_helper_rebinding", str(exc))))
+                continue
+        verdict = check_equiv(o, placed, None, None, contract, layout=layout, env_abs=env_abs)
+        if evidence:
+            verdict.data["helper_calls"] = evidence
+        equiv.append((u_label(uid), verdict))
     ext = getattr(link, "ext", None)
     owner = slot_owner(link)
     entering: dict[int, list[tuple[str, GSlot]]] = {}
@@ -473,14 +493,15 @@ def certify_link(snapshot: Any, link: Any, *, layout: Any, contract: Any = None,
 def hostsym_inputs(*, layout: Any, contract: Any = None, offsets: Any = None,
                    selftest: Mapping[str, Any] | None = None,
                    provenance: Callable[[Any, Any], Any] | Mapping[str, Any] | None = None,
-                   env_abs: tuple[int, int] | None = None
-                   ) -> Callable[[Any, Any], dict[str, Any]]:
+                   env_abs: tuple[int, int] | None = None, helper_proof_python=None, qemu=None,
+                   helper_capture=None) -> Callable[[Any, Any], dict[str, Any]]:
     """A ``hostsym=`` callable for :func:`scopt.validate.validate_b3` /
     :func:`scopt.validate.package_b3`: ``(snapshot, link) -> certify_link(...).hostsym``."""
 
     def run(snapshot: Any, link: Any) -> dict[str, Any]:
         return certify_link(snapshot, link, layout=layout, contract=contract, offsets=offsets,
-                            provenance=provenance, selftest=selftest, env_abs=env_abs).hostsym
+                            provenance=provenance, selftest=selftest, env_abs=env_abs,
+                            helper_proof_python=helper_proof_python, qemu=qemu, helper_capture=helper_capture).hostsym
     return run
 
 

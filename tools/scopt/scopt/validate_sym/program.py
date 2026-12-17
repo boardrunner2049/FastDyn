@@ -50,6 +50,16 @@ class HelperRef:
 
 
 @dataclass(frozen=True, slots=True)
+class ProvedHelperCall:
+    original: int
+    target: int
+    slot: int
+    arguments: tuple[tuple[str, int], ...]
+    differing: tuple[str, ...]
+    writes_env: bool
+
+
+@dataclass(frozen=True, slots=True)
 class LdstBlock:
     k: int
     oi: int
@@ -122,6 +132,7 @@ class Program:
 
     # A composed run at captured addresses must distinguish pointers into different TBs.
     absolute_own_addresses: bool = False
+    proved_calls: Mapping[int, ProvedHelperCall] = field(default_factory=dict)
 
     @property
     def logblocks(self) -> Mapping[int, LogBlock]:

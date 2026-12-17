@@ -552,6 +552,16 @@ def _call(p: Program, st: State, ci: Any, pc: int, nxt: int, keeps) -> int | Non
         a = int.from_bytes(p.code[rel:rel + 8], "little")
     else:
         raise Unsupported("indirect_call")
+    proof = p.proved_calls.get(pc)
+    if proof is not None:
+        if (bytes(ci.bytes[:2]) != b"\xff\x15" or ci.size != 6 or a != proof.target
+                or pc + ci.size + ci.operands[0].mem.disp != proof.slot or proof.original not in p.helpers):
+            raise Unsupported("specialized_call_binding")
+        if proof.writes_env and st.regs["rdi"] != ENV:
+            raise Unsupported("specialized_call_env_argument")
+        if any(st.regs[name] != value for name, value in proof.arguments):
+            raise Unsupported("specialized_call_argument")
+        a = proof.original
     fx: BoundEffects = keeps[3]
     h = p.helpers.get(a)
     if h is None:
@@ -574,6 +584,11 @@ def _call(p: Program, st: State, ci: Any, pc: int, nxt: int, keeps) -> int | Non
     st.regs["rax"] = ("ret", seq, tgt)
     for f in _FLAGS:
         st.flags[f] = ("clob", "call", seq, f)
+    if proof is not None:
+        for reg in proof.differing:
+            st.regs[reg] = ("clob", "specialized_call", seq, reg)
+        for flag in _FLAGS:
+            st.flags[flag] = ("clob", "specialized_call", seq, flag)
     # the row's returning-path env writes (an unknown function of the old byte, the same
     # epoch on both sides) and its host-memory writes; nothing else changes
     if eff.writes.all:

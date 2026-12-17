@@ -636,7 +636,7 @@ def fact_at_exit(ex: Exploration, r: Program, slot: int | None, fld: tuple[int, 
             env = ev[-1].env
         # The entire decoded path is the premise. Declared guard atoms and
         # proposed facts are never evidence for a value.
-        status, value = constant_value(env.read(*fld), fld[1], st.cond)
+        status, value = constant_value(env.read(*fld), fld[1], st.cond, single_trace=True)
         if status == "unsat":
             continue
         paths += 1

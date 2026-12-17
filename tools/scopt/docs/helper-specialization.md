@@ -37,11 +37,53 @@ The admitted instruction subset permits local branches and scalar register
 operations. Data reads, child calls, unresolved control flow and path bounds
 prevent a successful verdict.
 
-The shift helper passed on both capture executables, covering one Libbench
-and four Compute sites. Each image had four feasible path pairs. Removing
-the scalar precondition produced a counterexample. This independent check
-does not feed the whole-cache V12 verdict. The remaining 24 sites in each
-capture use helpers outside this leaf model.
+To require a proof at link time, add `--prove-helper-calls SOLVER_PYTHON`
+to an ordinary `scopt optimize -O4` invocation. Point it at the Python
+executable in the isolated solver environment. This option verifies the native
+bytes from the capture executable and the actual placed caller. It checks
+all 64 return bits, every ordered CPU-state store and the complete input
+domain permitted by the caller. A caller can use a different scratch value
+or arithmetic flags only after overwriting them. SCOPT checks that overwrite
+in the emitted code before accepting the substitution.
+
+SCOPT keeps the generic calls in a caller if any selected substitution in
+that caller lacks a proof. The artifact records accepted caller hashes and
+refusal reasons under `x_specialize_helper_calls`. A later pass that changes
+one of those callers or introduces an interior entry invalidates the proof.
+The whole-cache checker can repeat the check via `certify_link` with
+`helper_proof_python`, `qemu` and the original `helper_capture` for a
+derived snapshot. Its per-caller verdict includes the offsets, arguments,
+store ranges and feasible return-path count.
+
+### Verification and replay on the release captures
+
+With the native proof enabled, the linker retained one of 25 proposed helper
+sites on Libbench and four of 28 on Compute. All five target a specialized
+shift. Rechecking the final links established 83 equivalences and 82 guarded
+exits on Libbench, and 230 equivalences, 225 guarded exits and three
+inter-TB facts on Compute. The Compute edge carried zero in guest R0, NF and
+ZF. Its guards read independently unknown CPU-state bytes after guest memory
+accesses. A single-trace fact query tracks each such byte across repeated
+reads within that execution.
+
+The table gives the percentage change in vCPU time for proof-mode O4. Each
+cell gives the geometric mean of paired time ratios, its two-sided 95%
+paired log-ratio t interval and the number of pairs. Runs used three held-out
+inputs, pinned vCPUs and balanced execution order. Each replay checked guest
+output and cache loading. The timed window excludes process startup and exit.
+
+| Workload | Against ordinary warm cache | Against ordinary O4 |
+| --- | --- | --- |
+| Libbench | −32.15% [−32.39%, −31.90%], 48 | −0.26% [−0.77%, +0.26%], 48 |
+| Full Compute | −13.17% [−13.63%, −12.71%], 36 | +0.32% [+0.09%, +0.55%], 72 |
+| Short Compute | −9.68% [−12.44%, −6.82%], 36 | −0.46% [−2.63%, +1.77%], 72 |
+
+All differing public TB body bytes between ordinary O4 and proof-mode O4
+were in the 24 restored helper pool slots per capture. Their private TB
+bodies matched. In the Compute training profile the 15 restored
+`helper_v7m_msr` sites accounted for 1,053,702 calls. In Libbench one
+restored `helper_udiv` site accounted for 240,000 calls. These counts
+come from training and measure frequency, not per-call cycle cost.
 
 ## Find a call site
 

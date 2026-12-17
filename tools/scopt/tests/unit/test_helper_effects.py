@@ -244,6 +244,21 @@ def test_v14_does_not_certify_hflags_across_a_rebuild():
     assert c0.certified and c0.value == 5
 
 
+def test_guard_on_rebuilt_state_can_certify_a_fact_at_the_selected_exit():
+    def body(a):
+        a.mov_env_imm(OFF_R[0], 5)
+        a.mov_rdi_rbp()
+        a.call_pool("p_rb")
+        a.mov_r_env("rbx", OFF_FLAGS)
+        a.alu_r_r("test", "rbx", "rbx")
+        a.jcc("ne", "exitreq")
+
+    unit = unit_nrwg("rebuild_guard", body, tail="lookup")
+    for field, value in ((OFF_FLAGS, 0), (OFF_R[0], 5)):
+        cert = certify_fact(unit, None, (field, 4), layout=MINI_LAYOUT, pre={(OFF_FLAGS, 4): 0x110})
+        assert cert.certified and cert.value == value
+
+
 def _main_exit(ex):
     """The ``exit_null`` path (the other one is the prefix's exit-request stub)."""
     return [s for s in ex.exits() if s.end[1] == "exit_null"]
