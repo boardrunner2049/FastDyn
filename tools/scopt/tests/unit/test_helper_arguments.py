@@ -84,11 +84,13 @@ def test_address_taken_inside_instruction_refuses_entire_setup():
     assert caller_argument_facts(replace(unit, reloc=replace(unit.reloc, fixups=(fx,))), off, base) == ()
 
 
-@pytest.mark.parametrize("at", [0, 1, 4])
-def test_pointer_materialization_is_not_a_scalar_argument(at):
-    unit, off, base = _caller("be20000000")
-    bindings = replace(unit.bindings, unchecked_host_pointers=(AnchoredPointer("heap", "captured", at),))
-    assert caller_argument_facts(replace(unit, bindings=bindings), off, base) == ()
+@pytest.mark.parametrize("index", [1, -1, 2])
+def test_pointer_binding_is_a_site_index(index):
+    unit, off, base = _caller("bf07000000 be20000000")
+    site = Site(6, 5, 4, Encoding.IMM32_ZX, SiteKind.MOVI_CONST, 0, 32, 0, 32)
+    bindings = replace(unit.bindings, unchecked_host_pointers=(AnchoredPointer("heap", "captured", index),))
+    unit = replace(unit, sites=(*unit.sites, site), bindings=bindings)
+    assert caller_argument_facts(unit, off, base) == ((("rdi", 7),) if index == 1 else ())
 
 
 @pytest.mark.parametrize("alternate_entry", [False, True])

@@ -10,7 +10,7 @@ from scopt.decode.search import CF_PCREL
 from scopt.formats.enums import Encoding, OpMarkKind, SiteKind
 from scopt.formats.sc_records import ScRecord
 from scopt.helper_spec import collect as collector
-from scopt.model.unit import Bindings, HelperBinding, OpMark, RelocInfo, Site
+from scopt.model.unit import AnchoredPointer, Bindings, HelperBinding, OpMark, RelocInfo, Site
 
 
 def unit_fixture():
@@ -137,6 +137,19 @@ def test_helper_argument_entries(snapshot, tmp_path, entry, target, expected):
     first = rows(out / "all-sites.jsonl")[0]
     assert first["reason"] == expected
     assert first["constants"] == ({"0": 7} if expected is None else {})
+
+
+@pytest.mark.parametrize("index,reason", [(0, None), (5, "no_proven_scalar_constant"),
+                                           (6, "unverified_unit_control_flow")])
+def test_pointer_site_index_is_resolved_to_the_defining_instruction(snapshot, tmp_path, index, reason):
+    source, _, unit = snapshot
+    unit.sites.append(Site(1, 0, 4, Encoding.IMM32_ZX, SiteKind.MOVI_CONST, 0, 7, 0, 7))
+    unit.bindings = replace(unit.bindings, unchecked_host_pointers=(AnchoredPointer("heap", "p", index),))
+    out = tmp_path / "collection"
+    collector.collect(source, None, tmp_path / "qemu", out, inventory=True, quiet=True)
+    call = next(r for r in rows(out / "all-sites.jsonl") if r["call_off"] == 5)
+    assert call["reason"] == reason
+    assert call["constants"] == ({"0": 7} if reason is None else {})
 
 
 def test_inventory_records_unusable_original_unit_without_proofs(snapshot, tmp_path):

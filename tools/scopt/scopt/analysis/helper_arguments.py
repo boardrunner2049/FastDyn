@@ -14,6 +14,16 @@ from .hostops import reg_family
 _EXTERNAL_JUMPS = (SiteKind.GOTO_PTR, SiteKind.EXIT_TB_RET_JMP, SiteKind.EXIT_TB_EPI_JMP)
 
 
+def anchored_argument_definitions(unit: TBUnit) -> set[int] | None:
+    """Resolve SCM pointer bindings through their site-table indices."""
+    offsets = set()
+    for pointer in unit.bindings.unchecked_host_pointers:
+        if not 0 <= pointer.site < len(unit.sites):
+            return None
+        offsets.add(unit.sites[pointer.site].insn_off)
+    return offsets
+
+
 def recorded_call_entries(unit: TBUnit, base: int) -> set[int]:
     """Recorded offsets at which a caller must start with unknown registers."""
     record = ScRecord.from_bytes(unit.record)
@@ -79,7 +89,8 @@ def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tup
     # offset is a decoded boundary. Only facts below the entry reach the CALL.
     entries.add(SC7_TRUSTED_ENTRY_OFFSET)
     floor = max(off for off in entries if 0 <= off <= call_off)
-    anchored = {p.site for p in unit.bindings.unchecked_host_pointers}
+    if anchored_argument_definitions(unit) is None:
+        return ()
     values = {}
     for i in insns:
         off = i.address - base
@@ -109,7 +120,7 @@ def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tup
             elif src.type == X.X86_OP_IMM:
                 # Captured address materialization and relocation fields can
                 # change at link/load time even when these bytes look literal.
-                if (off not in sites and not any(k in anchored for k in range(off, off + i.size))
+                if (off not in sites
                         and not any(off < f.field_off + f.width and f.field_off < off + i.size
                                     for f in unit.reloc.fixups)):
                     known = src.imm

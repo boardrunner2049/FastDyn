@@ -24,7 +24,7 @@ from pathlib import Path
 
 import capstone as cs
 from elftools.elf.elffile import ELFFile
-from scopt.analysis.helper_arguments import recorded_call_entries
+from scopt.analysis.helper_arguments import anchored_argument_definitions, recorded_call_entries
 from scopt.analysis.helper_hot_loop import load_site_counts
 from scopt.analysis.host_calls import _crosscheck
 from scopt.decode.search import is_pcrel
@@ -294,13 +294,13 @@ def prove_literals(unit, base, candidates, totals):
         totals["potential_model_callsites"] += model_sites
     insns = list(MD.disasm_lite(unit.code[:unit.ldst_end], base))
     labels = boundaries(unit, base, insns)
-    if labels is None:
+    anchored = anchored_argument_definitions(unit)
+    if labels is None or anchored is None:
         totals["declined_unit_control_flow_sites"] += len(candidates)
         for _, _, row in candidates.values():
             row["reason"] = "unverified_unit_control_flow"
         return
     relocated = {i for f in unit.reloc.fixups for i in range(f.field_off, f.field_off + f.width)}
-    anchored = {p.site for p in unit.bindings.unchecked_host_pointers}
     address_defs = {s.insn_off for s in unit.sites
                     if s.kind in (SiteKind.MOVI_EXIT_TB_PTR, SiteKind.MOVI_LDST_RA)}
     # Every label starts with unknown registers. Only the instructions from
@@ -321,7 +321,7 @@ def prove_literals(unit, base, candidates, totals):
         for pc, width, mnemonic, ops in insns[block_start:index]:
             pos = pc - base
             moved = (pos in address_defs or pos in anchored
-                     or any(i in relocated or i in anchored for i in range(pos, pos + width)))
+                     or any(i in relocated for i in range(pos, pos + width)))
             update(facts, mnemonic, ops, pos, moved)
         vals, chains = literal_args(facts, types)
         row["constants"] = vals
