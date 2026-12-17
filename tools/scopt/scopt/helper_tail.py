@@ -236,6 +236,41 @@ def _placed_specializations(unit, linked, choose_sites, patches=()):
                      if original.get(off) == target}
 
 
+def _apply_helper_edits(linked, edits):
+    body = bytearray(linked.body)
+    slots = []
+    for slot, _, target in edits:
+        old = int.from_bytes(body[slot:slot + 8], "little")
+        body[slot:slot + 8] = target.address.to_bytes(8, "little")
+        slots.append((slot, old, target.address))
+    return replace(linked, body=bytes(body), rebound_helper_slots=tuple(slots))
+
+
+def _prove_helper_edits(verifier, unit, linked, edits, refs, patches, refusals):
+    from .validate_sym.helper_rebinding import LeafProofError, RejectedHelperSlots
+
+    # Only site-local failures can yield a smaller proposal. Rebuild it from
+    # the original placed bytes and prove it jointly, including pool ownership.
+    for attempt in range(2):
+        candidate = _apply_helper_edits(linked, edits)
+        try:
+            calls = verifier.check_edit(unit, linked, candidate, refs, patches=patches)
+            return candidate, edits, calls
+        except RejectedHelperSlots as exc:
+            if attempt == 0:
+                for reason in exc.reasons.values():
+                    refusals[f"helper proof: {reason}"] += 1
+                edits = [edit for edit in edits if edit[0] not in exc.reasons]
+                if edits:
+                    continue
+            else:
+                refusals[f"helper proof: {exc}"] += len(edits)
+        except LeafProofError as exc:
+            refusals[f"helper proof: {exc}"] += len(edits)
+        break
+    return linked, [], []
+
+
 def rebind_helper_slots(link, bindings, choose_sites=None):
     src = bindings.source
     private = _private_sources(link)
@@ -304,19 +339,12 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
                 refusals["external_interior_reference"] += len(edits)
                 edits = []
         if edits:
-            body = bytearray(linked.body)
-            for slot, calls, target in edits:
-                body[slot:slot + 8] = target.address.to_bytes(8, "little")
-            candidate = replace(linked, body=bytes(body), rebound_helper_slots=tuple(
-                (slot, int.from_bytes(unit.code[slot:slot + 8], "little"), target.address)
-                for slot, _, target in edits))
-            if verifier is not None:
-                from .validate_sym.helper_rebinding import LeafProofError
-
-                try:
-                    calls_proved = verifier.check_edit(unit, linked, candidate, refs, patches=patches)
-                except LeafProofError as exc:
-                    refusals[f"helper proof: {exc}"] += len(edits)
+            if verifier is None:
+                candidate = _apply_helper_edits(linked, edits)
+            else:
+                candidate, edits, calls_proved = _prove_helper_edits(
+                    verifier, unit, linked, edits, refs, patches, refusals)
+                if not edits:
                     output.append(linked)
                     continue
                 proved[unit.uid] = {"caller_sha256": sha256_id(candidate.record + candidate.body),

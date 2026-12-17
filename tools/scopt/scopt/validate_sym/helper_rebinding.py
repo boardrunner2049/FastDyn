@@ -26,6 +26,14 @@ class LeafProofError(ValueError):
     """The proof could not establish this substitution."""
 
 
+class RejectedHelperSlots(LeafProofError):
+    """Per-slot refusals. The caller must still be proved after removing those edits."""
+
+    def __init__(self, reasons):
+        self.reasons = reasons
+        super().__init__("; ".join(dict.fromkeys(reasons.values())))
+
+
 def check_continuation(code, differing):
     """Every volatile difference must die within the straight-line caller suffix."""
     live = set(differing)
@@ -133,6 +141,44 @@ class LeafCallVerifier:
         except (KeyError, TypeError, ValueError):
             return {"status": "unsupported", "reason": "invalid isolated helper result"}
 
+    def _call_contract(self, unit, final, site, slot, old, new, base, captured_entries):
+        off = site.insn_off
+        old_va, old_name, old_code = self.function(old)
+        new_va, new_name, new_code = self.function(new)
+        helpers = [h for h in unit.bindings.helpers if h.id == site.aux and h.func == old
+                   and h.module == self.module and h.symbol == old_name]
+        if (len(helpers) != 1 or self.masks.get((helpers[0].name, old), (None, None))[1] != old_va):
+            raise LeafProofError("original target disagrees with captured helper signature")
+        same_entry = (old_code.startswith(ENDBR64) and new_code.startswith(ENDBR64)
+                      and _jump_target(old_va, old_code) == new_va)
+        if same_entry:
+            # Both CALLs push the same return address. The authenticated
+            # forwarding JMP changes no other architectural state before
+            # entry to the very same implementation, including on faults.
+            facts = ()
+            proof = {"status": "equivalent", "kind": "identical_tail_entry",
+                     "differing_registers": [], "writes": []}
+        else:
+            sources = set(caller_argument_sources(unit, off, base)) & set(
+                caller_argument_sources(final, off, base, extra_entries=captured_entries))
+            facts = tuple(sorted((reg, value) for reg, value in sources if isinstance(value, int)))
+            proof = self.compare(old, new, facts)
+            if proof["status"] != "equivalent":
+                raise LeafProofError(f"{old_name} -> {new_name}: {proof.get('reason', proof['status'])}")
+            if proof["writes"] and ("rdi", "env") not in sources:
+                raise LeafProofError("store base is not established from the TCG environment on every entry")
+            check_continuation(final.code[off + 6:unit.body_end], proof["differing_registers"])
+        for disp, width in proof["writes"]:
+            ref = self.layout.classify(disp, width)
+            if ref is None or ref.region != "env":
+                raise LeafProofError("native store is outside a classified guest state field")
+        contract = ProvedHelperCall(old, new, slot, facts, tuple(proof["differing_registers"]),
+                                    bool(proof["writes"]), same_entry)
+        report = {"offset": off, "slot": slot, "original": old_name, "candidate": new_name,
+                  "original_sha256": sha256_id(old_code), "candidate_sha256": sha256_id(new_code),
+                  "arguments": dict(facts), **proof}
+        return TailTarget(old_name, new_name, new), contract, report
+
     def project(self, unit, linked, program, foreign, *, patches=()):
         """Annotate only verified calls. Leave the final code and pool bytes intact."""
         if (linked.uid != unit.uid or linked.old_tb_offset != unit.tb_offset
@@ -173,6 +219,7 @@ class LeafCallVerifier:
             raise LeafProofError("helper caller record differs from the capture")
         captured_entries = recorded_call_entries(unit, base + unit.tc_offset) if linked.moved else ()
         final = replace(placed, code=raw)
+        rejected = {}
         calls, contracts, reports = {}, {}, []
         for site in unit.sites:
             if site.kind != SiteKind.HELPER_CALL:
@@ -182,41 +229,19 @@ class LeafCallVerifier:
             if slot not in slots:
                 continue
             old, new = slots[slot]
-            old_va, old_name, old_code = self.function(old)
-            new_va, new_name, new_code = self.function(new)
-            helpers = [h for h in unit.bindings.helpers if h.id == site.aux and h.func == old
-                       and h.module == self.module and h.symbol == old_name]
-            if (len(helpers) != 1 or self.masks.get((helpers[0].name, old), (None, None))[1] != old_va):
-                raise LeafProofError("original target disagrees with captured helper signature")
-            same_entry = (old_code.startswith(ENDBR64) and new_code.startswith(ENDBR64)
-                          and _jump_target(old_va, old_code) == new_va)
-            if same_entry:
-                # Both CALLs push the same return address. The authenticated
-                # forwarding JMP changes no other architectural state before
-                # entry to the very same implementation, including on faults.
-                facts = ()
-                proof = {"status": "equivalent", "kind": "identical_tail_entry",
-                         "differing_registers": [], "writes": []}
-            else:
-                sources = set(caller_argument_sources(unit, off, base)) & set(
-                    caller_argument_sources(final, off, base, extra_entries=captured_entries))
-                facts = tuple(sorted((reg, value) for reg, value in sources if isinstance(value, int)))
-                proof = self.compare(old, new, facts)
-                if proof["status"] != "equivalent":
-                    raise LeafProofError(f"{old_name} -> {new_name}: {proof.get('reason', proof['status'])}")
-                if proof["writes"] and ("rdi", "env") not in sources:
-                    raise LeafProofError("store base is not established from the TCG environment on every entry")
-                check_continuation(raw[off + 6:unit.body_end], proof["differing_registers"])
-            for disp, width in proof["writes"]:
-                ref = self.layout.classify(disp, width)
-                if ref is None or ref.region != "env":
-                    raise LeafProofError("native store is outside a classified guest state field")
-            calls[off] = TailTarget(old_name, new_name, new)
-            contracts[off] = ProvedHelperCall(old, new, slot, facts, tuple(proof["differing_registers"]),
-                                               bool(proof["writes"]), same_entry)
-            reports.append({"offset": off, "slot": slot, "original": old_name, "candidate": new_name,
-                            "original_sha256": sha256_id(old_code), "candidate_sha256": sha256_id(new_code),
-                            "arguments": dict(facts), **proof})
+            if slot in rejected:
+                continue
+            try:
+                target, contract, report = self._call_contract(
+                    unit, final, site, slot, old, new, base, captured_entries)
+            except LeafProofError as exc:
+                rejected[slot] = str(exc)
+                continue
+            calls[off] = target
+            contracts[off] = contract
+            reports.append(report)
+        if rejected:
+            raise RejectedHelperSlots(rejected)
         for body in (unit, placed):
             edits = _slot_edits(body, self, Counter(), calls)
             if ({slot for slot, _, _ in edits} != set(slots)

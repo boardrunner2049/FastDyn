@@ -108,8 +108,11 @@ domain permitted by the caller. A caller can use a different scratch value
 or arithmetic flags only after overwriting them. SCOPT checks that overwrite
 in the emitted code before accepting the substitution.
 
-SCOPT keeps the generic calls in a caller if any selected substitution in
-that caller lacks a proof. The artifact records accepted caller hashes and
+If a native helper or its continuation lacks a proof, SCOPT keeps that
+pool slot generic for every call that reads it. It rebuilds the remaining
+proposal from the original placed bytes and checks the entire caller again.
+Failure of a caller-wide check discards all proposed edits in that TB.
+The artifact records accepted caller hashes and
 refusal reasons under `x_specialize_helper_calls`. A later pass that changes
 one of those callers or introduces an interior entry invalidates the proof.
 The whole-cache checker can repeat the check via `certify_link` with
@@ -118,6 +121,35 @@ derived snapshot. Its per-caller verdict includes the offsets, arguments,
 store ranges and feasible return-path count.
 
 ### Verification and replay on the release captures
+
+The Cortex-M4 `mixed` replay adds a PSP read to the floating-point loop.
+The verifier cannot model the native helper's memory reads. Previously,
+that refusal discarded 64 multiply redirects and one divide redirect
+across two TBs. Both PSP slots now retain their original target. Independent
+linked-cache validation accepted all 65 redirects and rejected two controls
+that each reinstated one unverified PSP target.
+
+Across 36 matched triplets, the new proof-mode cache used **10.78% less
+vCPU time** than the preceding proof-mode cache (95% paired interval
+10.22–11.38%) and **10.64% less** than ordinary warm (10.09–11.19%).
+The guest checks the floating-point result and status flags. Measurements
+cover only the ready-to-done window, with all six execution orders balanced
+on each of two pinned cores. Reproduce the checked cache with
+`offline_helpers.py "$QEMU" --case mixed --prove-helper-calls "$SOLVER_PYTHON"`.
+[Per-window samples](native-program-evaluation/mixed-helper-vcpu.csv)
+
+Proof-mode O4 rebuilds of the Libbench and Compute release captures produced
+identical public bodies, records, private bodies and semantic extensions
+before and after this change. Their independent whole-cache checks accepted
+83 and 230 caller equivalences, respectively.
+
+Historical ArduCopter training facts matched constant-only forwarding
+variants from the release catalog at 375 distinct call sites, with 2,510,529
+recorded calls. In three archived flights, 21/7,306, 23/7,193 and 16/7,475
+active-task samples had a verified native caller targeting one of those
+wrapper symbols. The original flight executable also contained the
+forwarding instruction sequences. These counts measure exposure on the
+older build. A paired mission measurement on the current build is still open.
 
 With the native proof enabled, the linker retained one of 25 proposed helper
 sites on Libbench and four of 28 on Compute. All five target a specialized

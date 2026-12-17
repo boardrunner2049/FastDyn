@@ -182,3 +182,45 @@ def test_final_foreign_targets_include_emitted_public_private_and_region_code():
     assert target+1 not in entries.captured
     assert {target+1, target+2, target+3, target+512} <= refs
     assert target not in refs
+
+
+@pytest.mark.parametrize("failure", ["one slot", "all slots", "caller", "caller on retry"])
+def test_only_publish_the_jointly_verified_remaining_slots(failure):
+    from collections import Counter
+    from types import SimpleNamespace
+
+    from scopt.helper_tail import TailTarget, _prove_helper_edits
+    from scopt.link import UnitLink
+    from scopt.validate_sym.helper_rebinding import RejectedHelperSlots
+
+    initial = bytes(range(32))
+    placed = UnitLink("caller", 0, 0, 0, b"record", initial)
+    # One word has two readers. It must be retained or reverted as a whole.
+    edits = [(0, (50, 58), TailTarget("a", "new_a", 105)),
+             (8, (70,), TailTarget("b", "new_b", 108)),
+             (16, (76,), TailTarget("c", "new_c", 116))]
+    proposals = []
+
+    def check(unit, before, after, refs, *, patches):
+        assert before is placed
+        slots = [s for s, _, _ in after.rebound_helper_slots]
+        proposals.append(slots)
+        if failure == "caller" or (failure == "caller on retry" and len(proposals) == 2):
+            raise LeafProofError("foreign entry")
+        if len(proposals) == 1:
+            rejected = slots if failure == "all slots" else [0]
+            raise RejectedHelperSlots({slot: "unsupported callee" for slot in rejected})
+        assert after.body[:8] == before.body[:8] and after.body[24:] == before.body[24:]
+        return [{"offset": 70}, {"offset": 76}]
+
+    reasons = Counter()
+    candidate, accepted, reports = _prove_helper_edits(
+        SimpleNamespace(check_edit=check), None, placed, edits, None, (), reasons)
+    assert proposals == ([[0, 8, 16]] if failure in ("caller", "all slots") else [[0, 8, 16], [8, 16]])
+    if failure == "one slot":
+        assert accepted == edits[1:] and len(reports) == 2
+        assert [after for _, _, after in candidate.rebound_helper_slots] == [108, 116]
+        assert sum(reasons.values()) == 1
+    else:
+        assert candidate is placed and accepted == [] and reports == []
+        assert sum(reasons.values()) == 3

@@ -1,5 +1,6 @@
 """Capture and replay Cortex-M4 helper calls through SCOPT's public linker."""
 import argparse
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -16,12 +17,38 @@ from scopt.link import B3Plan
 from scopt.validate import package_b3
 
 
+def check_mixed_link(snap, result, qemu, runtime, work, solver):
+    from scopt.formats.envlayout_v1 import find_envlayout
+    from scopt.importer.import_cache import open_snapshot
+    from scopt.validate_sym.link_check import certify_link
+
+    options = dict(helper_capture=open_snapshot(snap.path), layout=find_envlayout(runtime["qemu_sha256"]),
+                   helper_proof_python=solver, qemu=qemu)
+    checked = certify_link(snap, result.link, **options)
+    assert not checked.rejected, checked.failures()
+    calls = sum(len(v.to_json().get("data", {}).get("helper_calls", ())) for _, v in checked.equiv)
+    assert calls == result.specialize_helper_calls["stats"]["public_sites"] > 0
+    automatic = package_b3(snap, B3Plan(), work / "automatic", runtime=runtime,
+                           candidate_id=sha256_id(b"mixed-control"),
+                           offline_helpers=prepare_offline_helpers(snap, qemu))
+    assert automatic.status == "published", automatic.reason
+    controls = {u.uid: u for u in automatic.link.units}
+    mixed = [u for u in result.link.units if u.rebound_helper_slots and
+             set(u.rebound_helper_slots) < set(controls[u.uid].rebound_helper_slots)]
+    assert mixed, "fixture has no caller containing both accepted and unverified helper slots"
+    for caller in mixed:
+        units = tuple(controls[u.uid] if u.uid == caller.uid else u for u in result.link.units)
+        report = certify_link(snap, replace(result.link, units=units), **options)
+        assert report.rejected and any("helper_v7m_mrs" in message for message in report.failures())
+
+
 def exercise(qemu, work, case="shift", solver=None):
-    forwarding = case == "forwarding"
+    forwarding = case in ("forwarding", "mixed")
     source = "helper-tail-arguments.S" if forwarding else "helper-specialized-shl.S"
     marker = "LOOP-DONE" if forwarding else "PASS shl x=1 48 calls"
     obj, elf = work / "guest.o", work / "guest.elf"
-    subprocess.run(["arm-none-eabi-as", Path(__file__).with_name(source), "-o", obj], check=True)
+    asm_options = ["--defsym", "MIXED_HELPERS=1"] if case == "mixed" else []
+    subprocess.run(["arm-none-eabi-as", *asm_options, Path(__file__).with_name(source), "-o", obj], check=True)
     subprocess.run(["arm-none-eabi-ld", "-Ttext=0x08004000", "-e", "reset", obj, "-o", elf], check=True)
     cache, capture = work / "control.sc", work / "cold.scm"
     argv = ["setarch", "x86_64", "-R", qemu, "-M", "cortexm,memory-backend=ram0",
@@ -60,6 +87,10 @@ def exercise(qemu, work, case="shift", solver=None):
         targets = stats["stats"]["destinations"]
         assert targets.get("float32_mul") == stats["stats"]["wrappers"]["helper_vfp_muls"] > 0
         assert targets.get("float32_div") == stats["stats"]["wrappers"]["helper_vfp_divs"] > 0
+        if case == "mixed" and solver:
+            assert any("helper_v7m_mrs" in key for key in stats["stats"]["refusals"])
+            assert "helper_v7m_mrs" not in stats["stats"]["wrappers"]
+            check_mixed_link(snap, result, qemu, runtime, work, solver)
         print(targets)
         return
     assert stats["stats"]["wrappers"]["helper_shl_cc"] > 0, stats
@@ -82,7 +113,7 @@ def exercise(qemu, work, case="shift", solver=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("qemu", type=Path, help="Capturing executable with a passive catalog for the fixture")
-    parser.add_argument("--case", choices=("shift", "forwarding"), default="shift")
+    parser.add_argument("--case", choices=("shift", "forwarding", "mixed"), default="shift")
     parser.add_argument("--prove-helper-calls", type=Path, metavar="SOLVER_PYTHON")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:

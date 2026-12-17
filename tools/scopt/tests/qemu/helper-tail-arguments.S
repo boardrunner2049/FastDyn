@@ -53,6 +53,9 @@ loop:
     vdiv.f32 s5,s3,s4
     vmov s2,r5
 again:
+    .ifdef MIXED_HELPERS
+    mrs r0, psp
+    .endif
     .rept 32
     vmov.f32 s1,#0.5
     vmul.f32 s0,s2,s1
