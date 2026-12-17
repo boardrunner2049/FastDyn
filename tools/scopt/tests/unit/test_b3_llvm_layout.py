@@ -99,6 +99,22 @@ def test_incompatible_packed_bounds_keep_order_by_leaving_gap(rule, width, maxim
     assert linker._check_plan(positions, effective) == []
 
 
+def test_partial_layout_fills_exact_gap_then_passes_adjacent_pins_and_range_floor():
+    snap = fake_snapshot(8, no_meta={0, 2, 3, 6})
+    a, b, c, d, e, f, g, h = snap.units()
+    layout = WorkingSet(snap, sections={"hot": (f.uid, b.uid, h.uid, e.uid)})
+    effective = {b.uid: replace(b, end_offset=b.end_offset + TB_ALIGN),
+                 h.uid: with_fixup(h, "rel_minus_delta", 4, (1 << 31) - 1)}
+    linker = NativeLinker(layout)
+    positions = linker.plan(effective=effective)
+    assert all(positions[u.uid] == u.tb_offset for u in (a, c, d, g))
+    assert positions[f.uid] == a.end_offset
+    assert positions[b.uid] == d.end_offset
+    assert positions[h.uid] == g.end_offset
+    assert positions[e.uid] == h.end_offset
+    assert linker._check_plan(positions, effective) == []
+
+
 def guarded_snapshot():
     from scopt.formats.enums import Encoding, SiteKind
     from scopt.guard import GuardTarget

@@ -727,17 +727,20 @@ class NativeLinker:
         shift = round_up(min_shift, TB_ALIGN)
         if not obstacles and shift <= max_shift:
             cursor += shift
+        obstacle_index = 0
         for uid in flow:
             u = effective[uid] if uid in effective else ws.unit(uid)
             span = u.end_offset - u.tb_offset
             tb = round_up(max(cursor, earliest[uid]), TB_ALIGN)
-            moved = True
-            while moved:
-                moved = False
-                for o0, o1 in obstacles:
-                    if _overlaps(tb, tb + span, o0, o1):
-                        tb = round_up(o1, TB_ALIGN)
-                        moved = True
+            # The cursor only advances. A fixed extent passed by this block
+            # is also behind every later block, including after a range jump.
+            while obstacle_index < len(obstacles):
+                start, end = obstacles[obstacle_index]
+                if tb + span <= start:
+                    break
+                if tb < end:
+                    tb = round_up(end, TB_ALIGN)
+                obstacle_index += 1
             out[uid] = tb
             cursor = tb + span
         if trailing:
