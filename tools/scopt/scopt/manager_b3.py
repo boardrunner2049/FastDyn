@@ -126,7 +126,9 @@ class B3Env:
 class B3Ctx:
     """Per-run B3 inputs shared by the manager and the passes (``ctx.b3``)."""
 
-    def __init__(self, env: B3Env, store: Any, *, max_preserving_hops: int = 1):
+    def __init__(self, env: B3Env, store: Any, *, max_preserving_hops: int = 1,
+                 use_linked_entries: bool = False):
+        self.use_linked_entries = use_linked_entries
         self.max_preserving_hops = max_preserving_hops
         self.env = env
         self.store = store
@@ -182,7 +184,8 @@ class B3Ctx:
         from .analysis.global_values import EFFECT_INPUT
 
         prefix = f"external:{EFFECT_INPUT}:"
-        inputs = tuple(sorted(i for i in self.store.inputs() if i.startswith(prefix)))
+        inputs = tuple(sorted(i for i in self.store.inputs()
+                              if self.use_linked_entries or i.startswith(prefix)))
         if self._rows is not None and self._summary_inputs == inputs:
             return self._rows
         self._summary_inputs = inputs
@@ -212,9 +215,10 @@ class B3Ctx:
             plan=patch_plan_for(s, bundle), bundle=bundle, certify=certify,
             page_bits=self.page_bits)
         if self.offsets is not None and self.offsets.r0 is not None:
+            linked = self.store.get("linked-entry-values", self._sref) if self.use_linked_entries else None
             self._rows = guarded_static_summaries(
                 self._rows, self.edges(), lambda uid: self.store.get("local-summary", ScopeRef("unit", uid)),
-                offset=self.offsets.r0, max_hops=self.max_preserving_hops)
+                offset=self.offsets.r0, max_hops=self.max_preserving_hops, linked=linked)
         return self._rows
 
     @property
@@ -522,6 +526,7 @@ class B3State:
             if c_unit is None or c_unit.key != gs.key_C:
                 return refuse("continuation_key_mismatch", f"{gs.uid}: key_C is not C's key")
             r0_zero = False
+            weight = int(cand.count)
             if x is not None and any(s.r0_zero for s in x.slots):
                 return refuse("slot_budget", f"{gs.uid}: a value guard uses the whole stub")
             if gs.kind == "SPEC":
@@ -548,11 +553,15 @@ class B3State:
                 bp = spec_binding_problem(spec, gs.slot_n, c_unit)
                 if bp is not None:
                     return refuse("continuation_key_mismatch", bp)
-                variants[gs.variant_ref] = replace(variants[gs.variant_ref],
-                                                   weight=int(cand.count))
+                if r0_zero:
+                    from .analysis.callee_summary import estimated_guard_hits
+
+                    guard_fact = next(f for f in clones[gs.variant_ref].facts if f.source == "guard")
+                    weight = estimated_guard_hits(row_of[guard_fact.summary_row_hash], weight)
+                variants[gs.variant_ref] = replace(variants[gs.variant_ref], weight=weight)
             from .guard import REVERSED_GENERAL_PAIR, COMPACT_GUARD
             sp = SlotPlan(gs.slot_n, gs.target_vaddr, gs.kind, c_unit.uid, gs.variant_ref,
-                          pass_name, int(cand.count), r0_zero, gs.guard_template_id == COMPACT_GUARD,
+                          pass_name, weight, r0_zero, gs.guard_template_id == COMPACT_GUARD,
                           gs.guard_template_id == REVERSED_GENERAL_PAIR)
             tot = sum(int(c.count) for c in row.candidates)
             if x is None:

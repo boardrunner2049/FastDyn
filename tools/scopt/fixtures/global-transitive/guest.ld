@@ -6,7 +6,8 @@ SECTIONS {
     .text : { *(.start_code) }
     . = 0x08001000;
     .source : { *(.source_code) }
-    . = 0x08001800;
+    PROVIDE(preserve_origin = 0x08001800);
+    . = preserve_origin;
     .preserve : { *(.preserve_code) }
     . = 0x08002000;
     .consumer : { *(.consumer_code) }

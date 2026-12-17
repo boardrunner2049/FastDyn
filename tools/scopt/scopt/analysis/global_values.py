@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from capstone.x86_const import X86_OP_IMM, X86_OP_REG
 
 from .api import AnalysisSpec, ScopeRef
-from .program import Program
+from .program import Program, ProgramEdge
 from .store import AnalysisInput, value_digest
 from .exit_facts import find_lookup_tails
 from .hconst import FACT_FIELDS, _CALLER_SAVED, _State, _step, decode_one, fact_field_names
@@ -369,6 +369,66 @@ def solve_program(program: Program, summaries: dict[str, LocalSummary], *,
     return solve_values(units, (*arcs, *private), initial, max_steps=max_steps)
 
 
+@dataclass(frozen=True, slots=True)
+class LinkedEntry:
+    uid: str
+    constants: ByteValues
+    chain_entries: int
+
+
+def linked_entry_values(program: Program, edges: Iterable[Mapping[str, Any]],
+                        summary_of: Callable[[str], LocalSummary]) -> tuple[LinkedEntry, ...]:
+    """Meet values on observed native chain arrivals with arbitrary source inputs.
+
+    These contexts can motivate a value guard on a private successor. Other
+    entries into a public body can carry different values.
+    """
+    direct: dict[tuple[str, int], list[ProgramEdge]] = defaultdict(list)
+    for edge in program.edges:
+        if edge.kind == "goto_tb" and edge.slot is not None:
+            direct[edge.source, edge.slot].append(edge)
+    arcs = []
+    roots = set()
+    counts: dict[str, int] = defaultdict(int)
+    transfers: dict[tuple[str, int], EnvTransfer] = {}
+    for row in edges:
+        kind = row["kind"]
+        if kind not in ("chain0", "chain1") or not row.get("dst"):
+            continue
+        src, dst = row.get("src"), row["dst"]
+        slot = int(kind[-1])
+        bodies = direct[src, slot]
+        transfer = UNKNOWN
+        if (src and len(bodies) == 1 and not bodies[0].dynamic and dst in bodies[0].candidates
+                and row.get("status") == "exact" and not row.get("flags")):
+            if (src, slot) not in transfers:
+                summary = summary_of(src)
+                matching = [tail.effect for tail in summary.transfers
+                            if tail.kind == f"goto_tb:{slot}"]
+                transfers[src, slot] = (matching[0] if summary.status == "ok" and len(matching) == 1
+                                        else UNKNOWN)
+            transfer = transfers[src, slot]
+            counts[dst] += row["count"]
+        # An inexact or unresolved arrival also participates in the meet.
+        root = src or "external"
+        roots.add(root)
+        arcs.append(FlowArc(root, "linked:" + dst, transfer))
+    states = solve_values(roots | {a.target for a in arcs}, arcs, roots)
+    if states.exhausted:
+        return ()
+    by_context = dict(states.entries)
+    return tuple(LinkedEntry(uid, by_context["linked:" + uid], counts[uid])
+                 for uid in sorted(counts) if by_context.get("linked:" + uid))
+
+
+def _linked(ctx: Any, scope: ScopeRef) -> tuple[LinkedEntry, ...]:
+    profile = ctx.profile("steady")
+    if profile is None:
+        return ()
+    return linked_entry_values(ctx.analysis("program", scope).value, profile.edges("steady"),
+                               lambda uid: ctx.analysis("local-summary", ScopeRef("unit", uid)).value)
+
+
 def _local(ctx: Any, scope: ScopeRef) -> LocalSummary:
     host = ctx.analysis("hostops", scope).value
     cfg = ctx.analysis("hcfg", scope).value
@@ -385,4 +445,9 @@ LOCAL_SUMMARY = AnalysisSpec(
     inputs=frozenset({"code", "meta", f"external:{EFFECT_INPUT}"}),
     compute=_local, result_schema=LocalSummary,
 )
-ANALYSES = (LOCAL_SUMMARY,)
+LINKED_ENTRIES = AnalysisSpec(
+    name="linked-entry-values", version=1, scope="snapshot",
+    requires=(("program", 1), ("local-summary", 1)), inputs=frozenset({"profile:steady"}),
+    compute=_linked, result_schema=tuple,
+)
+ANALYSES = (LOCAL_SUMMARY, LINKED_ENTRIES)

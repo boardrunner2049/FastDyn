@@ -201,7 +201,8 @@ def build_callee_summaries(units: Sequence[Any], edges: ReturnEdges, *, snapshot
     return out
 
 
-def guarded_static_summaries(rows, edges, local_of, *, offset: int | None, max_hops: int = 1):
+def guarded_static_summaries(rows, edges, local_of, *, offset: int | None, max_hops: int = 1,
+                             linked=None):
     """Propose r0 == 0 at B→C from a certified A→B fact and a preserving B.
 
     The original A→B identity motivates the candidate. B can be entered from
@@ -217,15 +218,18 @@ def guarded_static_summaries(rows, edges, local_of, *, offset: int | None, max_h
     # intermediate is conditional; no general entry gets a precondition.
     if not 1 <= max_hops <= 3:
         raise ValueError("max_hops must be 1..3")
-    for _ in range(max_hops):
-        updated = _extend_guarded_static(rows, admitted, local_of, offset)
+    arrivals = {entry.uid: entry for entry in linked.value} if linked is not None else {}
+    for hop in range(max_hops):
+        updated = _extend_guarded_static(rows, admitted, local_of, offset,
+                                         arrivals if hop == 0 else {},
+                                         linked.result_hash if linked is not None else None)
         if all(before is after for before, after in zip(rows, updated)):
             break
         rows = updated
     return rows
 
 
-def _extend_guarded_static(rows, admitted, local_of, offset):
+def _extend_guarded_static(rows, admitted, local_of, offset, arrivals, linked_hash):
     predecessors = {}
     for row in rows:
         edge = admitted.get((row["return_unit"], row["exit_id"]))
@@ -249,33 +253,57 @@ def _extend_guarded_static(rows, admitted, local_of, offset):
     for row in rows:
         uid, exit_id = row["return_unit"], row["exit_id"]
         edge = admitted.get((uid, exit_id))
-        origin = predecessors.get(uid)
-        if edge is None or not origin or edge.insn is None or any(
+        origins = predecessors.get(uid, ())
+        arrival = arrivals.get(uid)
+        if edge is None or (not origins and arrival is None) or edge.insn is None or any(
                 f["status"] in ("certified", "guarded") and f["field"] == "r0" for f in row["facts"]):
+            out.append(row)
+            continue
+        if arrival is not None:
+            constants = dict(arrival.constants)
+            if not all(constants.get(i) == 0 for i in r0_bytes):
+                arrival = None
+        if not origins and arrival is None:
             out.append(row)
             continue
         summary = local_of(uid)
         if not r0_bytes <= dict(summary.value.preserved_at_tails).get(edge.tail_off, frozenset()):
             out.append(row)
             continue
-        source, fact, weight = min(origin, key=lambda rf: (-rf[2], rf[0]["return_unit"], rf[0]["exit_id"]))
-        # Bind the obligation to both source versions and the executable-bound
-        # byte summary. Only actual slot certification can discharge it.
-        proof = {"writer": source["return_unit"], "writer_exit": source["exit_id"],
-                 "writer_fact": fact["fact_id"], "writer_row": source["row_hash"],
-                 "preserver_summary": summary.result_hash, "at": edge.tail_off,
-                 "effect_table": summary.value.effect_id, "writer_tb_edge_count": weight}
-        if source.get("x_guarded_origin"):
-            # Include the preceding conditional premise and its own source hashes.
-            proof["writer_guarded_origin"] = source["x_guarded_origin"]
-        id_ = fact_id(uid, row["deps"]["unit"]["content_hash"], exit_id, "r0", 0,
-                      ((edge.tail_off, edge.insn),))
-        claim = {"fact_id": id_, "field": "r0", "value": "0x0", "source": "guard",
-                 "status": "guarded", "cert_hash": sha256_id(canonical_json(proof)),
-                 "def_host_off": edge.tail_off, "def_insn": edge.insn,
-                 "defs": [{"host_off": edge.tail_off, "insn": edge.insn}]}
-        out.append(seal_row({**row, "facts": [*row["facts"], claim], "x_guarded_origin": proof}))
+        best = min(origins, key=lambda rf: (-rf[2], rf[0]["return_unit"], rf[0]["exit_id"]),
+                   default=None)
+        # Both sources are conditional. Only the emitted guard discharges the
+        # private entry obligation. Avoid double-counting overlapping traffic.
+        if arrival is not None and (best is None or arrival.chain_entries > best[2]):
+            proof = {"linked_entry_values": linked_hash, "writer_tb_edge_count": arrival.chain_entries}
+        else:
+            source, fact, weight = best
+            proof = {"writer": source["return_unit"], "writer_exit": source["exit_id"],
+                     "writer_fact": fact["fact_id"], "writer_row": source["row_hash"],
+                     "writer_tb_edge_count": weight}
+            if source.get("x_guarded_origin"):
+                proof["writer_guarded_origin"] = source["x_guarded_origin"]
+        proof.update(preserver_summary=summary.result_hash, at=edge.tail_off,
+                     effect_table=summary.value.effect_id)
+        out.append(_guarded_row(row, edge, proof))
     return out
+
+
+def _guarded_row(row, edge, proof):
+    uid, exit_id = row["return_unit"], row["exit_id"]
+    id_ = fact_id(uid, row["deps"]["unit"]["content_hash"], exit_id, "r0", 0,
+                  ((edge.tail_off, edge.insn),))
+    claim = {"fact_id": id_, "field": "r0", "value": "0x0", "source": "guard",
+             "status": "guarded", "cert_hash": sha256_id(canonical_json(proof)),
+             "def_host_off": edge.tail_off, "def_insn": edge.insn,
+             "defs": [{"host_off": edge.tail_off, "insn": edge.insn}]}
+    return seal_row({**row, "facts": [*row["facts"], claim], "x_guarded_origin": proof})
+
+
+def estimated_guard_hits(summary: Mapping[str, Any], target_hits: int) -> int:
+    """Limit modeled private entries to traffic supported by both path segments."""
+    origin = summary.get("x_guarded_origin", {})
+    return min(target_hits, int(origin.get("writer_tb_edge_count", target_hits)))
 
 
 def factrefs_of(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:

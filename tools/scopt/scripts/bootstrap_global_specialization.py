@@ -13,14 +13,17 @@ def main() -> None:
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--qemu", type=Path, required=True)
     parser.add_argument("--plugin", type=Path, required=True)
-    parser.add_argument("--fixture", choices=("global-specialization", "global-transitive", "state-forward", "region-dse"),
+    parser.add_argument("--fixture", choices=("global-specialization", "global-transitive", "global-transitive-linked",
+                                              "state-forward", "region-dse"),
                         default="global-specialization")
     args = parser.parse_args()
     work = args.work_dir.resolve()
     work.mkdir(parents=True)
-    bootstrap.FIXTURE = bootstrap.ROOT / "tools/scopt/fixtures" / args.fixture
+    linked = args.fixture == "global-transitive-linked"
+    bootstrap.FIXTURE = bootstrap.ROOT / "tools/scopt/fixtures" / ("global-transitive" if linked else args.fixture)
     bootstrap.qualify_images(work, args.qemu.resolve(strict=True), args.plugin.resolve(strict=True),
-                             work / "bootstrap.log")
+                             work / "bootstrap.log",
+                             ldflags=("--defsym=preserve_origin=0x08001100",) if linked else ())
 
 
 if __name__ == "__main__":

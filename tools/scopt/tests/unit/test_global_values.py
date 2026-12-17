@@ -213,7 +213,7 @@ def test_word_projection_wraps_bytes_and_retains_negative_bounds():
     assert bits.signed_bounds == (-0x7FFF0100, 0x7FFFFF00)
 
 
-def _guarded_chain(*, writer_value=0, killed=None, max_hops=3):
+def _guarded_chain(*, writer_value=0, killed=None, max_hops=3, linked=None):
     from scopt.analysis.callee_summary import guarded_static_summaries
     from scopt.formats.callee_summary_v1 import seal_row
     from tests.unit.test_wp20_return_edges import _row
@@ -223,7 +223,7 @@ def _guarded_chain(*, writer_value=0, killed=None, max_hops=3):
     for index, uid in enumerate(ids):
         row = _row()
         row["deps"]["unit"]["uid"] = row["return_unit"] = uid
-        if index == 0:
+        if index == 0 and writer_value is not None:
             row["facts"][0].update(status="certified", value=hex(writer_value),
                                    cert_hash="sha256:" + "1" * 64)
         else:
@@ -239,7 +239,8 @@ def _guarded_chain(*, writer_value=0, killed=None, max_hops=3):
         return SimpleNamespace(result_hash="sha256:" + uid[3:35] * 2, value=SimpleNamespace(
             effect_id="table", preserved_at_tails=((16, frozenset(preserved)),)))
 
-    return guarded_static_summaries(rows, SimpleNamespace(exits=edges), summary, offset=0, max_hops=max_hops)
+    return guarded_static_summaries(rows, SimpleNamespace(exits=edges), summary, offset=0, max_hops=max_hops,
+                                    linked=linked)
 
 
 def test_bounded_global_candidate_depends_on_every_preserver():
@@ -255,7 +256,46 @@ def test_bounded_global_candidate_depends_on_every_preserver():
     assert not any(row["facts"] for row in _guarded_chain(killed=rows[1]["return_unit"])[1:])
 
 
-def test_propagated_guarded_fact_changes_only_private_code(tmp_path):
+def _linked_context(*, alternate=None, status="exact"):
+    from scopt.analysis.global_values import ExitTransfer, LocalSummary, linked_entry_values
+
+    dest = "tb:" + "0" * 32 + "#0"
+    sources = {"A": 0, "other": alternate} if alternate is not None else {"A": 0}
+    edges = tuple(ProgramEdge(src, "x0", "goto_tb", 0, None, 4, (dest,), False, True)
+                  for src in sources)
+    program = Program("snap", (), edges)
+    profile = [dict(src=src, dst=dest, kind="chain0", status=status, count=20) for src in sources]
+
+    def summary(src):
+        encoded = tuple(enumerate(sources[src].to_bytes(4, "little")))
+        transfer = ExitTransfer(8, "goto_tb:0", EnvTransfer(frozenset(), encoded), frozenset())
+        return LocalSummary(src, None, "ok", (transfer,))
+
+    return SimpleNamespace(result_hash="sha256:" + "3" * 64,
+                           value=linked_entry_values(program, profile, summary))
+
+
+def test_native_chain_arrivals_require_agreement_and_tail_preservation():
+    from scopt.analysis.callee_summary import estimated_guard_hits
+
+    def rows(linked, **kw):
+        return _guarded_chain(writer_value=None, linked=linked, max_hops=1, **kw)
+
+    linked = _linked_context(alternate=0)
+    preserved = rows(linked)
+    proof = preserved[0]["x_guarded_origin"]
+    assert proof["linked_entry_values"] == linked.result_hash
+    assert proof["writer_tb_edge_count"] == 40
+    assert estimated_guard_hits(preserved[0], 80) == 40
+    assert estimated_guard_hits(preserved[0], 5) == 5
+    assert not preserved[1]["facts"]  # the first preserving tail consumes the hop
+    assert not rows(linked, killed=preserved[0]["return_unit"])[0]["facts"]
+    assert not rows(_linked_context(alternate=42))[0]["facts"]
+    assert not rows(_linked_context(status="lower_bound"))[0]["facts"]
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_propagated_guarded_fact_changes_only_private_code(tmp_path, linked):
     from scopt.formats.envlayout_v1 import find_envlayout
     from scopt.guard import GuardOffsets
     from scopt.manager_b3 import VariantPlan, VariantView
@@ -269,7 +309,8 @@ def test_propagated_guarded_fact_changes_only_private_code(tmp_path):
     snap = make_snapshot(tmp_path, simple_units(1, body_prefix=bytes.fromhex("8b4500")))
     dest, = snap.units()
     layout = find_envlayout("sha256:56d8bfb32c91c970fe0a16237b962c02791ce0a7fcc52bf6246343fbef430d90")
-    row = _guarded_chain()[2]  # writer -> preserver -> final preserver exit
+    row = (_guarded_chain(writer_value=None, linked=_linked_context())[0] if linked
+           else _guarded_chain()[2])
     fact = factref_of_row(row, row["facts"][0])
     choice = PlannedSpecialization(row["return_unit"], row["deps"]["unit"]["content_hash"],
                                    "x0", "static", 16, 0, dest.uid, dest.content_hash,

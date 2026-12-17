@@ -784,7 +784,8 @@ class PassManager:
                     preserving_hops = edge_params.get("max_preserving_hops", 1)
                     if type(preserving_hops) is not int or not 1 <= preserving_hops <= 3:
                         raise PipelineError("specialize-edges.max_preserving_hops must be 1..3")
-            self.b3ctx = B3Ctx(b3, store, max_preserving_hops=preserving_hops)
+            self.b3ctx = B3Ctx(b3, store, max_preserving_hops=preserving_hops,
+                               use_linked_entries=("specialize-edges", 1) in active)
             self.b3_state = B3State()
 
     # ------------------------------------------------------------------

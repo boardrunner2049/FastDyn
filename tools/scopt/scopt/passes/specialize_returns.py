@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from ..analysis.api import ScopeRef
+from ..analysis.callee_summary import estimated_guard_hits
 from ..analysis.hconst import build_hconst
 from ..analysis.profitability import exit_saving
 from ..link import variant_key
@@ -156,14 +157,13 @@ class SpecializeReturns:
                 if not hc.ok or not hc.useful:
                     refused["fact_unused"] += 1
                     continue
-                weights = srow.get("x_guarded_origin", {})
-                guarded_count = min(int(c.count), int(weights.get("writer_tb_edge_count", c.count)))
+                guarded_count = estimated_guard_hits(srow, int(c.count))
                 sv = exit_saving(guarded_count, total, cal, min_share=min_share)
                 if not sv.profitable:
                     refused["not_profitable"] += 1
                     continue
                 plans.append({"row": row, "srow": srow, "facts": cf, "c": c, "cu": cu,
-                              "slot": slots.pop(0), "weight": int(c.count), "saving": sv,
+                              "slot": slots.pop(0), "weight": guarded_count, "saving": sv,
                               "hconst": hc})
         # budgets: per C (ranked by the R unit's own train weight) and per artifact
         plans.sort(key=lambda d: (-d["weight"], d["row"].uid, d["row"].exit_id, d["c"].dst))

@@ -65,7 +65,7 @@ cat > "$work/params.json" <<'JSON'
 {"specialize-edges":{"partitions":1,"max_code_growth_bytes":65536,"min_pass_share":0.45}}
 JSON
 "$python" -m scopt optimize "$work"/store/snapshots/* \
-  --pipeline global-specialization --store "$work/optimized" \
+  --pipeline global-specialization --enable specialize-edges --store "$work/optimized" \
   --profile "$work/profile/merged.profile.json" --runtime-identity "$work/runtime-identity.v2.json" \
   --prep "$work/prep" --elf "$work/guest.elf" --v6-exe "$hash" \
   --selftest "$work/hostsym-qemu.json" --params "$work/params.json"
@@ -134,3 +134,51 @@ done
 "$python" scripts/measure_program.py "$work" "$work/dse-timing" \
   --arm dse-on="$work/dse-on" --arm dse-off="$work/dse-off"
 ```
+
+## Conditional values on native chains
+
+With `specialize-edges` enabled, SCOPT joins the byte values delivered by
+profiled same-page `goto_tb` slots. Each predecessor starts with arbitrary
+register values. Captured destination candidates and per-slot native transfer
+summaries determine what the direct path can establish. A conflicting or
+unknown incoming value drops the affected bits. A preserved, fully known
+value can nominate a private successor at the next static lookup. The
+current value-guard emitter supports `r0 == 0`. Other public entries can
+carry any value. The emitted guard checks it at execution time.
+
+To exercise this path, use `--fixture global-transitive-linked` in the
+bootstrap command above and run the optimization and held-out validation
+with its outputs. The fixture places the writer and preserver on one page.
+The existing off-page fixture exercises the other specialization path.
+The plan records the analysis identity in
+`guarded_origins[].linked_entry_values`. The modeled traffic for a guarded
+variant is limited by the smaller of its supporting incoming count and its
+outgoing target count. These are aggregate counts.
+
+On the linked fixture the previous compiler emitted zero private variants.
+The new analysis produced one. Constant propagation folded one load, branch
+folding resolved one conditional branch, and dead-host-op elimination removed
+two instructions. Held-out QEMU replays returned 0x1000 and 0x3000. Both
+matched the ordinary cache and added zero TBs.
+
+### Cost against ordinary chaining
+
+Both arms ran return specialization, local simplification, and return and
+static chaining. The experimental arm also ran edge specialization with the
+fixture parameters above. The control installed five general slots. The
+experimental arm installed four general slots and one specialized slot.
+The training profile supported 4,095 matching arrivals among 8,192 target
+lookups. Separate breakpoint runs counted the private entry and fallback.
+
+| Held-out input | Private entries | Lookup fallbacks at the specialized exit | Change in vCPU time vs chained control |
+|---|---:|---:|---:|
+| Matching value | 4,095 | 1 | +1.48% [−0.69%, +7.44%] |
+| Conflicting value | 0 | 4,096 | +32.98% [+25.66%, +38.90%] |
+
+Each input ran in 48 pairs across two pinned cores, with alternating arm
+order and a fresh cache for every launch. Only vCPU thread time between the
+firmware markers was scored. Every launch checked the output and record
+count. The intervals use 20,000 within-core bootstrap resamples of the
+median paired log ratio. Default O4 keeps this pass disabled. The matching
+case showed no established speedup and the conflicting case lost the
+general chain on every iteration. [Paired timings](global-specialization-linked-vcpu.csv)

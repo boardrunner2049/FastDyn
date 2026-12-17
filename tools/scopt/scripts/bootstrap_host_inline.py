@@ -93,11 +93,11 @@ def build(work: Path, lock: dict, log: Path, reuse_build: Path | None = None) ->
     return qemu, plugin
 
 
-def generate_fixture(work: Path, plugin: Path, log: Path):
+def generate_fixture(work: Path, plugin: Path, log: Path, *, ldflags=()):
     obj, elf = work / "guest.o", work / "guest.elf"
     command(log, ["arm-none-eabi-as", "-mcpu=cortex-m3", "-mthumb", "-o", obj,
                   FIXTURE / "guest.S"])
-    command(log, ["arm-none-eabi-ld", "-T", FIXTURE / "guest.ld", "-o", elf, obj])
+    command(log, ["arm-none-eabi-ld", *ldflags, "-T", FIXTURE / "guest.ld", "-o", elf, obj])
     symbols = {name: int(addr, 16) for addr, _, name in
                map(str.split, output(["arm-none-eabi-nm", "-n", elf]).splitlines())}
     text = (FIXTURE / "fastdyn.toml.in").read_text()
@@ -138,10 +138,10 @@ def qualify(work: Path, lock: dict, log: Path, reuse_build: Path | None = None) 
     qualify_images(work, qemu, plugin, log)
 
 
-def qualify_images(work: Path, qemu: Path, plugin: Path, log: Path) -> None:
+def qualify_images(work: Path, qemu: Path, plugin: Path, log: Path, *, ldflags=()) -> None:
     from scopt.run.benchmark_memory import benchmark_ram
 
-    config, phase, inputs = generate_fixture(work, plugin, log)
+    config, phase, inputs = generate_fixture(work, plugin, log, ldflags=ldflags)
     default_ram = "/dev/shm" if FIXTURE.name in ("host-inline", "host-inline-two-rbit") else None
     with benchmark_ram(config, default_ram) as ram_root:
         _qualify_config(work, qemu, plugin, log, config, phase, inputs, ram_root)
