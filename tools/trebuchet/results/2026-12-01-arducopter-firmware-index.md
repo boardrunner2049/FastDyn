@@ -16,6 +16,10 @@ Both plain arms ran the original O0 guest with SuperCache disabled. Both pipelin
 
 The previous full pipeline was 4.23% slower than previous plain FastDyn. Indexing brought the two updated builds within 0.26% of each other. The paired interval crosses zero, so this experiment cannot resolve an additional throughput gain from FirmBOLT and scopt together on the indexed runtime.
 
+### Mission vCPU time on the same four blocks
+
+The archived vCPU thread counters also give the running time from mission start to landing, including guest idle execution inside this interval. The geometric means were 17.103 s for previous plain FastDyn and 15.208 s for updated full O4, a paired 1.125× speedup. Updated plain FastDyn averaged 15.238 s. The +22.25% result above measures completed callbacks per active host second with a fixed callback mix. Comparing two compilers requires matching the runtime, guest, cache baseline and metric. [Per-flight vCPU counters and artifact identities](2026-12-01-arducopter-firmware-index-mission-vcpu.csv)
+
 ## Isolating the dispatch change
 
 These runs used the new QEMU binary throughout. The off arms set `QEMU_TB_FIRMWARE_INDEX=off`. All four arms used uncached FastDyn to isolate the lookup effect from SuperCache training and restore.
