@@ -101,7 +101,8 @@ class EliminateStateSync:
         if callable(weights):
             weights = weights()
         if weights:
-            uids.sort(key=lambda u: (-int(weights.get(u, 0)), uids.index(u)))
+            # Stable sorting preserves capture order when weights tie.
+            uids.sort(key=lambda u: int(weights.get(u, 0)), reverse=True)
         stats: Counter[str] = Counter()
         affected: list[str] = []
         n_edit_units = 0

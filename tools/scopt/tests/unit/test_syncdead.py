@@ -11,6 +11,7 @@ import dataclasses
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -261,6 +262,29 @@ def test_t_b4_1_model_counts_and_m0():
 
 
 # -- the pass ----------------------------------------------------------------------------------
+
+def test_weighted_edit_budget_preserves_capture_order_for_ties():
+    from scopt.analysis.syncdead import DeadStore, SyncDead
+
+    uids = ("cold", "second", "first")
+    store = DeadStore(0, 0, 4, "neg.can_do_io", "D2", "cdio_prefix",
+                      None, "prefix", bytes.fromhex("c645fc00"), "mov")
+    snap = SimpleNamespace(snapshot_id="sample", unit_ids=lambda: uids)
+
+    def analysis(_name, scope):
+        return SimpleNamespace(value=SyncDead(scope.id, "ok", None, "", "tcg",
+                                              False, False, dead=(store,)))
+
+    context = SimpleNamespace(params={"max_units": 1}, budget=lambda: None,
+                              unit_weights=lambda: {"first": 10, "second": 10},
+                              analysis=analysis)
+    edits = []
+    sink = SimpleNamespace(pure_rewrite=lambda patch, reads: edits.append(patch))
+    result = EliminateStateSync().run(snap, context, sink)
+    assert result.affected == ("second",)
+    assert [p.target for p in edits] == ["second"]
+    assert result.stats["units_over_budget"] == 2
+
 
 @pytest.mark.real
 def test_propose_b4_per_class_and_ledger():
