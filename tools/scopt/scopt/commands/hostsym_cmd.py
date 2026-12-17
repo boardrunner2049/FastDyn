@@ -178,3 +178,40 @@ def link_mutants_cmd(snapshot, limit, out):
         click.echo(f"{sm['rejected']}/{sm['mutants']} rejected ({sm['mismatch']} mismatch); "
                    f"controls {sm['controls']} ok={sm['controls_ok']}")
     sys.exit(0 if suite.all_rejected and suite.controls_ok else 1)
+
+
+@hostsym.command("native-edge")
+@click.argument("snapshot", type=click.Path(exists=True, file_okay=False))
+@click.argument("uid")
+@click.option("--slot", type=click.IntRange(0, 1), required=True)
+@click.option("--max-trials", type=click.IntRange(min=1), default=64, show_default=True)
+@click.option("--out", type=click.Path(dir_okay=False))
+def native_edge_cmd(snapshot, uid, slot, max_trials, out):
+    """Propose and check private successor edits for one native source slot."""
+    from ..analysis.native_edge import plan_native_edge
+
+    s, layout, contract = _ctx(snapshot, "identity")
+    doc = plan_native_edge(s, uid, slot, layout, contract, max_trials)
+    _out(doc, out)
+    if doc["status"] != "checked":
+        raise click.exceptions.Exit(1)
+
+
+@hostsym.command("native-edges")
+@click.argument("snapshot", type=click.Path(exists=True, file_okay=False))
+@click.option("--profile", required=True, type=click.Path(exists=True, dir_okay=False))
+@click.option("--phase", default="steady", show_default=True)
+@click.option("--limit", type=click.IntRange(min=1), default=24, show_default=True)
+@click.option("--max-trials", type=click.IntRange(min=1), default=64, show_default=True)
+@click.option("--out", type=click.Path(dir_okay=False))
+def native_edges_cmd(snapshot, profile, phase, limit, max_trials, out):
+    """Check both blocks on the most frequently observed native chain slots."""
+    from ..analysis.native_edge import plan_profile_edges
+    from ..formats.profile_v1 import ProfileError, read_profile
+
+    s, layout, contract = _ctx(snapshot, "identity")
+    try:
+        doc = plan_profile_edges(s, read_profile(profile), phase, limit, layout, contract, max_trials)
+    except (ProfileError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    _out(doc, out)

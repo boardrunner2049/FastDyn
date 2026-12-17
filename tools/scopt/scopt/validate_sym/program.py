@@ -120,6 +120,9 @@ class Program:
     # The verifier projects a checked native island back to its abstract call.
     native_call_origins: tuple[tuple[int, tuple[int, ...], str], ...] = ()
 
+    # A composed run at captured addresses must distinguish pointers into different TBs.
+    absolute_own_addresses: bool = False
+
     @property
     def logblocks(self) -> Mapping[int, LogBlock]:
         """Block start -> matched coverage LOG_REG block of the current bytes (rules 1-6;
@@ -156,7 +159,7 @@ class Program:
 
     def norm_addr(self, a: int) -> int | tuple:
         """An absolute address inside the unit becomes ``("own", a - struct_base)``."""
-        if self.struct_base <= a < max(self.own_end, self.base + len(self.code)):
+        if not self.absolute_own_addresses and self.struct_base <= a < max(self.own_end, self.base + len(self.code)):
             return ("own", a - self.struct_base)
         return a
 

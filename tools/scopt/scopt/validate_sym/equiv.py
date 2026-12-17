@@ -37,18 +37,19 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from hostsym.solver import constant_value, equivalent
+from hostsym.solver import check_path, constant_value, equivalent
 
-from .paths import MAX_PATHS, Exploration, block_insns, explore
+from .paths import MAX_PATHS, Exploration, block_insns, bound_keeps, explore, explore_from_state
 from .program import GSlot, Program
 from .state import ByteMem, Event, State, Term, binop
 
 __all__ = ["Verdict", "check_equiv", "check_guarded_chain", "certify_fact", "FactCert",
            "compare_traces", "ldst_identical", "sync_of", "ALLOWED_ABS_CLASSES", "term_str",
-           "log_blocks_identical", "abs_class", "LOGREG_RING_CLASS"]
+           "log_blocks_identical", "abs_class", "LOGREG_RING_CLASS", "native_exit_states",
+           "check_native_successor"]
 
 ALLOWED_ABS_CLASSES = frozenset({"abs.guest_ram", "abs.plugin_data", "abs.qemu_data",
                                  "abs.logreg_ring"})
@@ -355,6 +356,105 @@ def check_equiv(o: Program, n: Program, pre: Mapping[tuple[int, int], int] | Non
     eo = explore(o, pre, layout=layout, max_paths=max_paths, effects=effects)
     en = explore(n, pre, layout=layout, max_paths=max_paths, effects=effects)
     return _compare(o, n, eo, en, contract, layout, env_abs)
+
+
+def native_exit_states(source: Program, slot: int, layout=None,
+                       max_paths: int = MAX_PATHS) -> tuple[Sequence[State], Verdict | None]:
+    """Overapproximate exits to the slot from offset zero. Unknown paths stay in the proof."""
+    source = replace(source, absolute_own_addresses=True)
+    sites = [pc for pc, n in source.goto_tb.items() if n == slot]
+    if slot not in (0, 1) or len(sites) != 1 or sites[0] in source.slots:
+        return (), _inconclusive("not a unique native goto_tb slot")
+    prefix = explore(source, layout=layout, max_paths=max_paths, allow_uninterpreted=False)
+    if not prefix.complete:
+        return (), _inconclusive(f"incomplete predecessor: {prefix.unsupported[:3]}")
+    violations = _abs_violations(source, prefix, None)
+    if violations:
+        return (), _mismatch("host_abs_aliases_env", "; ".join(violations[:3]))
+    states = []
+    for exited in prefix.paths:
+        if exited.end == ("exit", "goto_tb", sites[0]):
+            status = check_path(exited.cond)
+            if status != "unsat":
+                states.append(exited)
+    return (states, None) if states else ((), _inconclusive("unreached native slot"))
+
+
+def _native_live_out(ref: State, st: State) -> Verdict | None:
+    """Check memory and machine values used by subsequent native code."""
+    if st.hver != ref.hver or st.assumes != ref.assumes:
+        return _inconclusive("different host memory epochs or path assumptions")
+    for before, after in ((ref.env, st.env), (ref.frame, st.frame)):
+        # Events and their payloads have already matched. At an exit,
+        # also preserve state that a later unspecialized TB could read.
+        if before.havocs != after.havocs:
+            return _inconclusive(f"different {before.leaf} havoc history")
+        for off in before.written() | after.written():
+            x, y = before.byte(off), after.byte(off)
+            if x != y:
+                equal = equivalent(x, y, 1, st.cond)
+                if equal is None:
+                    return _inconclusive(f"unresolved outgoing {before.leaf}[{off}]")
+                if not equal:
+                    return _mismatch("validation_mismatch", f"outgoing {before.leaf}[{off}] differs")
+    for a, b, width in ((ref.regs, st.regs, 8), (ref.flags, st.flags, 1)):
+        for name in a:
+            if a[name] == b[name]:
+                continue
+            equal = equivalent(a[name], b[name], width, st.cond)
+            if equal is None:
+                return _inconclusive(f"unresolved outgoing {name}")
+            if not equal:
+                return _mismatch("validation_mismatch", f"outgoing native {name} differs")
+    return None
+
+
+def check_native_successor(states: Sequence[State], general: Program, candidate: Program, contract=None, *,
+                           layout=None, max_paths: int = MAX_PATHS, observe_general=None) -> Verdict:
+    """Compare both successor bodies from every state returned by native_exit_states."""
+    general = replace(general, absolute_own_addresses=True)
+    candidate = replace(candidate, absolute_own_addresses=True)
+    problem = _structural(general, candidate, None)
+    if problem is not None:
+        return problem
+    if (general.goto_tb != candidate.goto_tb or general.slots != candidate.slots
+            or any(general.code[pc:pc + 5] != candidate.code[pc:pc + 5]
+                   for pc in (*general.goto_tb, *general.slots))):
+        return _mismatch("validation_mismatch", "registered jump changed")
+    if not states:
+        return _inconclusive("no predecessor states")
+    keeps = bound_keeps(layout)
+    total_old = total_new = 0
+    for exited in states:
+        # Keep event epochs, register versions, memory and branch premises.
+        # Absolute-reference diagnostics use offsets local to each TB.
+        entry = exited.fork()
+        entry.end = None
+        entry.abs_refs.clear()
+        entry.stub_writes.clear()
+        if max(total_old, total_new) >= max_paths:
+            return _inconclusive("composed path budget")
+        left = explore_from_state(general, entry.fork(), keeps=keeps, max_paths=max_paths - total_old,
+                                  observe=observe_general)
+        right = explore_from_state(candidate, entry, keeps=keeps, max_paths=max_paths - total_new)
+        if not left.paths or not right.paths or not left.complete or not right.complete:
+            return _inconclusive(f"incomplete successor: {left.unsupported[:2]} {right.unsupported[:2]}")
+        checked = _compare(general, candidate, left, right, contract, layout, None)
+        if not checked.ok:
+            return checked
+        old = _group(left)
+        for st in right.paths:
+            refs = old.get(st.signature(), ())
+            if len(refs) != 1:
+                return _inconclusive("ambiguous successor path")
+            ref, = refs
+            problem = _native_live_out(ref, st)
+            if problem is not None:
+                return problem
+        total_old += len(left.paths)
+        total_new += len(right.paths)
+    return Verdict("equivalent", None, "native-edge successor observations agree",
+                   total_old, total_new, {"incoming_paths": len(states)})
 
 
 def _compare(o: Program, n: Program, eo: Exploration, en: Exploration, contract: Any,

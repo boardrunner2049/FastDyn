@@ -418,11 +418,7 @@ class ResolvedEffect:
         w = self.writes
         if w.all:
             return None
-        if w.neg:
-            ex = w.bytes
-            return lambda b, ex=ex: b in ex
-        ws = w.bytes
-        return lambda b, ws=ws: b not in ws
+        return _Pred(bytes=w.bytes, neg=not w.neg)
 
     @property
     def writes_env(self) -> bool:

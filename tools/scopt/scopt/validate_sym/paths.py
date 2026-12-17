@@ -85,7 +85,7 @@ from .program import LdstBlock, Program
 from .semantics import Unsupported, execute, lea_addr, rd_reg, reg_info
 from .state import ENV, FRAME, Event, State, Term, is_const, mentions
 
-__all__ = ["Exploration", "explore", "decode", "block_insns", "MAX_PATHS", "MAX_STEPS",
+__all__ = ["Exploration", "explore", "explore_from_state", "bound_keeps", "decode", "block_insns", "MAX_PATHS", "MAX_STEPS",
            "CALLER_SAVED", "pre_bytes", "globals_keep", "cdio_bytes", "havoc_keeps"]
 
 CALLER_SAVED = ("rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11")
@@ -385,15 +385,32 @@ def explore(p: Program, pre: Mapping[tuple[int, int], int] | None = None, *, lay
     """Every path of ``p`` from offset 0 (see the module doc). ``effects`` defaults to the
     helper effect table bound to ``layout`` (none bound: every helper fail closed).
     Set ``allow_uninterpreted=False`` to require modeled instructions throughout."""
+    return explore_from_state(p, State.initial(pre_bytes(pre)), keeps=bound_keeps(layout, effects),
+                              max_paths=max_paths, max_steps=max_steps, allow_uninterpreted=allow_uninterpreted)
+
+
+def bound_keeps(layout, effects=None):
+    """Bind memory effects once for all paths through the same runtime."""
     fx = effects if effects is not None else effects_for_layout(layout)
-    keeps = havoc_keeps(layout) + (fx,)
+    return havoc_keeps(layout) + (fx,)
+
+
+def explore_from_state(p: Program, initial: State, *, keeps, max_paths=MAX_PATHS,
+                       max_steps=MAX_STEPS, allow_uninterpreted=False, observe=None) -> Exploration:
+    """Execute from offset zero, consuming a caller-owned symbolic state."""
     mem = _Mem(p, p.in_stub)
 
     def step(st: State, pc: int, work: list[tuple[int, State]]) -> int | None:
         return _step(p, st, pc, mem, keeps, work, allow_uninterpreted)
 
-    return explore_paths(p.uid, State.initial(pre_bytes(pre)), step,
-                         max_paths=max_paths, max_steps=max_steps)
+    if observe is None:
+        return explore_paths(p.uid, initial, step, max_paths=max_paths, max_steps=max_steps)
+
+    def observe_step(st, pc, work):
+        observe(pc, st)
+        return step(st, pc, work)
+
+    return explore_paths(p.uid, initial, observe_step, max_paths=max_paths, max_steps=max_steps)
 
 
 def _exit(p: Program, st: State, kind: str, data: tuple, pc: int) -> None:
@@ -500,7 +517,7 @@ def _jump(p: Program, st: State, ci: Any, pc: int, nxt: int, work) -> int | None
             return off
         if p.tb_ret is not None and a == p.tb_ret:
             rax = st.regs["rax"]
-            kind = "exit_requested" if rax == ("own", 3) else "exit_tb"
+            kind = "exit_requested" if rax == p.norm_addr(p.struct_base + 3) else "exit_tb"
             _exit(p, st, kind, (rax,), pc)
             return None
         if p.epilogue is not None and a == p.epilogue:

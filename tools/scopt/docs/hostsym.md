@@ -156,3 +156,29 @@ scopt hostsym check SNAPSHOT UID --patch OFF:HEX ... [--pre OFF:W=VAL ...]
 scopt hostsym mutants [SNAPSHOT] [--limit N] [--out FILE]
 scopt hostsym link-mutants SNAPSHOT [--limit N] [--out FILE]   # WP18 emitter/placement mutants
 ```
+
+## Checking native chain edges
+
+`scopt hostsym native-edges SNAPSHOT --profile PROFILE --phase steady --limit 24 --out edges.json`
+ranks exact, unflagged native chain observations from the matching snapshot.
+IRQ arrivals have a separate destination and do not count toward a native edge.
+A slot with two ordinary observed destinations is ineligible. Use
+`scopt hostsym native-edge SNAPSHOT SOURCE_UID --slot 1` to examine one slot without a profile.
+
+For each nominated slot, SCOPT checks the captured destination, address space, translation context,
+same-page requirement and registered jump bytes. It symbolically executes the predecessor from its
+ordinary entry. Each path that may reach the slot supplies its full machine state to the successor.
+Unknown feasibility retains the path as a proof obligation. Missing instruction semantics or an
+exhausted path budget leave the edge unproved.
+
+At each eligible CPU-state MOV, SCOPT inspects the register and memory values on every path to that
+instruction. It can forward a 32-bit register, delete a redundant reload or remove a store of the
+value already in the field. Each accepted edit has a separate check of the cumulative successor
+bytes against the original. This preserves the observed memory accesses and calls, the guest state,
+frame bytes, outgoing host registers and arithmetic flags. The report records the exact patch bytes,
+the candidate code hash and the result of rechecking the whole candidate from arbitrary registers
+at the ordinary successor entry (`arbitrary_entry`).
+
+The proof is conditional on executing both named blocks from offset zero at the captured addresses.
+A deployment pass needs separate evidence for selecting the destination, for additional entry
+offsets and for its final placement. The commands above produce analysis reports.

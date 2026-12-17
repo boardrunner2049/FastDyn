@@ -691,3 +691,59 @@ specialized helper calls matched ordinary O4. Each capture also passed
 three V10 differential replay pairs against the raw snapshot with zero
 appended TBs. The separate whole-cache helper-contract and guarded-entry
 audit limitations above still apply.
+
+### Native register forwarding across ordinary chained blocks
+
+SCOPT ranked the exact ordinary `chain0` and `chain1` transfers in each
+steady-state profile and checked the 24 busiest source slots. Each check
+started from arbitrary state at the ordinary predecessor entry. It tracked
+registers, flags, guest and frame memory, path conditions and helper events
+through the native jump. Candidates were derived at the consuming
+instruction and rechecked against all successor paths. A second comparison
+tested each cumulative candidate from arbitrary state at the ordinary
+successor entry. This separates changes that rely on the predecessor from
+those that can work in the original block.
+
+| Profile | Transfers examined / exact ordinary transfers | Edges checked | Edges with edits | Accepted edits | Edited successors also proved from arbitrary entry |
+|---|---:|---:|---:|---:|---:|
+| Libbench | 152,936,535 / 235,985,631 | 24 | 4 | 7 | 1 |
+| Compute | 238,274,811 / 318,777,040 | 24 | 0 | 0 | 0 |
+
+The absence of edits on these Compute edges applies to the specific
+CPU-state load/store rewrites tested. The five most frequent edges led to
+blocks that reload guest register 7 at host offset 15. On these edges the
+checker found no available host register it could use at that instruction.
+[Per-edge counts, code identities, rewrites and proofs](native-edge-profile-proofs.json)
+
+On one Libbench edge the predecessor held guest register 2 in R12D and
+had already set CF and VF to the constants the successor would store.
+A separate instrumented replay counted 8,374,652, 8,375,605 and 8,374,868
+visits within the guest timing window for three held-out inputs.
+The ordinary entry remained available. We compared adding a private copy,
+preserving its offset within a 4 KiB page, and moving the ordinary copy so
+the specialized one kept the original address. The timing runs used
+uninstrumented code.
+
+A different Libbench block stored EBX back to guest register 3 when the
+field already held that value. Its full-entry proof made an in-place timing
+experiment possible. The public candidate differed from ordinary O4 by
+three bytes at offset 251. Both caches had identical record bytes, chain
+tables and private bodies. The primary and replication trials used the
+same three held-out inputs and separate pairs of physical cores.
+
+| Libbench change vs ordinary O4 | Paired comparisons | Median change in vCPU time | 95% bootstrap interval |
+|---|---:|---:|---:|
+| Append an unchanged private copy | 72 | +1.034% | +0.548% to +1.352% |
+| Private copy with matching page offset, remove two stores | 72 | +0.021% | −0.383% to +0.232% |
+| Private copy at original address, forward register and remove two stores | 108 | −0.052% | −0.304% to +0.161% |
+| Remove the public three-byte store, first trial | 120 | −0.466% | −0.683% to −0.111% |
+| Same public change, replication | 144 | +0.020% | −0.268% to +0.358% |
+
+Each pair or triple ran on the same core and input in balanced, shuffled
+order. The measured quantity was the vCPU thread's scheduler time between
+the guest START and DONE markers. Cache loading, process exit and warmup
+runs were excluded. All retained runs matched their guest output oracle.
+The intervals use 20,000 bootstrap replicates of paired log time ratios
+stratified by core and input. The independent trial did not reproduce the
+initial in-place gain. Neither rewrite is enabled in ordinary O4.
+[Individual measured windows](native-edge-vcpu.csv)
