@@ -95,3 +95,18 @@ def test_unknown_feasibility_retains_both_paths():
     result = execute_bytes(bytes.fromhex("c1e002 707f c3"))
     assert result.unsupported == [("jump_outside_code", 3)]
     assert len(result.exits()) == 1 and len(result.paths) == 2
+
+
+def test_low_word_of_displacement_arithmetic_wraps_at_the_requested_width():
+    from hostsym.state import binop, lo, mask, zx
+    from hostsym.solver import equivalent
+
+    for width in (1, 2, 4):
+        x = ('in', 'rax')
+        for opcode in ('add', 'sub'):
+            for delta in (1, mask(width), mask(width) + 3, mask(8)):
+                wide = binop(opcode, 8, zx(width, lo(width, x)), delta)
+                narrow = binop(opcode, width, lo(width, x), delta & mask(width))
+                assert lo(width, wide) == narrow
+                # Build the unnormalized projection independently of lo().
+                assert equivalent(('lo', width, wide), narrow, width, ()) is True

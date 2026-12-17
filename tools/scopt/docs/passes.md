@@ -29,6 +29,7 @@ used with `--only`:
 local-scalar-cleanup     retire-ordinary-exits   eliminate-state-sync
 specialize-returns       chain-returns           specialize-edges
 chain-static             merge-state-stores      fold-tlb-index
+reuse-address-values
 ```
 
 A pipeline can opt one of these passes in itself with `enabled = true` on its
@@ -108,6 +109,7 @@ loaded-artifact identity, behavior checks, and the declared paired timing protoc
 | `irq-entry-mem-compare` | `irq-entry` | on | Fuse an eligible IRQ scratch load and sign test. |
 | `llvm-cache-layout` | `b2-llvm-layout` | on | Order hot blocks with LLVM Cache-Directed Sort. |
 | `local-scalar-cleanup` | `local-scalar` | opt-in | Scalar cleanup at ordinary/public block entries. |
+| `reuse-address-values` | custom or O4 flag | opt-in | Reuse a native register that contains the same 32-bit address on every reaching path. |
 | `fold-tlb-index` | custom or O4 flag | opt-in | Fold a copy and a shift into one BMI2 instruction before a TLB mask read. |
 | `merge-state-stores` | custom | opt-in | Combine adjacent word constants into an aligned native store at public entries. |
 | `move-units` | `activation-layout` | on | Place named blocks at explicit offsets. |
@@ -607,3 +609,21 @@ and checks it during load, deployment and launch. Loading the bare cache directl
 in QEMU requires a BMI2-capable host.
 
 [Sampling method and held-out vCPU timings](global-specialization.md#profiling-the-tlb-index-in-ordinary-o4)
+
+## `reuse-address-values@1`
+
+Enable with `scopt optimize -O4 --reuse-address-values` or select the pass in a
+custom pipeline. SCOPT tracks the low 32 bits of native registers through
+copies, displacement arithmetic and joins. The full control-flow graph
+includes both the fast path and the returning QEMU memory helper. Partial
+writes kill the entire tracked value, ordinary calls clear all facts, and
+a returning memory helper kills its SysV caller-saved registers. Cycles or
+independent entries can prevent the proof.
+
+The pass can replace a 32-bit ADD, SUB or LEA with one equal-length 32-bit
+register MOV. If the destination already holds the full zero-extended result,
+SCOPT removes the calculation with same-length NOP padding. Both forms require
+the original flag result to be dead. The memory
+operations and TLB permission checks keep their original encodings and recovery addresses. SCOPT checks the complete proposed TB with
+HostSym and rechecks the register proof during linked-cache validation.
+[Release measurements and hit counts](global-specialization.md#register-reuse-across-native-memory-paths)

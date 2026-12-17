@@ -2983,6 +2983,8 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
 
     pc_targets = None
 
+    address_roots = None
+
     def placement(u: Any, patches: Sequence[Any], who: str, body: bytes) -> None:
         nonlocal pc_targets
         pc_folds = {}
@@ -3007,6 +3009,23 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
             except ValueError as exc:
                 bad15.append(f"{who}: {exc}")
         h = build_hostops(u, layout, ca)
+        nonlocal address_roots
+        available = {}
+        if any(p.template_id == "available_address" for p in patches):
+            from .manager_b3 import analysis_unit
+            from .passes.reuse_addresses import address_rewrites, placed_address_entries
+
+            if address_roots is None:
+                address_roots = placed_address_entries(snapshot, link)
+            # A later pass can change a reaching definition or start using a
+            # previously dead flag. Recheck with all other rewrites installed.
+            before = bytearray(u.code)
+            for other in patches:
+                if other.template_id != "available_address":
+                    off = other.host_off
+                    before[off:off + len(other.new_bytes)] = other.new_bytes
+            prior = analysis_unit(u, bytes(before))
+            available = address_rewrites(prior, build_hostops(prior, layout, ca), ca, address_roots)
         blocks = h.blocks
         pair_anchors = None
         merged_words = None
@@ -3018,6 +3037,8 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
             if any(lb.overlaps(a, b) for lb in h.log_blocks):
                 bad15.append(f"{who} @{a}: edit_inside_log_block")
             kinds = {bl.kind for bl in blocks if bl.start < b and a < bl.end}
+            if p.template_id == "available_address" and available.get(a) != (p.old_bytes, p.new_bytes):
+                bad15.append(f"{who} @{a}: address register differs on a reaching path")
             if p.template_id == "pc_update_mem_add" and pc_folds.get(a) != (p.old_bytes, p.new_bytes):
                 bad15.append(f"{who} @{a}: invalid ARM PC update or unproved exit")
             if p.template_id == "irq_entry_mem_compare":

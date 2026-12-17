@@ -44,6 +44,10 @@ def lo(w: int, t: Term) -> Term:
         return ("lo", w, t[2])
     if op == "sx" and t[1] >= w:  # sign extension from >= w bytes keeps the low w bytes
         return t[3] if t[1] == w else lo(w, t[3])
+    # Displacement arithmetic is modular. Truncating before the addition or
+    # subtraction yields the identical low word, including at wraparound.
+    if op in ("add", "sub") and t[1] > w and isinstance(t[3], int):
+        return binop(op, w, lo(w, t[2]), t[3] & mask(w))
     return ("lo", w, t)
 
 

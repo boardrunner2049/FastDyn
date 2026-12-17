@@ -194,6 +194,7 @@ SCALAR_TEMPLATES = ("scalar_repeat_nop", "scalar_test_nop", "scalar_mask_nop", "
 PATCH_TEMPLATES = {
     "fold-exit-pc-update": ("pc_update_mem_add",),
     "irq-entry-mem-compare": ("irq_entry_mem_compare",),
+    "reuse-address-values": ("available_address",),
     "fold-tlb-index": ("tlb_index_rorx",),
     "merge-state-stores": ("merge_state_words",),
     "region-state-forward": ("region_same_store",),

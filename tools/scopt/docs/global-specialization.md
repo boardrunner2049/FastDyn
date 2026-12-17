@@ -747,3 +747,51 @@ The intervals use 20,000 bootstrap replicates of paired log time ratios
 stratified by core and input. The independent trial did not reproduce the
 initial in-place gain. Neither rewrite is enabled in ordinary O4.
 [Individual measured windows](native-edge-vcpu.csv)
+
+### Register reuse across native memory paths
+
+The opt-in O4 pass `--reuse-address-values` tracks register expressions across
+the fast and returning slow paths of a memory access. In two frequently
+executed Compute blocks, R12D retained the value of EBX + 12 across both
+paths. SCOPT could replace the later ADD with a register copy. In other
+blocks the result was already in the destination, with the required high
+bits clear, so SCOPT could remove the calculation. HostSym checks the full
+TB, including the next guest access, after normalizing low-word displacement
+arithmetic. The original and candidate Compute blocks each had three paths.
+
+| Release capture | Changed public TBs | Replaced by register copy | Removed with NOP padding |
+| --- | ---: | ---: | ---: |
+| Compute | 105 | 81 | 42 |
+| Libbench | 39 | 32 | 17 |
+
+The O4 control and candidate used the same release executable, ordinary warm
+snapshot, helper profile and held-out inputs. Each pair ran on the same
+pinned core, with balanced order. Every guest output was checked. The table
+reports the geometric mean of paired candidate/control vCPU time ratios
+as a percentage change, with two-sided 95% paired log-ratio intervals.
+Startup, shutdown, profiling and the first warm-up block are excluded.
+
+| Workload | Measured pairs | Change in vCPU time |
+| --- | ---: | ---: |
+| Libbench | 96 | +0.48% [−1.06%, +2.05%] |
+| Full Compute | 36 | +0.19% [−0.28%, +0.66%] |
+| Short Compute | 36 | −0.74% [−3.06%, +1.62%] |
+
+The first 48 Libbench pairs included a candidate/control ratio of 1.98. The
+repeat on two different cores gave +0.05% [−0.22%, +0.33%] over 48 pairs.
+The pooled result retains all observations. Default O4 reproduced the
+previous release's public records and bodies, private bodies and semantic
+extension on both captures. [Per-run vCPU measurements](native-program-evaluation/address-reuse-vcpu.csv)
+
+In separate debugger replays, all nine memory operations in the two sampled
+Compute blocks executed on each of three short and three full inputs. Every
+slow-path entry counter was zero inside those windows. Five adjacent pairs
+used the same guest address and MMU index, and all five switched between a
+read and a write. Those accesses have distinct permission tags. Register
+reuse preserves every software TLB lookup and guest memory access. The
+observed hit counts establish an opportunity to study reuse of the TLB slot
+address. They cannot establish that a future access is permitted. In a separate
+full-CFG liveness scan, three of the five pairs had a free callee-saved
+register between the two access windows. Saving a TLB slot there would also
+require proving that its table is still valid or recomputing it after a
+returning miss.

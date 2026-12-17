@@ -28,6 +28,7 @@ def test_catalog_names_every_default_disabled_pass():
         "local-scalar-cleanup",
         "merge-state-stores",
         "retire-ordinary-exits",
+        "reuse-address-values",
         "specialize-edges",
         "specialize-returns",
     ]
