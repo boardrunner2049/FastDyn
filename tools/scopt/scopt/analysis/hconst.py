@@ -36,8 +36,8 @@ Transfer (fail closed: anything not modelled makes its outputs unknown):
   and the flags (the slow path is a helper call);
 * register ops evaluated concretely: ``mov`` (reg/imm), ``movzx``/``movsx``,
   ``xor and or add sub cmp test`` (reg/imm), ``inc dec neg not``,
-  ``shl shr sar`` by an immediate, ``lea`` from a known base, ``setcc``,
-  ``cmovcc``; flags of these are computed exactly (ZF SF CF OF PF);
+  ``shl shr sar`` by an immediate or a known CL, ``lea`` from a known base, ``setcc``,
+  ``cmovcc``; defined ZF, SF, CF, OF and PF are tracked when known;
   everything else makes the registers and flags it writes unknown.
 
 Results: ``decided`` (op index -> taken?) for every reachable conditional
@@ -402,6 +402,14 @@ def _step(h: UnitHostOps, i: int, code: bytes, st: _State, facts_tracked: frozen
     return _State.of(env, regs, flags), note
 
 
+def _shift_result(mnemonic: str, value: int, count: int, bits: int) -> int:
+    if mnemonic in ("shl", "sal"):
+        return (value << count) & ((1 << bits) - 1)
+    if mnemonic == "shr":
+        return value >> count
+    return (_sext(value, bits) >> count) & ((1 << bits) - 1)
+
+
 def _alu(ci: Any, m: str, ops: Any, ev: _Eval) -> bool:
     """Concrete semantics; returns False when not modelled (caller havocs)."""
     flags = ev.flags
@@ -492,34 +500,46 @@ def _alu(ci: Any, m: str, ops: Any, ev: _Eval) -> bool:
         ev.put(ci, ops[0], r)
         ev.setflags(fl)
         return True
-    if m in ("shl", "sal", "shr", "sar") and len(ops) == 2 and ops[0].type == X.X86_OP_REG \
-            and ops[1].type == X.X86_OP_IMM:
+    if m in ("shlx", "shrx", "sarx"):
+        src, count = ev.get(ci, ops[1]), ev.get(ci, ops[2])
         bits = ops[0].size * 8
-        n = ops[1].imm & (63 if bits == 64 else 31)
+        result = None
+        if src is not None and count is not None:
+            result = _shift_result(m[:-1], src[0], count[0] & (bits - 1), bits)
+        ev.put(ci, ops[0], result)
+        return True  # BMI2 shifts preserve every flag
+    if m in ("shl", "sal", "shr", "sar") and len(ops) == 2 and ops[0].type == X.X86_OP_REG:
+        count = ev.get(ci, ops[1])
+        if count is None:
+            return False
+        bits = ops[0].size * 8
+        n = count[0] & (63 if bits == 64 else 31)
         a = ev.get(ci, ops[0])
         if n == 0:
+            if bits == 32 and a is not None:
+                ev.put(ci, ops[0], a[0])  # zero-extend even when the flags survive
             return True
         if a is None:
             ev.put(ci, ops[0], None)
             ev.setflags(None)
             return True
         v = a[0]
-        msk = (1 << bits) - 1
+        r = _shift_result(m, v, n, bits)
         if m in ("shl", "sal"):
-            r = (v << n) & msk
-            cf = bool((v >> (bits - n)) & 1)
+            cf = (v >> (bits - n)) & 1 if n < bits else None
         elif m == "shr":
-            r = v >> n
-            cf = bool((v >> (n - 1)) & 1)
+            cf = (v >> (n - 1)) & 1 if n < bits else None
         else:
-            r = (_sext(v, bits) >> n) & msk
-            cf = bool((_sext(v, bits) >> (n - 1)) & 1)
+            cf = (_sext(v, bits) >> (n - 1)) & 1
         fl = _logic_flags(r, bits)
-        fl["CF"] = cf
+        if cf is None:
+            del fl["CF"]
+        else:
+            fl["CF"] = bool(cf)
         if n != 1:
-            fl.pop("OF")
+            del fl["OF"]
         elif m in ("shl", "sal"):
-            fl["OF"] = bool(r >> (bits - 1)) != cf
+            fl["OF"] = bool(r >> (bits - 1)) != bool(cf)
         elif m == "shr":
             fl["OF"] = bool(v >> (bits - 1))
         ev.put(ci, ops[0], r)

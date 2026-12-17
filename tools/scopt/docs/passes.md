@@ -142,6 +142,12 @@ In a private native region, replaces a decided conditional branch with an encodi
 the same length (a direct jump or NOP form). Same-size patching avoids moving following
 instructions. Host constants and CFG evidence must prove the direction.
 
+A variant entry fact can supply the count of an x86 shift through CL. For example,
+if a TB shifts the value one left by a count loaded from guest R0, an incoming
+R0 of 31 sets the sign bit in the 32-bit result. An incoming R0 of one clears it.
+SCOPT can fold a following sign branch in each of those variants. HostSym checks
+the emitted bytes against the original under the corresponding entry fact.
+
 - Controls: `max_patches`, `record_encoding_sites`.
 - Example: B3 arguments plus `--pipeline b3 --only branch-folding`.
 - Evidence: the combined-fixture prefix was 0.985x [0.951, 0.999]; its
@@ -210,6 +216,21 @@ code.
 
 Replaces host instructions with NOPs only when CFG, constant, and liveness analyses
 prove their results and effects unobservable inside a private region.
+
+An x86 shift with a masked count of zero preserves the preceding comparison flags.
+SCOPT keeps a compare when a later condition can read those flags through a shift.
+A rotate through carry can also consume CF in its register result. The native
+proof checks both dependencies. A regression test runs the deletion pass on
+`cmp; shl eax, cl; sete` and checks that the verifier rejects removing the
+compare. A separate case with an immediate count of one permits the deletion.
+BMI2 shifts preserve the arithmetic flags at every count. [Intel instruction reference](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html)
+
+Both the optimizer and HostSym matched native x86-64 results on 1,920 legacy
+shift cases and 480 BMI2 cases, comparing the destination and defined flags.
+The default O4 and combined B3 placement builds each reproduced the preceding
+Compute and Libbench cache records, public and private bodies, and semantic
+extensions. These captures provide compatibility evidence. The branch-folding
+and erroneous-deletion cases are exercised in the [pass regression tests](../tests/unit/test_wp21_b3_passes.py).
 
 - Requires `hostops`, `hcfg`, `hconst`, and `hlive` analyses.
 - Control: `max_patches`.

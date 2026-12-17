@@ -187,3 +187,40 @@ def test_fact_on_one_trace_keeps_each_post_effect_byte_independent():
     assert constant_value(0, 4, guards + [(equals(after, 8, 1), True)], single_trace=True) == ("unsat", None)
     assert constant_value(after, 1, guards) == ("unknown", None)
     assert equivalent(after, after, 1, guards) is None
+
+
+@pytest.mark.parametrize("code,count,value,expected,carry,zero", [
+    ("d3e0", 32, 0xFFFFFFFF00000001, 1, 1, 0),
+    ("48d3e0", 32, 1, 1 << 32, 0, 0),
+    ("d3e8", 1, 1, 0, 1, 1),
+    ("d3f8", 31, 0x80000000, 0xFFFFFFFF, 0, 0),
+    ("d2f8", 31, 0x1280, 0x12FF, 1, 0),
+])
+def test_register_count_shift_on_symbolic_path(code, count, value, expected, carry, zero):
+    # cmp eax,-1 establishes CF=1 and ZF=0 at the masked-zero test input.
+    st, = execute_bytes(bytes.fromhex("83f8ff" + code)).exits()
+    path = [(equals(X, value, 8), True), (equals(("in", "rcx"), count, 1), True)]
+    assert unique_value(st.regs["rax"], 8, path) == expected
+    assert unique_value(st.flags["ZF"], 1, path) == zero
+    assert unique_value(st.flags["CF"], 1, path) == carry
+
+
+def test_prior_compare_remains_observable_through_variable_shift():
+    # With CL zero, changing CMP changes SETE. With CL one, the shift defines ZF.
+    left, = execute_bytes(bytes.fromhex("39ff d3e0 0f94c2")).exits()
+    right, = execute_bytes(bytes.fromhex("39f7 d3e0 0f94c2")).exits()
+    assert equivalent(left.regs["rdx"], right.regs["rdx"], 1, ()) is False
+    path = [(equals(("in", "rcx"), 1, 1), True)]
+    assert equivalent(left.regs["rdx"], right.regs["rdx"], 1, path) is True
+
+
+@pytest.mark.parametrize("opcode,value,count,expected", [
+    ("c4e271f7d0", 3, 33, 6), ("c4e273f7d0", 0x80000000, 31, 1),
+    ("c4e2f2f7d0", 0x8000000000000000, 127, 0xFFFFFFFFFFFFFFFF),
+])
+def test_bmi2_shift_preserves_all_flags(opcode, value, count, expected):
+    st, = execute_bytes(bytes.fromhex(opcode)).exits()
+    path = [(equals(X, value, 8), True), (equals(("in", "rcx"), count, 8), True)]
+    assert unique_value(st.regs["rdx"], 8, path) == expected
+    for flag in ("CF", "OF", "AF", "ZF", "SF", "PF"):
+        assert st.flags[flag] == ("in", flag)

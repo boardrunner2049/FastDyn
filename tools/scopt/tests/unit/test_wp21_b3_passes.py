@@ -849,3 +849,109 @@ def test_zero_load_with_live_flags_native(tmp_path, load_hex, reg, family):
             assert fn(env, value, ctypes.byref(out)) == 0  # includes cleared upper 32 bits
             flags.append(out.value & 0x8d5)  # OF SF ZF AF PF CF
         assert flags[0] == flags[1]
+
+
+@pytest.mark.parametrize("shift,count", [("d3e0", None), ("c1e020", 0), ("c1e001", 1)])
+def test_dead_compare_before_counted_shift(tmp_path, shift, count):
+    from scopt.validate_sym.equiv import check_equiv
+    from scopt.validate_sym.program import program_of, world_of
+    from tests.synth.b3 import QINT_V6_SHA
+    from tests.synth.builders import simple_units
+    from tests.unit.test_wp10_link import make_snapshot
+
+    # cmp edi,esi; shl eax,count; sete dl; mov [rbp],edx
+    body = bytes.fromhex(f"39f7 {shift} 0f94c2 895500")
+    snap = make_snapshot(tmp_path, simple_units(1, body_prefix=body))
+    unit, = snap.units()
+    view = variant_view(replace(snap, runtime={"qemu_sha256": "sha256:" + QINT_V6_SHA}), unit, {})
+    host, _, live, _ = view.analyses()
+    index = next(i for i, op in enumerate(host.ops) if op.off == unit.insn0_start)
+    assert ("ZF" in live.live_out[index]) == (count != 1)
+    _, patches = run_region(DeadHostOps, view)
+    assert (unit.insn0_start in {p.host_off for p in patches}) == (count == 1)
+    at = unit.insn0_start
+    original = program_of(unit, world_of(snap, view.layout))
+    mutant = replace(original, code=unit.code[:at] + nops(2) + unit.code[at + 2:])
+    verdict = check_equiv(original, mutant, layout=view.layout)
+    assert verdict.status == ("equivalent" if count == 1 else "mismatch")
+
+
+@pytest.mark.parametrize("code,value,rcx,expected,carry", [
+    ("d3e0", 0xFFFFFFFF00000001, 32, 1, True),
+    ("48d3e0", 1, 32, 1 << 32, False),
+    ("c0e009", 0xFF81, 0, 0xFF00, None),
+    ("66c1e810", 0xFFFF8001, 0, 0xFFFF0000, None),
+    ("c0f810", 0x80, 0, 0xFF, True),
+])
+def test_hconst_shift_width_count_and_carry(code, value, rcx, expected, carry):
+    from scopt.analysis.hconst import _alu, _Eval, decode_one
+
+    raw = bytes.fromhex(code)
+    ci = decode_one(raw, 0, len(raw))
+    state = _Eval({}, {"rax": value, "rcx": rcx}, {"CF": True, "OF": True})
+    assert _alu(ci, ci.mnemonic, ci.operands, state)
+    assert state.regs["rax"] == expected
+    assert state.flags.get("CF") is carry
+    assert ("OF" in state.flags) == (code == "d3e0")
+
+
+def test_count_from_variant_entry_fact_folds_only_its_own_branch(tmp_path):
+    from scopt.formats.enums import Encoding, SiteKind
+    from scopt.model.unit import Site
+    from scopt.validate_sym.equiv import check_equiv
+    from scopt.validate_sym.program import program_of, world_of
+    from tests.synth.b3 import QINT_V6_SHA
+    from tests.synth.builders import simple_units
+    from tests.unit.test_wp10_link import make_snapshot
+
+    # CL comes from guest r0. The branch skips a guest r1 store if 1 << CL is negative.
+    body = bytes.fromhex("8b4d00 b801000000 d3e0 7807 c7450434000000")
+    snap = make_snapshot(tmp_path, simple_units(1, body_prefix=body))
+    snap = replace(snap, runtime={"qemu_sha256": "sha256:" + QINT_V6_SHA})
+    unit, = snap.units()
+    branch = unit.insn0_start + 10
+    target = snap.header.code_address + unit.tc_offset + branch + 9
+    site = Site(branch + 1, branch, 1, Encoding.REL8, SiteKind.LABEL_JCC, 0, target, 0, 7)
+    unit = replace(unit, sites=(*unit.sites, site))
+    assert not run_region(BranchFolding, variant_view(snap, unit, {}))[1]
+    for count, template in [(31, "bf_jcc_to_jmp"), (1, "bf_jcc_to_nop")]:
+        view = variant_view(snap, unit, {"r0": count})
+        _, patches = run_region(BranchFolding, view)
+        patch, = patches
+        assert (patch.host_off, patch.template_id) == (branch, template)
+        original = program_of(unit, world_of(snap, view.layout))
+        code = unit.code[:branch] + patch.new_bytes + unit.code[branch + 2:]
+        candidate = replace(original, code=code)
+        assert check_equiv(original, candidate, {(0, 4): count}, layout=view.layout).ok
+        assert check_equiv(original, candidate, {(0, 4): 32 - count}, layout=view.layout).status == "mismatch"
+
+
+@pytest.mark.parametrize("shift,needs_carry", [("d3e0", False), ("d3c0", False),
+                                               ("d1d0", True), ("d3d8", True)])
+def test_counted_operation_with_only_register_result_live(tmp_path, shift, needs_carry):
+    from tests.synth.b3 import QINT_V6_SHA
+    from tests.synth.builders import simple_units
+    from tests.unit.test_wp10_link import make_snapshot
+
+    body = bytes.fromhex(f"39f7 {shift} 894500")  # cmp edi,esi; operation; mov [rbp],eax
+    snap = make_snapshot(tmp_path, simple_units(1, body_prefix=body))
+    unit, = snap.units()
+    view = variant_view(replace(snap, runtime={"qemu_sha256": "sha256:" + QINT_V6_SHA}), unit, {})
+    _, patches = run_region(DeadHostOps, view)
+    assert (unit.insn0_start in {p.host_off for p in patches}) == (not needs_carry)
+
+
+@pytest.mark.parametrize("code,value,count,expected", [
+    ("c4e271f7d0", 3, 33, 6), ("c4e273f7d0", 0x80000000, 31, 1),
+    ("c4e2f2f7d0", 0x8000000000000000, 127, 0xFFFFFFFFFFFFFFFF),
+])
+def test_hconst_bmi2_shift_preserves_flags(code, value, count, expected):
+    from scopt.analysis.hconst import _alu, _Eval, decode_one
+
+    raw = bytes.fromhex(code)
+    ci = decode_one(raw, 0, len(raw))
+    for registers, result in [({"rax": value, "rcx": count}, expected), ({"rax": value}, None)]:
+        ev = _Eval({}, {**registers, "rdx": 77}, {"ZF": True, "CF": False})
+        assert _alu(ci, ci.mnemonic, ci.operands, ev)
+        assert ev.regs.get("rdx") == result
+        assert ev.flags == {"ZF": True, "CF": False}

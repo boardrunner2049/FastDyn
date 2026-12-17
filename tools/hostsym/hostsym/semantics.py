@@ -20,7 +20,7 @@ __all__ = ["Unsupported", "reg_info", "execute", "cond_of", "cc_of", "bnot", "CO
 FLAG_NAMES = ("ZF", "SF", "CF", "OF", "PF", "AF")
 CONCRETE = frozenset({"mov", "movabs", "movzx", "movsx", "movsxd", "lea", "add", "sub", "sbb", "imul", "and", "andn",
                       "or", "xor", "not", "neg", "inc", "dec", "test", "cmp", "shl", "shr",
-                      "sar", "nop"})
+                      "sar", "shlx", "shrx", "sarx", "nop"})
 
 
 class Unsupported(Exception):
@@ -124,6 +124,56 @@ def _arith_flags(st: State, name: str, w: int, a: Term, b: Term, r: Term) -> Non
     else:
         st.flags["CF"] = ("C", name, w, a, b)
         st.flags["OF"] = ("O", name, w, a, b)
+
+
+def _shift(st: State, ci: Any, mem: Any) -> None:
+    dst, count = ci.operands
+    w = dst.size
+    m = ci.mnemonic
+    x = _rd_op(st, ci, dst, mem, w)
+    c = binop("and", 1, _rd_op(st, ci, count, mem), 63 if w == 8 else 31)
+    if c == 0:
+        if w == 4 and dst.type == X.X86_OP_REG:
+            _wr_op(st, ci, dst, x, mem)
+        return
+    before = st.flags.copy() if not is_const(c) else None
+    result = binop(m, w, x, c)
+    _set_result_flags(st, w, result)
+
+    # The last bit shifted out is the sign or low bit immediately before
+    # the last single-bit shift. SAR keeps extending the sign past the width.
+    previous = binop(m, w, x, binop("sub", 1, c, 1))
+    if m == "shl":
+        carry = _msb(previous, w) if is_const(previous) else ("S", w, previous)
+    else:
+        carry = previous & 1 if is_const(previous) else bnot(("Z", 1, binop("and", w, previous, 1)))
+    if w < 4 and m != "sar":
+        undefined = ("undef", "CF", m, w, x, c, st.steps)
+        if is_const(c):
+            if c >= 8 * w:
+                carry = undefined
+        else:
+            carry = ("ite", ("C", "sub", 1, c, 8 * w), carry, undefined)
+    st.flags["CF"] = carry
+    undefined = ("undef", "OF", m, w, x, c, st.steps)
+    if is_const(c) and c != 1:
+        st.flags["OF"] = undefined
+    else:
+        if is_const(x):
+            sign = _msb(x, w)
+            if m == "shl":
+                overflow = sign ^ _msb(x << 1, w)
+            else:
+                overflow = sign if m == "shr" else 0
+        else:
+            overflow = ("O", m, w, x, 1) if m != "sar" else 0
+        st.flags["OF"] = overflow if c == 1 else ("ite", ("Z", 1, binop("sub", 1, c, 1)), overflow, undefined)
+    st.flags["AF"] = ("undef", "AF", m, w, x, c, st.steps)
+    if before is not None:
+        zero = ("Z", 1, c)
+        for flag in FLAG_NAMES:
+            st.flags[flag] = ("ite", zero, before[flag], st.flags[flag])
+    _wr_op(st, ci, dst, result, mem)
 
 
 def _logic_flags(st: State, w: int, r: Term, ci: Any) -> None:
@@ -384,39 +434,16 @@ def execute(st: State, ci: Any, mem: Any, *, allow_lock: bool = False,
                 st.flags["OF"] = ("O", "neg", w, x)
         _wr_op(st, ci, a, r, mem)
         return
-    if m in ("shl", "shr", "sar") and len(ops) == 2 and ops[1].type == X.X86_OP_IMM and \
-            ops[0].size in (4, 8):
-        a, b = ops
-        w = a.size
-        c = b.imm & (0x3F if w == 8 else 0x1F)
-        if c == 0:
-            # A 32-bit register destination zeroes the high dword even when
-            # the masked count is zero. Preserve the flags.
-            x = _rd_op(st, ci, a, mem, w)
-            if w == 4 and a.type == X.X86_OP_REG:
-                _wr_op(st, ci, a, x, mem)
-            return
-        x = _rd_op(st, ci, a, mem, w)
-        r = binop(m, w, x, c)
-        _set_result_flags(st, w, r)
-        if is_const(x):
-            if m == "shl":
-                cf = (x >> (8 * w - c)) & 1
-            elif m == "shr":
-                cf = (x >> (c - 1)) & 1
-            else:
-                cf = (sx(w, 8, x) >> (c - 1)) & 1 if c - 1 < 64 else _msb(x, w)
-            st.flags["CF"] = cf
-            if c == 1:
-                st.flags["OF"] = (_msb(r, w) ^ cf) if m == "shl" else (_msb(x, w) if m == "shr"
-                                                                        else 0)
-            else:
-                st.flags["OF"] = ("undef", "OF", m, w, x, c, st.steps)
-        else:
-            st.flags["CF"] = ("C", m, w, x, c)
-            st.flags["OF"] = ("O", m, w, x, c) if c == 1 else ("undef", "OF", m, w, x, c, st.steps)
-        st.flags["AF"] = ("undef", "AF", m, w, x, c, st.steps)
-        _wr_op(st, ci, a, r, mem)
+    if m in ("shlx", "shrx", "sarx"):
+        dst, src, count = ops
+        w = dst.size
+        value = _rd_op(st, ci, src, mem, w)
+        amount = binop("and", 1, _rd_op(st, ci, count, mem), 8 * w - 1)
+        _wr_op(st, ci, dst, binop(m[:-1], w, value, amount), mem)
+        return
+    if m in ("shl", "shr", "sar") and len(ops) == 2 and (ops[0].type == X.X86_OP_REG or
+            (ops[0].size in (4, 8) and ops[1].type == X.X86_OP_IMM)):
+        _shift(st, ci, mem)
         return
     if m.startswith("set") and len(ops) == 1 and ops[0].size == 1:
         t = apply_cc(st, cond_of(st, m, "set"))
@@ -485,6 +512,10 @@ def _uninterpreted(st: State, ci: Any, mem: Any) -> None:
     if ef is None:
         ef = _EF_CACHE[key] = _eflags(ci)
     f_rd, f_wr = ef
+    # An opaque rotate or double shift can preserve its incoming flags.
+    # A matching instruction is equivalent only for matching inputs.
+    if m in ("rol", "ror", "rcl", "rcr", "shld", "shrd", "shl", "shr", "sar"):
+        f_rd = sorted(set(f_rd) | set(f_wr))
     inputs: list[Term] = []
     sig: list[Any] = [m]
     for o in ops:

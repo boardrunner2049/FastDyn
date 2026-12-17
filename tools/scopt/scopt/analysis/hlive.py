@@ -8,7 +8,8 @@ AF ZF SF OF DF``):
 
 * ordinary op: uses = capstone reads (partial writes count as reads, zero
   idioms do not read); defs = full-width writes (32-bit writes zero-extend);
-  flags from capstone's eflags (TEST = use; MODIFY/RESET/SET/UNDEFINED = def);
+  conditional shift/rotate flag writes can kill an incoming flag only when
+  every possible count overwrites it; rotating through carry also reads CF;
 * call: uses = the SysV argument registers ``rdi rsi rdx rcx r8 r9`` (all six:
   the capture does not record the helper typemask, so this over-approximates,
   which only keeps more values live), plus ``rbp rsp``; defs = the caller-saved
@@ -78,8 +79,8 @@ def _uses_defs(h: UnitHostOps, i: int, exit_kind: str | None) -> tuple[frozenset
     if o.kind == OpKind.CALL:
         uses = ARG_REGS | _ALWAYS | (o.regs_read - {"rip"})
         return frozenset(uses), frozenset(CALLER_SAVED | _FLAGS)
-    uses = set(o.regs_read) | set(o.flags_read)
-    defs = set(o.regs_written) | set(o.flags_written)
+    uses = set(o.regs_read) | (o.flags_read - o.flags_passthrough)
+    defs = set(o.regs_written) | (o.flags_written - o.flags_passthrough)
     if o.kind == OpKind.EXIT_JMP and "EXIT_TB_RET_JMP" in o.sites:
         uses.add("rax")
     if exit_kind is not None:
@@ -118,7 +119,7 @@ def build_hlive(h: UnitHostOps, g: HCfg, *,
             if out != lout[i] or inn != lin[i]:
                 lout[i], lin[i] = out, inn
                 changed = True
-    writes = tuple(defs[i] | (h.ops[i].regs_partial if h.ops[i].kind != OpKind.CALL
+    writes = tuple(defs[i] | h.ops[i].flags_passthrough | (h.ops[i].regs_partial if h.ops[i].kind != OpKind.CALL
                               else frozenset()) for i in range(n))
     return HLive(h.uid, tuple(lin), tuple(lout), defs, uses, writes)
 

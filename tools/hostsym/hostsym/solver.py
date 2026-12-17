@@ -87,6 +87,9 @@ class _Query:
     def predicate(self, term: Term) -> z3.BitVecRef:
         if type(term) is int and term in (0, 1):
             return self.literal(term, 1)
+        if isinstance(term, tuple) and len(term) == 4 and term[0] == "ite":
+            _, cond, yes, no = term
+            return z3.If(self.predicate(cond) == 1, self.predicate(yes), self.predicate(no))
         if isinstance(term, tuple) and term and (term[0] in _PREDICATES or
                 (len(term) == 2 and term[0] == "in" and term[1] in _FLAGS)):
             return self.value(term, 1)
@@ -139,15 +142,22 @@ class _Query:
             case ("not" | "neg" as op, width, child):
                 val = self.value(child, _bits(width))
                 return ~val if op == "not" else -val
-            case ("shl" | "shr" | "sar" as op, width, lhs, int(count)) if count >= 0:
+            case ("shl" | "shr" | "sar" as op, width, lhs, count):
                 n = _bits(width)
                 left = self.value(lhs, n)
-                # The x86 decoder has already masked its immediate. The term
-                # operation itself is a bitvector shift (also used by byte ops).
-                count = min(count, n)
+                # Native count masking belongs to the decoder. The bitvector
+                # shift saturates at the operand width, including for narrow
+                # operands with a count wider than the operand itself.
+                if type(count) is int and count >= 0:
+                    amount = min(count, n)
+                elif isinstance(count, tuple):
+                    raw = self.value(count, max(n, 64))
+                    amount = _resize(z3.If(z3.UGT(raw, n), self.literal(n, raw.size()), raw), n)
+                else:
+                    raise ValueError("invalid shift count")
                 if op == "shl":
-                    return left << count
-                return z3.LShR(left, count) if op == "shr" else left >> count
+                    return left << amount
+                return z3.LShR(left, amount) if op == "shr" else left >> amount
             case (str(op), width, lhs, rhs) if op in _BINARY:
                 n = _bits(width)
                 return _BINARY[op](self.value(lhs, n), self.value(rhs, n))

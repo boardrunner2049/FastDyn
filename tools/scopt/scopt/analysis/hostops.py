@@ -212,6 +212,7 @@ class HostOp:
     alu: bool = False
     log: int | None = None  # index of the matched LOG_REG block this op belongs to (close-out)
     spin: bool = False  # the block's ring-full spin ``je`` (hcfg: full-view edge only)
+    flags_passthrough: frozenset[str] = frozenset()  # read only if the outgoing flag is live
 
     @property
     def end(self) -> int:
@@ -416,11 +417,28 @@ def _regs(ci: capstone.CsInsn) -> tuple[set[str], set[str], set[str], bool]:
     return rd, wr, pw, other
 
 
+def _flag_effects(ci: capstone.CsInsn) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    ef = ci.eflags
+    reads = frozenset(f for f, m in _EF_READ.items() if ef & m)
+    writes = frozenset(f for f, m in _EF_WRITE.items() if ef & m)
+    passthrough = frozenset()
+    if ci.mnemonic in ("shl", "sal", "shr", "sar", "shld", "shrd", "rol", "ror", "rcl", "rcr"):
+        count = ci.operands[-1]
+        bits = ci.operands[0].size * 8
+        masked = count.imm & (63 if bits == 64 else 31) if count.type == X.X86_OP_IMM else None
+        if masked == 0:
+            return frozenset(), frozenset(), frozenset()
+        if ci.mnemonic in ("rcl", "rcr"):
+            # Carry is a data input to the rotated result even with a fixed count.
+            reads |= {"CF"}
+        if masked is None or (ci.mnemonic in ("rcl", "rcr") and masked % (bits + 1) == 0):
+            passthrough = writes - reads
+    return reads, writes, passthrough
+
+
 def _flags(ci: capstone.CsInsn) -> tuple[frozenset[str], frozenset[str]]:
-    ef = ci.eflags if hasattr(ci, "eflags") else 0
-    r = frozenset(f for f, m in _EF_READ.items() if ef & m)
-    w = frozenset(f for f, m in _EF_WRITE.items() if ef & m)
-    return r, w
+    reads, writes, passthrough = _flag_effects(ci)
+    return reads | passthrough, writes
 
 
 def _mem_access(ci: capstone.CsInsn, op: Any) -> str:
@@ -671,7 +689,7 @@ class _Builder:
     # -- typing ------------------------------------------------------------------------
     def _type(self, ci, o, block, insn, ldk, ldst_row, ex, sites, consts, envptr) -> HostOp:
         rd, wr, pw, other = _regs(ci)
-        fr, fw = _flags(ci)
+        fr, fw, passthrough = _flag_effects(ci)
         m = ci.mnemonic
         text = f"{m} {ci.op_str}".strip()
         kinds = tuple(SiteKind(s.kind).name for s in sites)
@@ -679,7 +697,8 @@ class _Builder:
                       regs_read=_share_effect_names(frozenset(rd)),
                       regs_written=_share_effect_names(frozenset(wr)),
                       regs_partial=_share_effect_names(frozenset(pw)),
-                      flags_read=_share_effect_names(fr), flags_written=_share_effect_names(fw), sites=kinds,
+                      flags_read=_share_effect_names(fr | passthrough), flags_written=_share_effect_names(fw),
+                      flags_passthrough=_share_effect_names(passthrough), sites=kinds,
                       site_auxs=tuple(int(s.aux) for s in sites))
         if other and m not in ("nop", "call", "ret") and not m.startswith("j"):
             self.pin(f"unsupported_register_class@{o:#x}")
