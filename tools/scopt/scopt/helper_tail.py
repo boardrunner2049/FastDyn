@@ -256,8 +256,8 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
         source_tc = unit.tc_offset
         rewrites = getattr(link, "rewritten", {})
         rewritten = linked.uid in rewrites
+        patches = rewrites.get(linked.uid, ()) if isinstance(rewrites, Mapping) else ()
         if linked.moved or rewritten:
-            patches = rewrites.get(linked.uid, ()) if isinstance(rewrites, Mapping) else ()
             if choose_sites is None or linked.uid in link.grown or (rewritten and not patches):
                 output.append(linked)
                 continue
@@ -278,17 +278,24 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
             refs = foreign
             if verified_splice or linked.moved or rewritten or verifier is not None:
                 if native_foreign is None:
-                    native_foreign = _with_native_targets(foreign, src, link)
+                    if verifier is None:
+                        native_foreign = _with_native_targets(foreign, src, link)
+                    else:
+                        from .validate_sym.helper_rebinding import foreign_targets
+
+                        native_foreign = foreign_targets(src, link)
                 refs = native_foreign
             # At final placement an absolute reference can enter this block even
             # if its target was outside the original block's address range.
-            offsets = (source_tc, unit.tc_offset) if linked.moved else (unit.tc_offset,)
-            for tc_offset in offsets:
-                low = src.header.code_address + tc_offset
-                if _interior_reference(refs, low, len(linked.body)):
-                    refusals["external_interior_reference"] += len(edits)
-                    edits = []
-                    break
+            source_address = src.header.code_address + source_tc
+            if verifier is not None:
+                interior = refs.enters(source_address, linked.delta, len(linked.body))
+            else:
+                interior = any(_interior_reference(refs, address, len(linked.body))
+                               for address in {source_address, src.header.code_address + unit.tc_offset})
+            if interior:
+                refusals["external_interior_reference"] += len(edits)
+                edits = []
         if edits:
             body = bytearray(linked.body)
             for slot, calls, target in edits:
@@ -300,7 +307,7 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
                 from .validate_sym.helper_rebinding import LeafProofError
 
                 try:
-                    calls_proved = verifier.check_edit(unit, linked, candidate, refs)
+                    calls_proved = verifier.check_edit(unit, linked, candidate, refs, patches=patches)
                 except LeafProofError as exc:
                     refusals[f"helper proof: {exc}"] += len(edits)
                     output.append(linked)

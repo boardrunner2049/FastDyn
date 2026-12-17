@@ -8,7 +8,7 @@ import re
 
 from elftools.elf.elffile import ELFFile
 
-from ..analysis.helper_arguments import caller_argument_facts
+from ..analysis.helper_arguments import caller_argument_facts, recorded_call_entries
 from ..model.cache_snapshot import CacheSnapshot
 from ..decode.symbols import ElfImage
 from ..helper_tail import TailTarget, captured_helper_elf, rebind_helper_slots
@@ -110,7 +110,11 @@ def specialize_helper_calls(link, bindings):
             selectors, _ = exact_selectors(unit, context, bindings.contexts[context])
             if not selectors:
                 return {}
-        base = bindings.source.header.code_address + unit.tc_offset
+        code_address = bindings.source.header.code_address
+        base = code_address + unit.tc_offset
+        captured = bindings.source.unit(unit.uid)
+        capture_entries = (recorded_call_entries(captured, code_address + captured.tc_offset)
+                           if captured.tc_offset != unit.tc_offset else ())
         rows = unit_sites(unit, base, bindings.module, bindings.masks, bindings.image,
                           False, None, Counter(), helper_model="cortex-m3" if M3_REBUILD in bindings.variants else None)
         targets = {}
@@ -130,7 +134,7 @@ def specialize_helper_calls(link, bindings):
                     # Model-only variants have no scalar caller precondition.
                     if args:
                         if confirmed is None:
-                            confirmed = dict(caller_argument_facts(unit, off, bindings.source.header.code_address))
+                            confirmed = dict(caller_argument_facts(unit, off, code_address, extra_entries=capture_entries))
                         if any(ABI_REGS[i] not in confirmed or
                                confirmed[ABI_REGS[i]] & ((1 << width) - 1) != value
                                for i, width, value in args):

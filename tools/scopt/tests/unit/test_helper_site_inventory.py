@@ -110,7 +110,7 @@ def test_local_literal_proof_checks_backward_edges_after_last_candidate(snapshot
     assert first["constants"] == ({"0": 7} if expected is None else {})
 
 
-@pytest.mark.parametrize("entry", ["guest", "reset", "recovery", "ldst", "pool", "fixup", "lea"])
+@pytest.mark.parametrize("entry", ["guest", "reset", "recovery", "ldst", "pool", "pool_second_word", "fixup", "lea", "movabs"])
 @pytest.mark.parametrize("target,expected", [(0, None), (5, "no_proven_scalar_constant"),
                                               (1, "unverified_unit_control_flow")])
 def test_helper_argument_entries(snapshot, tmp_path, entry, target, expected):
@@ -124,8 +124,14 @@ def test_helper_argument_entries(snapshot, tmp_path, entry, target, expected):
         unit.recovery = (NS(host_return_offset=target),)
     elif entry == "ldst":
         unit.ldst = (NS(raddr_off=target),)
-    elif entry == "pool":
-        unit.pool = (NS(data0=base + target),)
+    elif entry in ("pool", "pool_second_word"):
+        slot = (len(unit.code) + 7) & ~7
+        values = [base + target] if entry == "pool" else [0, base + target]
+        unit.code = unit.code.ljust(slot, b"\x90") + b"".join(v.to_bytes(8, "little") for v in values)
+        unit.pool = (NS(data0=values[0], slot_off=slot, nlong=len(values)),)
+    elif entry == "movabs":
+        unit.code += bytes.fromhex("48b8") + (base + target).to_bytes(8, "little")
+        unit.ldst_end = len(unit.code)
     elif entry == "fixup":
         unit.reloc = replace(unit.reloc, fixups=(NS(target_abs=base + target, field_off=20, width=4),))
     else:

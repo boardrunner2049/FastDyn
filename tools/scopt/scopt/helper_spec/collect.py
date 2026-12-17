@@ -24,7 +24,9 @@ from pathlib import Path
 
 import capstone as cs
 from elftools.elf.elffile import ELFFile
-from scopt.analysis.helper_arguments import anchored_argument_definitions, recorded_call_entries
+from scopt.analysis.helper_arguments import (
+    address_operands, anchored_argument_definitions, recorded_call_entries,
+)
 from scopt.analysis.helper_hot_loop import load_site_counts
 from scopt.analysis.host_calls import _crosscheck
 from scopt.decode.search import is_pcrel
@@ -147,13 +149,10 @@ def boundaries(unit, base, insns):
     for addr, size, mnemonic, ops in insns:
         kind = control_group(unit.code, addr, size, mnemonic, base)
         if kind == "ordinary":
-            if mnemonic == "lea" and "rip" in ops:
+            literal = ops.rpartition(", ")[2].lstrip("-") if mnemonic in ("mov", "movabs") else ""
+            if (mnemonic == "lea" and "rip" in ops) or literal.startswith("0x") or literal.isdecimal():
                 ins = next(DETAIL.disasm(unit.code[addr - base:addr - base + size], addr, 1))
-                for op in ins.operands:
-                    if op.type == cs.x86.X86_OP_MEM and op.mem.base == cs.x86.X86_REG_RIP:
-                        target = addr + size + op.mem.disp
-                        if base <= target < end:
-                            labels.add(target)
+                labels.update(value for value in address_operands(ins) if base <= value < end)
             continue
         if kind == "opaque":
             return None

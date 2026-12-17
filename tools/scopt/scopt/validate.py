@@ -3946,7 +3946,6 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
             led.emit("artifact", candidate_id, "compiled", row["outcome"], row["reason"], digest)
     helper_receipts = public_rows.get("specialize_helper_calls", {}).get("stats", {}).get("proved_callers", {})
     if helper_receipts:
-        from .lookup_state_reuse import _interior_reference
         from .validate_sym.helper_rebinding import foreign_targets
 
         source = offline_helpers.source
@@ -3956,7 +3955,7 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
             unit = placed_units.get(uid)
             start = source.header.code_address + source.unit(uid).tc_offset
             if (unit is None or sha256_id(unit.record + unit.body) != receipt["caller_sha256"]
-                    or _interior_reference(foreign, start, len(unit.body))):
+                    or foreign.enters(start, unit.delta, len(unit.body))):
                 return _reject_b3(store, candidate_id, "failed:helper_caller_changed_after_proof",
                                   led, link, None, uid)
     tlb_indices = any(p.template_id == "tlb_index_rorx" for ps in link.rewritten.values() for p in ps)

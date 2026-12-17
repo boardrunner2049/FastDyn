@@ -93,27 +93,40 @@ def test_pointer_binding_is_a_site_index(index):
     assert caller_argument_facts(unit, off, base) == ((("rdi", 7),) if index == 1 else ())
 
 
-@pytest.mark.parametrize("alternate_entry", [False, True])
-def test_offline_binding_rechecks_the_selected_argument(monkeypatch, alternate_entry):
+@pytest.mark.parametrize("entry", ["ordinary", "guest_boundary", "moved_address_taken"])
+def test_offline_binding_rechecks_the_selected_argument(monkeypatch, entry):
     from collections import Counter
     from types import SimpleNamespace
 
     from scopt.helper_spec import offline
     from scopt.helper_tail import TailTarget
 
-    unit, off, base = _caller("be20000000")
-    if alternate_entry:
+    unit, off, base = _caller("be20000000 be20000000")
+    if entry == "guest_boundary":
         unit = replace(unit, insns=(*unit.insns, replace(unit.insns[0], host_start=off)))
+    captured = unit
+    if entry == "moved_address_taken":
+        # The second definition is valid from the independently address-taken
+        # entry. After placement and its deletion only the older definition remains.
+        target = base + unit.tc_offset + 5
+        site = Site(off + 8, off + 6, 8, Encoding.IMM64, SiteKind.MOVI_CONST,
+                    0, target, 0, target & 0xffffffff)
+        unit, _, _ = _caller("be20000000 be20000000", "48b8" + target.to_bytes(8, "little").hex())
+        captured = replace(unit, sites=(*unit.sites, site))
+        moved_code = captured.code[:5] + b"\x90" * 5 + captured.code[10:-8] + (target + 512).to_bytes(8, "little")
+        unit = replace(captured, tc_offset=captured.tc_offset + 512, code=moved_code)
+        assert caller_argument_facts(captured, off, base) == (("rsi", 32),)
+        assert caller_argument_facts(unit, off, base) == ()
     helper = unit.bindings.helpers[0].symbol
     target = TailTarget(helper, "candidate", 0x1000)
-    bindings = offline.OfflineHelpers(SimpleNamespace(header=SimpleNamespace(code_address=base)),
+    bindings = offline.OfflineHelpers(SimpleNamespace(header=SimpleNamespace(code_address=base), unit=lambda uid: captured),
                                      "qemu", {}, None, {helper: [([(1, 32, 32)], target)]}, None, Counter())
     # Model a selector that proposed the same constant for both entry shapes.
     row = {"call_off": off, "helper": helper, "tcg_typemask": (6 << 3) | (2 << 6),
            "constants": {"1": 32}, "reason": None}
     monkeypatch.setattr(offline, "unit_sites", lambda *args, **kwargs: [row])
     monkeypatch.setattr(offline, "rebind_helper_slots", lambda link, b, choose: choose(unit))
-    assert offline.specialize_helper_calls(None, bindings) == ({} if alternate_entry else {off: target})
+    assert offline.specialize_helper_calls(None, bindings) == ({off: target} if entry == "ordinary" else {})
 
 
 def test_caller_establishes_the_full_env_pointer_after_every_entry():
@@ -123,3 +136,9 @@ def test_caller_establishes_the_full_env_pointer_after_every_entry():
     assert caller_argument_sources(*_caller("4889ef 4889fe")) == (("rdi", "env"), ("rsi", "env"))
     assert caller_argument_sources(*_caller("4889c5 4889ef")) == ()
     assert caller_argument_sources(*_caller("7403 4889ef")) == ()
+
+
+def test_relocated_caller_keeps_capture_relative_entry_points():
+    unit, call, base = _caller("be07000000 bf09000000")
+    assert caller_argument_sources(unit, call, base, extra_entries={call-5}) == (("rdi", 9),)
+    assert caller_argument_sources(unit, call, base, extra_entries={call-4}) == ()

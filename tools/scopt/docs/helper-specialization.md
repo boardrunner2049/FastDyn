@@ -100,6 +100,58 @@ verifier changes reproduced the timed public and private bodies, public
 records and extension on both workloads. Per-run vCPU times, input IDs, core
 IDs and within-block order are in the [paired measurement data](native-program-evaluation/helper-proof-vcpu.csv).
 
+### Helper proofs after whole-program placement
+
+The native proof checker accepts a caller moved by the whole-program layout
+pass. It restores the original helper pool words in a temporary copy, replays
+the declared same-width patches and relocations, and compares the resulting
+record, code and search bytes with the placed caller. It checks that the
+captured and placed call sites establish the same arguments. The final check
+also examines emitted references from other public TBs, private variants and
+firmware region members. SCOPT performs this work offline.
+
+The release-capture experiment used the following options on the same
+`scopt optimize` command for each input:
+
+```sh
+--pipeline b3-ph --helper-spec --prove-helper-calls "$SOLVER_PYTHON" \
+    --enable specialize-returns --enable chain-returns --enable chain-static
+```
+
+Placement moved all 1,099 public Compute TBs and all 570 public Libbench TBs.
+The preceding checker declined every moved caller. The revised checker proved
+five calls on Compute and one on Libbench in this combined pipeline. Only
+those helper target words changed between the two compiler versions. On
+Compute the pipeline also propagated a constant across a TB edge, folded a
+branch and removed a dead host operation. Rechecking the final cache
+established 231 caller equivalences, 225 guarded exits and three inter-TB
+facts on Compute, and 83 equivalences and 82 guarded exits on Libbench.
+
+The table gives percentage change in marker-to-marker vCPU time. Negative
+values mean faster execution. The first two columns use the same 36 matched
+triplets per workload with balanced ordering across all six permutations.
+The independent repeat used 96 matched pairs for Libbench and 36 each for
+full and short Compute. Brackets give 95% paired bootstrap intervals for
+the geometric mean time ratio, stratified by core and held-out input.
+
+| Workload | Combined pipeline vs ordinary warm cache | Helper-proof change alone | Helper-proof change alone, repeat |
+| --- | ---: | ---: | ---: |
+| Libbench | −33.27% [−33.45, −33.09] | +0.57% [+0.16, +0.99] | +0.041% [−0.259, +0.355] |
+| Full Compute | −13.22% [−13.68, −12.80] | −1.06% [−3.38, +0.32] | −0.218% [−0.592, +0.161] |
+| Short Compute | −5.82% [−8.47, −2.81] | −1.69% [−4.17, +0.64] | −1.367% [−2.977, +0.250] |
+
+Separate instrumented runs counted one newly specialized call per Libbench
+window, 33,932–34,878 per full Compute window and 62–74 per short Compute
+window. Each specialized shift still makes the indirect call and uses a
+dynamic shift count. The caller proves that the value being shifted is one.
+The incremental vCPU effect remains unresolved on all three workloads.
+The verifier still declines 15 proposed Compute MSR substitutions at a host
+stack push and the Libbench unsigned-division substitution at a host divide.
+These refusal reasons identify missing verifier coverage. Their timing
+impact requires separate measurement.
+The artifacts include the individual [timed windows](native-program-evaluation/placed-helper-vcpu.csv)
+and the [per-caller proofs, pass counts and dynamic counts](native-program-evaluation/placed-helper-proofs.json).
+
 ## Find a call site
 
 Use the original imported snapshot and the exact unstripped x86-64 System V QEMU executable that produced it. Listing sites reads the capture and executable and needs no LLVM build. A matching helper-site profile adds measured call counts.

@@ -1,0 +1,691 @@
+{
+  "lib": {
+    "layout": {
+      "input_snapshot": "sha256:8e06885d8aee211ee79d256ae438ed9308eec977da1020b3a07fb15d5348cbba",
+      "previous_output": "sha256:f6b3613621fd8b7d9a8a396d8f5d6a1fd7bca5ccf16a7cbdf76542d47003cba5",
+      "output": "sha256:573d0173edf3967e2a321e5e4cd1f21e502e0b76b496f79da87cfeb2b4132ec9",
+      "relocated_public_tbs": 570,
+      "sites": [
+        {
+          "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+          "delta": 83392,
+          "caller_sha256": "sha256:76b3b9bb5d989c03e36a79e7efa58cb3cbcb9e8797a2ed36f5a7c9cd18889e60",
+          "training_calls": 1,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 587,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 3336,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        },
+        {
+          "unit": "tb:ef026c8df168ec21f0c93818ae806078#0",
+          "delta": 83392,
+          "caller_sha256": "sha256:23ca4c4ad23a7d5e6e7a5a4e5ebcc55719dbe9ca96ba49eaf3daa9a349741e6e",
+          "training_calls": 2,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 425,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 3080,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        }
+      ],
+      "helper_refusals": {
+        "helper proof: helper_exception_internal -> scopt_spec_helper_exception_internal_a1_i32_10: push": 1,
+        "helper proof: helper_exception_internal -> scopt_spec_helper_exception_internal_a1_i32_8: push": 6,
+        "helper proof: helper_exception_with_syndrome -> scopt_spec_helper_exception_with_syndrome_a1_i32_2_a2_i32_44000000: push": 1,
+        "helper proof: helper_udiv -> scopt_spec_helper_udiv_a1_i32_ffffffff: div": 1,
+        "helper proof: helper_v7m_mrs -> scopt_spec_helper_v7m_mrs_a1_i32_9: requires a memory model beyond ordered stores": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_10_a2_i32_0: push": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_13_a2_i32_0: push": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_808: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_809: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811_a2_i32_0: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811_a2_i32_50: push": 4
+      },
+      "compiler_edits": {
+        "hotcold-partition": 570,
+        "cluster-hot": 1,
+        "order-cold": 3,
+        "specialize-helper-calls": 2
+      },
+      "caller_equivalences": 2,
+      "guarded_exits": 0,
+      "facts": 0
+    },
+    "combined": {
+      "input_snapshot": "sha256:8e06885d8aee211ee79d256ae438ed9308eec977da1020b3a07fb15d5348cbba",
+      "previous_output": "sha256:9a845673b90288e9066111f1bce5c10158d931a037f717589f3afa425220c218",
+      "output": "sha256:6dd3f1df4c27d2b5a2217a1c8f06c9c117e8511965021a92d40fde78c0bc23a0",
+      "relocated_public_tbs": 570,
+      "sites": [
+        {
+          "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+          "delta": 91456,
+          "caller_sha256": "sha256:aba31aa5a8cbbdc47870b54b1a0b44a3448425abee2d52593fc9ff3948465523",
+          "training_calls": 1,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 587,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 3336,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        }
+      ],
+      "helper_refusals": {
+        "helper proof: helper_exception_internal -> scopt_spec_helper_exception_internal_a1_i32_10: push": 1,
+        "helper proof: helper_exception_internal -> scopt_spec_helper_exception_internal_a1_i32_8: push": 6,
+        "helper proof: helper_exception_with_syndrome -> scopt_spec_helper_exception_with_syndrome_a1_i32_2_a2_i32_44000000: push": 1,
+        "helper proof: helper_udiv -> scopt_spec_helper_udiv_a1_i32_ffffffff: div": 1,
+        "helper proof: helper_v7m_mrs -> scopt_spec_helper_v7m_mrs_a1_i32_9: requires a memory model beyond ordered stores": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_10_a2_i32_0: push": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_13_a2_i32_0: push": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_808: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_809: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811_a2_i32_0: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811_a2_i32_50: push": 4
+      },
+      "compiler_edits": {
+        "chain-returns": 35,
+        "chain-static": 55,
+        "hotcold-partition": 570,
+        "cluster-hot": 1,
+        "order-cold": 3,
+        "specialize-helper-calls": 1
+      },
+      "caller_equivalences": 83,
+      "guarded_exits": 82,
+      "facts": 0,
+      "heldout_window_calls": {
+        "libbench": {
+          "1": [
+            {
+              "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+              "offset": 587,
+              "calls": 1
+            }
+          ],
+          "2": [
+            {
+              "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+              "offset": 587,
+              "calls": 1
+            }
+          ],
+          "3": [
+            {
+              "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+              "offset": 587,
+              "calls": 1
+            }
+          ]
+        }
+      }
+    }
+  },
+  "compute": {
+    "layout": {
+      "input_snapshot": "sha256:670334a98f802036274d3ae3bb26aea12d66d5856254caaddabf510d9adfc331",
+      "previous_output": "sha256:2804d72886b4e95accf3d7e0a97b3def94b6f42e81e90d208ec9a076d2b889d7",
+      "output": "sha256:61a8688d3fa9c19d87f49f2a04388d4c354fee1ad58fd279e2b100888d572232",
+      "relocated_public_tbs": 1099,
+      "sites": [
+        {
+          "unit": "tb:1374d3d692400c86b81113f6497c43ce#0",
+          "delta": -266112,
+          "caller_sha256": "sha256:cfa608d230f57054bf9b15d4c58629f3343ed9b610ee1a952af8eb8098e639de",
+          "training_calls": 34731,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 564,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 4392,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        },
+        {
+          "unit": "tb:6cce692bc3def46ab97f0798a15bfd80#0",
+          "delta": -227456,
+          "caller_sha256": "sha256:65df4beb79c36a7661ff5b8aada02d423cb5ba5fc59ab800a01030787acccc9f",
+          "training_calls": 34,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 564,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 4912,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        },
+        {
+          "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+          "delta": 542400,
+          "caller_sha256": "sha256:202f933712bcf7fed5b6eed0daed6cc030b32a72e354327d6bc525587b8380a0",
+          "training_calls": 4,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 587,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 3328,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        },
+        {
+          "unit": "tb:da5ce4fd583d9853938d9f5373ee0061#0",
+          "delta": 25152,
+          "caller_sha256": "sha256:0b32f85fd085b710aa157cc982fe68334156de3e50c872538cde05a4ed00ec8d",
+          "training_calls": 491,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 564,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 4912,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        },
+        {
+          "unit": "tb:ef026c8df168ec21f0c93818ae806078#0",
+          "delta": 545152,
+          "caller_sha256": "sha256:83a33036b9a2d750801e1981db1acac2deef01a7b0427e81dbda400b70ff9faa",
+          "training_calls": 2,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 425,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 3072,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        }
+      ],
+      "helper_refusals": {
+        "helper proof: helper_exception_internal -> scopt_spec_helper_exception_internal_a1_i32_8: push": 7,
+        "helper proof: helper_exception_with_syndrome -> scopt_spec_helper_exception_with_syndrome_a1_i32_2_a2_i32_44000000: push": 1,
+        "helper proof: helper_v7m_mrs -> scopt_spec_helper_v7m_mrs_a1_i32_9: requires a memory model beyond ordered stores": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_10_a2_i32_0: push": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_13_a2_i32_0: push": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_808: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_809: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811: push": 3,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811_a2_i32_0: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811_a2_i32_50: push": 4
+      },
+      "compiler_edits": {
+        "hotcold-partition": 1099,
+        "cluster-hot": 1,
+        "order-cold": 3,
+        "specialize-helper-calls": 5
+      },
+      "caller_equivalences": 5,
+      "guarded_exits": 0,
+      "facts": 0
+    },
+    "combined": {
+      "input_snapshot": "sha256:670334a98f802036274d3ae3bb26aea12d66d5856254caaddabf510d9adfc331",
+      "previous_output": "sha256:b7b6c0ab24c4b3798474ec428c68996ad946895db614d44303a63b89d9f32e0b",
+      "output": "sha256:63a2191a8b9929b492d8b0ea7d2b0508a977d06c3b6fdb90fa01103097d47efe",
+      "relocated_public_tbs": 1099,
+      "sites": [
+        {
+          "unit": "tb:1374d3d692400c86b81113f6497c43ce#0",
+          "delta": -259840,
+          "caller_sha256": "sha256:3551fc585bf057ef2d294f3738e846436f7a602b2ec83fed82468efb6b90e957",
+          "training_calls": 34731,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 564,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 4392,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        },
+        {
+          "unit": "tb:6cce692bc3def46ab97f0798a15bfd80#0",
+          "delta": -197824,
+          "caller_sha256": "sha256:1cfafca436baecf51859f1411bee029505cbfd7b4d2d48e4c4fc4f76019a13aa",
+          "training_calls": 34,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 564,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 4912,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        },
+        {
+          "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+          "delta": 572032,
+          "caller_sha256": "sha256:693eb6a8d9fd9ecf7e9fe3f698343c27ef5ff26d88872ae876db104e76d50361",
+          "training_calls": 4,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 587,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 3328,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        },
+        {
+          "unit": "tb:da5ce4fd583d9853938d9f5373ee0061#0",
+          "delta": 43200,
+          "caller_sha256": "sha256:211424c01e7cc37631816d78f8fa5a758fa410761aac418ce3dddf33039b58f5",
+          "training_calls": 491,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 564,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 4912,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        },
+        {
+          "unit": "tb:ef026c8df168ec21f0c93818ae806078#0",
+          "delta": 574784,
+          "caller_sha256": "sha256:4bc7bb64815c11598e102597cb5ef134e2abec18189eda137f2d78e2a80f99d6",
+          "training_calls": 2,
+          "arguments": {
+            "rsi": 1
+          },
+          "candidate": "scopt_spec_helper_shl_cc_a1_i32_1",
+          "candidate_sha256": "sha256:5a6f2959d29fc50c65d265c9dab600b40d28c53dbd7400fd6a728361c7f2a898",
+          "differing_registers": [
+            "rsi"
+          ],
+          "feasible_path_pairs": 4,
+          "offset": 425,
+          "original": "helper_shl_cc",
+          "original_returns": 3,
+          "original_sha256": "sha256:24cd5e510c9b3af706a9f0c78e1a3bb17790989bffd4adef7a6fda937777adda",
+          "slot": 3072,
+          "status": "equivalent",
+          "variant_returns": 4,
+          "writes": [
+            [
+              528,
+              4
+            ]
+          ]
+        }
+      ],
+      "helper_refusals": {
+        "helper proof: helper_exception_internal -> scopt_spec_helper_exception_internal_a1_i32_8: push": 7,
+        "helper proof: helper_exception_with_syndrome -> scopt_spec_helper_exception_with_syndrome_a1_i32_2_a2_i32_44000000: push": 1,
+        "helper proof: helper_v7m_mrs -> scopt_spec_helper_v7m_mrs_a1_i32_9: requires a memory model beyond ordered stores": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_10_a2_i32_0: push": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_13_a2_i32_0: push": 1,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_808: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_809: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811: push": 3,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811_a2_i32_0: push": 2,
+        "helper proof: helper_v7m_msr -> scopt_spec_helper_v7m_msr_a1_i32_811_a2_i32_50: push": 4
+      },
+      "compiler_edits": {
+        "specialize-returns": 6,
+        "constant-propagation": 1,
+        "branch-folding": 1,
+        "dead-host-ops": 1,
+        "chain-returns": 104,
+        "chain-static": 148,
+        "hotcold-partition": 1099,
+        "cluster-hot": 1,
+        "order-cold": 3,
+        "specialize-helper-calls": 5
+      },
+      "caller_equivalences": 231,
+      "guarded_exits": 225,
+      "facts": 3,
+      "heldout_window_calls": {
+        "short": {
+          "1": [
+            {
+              "unit": "tb:1374d3d692400c86b81113f6497c43ce#0",
+              "offset": 564,
+              "calls": 59
+            },
+            {
+              "unit": "tb:6cce692bc3def46ab97f0798a15bfd80#0",
+              "offset": 564,
+              "calls": 0
+            },
+            {
+              "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+              "offset": 587,
+              "calls": 0
+            },
+            {
+              "unit": "tb:da5ce4fd583d9853938d9f5373ee0061#0",
+              "offset": 564,
+              "calls": 3
+            },
+            {
+              "unit": "tb:ef026c8df168ec21f0c93818ae806078#0",
+              "offset": 425,
+              "calls": 0
+            }
+          ],
+          "2": [
+            {
+              "unit": "tb:1374d3d692400c86b81113f6497c43ce#0",
+              "offset": 564,
+              "calls": 59
+            },
+            {
+              "unit": "tb:6cce692bc3def46ab97f0798a15bfd80#0",
+              "offset": 564,
+              "calls": 0
+            },
+            {
+              "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+              "offset": 587,
+              "calls": 0
+            },
+            {
+              "unit": "tb:da5ce4fd583d9853938d9f5373ee0061#0",
+              "offset": 564,
+              "calls": 4
+            },
+            {
+              "unit": "tb:ef026c8df168ec21f0c93818ae806078#0",
+              "offset": 425,
+              "calls": 0
+            }
+          ],
+          "3": [
+            {
+              "unit": "tb:1374d3d692400c86b81113f6497c43ce#0",
+              "offset": 564,
+              "calls": 70
+            },
+            {
+              "unit": "tb:6cce692bc3def46ab97f0798a15bfd80#0",
+              "offset": 564,
+              "calls": 0
+            },
+            {
+              "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+              "offset": 587,
+              "calls": 0
+            },
+            {
+              "unit": "tb:da5ce4fd583d9853938d9f5373ee0061#0",
+              "offset": 564,
+              "calls": 4
+            },
+            {
+              "unit": "tb:ef026c8df168ec21f0c93818ae806078#0",
+              "offset": 425,
+              "calls": 0
+            }
+          ]
+        },
+        "original": {
+          "1": [
+            {
+              "unit": "tb:1374d3d692400c86b81113f6497c43ce#0",
+              "offset": 564,
+              "calls": 32133
+            },
+            {
+              "unit": "tb:6cce692bc3def46ab97f0798a15bfd80#0",
+              "offset": 564,
+              "calls": 15
+            },
+            {
+              "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+              "offset": 587,
+              "calls": 0
+            },
+            {
+              "unit": "tb:da5ce4fd583d9853938d9f5373ee0061#0",
+              "offset": 564,
+              "calls": 1784
+            },
+            {
+              "unit": "tb:ef026c8df168ec21f0c93818ae806078#0",
+              "offset": 425,
+              "calls": 0
+            }
+          ],
+          "2": [
+            {
+              "unit": "tb:1374d3d692400c86b81113f6497c43ce#0",
+              "offset": 564,
+              "calls": 32526
+            },
+            {
+              "unit": "tb:6cce692bc3def46ab97f0798a15bfd80#0",
+              "offset": 564,
+              "calls": 9
+            },
+            {
+              "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+              "offset": 587,
+              "calls": 0
+            },
+            {
+              "unit": "tb:da5ce4fd583d9853938d9f5373ee0061#0",
+              "offset": 564,
+              "calls": 1795
+            },
+            {
+              "unit": "tb:ef026c8df168ec21f0c93818ae806078#0",
+              "offset": 425,
+              "calls": 0
+            }
+          ],
+          "3": [
+            {
+              "unit": "tb:1374d3d692400c86b81113f6497c43ce#0",
+              "offset": 564,
+              "calls": 33030
+            },
+            {
+              "unit": "tb:6cce692bc3def46ab97f0798a15bfd80#0",
+              "offset": 564,
+              "calls": 15
+            },
+            {
+              "unit": "tb:bda8bb656d3bd2aba75279b4fda697b5#0",
+              "offset": 587,
+              "calls": 0
+            },
+            {
+              "unit": "tb:da5ce4fd583d9853938d9f5373ee0061#0",
+              "offset": 564,
+              "calls": 1833
+            },
+            {
+              "unit": "tb:ef026c8df168ec21f0c93818ae806078#0",
+              "offset": 425,
+              "calls": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}

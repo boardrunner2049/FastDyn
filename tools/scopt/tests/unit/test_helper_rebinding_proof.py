@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from scopt.validate_sym.equiv import check_equiv
-from scopt.validate_sym.helper_rebinding import LeafProofError, check_continuation
+from scopt.validate_sym.helper_rebinding import CallerTargets, LeafProofError, check_continuation
 from scopt.validate_sym.mutants import MINI_LAYOUT, MSR, OFF_R, SynthUnit
 from scopt.validate_sym.program import ProvedHelperCall
 
@@ -59,3 +59,108 @@ def test_changed_call_binding_or_argument_rejects_projection():
         mutated = replace(candidate, proved_calls={off: replace(proof, **change)})
         assert not check_equiv(original, mutated, layout=MINI_LAYOUT).ok
     assert not check_equiv(original, replace(candidate, proved_calls={}), layout=MINI_LAYOUT).ok
+
+
+@pytest.mark.parametrize("case", ("plain", "declared_edit", "missing_edit", "stale_fixup", "record",
+                                  "search", "foreign_source", "foreign_destination", "source_reoccupied", "wrong_program"))
+def test_project_helper_call_at_actual_linked_address(case):
+    from types import SimpleNamespace
+
+    from scopt.link import relocate_unit, rewrite_unit
+    from scopt.model.unit import Fixup
+    from scopt.passes.base import Patch
+    from scopt.validate_sym.helper_rebinding import LeafCallVerifier
+    from scopt.validate_sym.program import World, program_of
+    from tests.unit.test_helper_tail import _source_with_pool_call
+
+    source, request, base, off, slot = _source_with_pool_call()
+    helper = source.bindings.helpers[0]
+    target = helper.func + 64
+    code = bytearray(source.code)
+    code[off-5:off] = bytes.fromhex("be07000000")
+    code[off+6:off+8] = bytes.fromhex("39c0")
+    fix = Fixup(request.call_off+1, 4, "rel_minus_delta", 0, "ext.helper", helper.func)
+    source = replace(source, code=bytes(code), reloc=replace(source.reloc, fixups=(fix,)))
+    verifier = object.__new__(LeafCallVerifier)
+    verifier.source = SimpleNamespace(header=SimpleNamespace(code_address=base))
+    verifier.module = helper.module
+    verifier.masks = {(helper.name, helper.func): (0, helper.func)}
+    verifier.function = lambda addr: (addr, helper.symbol if addr == helper.func else "variant", b"\xc3")
+
+    def compare(old, new, facts):
+        assert (old, new) == (helper.func, target)
+        assert dict(facts)["rsi"] == 7
+        return {"status": "equivalent", "writes": [], "differing_registers": []}
+
+    verifier.compare = compare
+    patch = Patch(source.uid, off-7, b"\x90\x90", b"\x66\x90", "dho_nop", "test")
+    patches = (patch,) if case in ("declared_edit", "missing_edit") else ()
+    current = rewrite_unit(source, patches) if patches else source
+    linked = relocate_unit(current, current.tb_offset + 512)
+    body = bytearray(linked.body)
+    body[slot:slot+8] = target.to_bytes(8, "little")
+    if case == "stale_fixup":
+        field = fix.field_off
+        body[field:field+4] = source.code[field:field+4]
+    if case == "search":
+        body[-1] ^= 1
+    linked = replace(linked, body=bytes(body), rebound_helper_slots=((slot, helper.func, target),))
+    if case == "record":
+        linked = replace(linked, record=source.record)
+    foreign = CallerTargets((), ())
+    if case in ("foreign_source", "foreign_destination"):
+        address = base + source.tc_offset + off
+        foreign = (CallerTargets((address,), ()) if case == "foreign_source"
+                   else CallerTargets((), (address + linked.delta,)))
+    if case == "source_reoccupied":
+        foreign = CallerTargets((), (base + source.tc_offset + off,))
+    program = program_of(source, World(base, None, None))
+    program = replace(program, base=program.base+linked.delta, struct_base=program.struct_base+linked.delta,
+                      own_end=program.own_end+linked.delta, code=bytes(body[:source.tc_size]))
+    if case == "wrong_program":
+        program = replace(program, base=program.base-linked.delta)
+    if case in ("plain", "declared_edit", "source_reoccupied"):
+        projected, reports = verifier.project(source, linked, program, foreign, patches=patches)
+        assert projected.proved_calls[off].slot == slot
+        assert [row["offset"] for row in reports] == [off]
+    else:
+        with pytest.raises(LeafProofError):
+            verifier.project(source, linked, program, foreign)
+
+
+def test_final_foreign_targets_include_emitted_public_private_and_region_code():
+    from types import SimpleNamespace
+
+    from scopt.link import relocate_unit
+    from scopt.validate_sym.helper_rebinding import foreign_targets
+    from tests.unit.test_helper_tail import _source_with_pool_call
+
+    u, _, base, _, _ = _source_with_pool_call()
+    p = relocate_unit(u, u.tb_offset + 512)
+    # Four distinct newly introduced targets, absent from the capture.
+    target = base + u.tc_offset + 512 + 17
+
+    def target_load(address):
+        return b"\x48\xb8" + address.to_bytes(8, "little")
+
+    body = bytearray(p.body)
+    # A reference from within its own block is local.
+    body[:10] = target_load(target)
+    body[10:20] = target_load(target+512)
+    p = replace(p, body=bytes(body))
+    variant = SimpleNamespace(src_uid=u.uid, tb_offset=u.tb_offset+1024, tc_offset=u.tc_offset+1024,
+                              code=target_load(target+1)+u.code[10:])
+    member_code = bytearray(u.code)
+    member_code[:10] = target_load(target+2)
+    member_code[u.pool_start:u.pool_start+8] = (target+3).to_bytes(8, "little")
+    member = SimpleNamespace(source_uid=u.uid, effective_unit=u, tb_offset=u.tb_offset+2048, tc_offset=u.tc_offset+2048,
+                             code=bytes(member_code))
+    snap = SimpleNamespace(units=lambda: (u,), unit=lambda _: u,
+                           header=SimpleNamespace(code_address=base, code_size=65536, tb_size=u.tc_offset-u.tb_offset))
+    link = SimpleNamespace(units=(p,), effective={u.uid: u}, variants=(variant,),
+                           firmware_regions=(SimpleNamespace(members=(member,)),))
+    entries = foreign_targets(snap, link)
+    refs = set(entries.placed)
+    assert target+1 not in entries.captured
+    assert {target+1, target+2, target+3, target+512} <= refs
+    assert target not in refs

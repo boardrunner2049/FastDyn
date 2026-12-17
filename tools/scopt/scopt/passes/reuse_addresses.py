@@ -55,7 +55,7 @@ def placed_address_entries(snapshot, link):
     """Collect foreign entries in final public and private placements as well."""
     from ..validate_sym.helper_rebinding import foreign_targets
 
-    targets = set(foreign_targets(snapshot, link))
+    targets = set(foreign_targets(snapshot, link).placed)
     base = snapshot.header.code_address
     placed = []
     for lu in link.units:
@@ -64,17 +64,8 @@ def placed_address_entries(snapshot, link):
     placed.extend((v.src_uid, base + v.tc_offset, v.code) for v in link.variants)
     for uid, addr, code in placed:
         u = link.effective[uid]
-        end = u.pool_start if u.pool_start is not None else u.ldst_end
-        ranges = [(0, end)]
-        if u.pool_start is not None:
-            ranges.append((u.pool_end, len(code)))
-        for first, last in ranges:
-            if first >= last:
-                continue
-            for ins in sweep(code[first:last], addr + first):
-                for target in (ins.branch_target, ins.rip_target):
-                    if target is not None and not addr <= target < addr + len(code):
-                        targets.add(target)
+        # foreign_targets already scans the placed instructions. This analysis
+        # also treats a local address stored in the same pool as an entry.
         for row in u.pool:
             if row.nlong == 1 and 0 <= row.slot_off <= len(code) - 8:
                 targets.add(int.from_bytes(code[row.slot_off:row.slot_off + 8], 'little'))

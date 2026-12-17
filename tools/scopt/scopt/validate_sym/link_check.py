@@ -420,15 +420,19 @@ def certify_link(snapshot: Any, link: Any, *, layout: Any, contract: Any = None,
         if uid in link.grown or not keep(uid):
             continue
         o = program_of(snapshot.unit(uid), w)
-        placed = project_indices(placed_program(link, uid, w), uid, index_proofs)
+        placed = placed_program(link, uid, w)
         evidence = []
         if verifier is not None and uid in rebound_units:
             linked = rebound_units[uid]
             try:
-                placed, evidence = verifier.project(verifier.source.unit(uid), linked, placed, foreign)
+                rewrites = getattr(link, "rewritten", {})
+                patches = rewrites.get(uid, ()) if isinstance(rewrites, Mapping) else ()
+                placed, evidence = verifier.project(verifier.source.unit(uid), linked, placed, foreign,
+                                                    patches=patches)
             except LeafProofError as exc:
                 equiv.append((u_label(uid), Verdict("inconclusive", "unproved_helper_rebinding", str(exc))))
                 continue
+        placed = project_indices(placed, uid, index_proofs)
         verdict = check_equiv(o, placed, None, None, contract, layout=layout, env_abs=env_abs)
         if evidence:
             verdict.data["helper_calls"] = evidence

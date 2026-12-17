@@ -35,21 +35,36 @@ def recorded_call_entries(unit: TBUnit, base: int) -> set[int]:
     entries.update(s.value - base for s in unit.sites)
     entries.update(f.target_abs - base for f in unit.reloc.fixups if f.target_abs is not None)
     entries.update(p.data0 - base for p in unit.pool)
+    for pool in unit.pool:
+        end = min(pool.slot_off + pool.nlong * 8, len(unit.code))
+        if pool.slot_off >= 0:
+            for off in range(pool.slot_off, end - 7, 8):
+                entries.add(int.from_bytes(unit.code[off:off + 8], "little") - base)
     return entries
 
 
-def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int) -> tuple[tuple[str, int], ...]:
-    return tuple((reg, value) for reg, value in caller_argument_sources(unit, call_off, code_address, track_env=False)
-                 if isinstance(value, int))
+def address_operands(ins):
+    """Absolute literals and RIP-relative addresses materialized in host code."""
+    for op in ins.operands:
+        if ins.mnemonic in ("mov", "movabs") and op.type == X.X86_OP_IMM:
+            yield op.imm
+        elif ins.mnemonic == "lea" and op.type == X.X86_OP_MEM and op.mem.base == X.X86_REG_RIP:
+            yield ins.address + ins.size + op.mem.disp
+
+
+def caller_argument_facts(unit: TBUnit, call_off: int, code_address: int, *, extra_entries=()) -> tuple[tuple[str, int], ...]:
+    sources = caller_argument_sources(unit, call_off, code_address, track_env=False, extra_entries=extra_entries)
+    return tuple((reg, value) for reg, value in sources if isinstance(value, int))
 
 
 def caller_argument_sources(unit: TBUnit, call_off: int, code_address: int, *,
-                            track_env: bool = True) -> tuple[tuple[str, int | str], ...]:
+                            track_env: bool = True, extra_entries=()) -> tuple[tuple[str, int | str], ...]:
     """Recover literals and direct copies of the fixed TCG environment register.
 
     The ordinary TCG entry, guest and slow-path boundaries, local branch
     targets, and recovery addresses all start with unknown registers. An
     unclassified indirect jump could enter anywhere and excludes the unit.
+    Extra entries preserve capture-relative roots when the linker moves the TB.
     The setup instructions stay in the caller, including all memory effects.
     """
     if (not unit.reloc.relocatable or unit.meta_status != "ok" or unit.stub_start is not None
@@ -61,6 +76,7 @@ def caller_argument_sources(unit: TBUnit, call_off: int, code_address: int, *,
         return ()
     base = code_address + unit.tc_offset
     entries = recorded_call_entries(unit, base)
+    entries.update(extra_entries)
     captured = unit.code[:unit.ldst_end]
     insns = list(decoder().disasm(captured, base))
     if not insns or insns[-1].address + insns[-1].size != base + len(captured):
@@ -84,9 +100,8 @@ def caller_argument_sources(unit: TBUnit, call_off: int, code_address: int, *,
         elif i.group(capstone.CS_GRP_CALL):
             if off not in sites or sites[off].kind not in (SiteKind.HELPER_CALL, SiteKind.LDST_HELPER_CALL):
                 return ()
-        if i.mnemonic == "lea":
-            entries.update(off + i.size + op.mem.disp for op in i.operands
-                           if op.type == X.X86_OP_MEM and op.mem.base == X.X86_REG_RIP)
+        if i.mnemonic in ("lea", "mov", "movabs"):
+            entries.update(value - base for value in address_operands(i))
     if call is None or not call.group(capstone.CS_GRP_CALL):
         return ()
     if any(0 <= off < len(captured) and off not in boundaries for off in entries):
