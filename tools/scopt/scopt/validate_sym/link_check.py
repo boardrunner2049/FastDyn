@@ -387,7 +387,9 @@ def certify_link(snapshot: Any, link: Any, *, layout: Any, contract: Any = None,
     """
     from ..guard import GuardOffsets
     from .program import world_of
+    from .tlb_index import checked_projections, project_indices
 
+    index_proofs = checked_projections(snapshot, link, layout)
     w = world or world_of(snapshot, layout)
     off = offsets or GuardOffsets.from_layout(layout)
     equiv: list[tuple[str, Verdict]] = []
@@ -401,14 +403,15 @@ def certify_link(snapshot: Any, link: Any, *, layout: Any, contract: Any = None,
         r = program_of(snapshot.unit(uid), w)
         rp = r_prime(link, uid, w, offsets=off, snapshot=snapshot)
         rps[uid] = rp
-        v = check_guarded_chain(r, rp, contract, layout=layout, env_abs=env_abs)
+        v = check_guarded_chain(r, project_indices(rp, uid, index_proofs), contract, layout=layout, env_abs=env_abs)
         equiv.append((r_label(uid), v))
         ent.append((uid, v))
     for uid in sorted(_public_rewrites(link)):
         if uid in link.grown or not keep(uid):
             continue
         o = program_of(snapshot.unit(uid), w)
-        equiv.append((u_label(uid), check_equiv(o, placed_program(link, uid, w), None, None,
+        placed = project_indices(placed_program(link, uid, w), uid, index_proofs)
+        equiv.append((u_label(uid), check_equiv(o, placed, None, None,
                                                contract, layout=layout, env_abs=env_abs)))
     ext = getattr(link, "ext", None)
     owner = slot_owner(link)
@@ -449,6 +452,8 @@ def certify_link(snapshot: Any, link: Any, *, layout: Any, contract: Any = None,
             continue
         c = c_reference(link, v, snapshot, w, offsets=off)
         cp = c_prime(link, v, snapshot, w, offsets=off)
+        c = project_indices(c, v.src_uid, index_proofs)
+        cp = project_indices(cp, v.src_uid, index_proofs)
         pre_f: dict[tuple[int, int], int] = {}
         for f in v.facts:
             name, val = _fact_name_value(f)

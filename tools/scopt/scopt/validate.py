@@ -2746,6 +2746,11 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
     if sidecar is not None:
         errs = A.sidecar_errors(sidecar)
         v.add("V8", "sidecar_schema", not errs, _few(errs) or "artifact_sidecar.v1")
+        required_features = ["bmi2"] if any(
+            p.template_id == "tlb_index_rorx" for ps in rewritten.values() for p in ps) else []
+        if required_features or "x_required_host_features" in sidecar:
+            v.add("V8", "host_features", sidecar.get("x_required_host_features", []) == required_features,
+                  "host ISA requirement matches the emitted TLB index folds")
         if "x_helper_spec" in sidecar or captured_helper_spec(snapshot.run_info):
             mode_matches = sidecar.get("x_helper_spec", False) == captured_helper_spec(snapshot.run_info)
             v.add("V8", "helper_spec_matches_capture", mode_matches, "captured helper specialization")
@@ -2978,7 +2983,7 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
 
     pc_targets = None
 
-    def placement(u: Any, patches: Sequence[Any], who: str) -> None:
+    def placement(u: Any, patches: Sequence[Any], who: str, body: bytes) -> None:
         nonlocal pc_targets
         pc_folds = {}
         if any(p.template_id == "pc_update_mem_add" for p in patches):
@@ -3026,10 +3031,17 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
                     o.store_field == "neg.can_do_io" for o in h.ops)
                 if not ok_d2 and p.template_id != "irq_entry_mem_compare":
                     bad15.append(f"{who} @{a}: edit_in_prefix")
+            tlb_ok = False
+            if p.template_id == "tlb_index_rorx":
+                # The whole-link check below also verifies the source, target ISA and every placed copy.
+                tlb_ok = ("ldst_fast" in kinds and who == u.uid
+                          and body[a:a + 13] == p.new_bytes + u.code[b:a + 13])
+                if not tlb_ok:
+                    bad15.append(f"{who} @{a}: invalid TLB index fold")
             for k, code in (("ldst_fast", "edit_inside_ldst_block"),
                             ("ldst_slow", "edit_inside_ldst_block"),
                             ("exit_stub", "edit_in_exit_stub"), ("pool", "edit_in_exit_stub")):
-                if k in kinds:
+                if k in kinds and not (k == "ldst_fast" and tlb_ok):
                     bad15.append(f"{who} @{a}: {code}")
             if u.stub_start is not None and b > u.stub_start:
                 bad15.append(f"{who} @{a}: edit_in_exit_stub (guard stub)")
@@ -3082,11 +3094,16 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
             if outside:
                 bad15.append(f"{who}: insn boundaries changed outside the patches")
     for uid, ps in rewritten.items():
-        placement(in_units[uid], ps, uid)
+        placement(in_units[uid], ps, uid, out_by_uid[uid].body)
     for vl in getattr(link, "variants", ()):
-        placement(eff.get(vl.src_uid, in_units[vl.src_uid]), vl.patches, f"variant {vl.index}")
+        placement(eff.get(vl.src_uid, in_units[vl.src_uid]), vl.patches, f"variant {vl.index}", vl.body)
+    if any(p.template_id == "tlb_index_rorx" for ps in rewritten.values() for p in ps):
+        from .validate_sym.tlb_index import checked_projections, missing_projections
+
+        missing = missing_projections(snapshot, link, checked_projections(snapshot, link, layout))
+        bad15.extend(f"{uid} at {base:#x}+{off:#x}: unproved TLB index" for uid, base, off in missing)
     v.add("V15", "placement", not bad15,
-          f"{npat} patches: same-length, outside prefix (D2 store excepted), LDST blocks, "
+          f"{npat} patches: same-length, outside prefix and LDST blocks except verified entry and TLB index edits, "
           "LOG_REG blocks, exit stubs, pool and guard stubs, inside one insn, whole "
           "instructions, re-decode tiles"
           if not bad15 else _few(bad15), (bad15[0].split(": ")[-1] if bad15 else None))
@@ -3904,6 +3921,14 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                    "stats": stats}
             public_rows[name.replace("-", "_")] = row
             led.emit("artifact", candidate_id, "compiled", row["outcome"], row["reason"], digest)
+    tlb_indices = any(p.template_id == "tlb_index_rorx" for ps in link.rewritten.values() for p in ps)
+    if tlb_indices:
+        from .validate_sym.tlb_index import checked_projections, missing_projections
+
+        proofs = checked_projections(snapshot, link, layout)
+        missing = missing_projections(snapshot, link, proofs)
+        if missing:
+            return _reject_b3(store, candidate_id, "failed:tlb_index_proof", led, link, None, _few(missing))
     stage = A.staging_dir(store)
     try:
         try:
@@ -3981,9 +4006,13 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                     return _reject_b3(store, candidate_id, "failed:private_member_readback",
                                       led, link, None)
             sidecar["x_firmware_artifact_id8"] = directory.artifact_id8.hex()
+        if tlb_indices:
+            sidecar["x_required_host_features"] = ["bmi2"]
         for k, x in (sidecar_extra or {}).items():
             if not k.startswith("x_"):
                 raise ValueError(f"sidecar_extra key {k!r} must start with 'x_'")
+            if k == "x_required_host_features":
+                raise ValueError("host feature requirements are derived from the placed code")
             if k == "x_helper_spec":
                 raise ValueError("x_helper_spec belongs to the captured translation mode")
             sidecar[k] = x
@@ -4010,6 +4039,13 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
                 "audit_command": ("scopt audit <artifact> --dynamic --baseline <input-snapshot> "
                                   "-c <config.toml> --out <audit-dir>"),
             }
+            if tlb_indices:
+                receipt["checks"].append("tlb_index_equivalence")
+                receipt["tlb_index_proofs"] = {
+                    "placed_sites": sum(len(spans) for spans in proofs.values()),
+                    "placed_bodies": len(proofs),
+                    "required_host_feature": "bmi2",
+                }
             receipt.update(public_rows)
             receipt_bytes = A.write_json_file(stage / "compile-receipt.json", receipt)
             sidecar["validation_sha256"] = sha256_id(receipt_bytes)

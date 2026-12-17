@@ -27,7 +27,7 @@ def kernel_id() -> str:
     adapter_files = sorted(here.glob("*.py")) + [
         here.parent / "analysis" / name
         for name in ("effects.py", "obs_contract.py", "helper_effects.py")
-    ] + [here.parent / "decode" / "logreg.py"]
+    ] + [here.parent / "decode" / "logreg.py", here.parent / "passes" / "fold_tlb_index.py"]
     h = hashlib.sha256()
     h.update(z3.get_full_version().encode() + b"\0")
     for root, files in ((core, sorted(core.glob("*.py"))), (here.parent, adapter_files)):

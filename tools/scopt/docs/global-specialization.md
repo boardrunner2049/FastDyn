@@ -628,3 +628,66 @@ and 28 Compute callers on ordinary O4. The separate guarded-entry check also lea
 facts unresolved on ordinary O4 and on the candidate. The differential
 proof above compares two caches with the same helper targets and does not
 establish those helper contracts.
+
+### Profiling the TLB index in ordinary O4
+
+We sampled the running vCPU during the guest benchmark window on three held-out
+inputs per capture. Linux denied both hardware-cycle and software task-clock
+perf events on this host. A separate observer polled the marked thread's
+scheduler CPU time, requested a debugger stop on that thread at randomized
+intervals, and recorded its native instruction pointer. We ran two trials
+per input at each of two nominal intervals (0.45 and 0.90 ms). We mapped
+each address to the actual O4 public and private record ranges. Within a
+public record we identified a TLB lookup only when the captured memory
+window still matched the linked bytes at its original location and the
+decoded sequence matched the table index, tag check, and addend load.
+That count excludes the guest load or store itself.
+
+| Ordinary O4 | vCPU samples | In public TB code | In a matched TLB lookup | In the TB lookup helper |
+|---|---:|---:|---:|---:|
+| Libbench | 6,339 | 5,819 (91.8%) | 1,300 (20.5%) | 195 (3.1%) |
+| Compute, full | 10,678 | 7,851 (73.5%) | 2,199 (20.6%) | 536 (5.0%) |
+
+These are sampled instruction pointers. They locate hot sequences but cannot
+attribute a stall to an individual instruction. The separate timing runs
+below used the usual window markers with the sampler disabled.
+[Per-run sample counts](tlb-index-profile.csv)
+
+The hot sequence copies the guest address to a temporary, shifts it right to
+form the table index, and masks the low 32 bits. A three-operand BMI2 rotate
+can read the source and produce the shifted low bits directly. For shifts
+of 1 through 32, every bit wrapped around by a 64-bit rotate lands in the
+upper half. The unchanged 32-bit AND discards that half and sets the output
+flags. The CPU-state mask read, the table and permission checks, the guest
+memory access, and the slow-path branch are still executed. This works
+independently of the guest address, firmware, or profile frequency.
+
+Use `scopt optimize -O4 --fold-tlb-index` with the usual O4 inputs.
+The compiler requires a matching BMI2 capture and CPU layout, preserves
+the seven-byte span, and recomputes the proof on the final public code and
+inheriting variants. The checker decodes both sequences independently and
+proves their masked results equal for all inputs before comparing the rest
+of each load/store block. SCOPT records the host requirement in the artifact
+sidecar. A bare cache loaded directly by QEMU requires an x86-64 host with
+BMI2.
+
+| Integrated SCOPT option vs ordinary O4 | Pairs | Median change in vCPU time | 95% bootstrap interval |
+|---|---:|---:|---:|
+| Libbench | 120 | −1.649% | −2.358% to −1.026% |
+| Compute, full | 60 | −1.792% | −2.680% to −0.917% |
+| Compute, short | 60 | −0.962% | −4.719% to +2.103% |
+
+These are median paired log time ratios transformed to percentages. The
+intervals resample pairs within core and input (20,000 bootstrap replicates).
+Each workload used two pinned cores and three inputs, with both execution
+orders. All guest outputs matched their oracle. The short Compute interval
+includes a slowdown. [All 480 vCPU windows](tlb-index-vcpu.csv)
+
+The integrated option changed 1,382 index sequences in 342 Libbench public
+TBs and 3,406 in 818 Compute public TBs. Comparing final cache bodies against
+ordinary O4 accounted for every changed byte as one of those rewrites.
+Public records, chain slots and links, private bodies, and the 25/28
+specialized helper calls matched ordinary O4. Each capture also passed
+three V10 differential replay pairs against the raw snapshot with zero
+appended TBs. The separate whole-cache helper-contract and guarded-entry
+audit limitations above still apply.

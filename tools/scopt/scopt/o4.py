@@ -122,6 +122,7 @@ PASSES: Mapping[str, Decision] = MappingProxyType({
     "native-scalar-cleanup": _eligible( f"{_OUT}: ablation 0.964x "
                                   "[0.939, 1.011] (P19)"),
     "region-state-dse": _eligible( f"{_OUT}: fixture 0.977x [0.940, 1.001] (P22)"),
+    "fold-tlb-index": _eligible(f"{_OUT}: capture-matched BMI2 TLB index folding"),
     "merge-state-stores": _eligible(f"{_OUT}: aligned full-word immediate store merging"),
     "region-state-forward": _eligible( f"{_OUT}: 0.987x prefix, 0.976x "
                                  "ablation (P23)"),

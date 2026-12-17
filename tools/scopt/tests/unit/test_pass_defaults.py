@@ -7,7 +7,7 @@ from tests.synth.fake_snapshot import fake_snapshot
 
 
 OPT_IN_PASSES = (
-    "merge-state-stores", "local-scalar-cleanup", "retire-ordinary-exits", "eliminate-state-sync",
+    "merge-state-stores", "fold-tlb-index", "local-scalar-cleanup", "retire-ordinary-exits", "eliminate-state-sync",
     "specialize-returns", "chain-returns", "specialize-edges", "chain-static",
 )
 

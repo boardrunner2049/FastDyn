@@ -24,6 +24,7 @@ def test_catalog_names_every_default_disabled_pass():
         "chain-returns",
         "chain-static",
         "eliminate-state-sync",
+        "fold-tlb-index",
         "local-scalar-cleanup",
         "merge-state-stores",
         "retire-ordinary-exits",

@@ -22,13 +22,13 @@ scopt optimize "$SNAP" --pipeline PIPELINE --only PASS \
   --profile "$PROFILE" --store "$OUT" --json
 ```
 
-Eight experimental passes are disabled by default and still need `--enable PASS` when
+Nine experimental passes are disabled by default and still need `--enable PASS` when
 used with `--only`:
 
 ```text
 local-scalar-cleanup     retire-ordinary-exits   eliminate-state-sync
 specialize-returns       chain-returns           specialize-edges
-chain-static             merge-state-stores
+chain-static             merge-state-stores      fold-tlb-index
 ```
 
 A pipeline can opt one of these passes in itself with `enabled = true` on its
@@ -108,6 +108,7 @@ loaded-artifact identity, behavior checks, and the declared paired timing protoc
 | `irq-entry-mem-compare` | `irq-entry` | on | Fuse an eligible IRQ scratch load and sign test. |
 | `llvm-cache-layout` | `b2-llvm-layout` | on | Order hot blocks with LLVM Cache-Directed Sort. |
 | `local-scalar-cleanup` | `local-scalar` | opt-in | Scalar cleanup at ordinary/public block entries. |
+| `fold-tlb-index` | custom or O4 flag | opt-in | Fold a copy and a shift into one BMI2 instruction before a TLB mask read. |
 | `merge-state-stores` | custom | opt-in | Combine adjacent word constants into an aligned native store at public entries. |
 | `move-units` | `activation-layout` | on | Place named blocks at explicit offsets. |
 | `native-scalar-cleanup` | `native-program` | on | Scalar cleanup inside private native variants. |
@@ -591,3 +592,18 @@ The selected-root host inliner can also resolve a bounded native jump table
 using a caller-proven selector. Enable `trusted_helper_switches` together with
 `trusted_caller_arguments` or select `--pipeline study-switches`. The receipt
 counts resolved transfers and shared exits. [Scope and controls](O4.md#helper-switch-resolution)
+
+
+## `fold-tlb-index@1`
+
+Enable with `scopt optimize -O4 --fold-tlb-index`, or opt in through a custom
+pipeline. SCOPT matches the public x86-64 code at a captured guest load or
+store. An immediate right shift of at most 32 places and a 32-bit mask read
+let one BMI2 RORX replace a register copy and a shift. The mask still reads
+the capture-matched CPU field and sets the flags. The resulting code occupies
+the same seven bytes. Slow paths, recovery addresses and guest accesses keep
+their original positions. SCOPT records the host feature in the artifact sidecar
+and checks it during load, deployment and launch. Loading the bare cache directly
+in QEMU requires a BMI2-capable host.
+
+[Sampling method and held-out vCPU timings](global-specialization.md#profiling-the-tlb-index-in-ordinary-o4)

@@ -156,6 +156,8 @@ class B3Ctx:
             self.offsets = None
             self.layout_bound = False
             self.layout_reason = self.layout_reason or "guard_layout_unbound"
+        self._tlb_index_folds = {}
+        self._tlb_targets = None
         self._rows: list[dict[str, Any]] | None = None
         self._summary_inputs: tuple[str, ...] = ()
         self._cert_tally: Counter = Counter()
@@ -170,6 +172,16 @@ class B3Ctx:
 
     def hostops(self, uid: str) -> Any:
         return self.store.get("hostops", ScopeRef("unit", uid)).value
+
+    def tlb_index_folds(self, uid):
+        from .analysis.pc_update import recorded_targets
+        from .passes.fold_tlb_index import index_folds
+
+        if self._tlb_targets is None:
+            self._tlb_targets = recorded_targets(self.snapshot)
+        if uid not in self._tlb_index_folds:
+            self._tlb_index_folds[uid] = index_folds(self.unit(uid), self.snapshot, self.layout, self._tlb_targets)
+        return self._tlb_index_folds[uid]
 
     def hcfg(self, uid: str) -> Any:
         return self.store.get("hcfg", ScopeRef("unit", uid)).value
@@ -705,7 +717,11 @@ def patch_placement(src: Any, cur: bytes, p: Patch, b3: B3Ctx) -> tuple[str, str
                 return "edit_in_prefix", "interrupt entry proof failed"
         elif not d2:
             return "edit_in_prefix", ""
-    if kinds & {"ldst_fast", "ldst_slow"}:
+    if p.template_id == "tlb_index_rorx":
+        if ("ldst_fast" not in kinds or "ldst_slow" in kinds or cur[a:a + 13] != src.code[a:a + 13]
+                or b3.tlb_index_folds(src.uid).get(a) != (p.old_bytes, p.new_bytes)):
+            return "edit_inside_ldst_block", "invalid TLB index fold"
+    elif kinds & {"ldst_fast", "ldst_slow"}:
         return "edit_inside_ldst_block", ""
     if any(lb.overlaps(a, b) for lb in h.log_blocks):
         return "edit_inside_log_block", "coverage LOG_REG block"
@@ -907,7 +923,7 @@ def _compose(src_code: bytes, final: bytes, h: Any, history: Sequence[tuple[str,
                 return [replace(p, target=target) for p in ordered]
     # A consumer fold may encode one instruction across the old load/use
     # boundary. Keep the complete span even if a later pass edits its bytes.
-    interiors = {offset for _, patch in history if patch.template_id in ("cp_consumer_imm", "merge_state_words")
+    interiors = {offset for _, patch in history if patch.template_id in ("cp_consumer_imm", "merge_state_words", "tlb_index_rorx")
                  for offset in range(patch.host_off + 1, patch.host_off + len(patch.old_bytes))}
     out = []
     for o in h.ops:

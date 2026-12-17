@@ -300,6 +300,13 @@ def artifact_refusals(art: dict[str, Any], header: ScHeader, *,
         if not isinstance(side, dict):
             reasons.append("invalid_artifact_sidecar")
     if isinstance(side, dict):
+        if "x_required_host_features" in side:
+            from .host_features import host_feature_problem
+
+            info["required_host_features"] = side["x_required_host_features"]
+            problem = host_feature_problem(info["required_host_features"])
+            if problem:
+                reasons.append(problem)
         if "x_helper_spec" in side:
             if type(side["x_helper_spec"]) is bool:
                 info["helper_spec"] = side["x_helper_spec"]

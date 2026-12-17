@@ -65,6 +65,12 @@ def load_cmd(artifact: Path, runtime_file: Path | None, as_json: bool, trusted: 
     sidecar = None
     if (artifact / SIDECAR).is_file():
         sidecar = json.loads((artifact / SIDECAR).read_text())
+        if "x_required_host_features" in sidecar:
+            from ..run.host_features import host_feature_problem
+
+            problem = host_feature_problem(sidecar["x_required_host_features"])
+            if problem:
+                problems.append(problem)
     artifact_runtime = None
     if (artifact / "runtime_identity.json").is_file():
         artifact_runtime = json.loads((artifact / "runtime_identity.json").read_text())
@@ -467,6 +473,7 @@ def _select_output(doc, original_snapshot, cases_path, out, timing=None):
               help="Runtime contract for -O4. Use irq for instruction-counted execution with live interrupts.")
 @click.option("--preserve-memory-bl-layout", is_flag=True,
               help="Keep otherwise relocated --chain-memory-bl callers in place when their local literal pool permits.")
+@click.option("--fold-tlb-index", is_flag=True, help="Enable capture-matched x86-64 BMI2 TLB index folding on O4.")
 @click.option("--icount-entry-sfb/--no-icount-entry-sfb", default=None,
               help="Split the budget and IRQ checks in eligible public TBs. Counted O4 enables "
                    "this with a verified x86-64 CPU layout. The positive flag requires that layout.")
@@ -572,7 +579,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
                  qemu=None, pairs=12, seed=193483, timeout=90.0, alpha=0.05, warm_baseline=None, warm_stage=(),
                  helper_pgo_launch=None, trust_input=False, pgo_phase="auto", opt_level=None,
                  o4_runtime=None, helper_site_profile=None, helper_spec=None, lookup_state_reuse=False,
-                 lookup_ram_returns=False, lookup_multi_ram_returns=False, group_stack_loads=False, fold_helper_tails=False, relax_helper_calls=False, relax_region_helper_calls=False, icount_entry_sfb=None,
+                 lookup_ram_returns=False, lookup_multi_ram_returns=False, group_stack_loads=False, fold_helper_tails=False, relax_helper_calls=False, relax_region_helper_calls=False, icount_entry_sfb=None, fold_tlb_index=False,
                  rank_guarded_slots=False, chain_multi_bl=False, chain_pure_static=False, chain_ram_bl=False, chain_memory_bl=False, chain_private_memory_bl=False, preserve_memory_bl_layout=False, relocate_packed_bl=False,
                  chain_direct_b=False, chain_page_fallthrough=False, chain_conditional_b=False, chain_fp_bl=False, chain_spill_bl=False):
     """Run PIPELINE on SNAPSHOT, link, check loadability, and publish the artifact.
@@ -608,6 +615,8 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
     named_o4 = opt_level is not None or pipeline == "O4"
     if icount_entry_sfb and (not named_o4 or o4_runtime != "irq"):
         raise click.UsageError("--icount-entry-sfb requires -O4 --o4-runtime irq")
+    if fold_tlb_index and not named_o4:
+        raise click.UsageError("--fold-tlb-index requires -O4. Select the pass in a custom pipeline instead.")
     if o4_runtime and not named_o4:
         raise click.UsageError("--o4-runtime requires -O4")
     if helper_site_profile and (not profiles or helper_pgo_launch):
@@ -639,6 +648,14 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
             exes={"semantic": semantic_exes, "trusted_v7": trusted_v7_exes, "member_skip": member_skip_exes})
         semantic_exes, trusted_v7_exes, member_skip_exes = (
             exes["semantic"], exes["trusted_v7"], exes["member_skip"])
+    if fold_tlb_index:
+        from ..manager import PipelineEntry
+        from ..passes.fold_tlb_index import CPUINFO_BMI2
+
+        if snap.run_info is None or not snap.run_info.cpuinfo & CPUINFO_BMI2:
+            raise click.UsageError("--fold-tlb-index requires a capture with x86-64 BMI2")
+        pl = replace(pl, passes=(*pl.passes, PipelineEntry("fold-tlb-index", 1, enabled=True)))
+        o4.update(pipeline_id=pl.pipeline_id, required_stages=[entry.name for entry in pl.passes])
     from ..helper_spec import captured_helper_spec, check_capture_mode, resolve_helper_spec
     from ..run.launcher import file_sha256
 

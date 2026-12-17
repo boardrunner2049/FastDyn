@@ -165,6 +165,12 @@ def deployed_replay_env(root: Path, extra: Mapping[str, str | None] | None
     if not deployment.is_file():
         return extra
     checks = json.loads(deployment.read_text()).get("artifact_checks", {})
+    if "required_host_features" in checks:
+        from .host_features import host_feature_problem
+
+        problem = host_feature_problem(checks["required_host_features"])
+        if problem:
+            raise RunDirError(problem, "current host cannot execute the deployed artifact")
     if "ordinary_replay" in checks:
         from .ordinary_replay import replay_environment
         try:
