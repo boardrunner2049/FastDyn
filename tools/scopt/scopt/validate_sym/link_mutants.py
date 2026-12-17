@@ -75,6 +75,7 @@ class StubAtom:
     start: int  # first byte of the compare (relative to tc)
     cmp_len: int
     jcc_off: int  # the 0f 8x of its branch
+    jcc_len: int = 6
 
 
 def stub_atoms(code: bytes, off: int) -> list[StubAtom]:
@@ -87,10 +88,15 @@ def stub_atoms(code: bytes, off: int) -> list[StubAtom]:
         nonlocal p
         if b[p:p + len(prefix)] != prefix:
             raise ValueError(f"{atom}: {b[p:p + 8].hex()} @+{p:#x} is not the template")
-        if b[p + n:p + n + 1] != b"\x0f":
+        opcode = b[p + n:p + n + 1]
+        if opcode in (b"\x74", b"\x75"):
+            width = 2
+        elif opcode == b"\x0f":
+            width = 6
+        else:
             raise ValueError(f"{atom}: no jcc after the compare @+{p + n:#x}")
-        out.append(StubAtom(atom, k, p, n, p + n))
-        p += n + 6
+        out.append(StubAtom(atom, k, p, n, p + n, width))
+        p += n + width
 
     take("g_bp", b"\x48\x83\xbd", 8)
     take("g_thumb", b"\x80\xbd", 7)
@@ -106,13 +112,15 @@ def stub_atoms(code: bytes, off: int) -> list[StubAtom]:
     while b[p:p + 2] == b"\x81\xbd":
         take("g_pc", b"\x81\xbd", 10, k)
         k += 1
+    if b[p:p + 2] == b"\x83\xbd":
+        take("g_r0_zero", b"\x83\xbd", 7)
     return out
 
 
 def drop_atom_patches(code: bytes, a: StubAtom) -> list[tuple[int, bytes]]:
     """Same-length patches that remove compare ``a`` from the guard."""
-    if a.atom != "g_pc":
-        return [(a.start, nop(a.cmp_len + 6))]
+    if a.atom != "g_pc" or code[a.jcc_off:a.jcc_off + 1] == b"\x75":
+        return [(a.start, nop(a.cmp_len + a.jcc_len))]
     rel = struct.unpack_from("<i", code, a.jcc_off + 2)[0]
     tgt = a.jcc_off + 6 + rel
     jmp = b"\xe9" + struct.pack("<i", tgt - (a.jcc_off + 5)) + b"\x90"
@@ -122,7 +130,7 @@ def drop_atom_patches(code: bytes, a: StubAtom) -> list[tuple[int, bytes]]:
 def stub_store_patch(a_bp: StubAtom, value: int = 0x55) -> list[tuple[int, bytes]]:
     """``mov dword [rbp+STORE_DISP], value`` + nops in place of the g_bp compare."""
     st = b"\xc7\x85" + struct.pack("<i", STORE_DISP) + struct.pack("<I", value)
-    return [(a_bp.start, st + nop(a_bp.cmp_len + 6 - len(st)))]
+    return [(a_bp.start, st + nop(a_bp.cmp_len + a_bp.jcc_len - len(st)))]
 
 
 def effect_hoists(u: Any, tail_off: int, stub_off: int, offsets: Any,

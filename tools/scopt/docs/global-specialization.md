@@ -25,7 +25,7 @@ A source-local fact can authorize a specialized continuation after V14
 rechecks it on the emitted slot. A bounded three-TB specialization can also
 use a modifier-defined `r0 = 0` from A when B preserves the bytes to its
 lookup tail. B adds a checked `r0 == 0` guard before C's private slot.
-The original lookup remains available when the key or value guard fails.
+A mismatched translation key returns to lookup. A value mismatch can use the ordinary slot for the same key.
 The general C entry retains its original instructions. This guarded case
 does not require that every entry of B came from A. The native validator
 checks all admitted paths and the reimported artifact retains the
@@ -156,7 +156,7 @@ variant is limited by the smaller of its supporting incoming count and its
 outgoing target count. These are aggregate counts.
 
 On the linked fixture the previous compiler emitted zero private variants.
-The new analysis produced one. Constant propagation folded one load, branch
+With ordinary-chain competition disabled, the new analysis produced one. Constant propagation folded one load, branch
 folding resolved one conditional branch, and dead-host-op elimination removed
 two instructions. Held-out QEMU replays returned 0x1000 and 0x3000. Both
 matched the ordinary cache and added zero TBs.
@@ -166,7 +166,7 @@ matched the ordinary cache and added zero TBs.
 Both arms ran return specialization, local simplification, and return and
 static chaining. The experimental arm also ran edge specialization with the
 fixture parameters above. The control installed five general slots. The
-experimental arm installed four general slots and one specialized slot.
+initial experimental arm installed four general slots and one specialized slot.
 The training profile supported 4,095 matching arrivals among 8,192 target
 lookups. Separate breakpoint runs counted the private entry and fallback.
 
@@ -182,3 +182,89 @@ count. The intervals use 20,000 within-core bootstrap resamples of the
 median paired log ratio. Default O4 keeps this pass disabled. The matching
 case showed no established speedup and the conflicting case lost the
 general chain on every iteration. [Paired timings](global-specialization-linked-vcpu.csv)
+
+### Isolating the cost of a value mismatch
+
+SCOPT now reserves both source slots when a private entry needs a value
+check. The stub checks the common translation key and PC once. A matching
+value falls through to the specialized jump. A different value branches
+to the ordinary jump for the same successor. Both jumps use the existing
+QEMU slot registration and reset protocol. If the private copy ends up
+identical to the public body, SCOPT emits only the ordinary slot. A source
+with one free slot can still use ordinary chaining.
+
+Before adding the selection rule below, the matching input entered the private copy 4,095 times
+and used lookup once while the slot was being armed. The conflicting input
+took the ordinary jump on all 4,096 iterations. Its reset path ran once,
+and the remaining 4,095 iterations used the installed direct link. There
+were zero lookup fallbacks at the specialized exit on this input.
+
+| Held-out input | New vCPU time vs ordinary chaining | 95% paired interval |
+|---|---:|---:|
+| Matching value | −2.28% | −7.78% to +1.52% |
+| Conflicting value | −2.34% | −6.40% to +1.92% |
+
+Each row uses a fresh comparison with the same chained control, with 48
+pairs on two cores and the marker-delimited vCPU timing method above.
+Both expected outputs matched and neither cache appended a TB. The original
+conflicting-input regression did not recur. Neither interval establishes
+a speedup. [Paired timings](global-specialization-paired-slots-vcpu.csv)
+
+### Choosing between an ordinary chain and a private copy
+
+A compact ordinary guard makes a stricter control. On the one-fold fixture,
+adding the two-slot value guard to that control raised median vCPU time by
+6.22% on matching input (95% interval −1.23% to +8.40%) and 10.98% on
+conflicting input (+2.90% to +14.95%). Even a successful direct jump can
+cost more when every arrival must test a register and only some arrivals
+benefit from that test. [Paired timings](global-specialization-paired-slots-vcpu.csv)
+
+Before assigning clone slots and growth budget, SCOPT now asks the active
+downstream chaining passes which ordinary slots they would install. A
+private copy cannot currently grow an outgoing chain stub. The planner
+therefore declines a clone when its destination would get such a chain,
+or when the incoming pair would displace another proposed source slot.
+For a pair competing with a single jump to the same PC, it counts newly
+foldable host loads and branches using the enabled passes, native encoding
+constraints, liveness, and patch limits. It multiplies the larger fold
+count by estimated matching entries and requires that to exceed the total
+target arrivals paying for the guard. The ledger records the inputs and
+decision in `ordinary_chain_comparisons`. The comparison estimates executed
+work. Instruction latency, branch prediction, and layout remain unmodeled.
+
+Two additional fixtures use four conditional instructions and identical
+output oracles. In one, the consumer has a hot outgoing lookup that SCOPT
+can chain. In the other, its outgoing transfer is already local. The table
+compares the candidate clone with compact ordinary chaining. Positive
+numbers mean more marker-delimited vCPU time. Each row uses 48 paired runs
+over two cores and the same bootstrap method as above.
+
+| Consumer exit | Input | Median time change (95% interval) | Final selection |
+|---|---|---:|---|
+| Hot outgoing lookup | Matching | +31.63% (+26.78% to +37.53%) | Decline clone |
+| Hot outgoing lookup | Conflicting | +38.41% (+34.78% to +46.46%) | Decline clone |
+| Already local | Matching | +1.04% (−3.03% to +4.60%) | Keep clone |
+| Already local | Conflicting | +0.68% (−4.31% to +7.81%) | Keep clone |
+
+For the first two rows, the timed clone predates the outgoing-chain check.
+The final selector produced byte-identical caches to ordinary chaining for
+that fixture and for the one-fold fixture. For the last two rows the final
+selector admitted the clone. It folded four loads and four branches and
+allowed seven dead-host-op edits. Timing established no speedup. The
+held-out outputs matched and the replay appended zero TBs on both inputs.
+Reproduce the captures with `--fixture global-transitive-predicates` and
+`--fixture global-transitive-predicates-local`, respectively, in the
+bootstrap command above. [Paired timings](global-specialization-consumer-vcpu.csv)
+
+### Increment over default O4
+
+With the edge-specialization pass enabled in O4, Compute emitted a cache
+byte-identical to default O4. On Libbench the pass proposed four private
+variants. Subsequent passes reported three branch-folding edits and three
+dead-host-op edits. Comparing the resulting cache against default O4 gave
+a median vCPU time change of −0.13% (95% interval −0.46% to +0.15%).
+The benchmark checked the expected output on each run. The comparison
+covers 48 pairs over three held-out inputs and two pinned cores, excluding
+the warm-up pair on each core. The interval resamples pairs within each
+core and input. These results establish no additional speedup from enabling
+the pass. [Libbench timings](global-specialization-libbench-vcpu.csv)

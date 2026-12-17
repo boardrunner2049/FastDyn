@@ -2780,9 +2780,13 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
                 continue
             names = [a for a, _, _ in dg.atoms]
             mandatory = ["g_bp", "g_thumb", "g_cond", "g_flags", "g_flags2"]
-            if any(t.r0_zero for t in spec.targets):
-                mandatory.append("g_r0_zero")
-            if names != mandatory + ["g_pc"] * len(spec.targets):
+            if len(spec.targets) == 2 and any(t.r0_zero for t in spec.targets):
+                mandatory.extend(("g_pc", "g_r0_zero"))
+            else:
+                if any(t.r0_zero for t in spec.targets):
+                    mandatory.append("g_r0_zero")
+                mandatory.extend(["g_pc"] * len(spec.targets))
+            if names != mandatory:
                 bad13.append(f"{uid}: atoms {names}")
             try:
                 kf, kf2 = guard_key(spec.key_flags, spec.key_cs_base)

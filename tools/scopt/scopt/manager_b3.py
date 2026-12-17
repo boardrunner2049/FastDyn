@@ -515,7 +515,9 @@ class B3State:
                 if guard_key(x.key_flags, x.key_cs_base) != kk:
                     return refuse("continuation_key_mismatch",
                                   f"{gs.uid}: second target key differs from the first")
-                if any(s.vaddr == gs.target_vaddr for s in x.slots):
+                companion = (gs.kind == "GENERAL" and len(x.slots) == 1 and x.slots[0].r0_zero
+                             and x.slots[0].vaddr == gs.target_vaddr)
+                if any(s.vaddr == gs.target_vaddr for s in x.slots) and not companion:
                     return refuse("edit_precondition", f"{gs.uid}: Vc {gs.target_vaddr:#x} "
                                   "guarded twice")
             cands = {c.vaddr: c for c in row.candidates if c.admitted}
@@ -528,7 +530,9 @@ class B3State:
             r0_zero = False
             weight = int(cand.count)
             if x is not None and any(s.r0_zero for s in x.slots):
-                return refuse("slot_budget", f"{gs.uid}: a value guard uses the whole stub")
+                if not companion or x.slots[0].c_uid != c_unit.uid:
+                    return refuse("slot_budget", f"{gs.uid}: value guard already claimed the exit")
+                weight -= x.slots[0].weight
             if gs.kind == "SPEC":
                 if gs.variant_ref not in clones:
                     return refuse("edit_precondition", f"SPEC slot of {gs.uid} without CLONE")
@@ -913,7 +917,10 @@ def materialize(state: B3State, b3: B3Ctx, *, register_slots: bool = True) -> Ma
     grow: dict[str, list[GuardedExitSpec]] = {}
     for (uid, toff), x in sorted(state.exits.items()):
         tg = []
-        for s in x.slots:
+        slots = sorted(x.slots, key=lambda s: not s.r0_zero)
+        for s in slots:
+            if s.r0_zero and s.variant not in keep and len(slots) == 2:
+                continue  # The companion already supplies the ordinary chain.
             kind = s.kind if (s.kind != "SPEC" or s.variant in keep) else "GENERAL"
             tg.append(GuardTarget(s.vaddr, s.slot_n, kind, r0_zero=s.r0_zero and kind == "SPEC",
                                   compact=s.compact and len(x.slots) == 1,

@@ -49,11 +49,26 @@ consumer:
     .global hot_loop
 hot_loop:
 
+    .ifdef repeated_predicate
+    cmp r0, #0
+    it eq
+    addeq r6, #1
+    it ne
+    addne r6, #1
+    it ne
+    addne r6, #1
+    it ne
+    addne r6, #1
+    .else
     cbnz r0, nonzero
     adds r6, #1
     b done
 nonzero:
     adds r6, #3
+    .endif
+    .ifdef local_consumer_exit
+    b.n done
+    .endif
 done:
     subs r5, #1
     bne.w dispatch

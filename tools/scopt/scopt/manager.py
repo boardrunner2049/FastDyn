@@ -487,6 +487,7 @@ class ManagedPassContext:
         self.snapshot_id = view.snapshot_id
         self.log = logger
         self.deadline = deadline
+        self.following_passes: dict[str, dict[str, Any]] = {}
         self._profiles = tuple(profiles)
         self._requires = {n: v for n, v in descriptor.requires}
         self._reads: list[Read] = []
@@ -926,6 +927,19 @@ class PassManager:
                                  logger=logger)
         ctx.b3 = self.b3ctx
         ctx.b3_state = self.b3_state
+        if d.name == "specialize-edges" and self.only is None:
+            position = i % len(self.pipeline.passes)  # one record per entry in each round
+            for later in self.pipeline.passes[position + 1:]:
+                if (later.version != 1 or later.name not in (
+                        "chain-static", "chain-returns", "constant-propagation", "branch-folding")
+                        or later.name in self.disable or later.name in self.disabled_by_default
+                        or later.version not in self.passes.versions(later.name)):
+                    continue
+                descriptor = self.passes.get(later.name, later.version).descriptor
+                settings = {**self._b3_costs.get((later.name, later.version), {}),
+                            **later.params, **self.params.get(later.name, {})}
+                if self._admission(descriptor, view, _required_profile_phase(descriptor, settings)) is None:
+                    ctx.following_passes.setdefault(later.name, settings)
         if profile_phase is not None:
             pid = profile_id_of(profile_for_phase(self.profiles, profile_phase))
             if pid:

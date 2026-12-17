@@ -125,7 +125,9 @@ def _exit_bound(exit_plan):
                            any(slot.r0_zero for slot in slots))
 
 
-def general_slots(view: Any, ctx: Any, edits: Any, exit_class: str) -> PassResult:
+def general_slots(view: Any, ctx: Any, edits: Any, exit_class: str, *,
+                  params=None, observe=None) -> PassResult:
+    """Select ordinary slots, optionally reporting the plan without proposing edits."""
     from ..guard import REVERSED_GENERAL_PAIR, COMPACT_GUARD, GUARD_TEMPLATE_ID, GuardError, guard_key
 
     b3 = ctx.b3
@@ -135,7 +137,7 @@ def general_slots(view: Any, ctx: Any, edits: Any, exit_class: str) -> PassResul
         return PassResult(Outcome.SKIPPED_UNSUPPORTED, "guard_layout_unbound",
                           b3.layout_reason or "")
     st = view.b3
-    p = ctx.params
+    p = ctx.params if params is None else params
     lookup = float(p.get("c_lookup", DEFAULTS["c_lookup"]))
     guard = float(p.get("c_guard", DEFAULTS["c_guard"]))
     fail = float(p.get("c_fail", DEFAULTS["c_fail"]))
@@ -338,10 +340,12 @@ def general_slots(view: Any, ctx: Any, edits: Any, exit_class: str) -> PassResul
                 and st.exit_plan(row.uid, row.tail_off) is None):
             template = REVERSED_GENERAL_PAIR
         for c, cu, slot, installs, avoided in plan.picks:
-            edits.redirect_exit(GuardedSlot(row.uid, row.exit_id, slot, "GENERAL", exit_class,
-                                            c.vaddr, cu.key, tail_off=row.tail_off,
-                                            guard_template_id=template),
-                                dependency_additions=(f"edge:{row.uid}->{cu.uid}",))
+            action = GuardedSlot(row.uid, row.exit_id, slot, "GENERAL", exit_class, c.vaddr, cu.key,
+                                 tail_off=row.tail_off, guard_template_id=template)
+            if observe is None:
+                edits.redirect_exit(action, dependency_additions=(f"edge:{row.uid}->{cu.uid}",))
+            else:
+                observe(action)
             n_slots += 1
             guarded_w += int(c.count)
             avoided_w += avoided

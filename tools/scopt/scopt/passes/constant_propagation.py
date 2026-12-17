@@ -43,6 +43,14 @@ def region_descriptor(name: str, requires: tuple[tuple[str, int], ...]) -> PassD
         params_schema=params)
 
 
+def constant_load_encoding(reg, value, live_flags, size):
+    if value == 0 and not (live_flags & FLAG_SET):
+        enc, template = xor_zero(reg), "cp_xor_zero"
+    else:
+        enc, template = mov_imm32(reg, value), "cp_mov_imm"
+    return (enc, template) if enc is not None and len(enc) <= size else None
+
+
 class ConstantPropagation:
     descriptor: ClassVar[PassDescriptor] = region_descriptor(
         "constant-propagation", (("hconst", 1), ("hostops", 1)))
@@ -68,16 +76,14 @@ class ConstantPropagation:
             ci = decode_one(vv.code, o.off, o.size)
             if ci is None or ci.mnemonic != "mov":
                 continue
-            if val == 0 and not (lv.live_out[i] & FLAG_SET):
-                enc, tmpl = xor_zero(reg), "cp_xor_zero"
-            else:
-                enc, tmpl = mov_imm32(reg, val), "cp_mov_imm"
-            if enc is None or len(enc) > len(old):
+            encoding = constant_load_encoding(reg, val, lv.live_out[i], len(old))
+            if encoding is None:
                 refused["no_same_length_encoding"] += 1
                 if ctx.params.get("record_encoding_sites"):
                     pred, slot = vv.plan.pred
                     refusal_sites[f"encoding_site|{pred}|{slot}|{vv.src.uid}|{o.off}|{old.hex()}"] = 1
                 continue
+            enc, tmpl = encoding
             new = enc + nops(len(old) - len(enc))
             out.append(Patch(vv.variant_id, o.off, old, new, tmpl,
                              f"{fld} == {val:#x} at C' entry ({reg})"))

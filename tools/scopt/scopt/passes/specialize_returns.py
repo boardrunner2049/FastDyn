@@ -56,6 +56,9 @@ class SpecializeReturns:
     def _select_target(self, row: Any, candidate: Any, unit: Any) -> bool:
         return True
 
+    def _compare_alternatives(self, plans, view, ctx, refused):
+        return plans, {}
+
     def _emit(self, kept, view, ctx, edits) -> str | None:
         for choice in kept:
             emit_specialization(PlannedSpecialization.from_choice(choice), ctx.b3.offsets, edits)
@@ -122,6 +125,8 @@ class SpecializeReturns:
             facts = {f["field"]: int(f["value"], 0) for f in cf}
             claimed = st.claimed_slots(row.uid)
             slots = [n for n in row.free_slots if n not in claimed]
+            value_guard = any(f["source"] == "guard" for f in cf)
+            required_slots = 2 if value_guard else 1
             total = sum(int(c.count) for c in row.candidates)
             cands = [c for c in row.candidates if c.admitted and c.dst is not None][:per_exit]
             if not cands:
@@ -132,7 +137,7 @@ class SpecializeReturns:
             for c in cands:
                 if c.dst in represented:
                     continue
-                if not slots:
+                if len(slots) < required_slots:
                     refused["slot_budget"] += 1
                     break
                 cu = units[c.dst]
@@ -162,10 +167,13 @@ class SpecializeReturns:
                 if not sv.profitable:
                     refused["not_profitable"] += 1
                     continue
+                slot = slots.pop(0)
+                general_slot = slots.pop(0) if value_guard else None
                 plans.append({"row": row, "srow": srow, "facts": cf, "c": c, "cu": cu,
-                              "slot": slots.pop(0), "weight": guarded_count, "saving": sv,
+                              "slot": slot, "general_slot": general_slot, "weight": guarded_count, "saving": sv,
                               "hconst": hc})
         # budgets: per C (ranked by the R unit's own train weight) and per artifact
+        plans, comparison = self._compare_alternatives(plans, view, ctx, refused)
         plans.sort(key=lambda d: (-d["weight"], d["row"].uid, d["row"].exit_id, d["c"].dst))
         per_c: Counter[str] = Counter(v.src_uid for v in st.variants.values())
         kept = []
@@ -187,7 +195,7 @@ class SpecializeReturns:
         if n_growth:
             refused["growth_budget"] += n_growth
         detail = self._emit(kept, view, ctx, edits)
-        stats = {self.exit_stat: n_ret, "variants": len(kept),
+        stats = {**comparison, self.exit_stat: n_ret, "variants": len(kept),
                  "train_lookups_guarded": sum(d["weight"] for d in kept),
                  "saving_ns_model": round(sum(d["saving"].saving_ns for d in kept), 3)}
         if kept:
@@ -212,13 +220,15 @@ class PlannedSpecialization:
     key: Any
     facts: tuple[FactRef, ...]
     summary_hash: str
+    general_slot: int | None = None
 
     @classmethod
     def from_choice(cls, choice: dict[str, Any]) -> "PlannedSpecialization":
         row, summary, dest, cand = (choice[k] for k in ("row", "srow", "cu", "c"))
         return cls(row.uid, summary["deps"]["unit"]["content_hash"], row.exit_id, row.exit_class,
                    row.tail_off, choice["slot"], dest.uid, dest.content_hash, cand.vaddr, dest.key,
-                   tuple(factref_of_row(summary, f) for f in choice["facts"]), summary["row_hash"])
+                   tuple(factref_of_row(summary, f) for f in choice["facts"]), summary["row_hash"],
+                   choice.get("general_slot"))
 
 
 def emit_specialization(choice: PlannedSpecialization, offsets: Any, edits: Any,
@@ -241,6 +251,10 @@ def emit_specialization(choice: PlannedSpecialization, offsets: Any, edits: Any,
     edits.redirect_exit(GuardedSlot(choice.source, choice.exit_id, choice.slot, "SPEC",
                                     choice.exit_class, choice.vaddr, choice.key, variant_ref=vid,
                                     tail_off=choice.tail_off), dependency_additions=deps)
+    if choice.general_slot is not None:
+        edits.redirect_exit(GuardedSlot(choice.source, choice.exit_id, choice.general_slot, "GENERAL",
+                                        choice.exit_class, choice.vaddr, choice.key,
+                                        tail_off=choice.tail_off), dependency_additions=deps)
     edits.add_entry(SpecEntry(vid, (choice.source, choice.slot), atoms, refs), dependency_additions=deps)
 
 
@@ -283,7 +297,7 @@ def _fit_growth(kept: list[dict[str, Any]], st: Any, units: Any, b3: Any,
     for d in kept:
         k = (d["row"].uid, d["row"].tail_off)
         sl = dict(slots)
-        sl[k] = sl.get(k, 0) + 1
+        sl[k] = sl.get(k, 0) + 1 + int(d.get("general_slot") is not None)
         sp = spec | {k}
         vb = variant_bytes + d["cu"].end_offset - d["cu"].tb_offset
         gd = guarded | ({k} if any(f["source"] == "guard" for f in d.get("facts", ())) else set())

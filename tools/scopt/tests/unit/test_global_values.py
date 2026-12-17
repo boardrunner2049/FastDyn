@@ -138,7 +138,8 @@ def test_changed_file_backed_helper_effect_invalidates_cached_summary(tmp_path, 
     assert after.value == writer.table_id and after.result_hash != before.result_hash
 
 
-def test_value_guard_fact_requires_actual_zero_compare_and_keeps_fallback():
+@pytest.mark.parametrize("paired", [False, True])
+def test_value_guard_fact_requires_actual_zero_compare_and_keeps_fallback(paired):
     from scopt.guard import GuardError, GuardOffsets, GuardTarget, decode_guard, emit_guard
     from scopt.validate_sym.equiv import certify_fact
     from scopt.validate_sym.link_check import declared_atoms
@@ -150,25 +151,49 @@ def test_value_guard_fact_requires_actual_zero_compare_and_keeps_fallback():
     offsets = GuardOffsets.from_layout(MINI_LAYOUT)
     target = GuardTarget(0x8002000, 0, "SPEC", r0_zero=True)
     tail = bytes.fromhex("488bfdff1513000000ffe0")
+    targets = (target, GuardTarget(target.vaddr, 1, "GENERAL")) if paired else (target,)
     st = emit_guard(stub_off=0, tail=tail, pool_slot_off=0x200, lookup_helper_id=0,
-                    lookup_func=0x555555550000, kf=0x10, kf2=0x400, targets=(target,),
+                    lookup_func=0x555555550000, kf=0x10, kf2=0x400, targets=targets,
                     tc_abs=0x70000000, struct_abs=0x6FFFFF00, tb_ret_abs=0x6FFFFE00,
                     offsets=offsets)
-    slot, = st.slots
-    reg = {0: (slot.field_off, slot.reset_off)}
+    slot = st.slots[0]
+    reg = {s.slot_n: (s.field_off, s.reset_off) for s in st.slots}
     dg = decode_guard(st.code, 0, tc_abs=0x70000000, struct_off=-256,
                       offsets=offsets, registered=reg)
     assert ("g_r0_zero", offsets.r0, 0) in dg.atoms
     declared = declared_atoms(offsets, 0x10, 0x400, target.vaddr, r0_zero=True)
+    native_slots = {s.jmp_off: GSlot(s.slot_n, s.kind, s.vaddr, declared_atoms(
+        offsets, 0x10, 0x400, s.vaddr, r0_zero=s.kind == "SPEC")) for s in st.slots}
+    assert dg.slots == st.slots
     program = Program("guard", st.code.ljust(0x208, b"\0"), 0x70000000, 0x6FFFFF00, 0x70000208,
                       0, 0x200, helpers={st.f_off + 3: HelperRef(0, "lookup_tb_ptr", 0)},
-                      slots={slot.jmp_off: GSlot(0, "SPEC", target.vaddr, declared)},
+                      slots=native_slots,
                       stub=(0, len(st.code)))
     assert certify_fact(program, 0, (offsets.r0, 4), layout=MINI_LAYOUT).certified
     pre = {(a.off, a.width): a.value for a in declared}
     pre[(offsets.r0, 4)] = 7
     result = explore(program, pre, layout=MINI_LAYOUT)
-    assert result.complete and not any(s.end[1] == "guarded_slot" for s in result.paths)
+    assert result.complete
+    reached = {s.end[2] for s in result.paths if s.end[1] == "guarded_slot"}
+    assert reached == ({st.slots[1].jmp_off} if paired else set())
+    if paired:
+        assert not certify_fact(program, 1, (offsets.r0, 4), layout=MINI_LAYOUT).certified
+        for key_atom in declared:
+            if key_atom.atom == "g_r0_zero":
+                continue
+            wrong_key = pre | {(key_atom.off, key_atom.width): key_atom.value ^ 1}
+            for value in (0, 7):
+                result = explore(program, wrong_key | {(offsets.r0, 4): value}, layout=MINI_LAYOUT)
+                assert result.complete and not any(s.end[1] == "guarded_slot" for s in result.paths)
+        # A miss routed directly into the specialized jump would bypass its
+        # sole value test. Both the template and the entry proof must reject it.
+        atom = next(a for a in stub_atoms(st.code, 0) if a.atom == "g_r0_zero")
+        displacement = slot.jmp_off - (atom.jcc_off + atom.jcc_len)
+        bypass = patched(program, [(atom.jcc_off + 1, displacement.to_bytes(1, "little", signed=True))])
+        assert not certify_fact(bypass, 0, (offsets.r0, 4), layout=MINI_LAYOUT).certified
+        with pytest.raises(GuardError):
+            decode_guard(bypass.code, 0, tc_abs=program.base, struct_off=-256,
+                         offsets=offsets, registered=reg)
 
     atom = next(a for a in stub_atoms(st.code, 0) if a.atom == "g_r0_zero")
     broken = patched(program, drop_atom_patches(st.code, atom))
@@ -333,3 +358,40 @@ def test_propagated_guarded_fact_changes_only_private_code(tmp_path, linked):
     assert patch.old_bytes == bytes.fromhex("8b4500") and patch.new_bytes == bytes.fromhex("31c090")
     public = VariantView(entry.variant_id, replace(plan, facts=()), dest, layout, snap.header.code_address)
     assert run_region(ConstantPropagation, public)[1] == []
+
+
+def test_unused_value_specialization_retains_only_the_general_chain():
+    from scopt.manager_b3 import B3State, ExitPlan, SlotPlan, VariantPlan, materialize
+
+    general = SlotPlan(1, 0x1000, "GENERAL", "C", None, "specialize-edges")
+    private = SlotPlan(0, 0x1000, "SPEC", "C", "v", "specialize-edges", r0_zero=True)
+    edge = ExitPlan("B", "x0", 8, "static", 0x10, 0x400, (private, general))
+    variant = VariantPlan("v", "C", ("B", 0), "x0", (), (), b"same")
+    state = B3State(exits={("B", 8): edge}, variants={"v": variant})
+    result = materialize(state, SimpleNamespace(units=lambda: {"C": SimpleNamespace(code=b"same")}))
+    assert result.downgraded[0]["reason"] == "no_simplification"
+    target, = result.plan.grow["B"][0].targets
+    assert (target.slot_n, target.kind, target.r0_zero) == (1, "GENERAL", False)
+
+
+def test_value_guard_must_remove_incremental_lowerable_work_against_general_chain():
+    from scopt.passes.specialize_edges import _value_guard_work
+
+    host = SimpleNamespace(ops=[SimpleNamespace(size=3) for _ in range(3)])
+    b3 = SimpleNamespace(hostops=lambda uid: host)
+    generic = SimpleNamespace(foldable={}, decided={})
+    liveness = SimpleNamespace(live_out=[frozenset() for _ in host.ops])
+    ctx = SimpleNamespace(b3=b3, analysis=lambda name, scope: SimpleNamespace(
+        value={"hconst": generic, "hlive": liveness}[name]))
+    folds = {i: ("r0", 0, "eax") for i in range(3)}
+    choice = dict(cu=SimpleNamespace(uid="C"), weight=50, c=SimpleNamespace(count=100),
+                  hconst=SimpleNamespace(foldable=folds, decided={}))
+    following = {"constant-propagation": {}}
+    assert _value_guard_work(choice, following, ctx).improves
+    assert not _value_guard_work(choice, {}, ctx).improves
+    assert not _value_guard_work(choice, {"constant-propagation": {"max_patches": 2}}, ctx).improves
+    generic.foldable[0] = folds[0]
+    assert not _value_guard_work(choice, following, ctx).improves
+    generic.foldable.clear()
+    folds[0] = ("r0", 42, "eax")  # an immediate move cannot fit the original disp8 load
+    assert not _value_guard_work(choice, following, ctx).improves

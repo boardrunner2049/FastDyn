@@ -14,15 +14,22 @@ def main() -> None:
     parser.add_argument("--qemu", type=Path, required=True)
     parser.add_argument("--plugin", type=Path, required=True)
     parser.add_argument("--fixture", choices=("global-specialization", "global-transitive", "global-transitive-linked",
+                                              "global-transitive-predicates", "global-transitive-predicates-local",
                                               "state-forward", "region-dse"),
                         default="global-specialization")
     args = parser.parse_args()
     work = args.work_dir.resolve()
     work.mkdir(parents=True)
-    linked = args.fixture == "global-transitive-linked"
+    local_exit = args.fixture == "global-transitive-predicates-local"
+    predicates = local_exit or args.fixture == "global-transitive-predicates"
+    linked = predicates or args.fixture == "global-transitive-linked"
     bootstrap.FIXTURE = bootstrap.ROOT / "tools/scopt/fixtures" / ("global-transitive" if linked else args.fixture)
+    asflags = ("--defsym", "repeated_predicate=1") if predicates else ()
+    if local_exit:
+        asflags += ("--defsym", "local_consumer_exit=1")
     bootstrap.qualify_images(work, args.qemu.resolve(strict=True), args.plugin.resolve(strict=True),
                              work / "bootstrap.log",
+                             asflags=asflags,
                              ldflags=("--defsym=preserve_origin=0x08001100",) if linked else ())
 
 

@@ -59,7 +59,8 @@ class SpecializeEdges(SpecializeReturns):
     descriptor = replace(
         SpecializeReturns.descriptor, name="specialize-edges",
         requires=SpecializeReturns.descriptor.requires + (("program", 1), ("local-summary", 1),
-                                                          ("obs-contract", 1), ("linked-entry-values", 1)),
+                                                          ("obs-contract", 1), ("linked-entry-values", 1),
+                                                          ("hlive", 1)),
         params_schema={**SpecializeReturns.descriptor.params_schema, "partitions": int,
                        "max_preserving_hops": int, "coverage_mode": str, "coverage_evidence": str},
     )
@@ -70,6 +71,7 @@ class SpecializeEdges(SpecializeReturns):
         return row.static_dest == candidate.vaddr and candidate.vaddr in unit.vaddrs
 
     def run(self, view, ctx, edits):
+        self.chain_comparisons = []
         count = ctx.params.get("partitions", 1)
         if not 1 <= count <= 64:
             return PassResult(Outcome.FAILED, "invalid_params", "partitions must be in [1, 64]")
@@ -86,6 +88,51 @@ class SpecializeEdges(SpecializeReturns):
         if ctx.b3 is not None:
             bind_effect_input(ctx.store, ctx.b3.layout)
         return super().run(view, ctx, edits)
+
+    def _compare_alternatives(self, plans, view, ctx, refused):
+        from .chain_returns import general_slots
+
+        following = ctx.following_passes
+        alternatives = [(kind, following[name]) for kind, name in (("return", "chain-returns"),
+                        ("static", "chain-static")) if name in following]
+        if not plans or not alternatives:
+            return plans, {}
+        ordinary = {}
+
+        def remember(slot):
+            key = slot.exit_id, slot.target_vaddr, slot.key_C
+            ordinary.setdefault(slot.uid, set()).add(key)
+
+        for kind, params in alternatives:
+            general_slots(view, ctx, None, kind, params=params, observe=remember)
+        kept = []
+        compared = rejected = displaced = 0
+        for choice in plans:
+            row, dest = choice["row"], choice["cu"]
+            key = row.exit_id, choice["c"].vaddr, dest.key
+            same_source = ordinary.get(row.uid, set())
+            paired = choice.get("general_slot") is not None
+            # The current linker cannot grow an outgoing stub in a variant
+            # source. A value pair also consumes both slots of its predecessor.
+            if dest.uid in ordinary or (paired and same_source - {key}):
+                self.chain_comparisons.append({
+                    "source": row.uid, "exit": row.exit_id, "target": dest.uid, "prefer_general": True,
+                    "reason": "destination_has_chain" if dest.uid in ordinary else "source_slots_claimed"})
+                refused["not_profitable"] += 1
+                displaced += 1
+                continue
+            if paired and key in same_source:
+                compared += 1
+                estimate = _value_guard_work(choice, following, ctx)
+                self.chain_comparisons.append({"source": row.uid, "exit": row.exit_id, "target": dest.uid,
+                                               **asdict(estimate), "prefer_general": not estimate.improves})
+                if not estimate.improves:
+                    refused["not_profitable"] += 1
+                    rejected += 1
+                    continue
+            kept.append(choice)
+        return kept, {"ordinary_chains_compared": compared + displaced,
+                      "ordinary_chains_preferred": rejected + displaced, "chain_conflicts_avoided": displaced}
 
     def _emit(self, kept, view, ctx, edits):
         selection = self.coverage
@@ -172,6 +219,7 @@ class SpecializeEdges(SpecializeReturns):
         info["advisory_entry_bits"] = partial_bits
         info["private_edge_contexts"] = len(entries)
         info["guarded_value_contexts"] = sum(any(f.source == "guard" for f in e.facts) for e in entries)
+        info["ordinary_chain_comparisons"] = self.chain_comparisons
         info["guarded_origins"] = [
             {"predecessor": d["row"].uid, "exit": d["row"].exit_id, "target": d["cu"].uid,
              **d["srow"]["x_guarded_origin"]}
@@ -182,6 +230,56 @@ class SpecializeEdges(SpecializeReturns):
         info["effect_tables"] = sorted({r.value.effect_id for r in summary_results.values()
                                         if r.value.effect_id is not None})
         return json.dumps(info, sort_keys=True)
+
+
+@dataclass(frozen=True, slots=True)
+class GuardWorkEstimate:
+    estimated_private_entries: int
+    target_hits: int
+    incremental_load_folds: int
+    incremental_branch_folds: int
+
+    @property
+    def improves(self):
+        return (self.estimated_private_entries * max(self.incremental_load_folds, self.incremental_branch_folds)
+                > self.target_hits)
+
+
+def _value_guard_work(choice, following, ctx):
+    """Estimate incremental loads and branches against a chain to the same PC.
+
+    One value load and one conditional run on every key match. Only matching
+    values reach the private successor. Count lowerable sites once per entry,
+    subject to downstream pass caps. These are work estimates, not timings.
+    """
+    from .branch_folding import fold_jcc
+    from .constant_propagation import constant_load_encoding
+
+    unit, specialized = choice["cu"], choice["hconst"]
+    scope = ScopeRef("unit", unit.uid)
+    general = ctx.analysis("hconst", scope).value
+    host = ctx.b3.hostops(unit.uid)
+    loads = branches = 0
+    if "constant-propagation" in following:
+        live = ctx.analysis("hlive", scope).value
+        available = following["constant-propagation"].get("max_patches", 64)
+        for i, fold in sorted(specialized.foldable.items()):
+            if available <= 0:
+                break
+            _, value, reg = fold
+            if constant_load_encoding(reg, value, live.live_out[i], host.ops[i].size) is not None:
+                available -= 1
+                loads += int(fold != general.foldable.get(i))
+    if "branch-folding" in following:
+        available = following["branch-folding"].get("max_patches", 64)
+        for i, taken in sorted(specialized.decided.items()):
+            if available <= 0:
+                break
+            op = host.ops[i]
+            if fold_jcc(unit.code[op.off:op.end], taken) is not None:
+                available -= 1
+                branches += int(taken != general.decided.get(i))
+    return GuardWorkEstimate(choice["weight"], choice["c"].count, loads, branches)
 
 
 PASSES = (SpecializeEdges,)

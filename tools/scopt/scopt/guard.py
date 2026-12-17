@@ -231,7 +231,8 @@ def stub_size_bound(n_slots: int, compact: bool, r0_zero: bool = False) -> int:
     targets = tuple(GuardTarget(2 * i, i, "GENERAL", compact=compact) for i in range(n_slots))
     shapes = [targets]
     if r0_zero:
-        shapes.append((GuardTarget(0, 0, "SPEC", r0_zero=True),))
+        spec = GuardTarget(0, 0, "SPEC", r0_zero=True)
+        shapes.append((spec,) if n_slots == 1 else (spec, GuardTarget(0, 1, "GENERAL")))
     sizes = (len(emit_guard(stub_off=align, tail=bytes.fromhex("4889efff1500000000ffe0"),
                             pool_slot_off=0, lookup_helper_id=0, lookup_func=0, kf=0, kf2=1 << 32,
                             targets=shape, tc_abs=0, struct_abs=0, tb_ret_abs=0,
@@ -317,21 +318,28 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
     ``tail`` is the original 11-byte tail (its ``mov rdi,rbp`` encoding is kept
     in ``F``); ``pool_slot_off`` the pool slot the tail's call reads (relative to
     tc); ``tc_abs``/``struct_abs``/``tb_ret_abs`` the absolute addresses at the
-    unit's current placement. ``targets``: 1 or 2, distinct slots and vaddrs.
+    unit's current placement. Slots are distinct. A value-guarded SPEC and
+    its GENERAL companion share one target PC.
     """
     if not 1 <= len(targets) <= 2:
         raise GuardError("slot_budget", f"{len(targets)} targets (1 or 2 per exit)")
-    if len({t.slot_n for t in targets}) != len(targets) or \
-            len({t.vaddr for t in targets}) != len(targets):
-        raise GuardError("no_free_slot", "two targets share a slot or a vaddr")
+    # A private and a general slot may share a PC. The value comparison
+    # selects the route and both routes check the complete translation key.
+    companion = (len(targets) == 2 and targets[0].kind == "SPEC" and targets[0].r0_zero
+                 and targets[1].kind == "GENERAL" and targets[1].registered
+                 and not targets[1].r0_zero and targets[0].vaddr == targets[1].vaddr)
+    if (len({t.slot_n for t in targets}) != len(targets)
+            or (len({t.vaddr for t in targets}) != len(targets) and not companion)):
+        raise GuardError("no_free_slot", "two targets share a slot or an unqualified vaddr")
     for t in targets:
         if t.slot_n not in (0, 1) or t.kind not in ("GENERAL", "SPEC"):
             raise GuardError("slot_kind", f"{t}")
         if t.kind == "SPEC" and not t.registered:
             raise GuardError("slot_kind", "a SPEC slot must be registered (v6)")
     r0_zero = any(t.r0_zero for t in targets)
-    if r0_zero and (len(targets) != 1 or targets[0].kind != "SPEC" or offsets.r0 is None):
-        raise GuardError("guard_contract_violation", "r0 check requires a bound single SPEC slot")
+    if r0_zero and (offsets.r0 is None or targets[0].kind != "SPEC"
+                    or (len(targets) != 1 and not companion)):
+        raise GuardError("guard_contract_violation", "r0 check requires a bound SPEC slot")
     if len(tail) != TAIL_LEN or tail[:3] not in _MOV_RDI_RBP or tail[3:5] != b"\xff\x15" or \
             tail[9:11] != b"\xff\xe0":
         raise GuardError("exit_not_goto_ptr", f"tail {bytes(tail).hex()}")
@@ -350,8 +358,8 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
 
     def jcc(cc: int, lab: str) -> None:
         io = pos()
-        width = 1 if compact else 4
-        buf.extend(bytes([cc - 0x10]) if compact else bytes([0x0F, cc]))
+        width = 1 if compact or companion else 4
+        buf.extend(bytes([cc - 0x10]) if width == 1 else bytes([0x0F, cc]))
         fix.append((len(buf), lab, width))
         sites.append([pos(), io, width, _E_REL8 if compact else _E_REL32, _LABEL_JCC, 0, lab])
         buf.extend(bytes(width))
@@ -385,7 +393,7 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
                 labels[entry] = len(buf)
             buf += comparison
             jcc(cc, label)
-    if r0_zero:
+    if r0_zero and not companion:
         assert o.r0 is not None
         buf += b"\x83\xbd" + _d32(o.r0) + b"\x00"
         jcc(_JNE, "F")
@@ -399,13 +407,19 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
     pc_cmp = {}
     for k in order:
         t = targets[k]
+        if companion and k == 1:
+            pc_cmp[k] = pc_cmp[0]
+            continue
         pc_cmp[k] = pos()
         buf += b"\x81\xbd" + _d32(o.pc) + _u32(t.vaddr)
-        if compact:
+        if compact or companion:
             jcc(_JNE, "F")
+            if companion:
+                buf += b"\x83\xbd" + _d32(o.r0) + b"\x00"
+                jcc(_JNE, "L1")
         else:
             jcc(_JE, f"L{k}")
-    if not compact:
+    if not compact and not companion:
         jmp("F")
     infos = []
     for k, t in enumerate(targets):
@@ -416,7 +430,7 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
         # A taken guard can land directly on the aligned jump. Compact guards
         # reach the slot by fallthrough and still execute any padding.
         labels[f"L{k}"] = len(buf)
-        lab_off = pad_start if compact else jo
+        lab_off = pad_start if compact or (companion and k == 0) else jo
         buf.append(0xE9)
         fo = pos()
         buf.extend(b"\0\0\0\0")
@@ -466,6 +480,7 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
     return GuardStub(stub_off, bytes(buf), f_off, kf, kf2, tuple(infos), tuple(out_sites),
                      tuple(sorted(marks)), tuple(fixups), offsets,
                      "private-m4-fp-v1" if private_m4 else
+                     "guard-value-pair-v1" if companion else
                      REVERSED_GENERAL_PAIR if reversed_pair else COMPACT_GUARD if compact else GUARD_TEMPLATE_ID)
 
 
@@ -531,7 +546,6 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
 
     # The first breakpoint compare is eight bytes in both templates.
     compact = b[off + 8:off + 9] == b"\x75"
-    jcc_targets: list[tuple[int, int]] = []  # (cc, target off)
 
     def jcc(cc: int, what: str) -> int:
         nonlocal p
@@ -545,7 +559,6 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
             need(bytes([0x0F, cc]), what)
             t = p + 4 + _i32(b, p)
             p += 4
-        jcc_targets.append((cc, t))
         return t
 
     atoms = []
@@ -595,12 +608,14 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
             else:
                 skip_fpca = dest
     r0_zero = b[p:p + 2] == b"\x83\xbd"
+    value_miss = None
     if r0_zero:
         d = disp_cmp(b"\x83\xbd", "g_r0_zero")
         need(b"\x00", "g_r0_zero imm")
         atoms.append(("g_r0_zero", d, 0))
-        fs.append(jcc(_JNE, "g_r0_zero jne"))
+        value_miss = jcc(_JNE, "g_r0_zero jne")
     pcs = []
+    companion = False
     while b[p:p + 2] == b"\x81\xbd":
         co = p
         d = disp_cmp(b"\x81\xbd", "g_pc")
@@ -608,15 +623,24 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
         p += 4
         atoms.append(("g_pc", d, v))
         if compact:
-            jcc(_JNE, "g_pc jne")
+            f_target = jcc(_JNE, "g_pc jne")
+            companion = b[p:p + 2] == b"\x83\xbd"
+            if companion:
+                if r0_zero:
+                    raise GuardError(viol, "duplicate value comparison")
+                d = disp_cmp(b"\x83\xbd", "g_r0_zero")
+                need(b"\x00", "g_r0_zero imm")
+                atoms.append(("g_r0_zero", d, 0))
+                r0_zero = True
+                value_miss = jcc(_JNE, "g_r0_zero jne")
             pcs.append((co, v, p))
+            if companion:
+                pcs.append((co, v, value_miss))
             break
         pcs.append((co, v, jcc(_JE, "g_pc je")))
     if not 1 <= len(pcs) <= 2:
         raise GuardError(viol, f"{len(pcs)} g_pc compares")
-    if compact:
-        f_target = jcc_targets[-1][1]
-    else:
+    if not compact:
         need(b"\xe9", "jmp F")
         f_target = p + 4 + _i32(b, p)
         p += 4
@@ -672,13 +696,22 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
             srel.append(None)
     if reversed_pair and not all(s.registered and s.kind == "GENERAL" for s in slots):
         raise GuardError(viol, "reversed comparisons require two registered GENERAL slots")
-    if compact and (r0_zero or len(slots) != 1 or not slots[0].registered or slots[0].kind != "GENERAL"):
+    if compact and not companion and (r0_zero or len(slots) != 1 or not slots[0].registered
+                                      or slots[0].kind != "GENERAL"):
         raise GuardError(viol, "compact guard requires one registered GENERAL slot")
-    if r0_zero and (len(slots) != 1 or slots[0].kind != "SPEC"):
-        raise GuardError(viol, "r0 check requires a registered single SPEC slot")
+    if r0_zero:
+        if slots[0].kind != "SPEC" or not slots[0].registered:
+            raise GuardError(viol, "the value check must protect the private slot")
+        if companion:
+            general = slots[1]
+            if (general.kind != "GENERAL" or not general.registered or general.vaddr != slots[0].vaddr
+                    or value_miss != general.jmp_off):
+                raise GuardError(viol, "value mismatch must enter the registered general slot")
+        elif len(slots) != 1 or value_miss != f_target:
+            raise GuardError(viol, "value mismatch must take the lookup fallback")
     if p != f_target:
         raise GuardError(viol, f"F at +{f_target:#x}, expected +{p:#x}")
-    if any(t != f_target for t in fs) or any(cc == _JNE and t != f_target for cc, t in jcc_targets):
+    if any(t != f_target for t in fs):
         raise GuardError(viol, "a failing atom does not branch to F")
     f_off = p
     if b[p:p + 3] not in _MOV_RDI_RBP:
