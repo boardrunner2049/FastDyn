@@ -80,23 +80,32 @@ def edge_weights(edges: Iterable[Mapping[str, Any]], nodes: set[str],
 def pettis_hansen(nodes: Iterable[str], weights: Mapping[tuple[str, str], Any],
                   heat: Mapping[str, int]) -> tuple[list[list[str]], int]:
     """Chains (hottest first) and the edge weight made adjacent by the merges."""
-    chains: dict[str, list[str]] = {}
-    chain_of: dict[str, str] = {}
-    for u in sorted(nodes):
-        chains[u] = [u]
-        chain_of[u] = u
+    # Only the head and tail can take another edge. Keep their opposite
+    # endpoints so prepending to a long chain never has to copy its members.
+    tail_by_head: dict[str, str | None] = {u: u for u in nodes}
+    head_by_tail = tail_by_head.copy()
+    successor: dict[str, str] = {}
     merged = 0
     for (s, d), wv in sorted(weights.items(), key=lambda kv: (-kv[1][0], -kv[1][1],
                                                                kv[0][0], kv[0][1])):
-        cs, cd = chain_of[s], chain_of[d]
-        if cs == cd or chains[cs][-1] != s or chains[cd][0] != d:
+        head, tail = head_by_tail[s], tail_by_head[d]
+        if head is None or tail is None or head == d:
             continue
-        chains[cs].extend(chains[cd])
-        for u in chains[cd]:
-            chain_of[u] = cs
-        del chains[cd]
+        successor[s] = d
+        head_by_tail[s] = tail_by_head[d] = None
+        head_by_tail[tail] = head
+        tail_by_head[head] = tail
         merged += int(wv[0])
-    out = sorted(chains.values(), key=lambda c: (-sum(int(heat.get(u, 0)) for u in c), c[0]))
+
+    out = []
+    for head, tail in tail_by_head.items():
+        if tail is None:
+            continue
+        chain = [head]
+        while chain[-1] != tail:
+            chain.append(successor[chain[-1]])
+        out.append(chain)
+    out.sort(key=lambda c: (-sum(int(heat.get(u, 0)) for u in c), c[0]))
     return out, merged
 
 

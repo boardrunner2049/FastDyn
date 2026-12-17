@@ -156,6 +156,28 @@ def test_pettis_hansen_hand_computed(six):
     assert rec["order-cold"].outcome is Outcome.NO_CHANGE
 
 
+def test_pettis_hansen_prepend_cost_scales_with_node_count():
+    class UnitId(str):
+        lookups = 0
+
+        def __hash__(self):
+            UnitId.lookups += 1
+            return super().__hash__()
+
+    def prepend(size):
+        nodes = [UnitId(str(i)) for i in range(size)]
+        # Hottest at the far end: each next edge prepends a singleton.
+        weights = {(a, b): (i, i) for i, (a, b) in enumerate(zip(nodes, nodes[1:]), 1)}
+        UnitId.lookups = 0
+        chains, merged = pettis_hansen(nodes, weights, {})
+        assert chains == [nodes]
+        assert merged == sum(range(size))
+        return UnitId.lookups
+
+    small = prepend(256)
+    assert prepend(1024) < 6 * small
+
+
 def test_edit_log_is_deterministic(six):
     snap, view, _ = six
     p = {"hotcold-partition": {"coverage": 0.9}}
