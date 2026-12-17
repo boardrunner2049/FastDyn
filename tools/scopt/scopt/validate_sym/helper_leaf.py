@@ -22,7 +22,7 @@ INTEGER_REGISTERS = set(GPRS) | set(
     "ah bh ch dh sil dil bpl spl".split()
 ) | {f"r{i}{suffix}" for i in range(8, 16) for suffix in ("d", "w", "b")}
 SCALAR = frozenset("nop endbr64 mov movabs movzx movsx movsxd xor and or cmp test add sub "
-                   "shr shl sar xchg inc dec neg not".split())
+                   "shr shl sar xchg inc dec neg not lea".split())
 BASE = 0x100000
 
 
@@ -65,7 +65,7 @@ def instructions(code):
             if (not ins.mnemonic.startswith('j') or len(ins.operands) != 1 or ins.operands[0].type != X.X86_OP_IMM
                     or ins.operands[0].imm not in insns):
                 raise Unsupported("nonlocal branch")
-        elif ins.mnemonic not in SCALAR and not ins.mnemonic.startswith('cmov'):
+        elif ins.mnemonic not in SCALAR and not ins.mnemonic.startswith(('cmov', 'set')):
             raise Unsupported(ins.mnemonic)
         read, written = ins.regs_access()
         if any(ins.reg_name(r) not in INTEGER_REGISTERS and ins.reg_name(r) not in ("rflags", "eflags", "rip")
@@ -76,8 +76,8 @@ def instructions(code):
                 raise Unsupported("non-integer register operand")
             if ins.mnemonic == 'nop' or op.type != X.X86_OP_MEM:
                 continue
-            if (ins.mnemonic != 'mov' or op.access != capstone.CS_AC_WRITE
-                    or op.mem.base == X.X86_REG_RIP or op.mem.segment):
+            if (op.mem.base == X.X86_REG_RIP or op.mem.segment or
+                    not (ins.mnemonic == 'lea' or ins.mnemonic == 'mov' and op.access == capstone.CS_AC_WRITE)):
                 raise Unsupported("requires a memory model beyond ordered stores")
     return insns
 
@@ -120,7 +120,7 @@ def return_states(code, arguments, inputs):
         # Admit conditional uses only after an instruction that defines every
         # condition-code input. Shifts with a zero or variable count may
         # preserve earlier flags, so a shift always clears this proof.
-        conditional = ins.mnemonic.startswith('cmov') or (ins.group(capstone.CS_GRP_JUMP) and ins.mnemonic != 'jmp')
+        conditional = ins.mnemonic.startswith(('cmov', 'set')) or (ins.group(capstone.CS_GRP_JUMP) and ins.mnemonic != 'jmp')
         if conditional and not st.globals.get('condition_flags_defined', False):
             raise Unsupported("conditional use of unproved flags")
         if ins.mnemonic in ('add', 'sub', 'cmp', 'test', 'and', 'or', 'xor', 'neg'):

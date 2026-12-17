@@ -230,6 +230,48 @@ The catalog linker requires the current native feature-guard contract for model-
 
 A configured build generates the selected frontend modules from its compile database. To reuse an independently reproduced build with `--bitcode`, extend the usual trusted `--bitcode-provenance` receipt with an `arm_model_modules` object. The model requires `hflags` for `target/arm/tcg/hflags.c` and `helper` for `target/arm/helper.c`. The `runtime` and `all` groups also require `debug` for `target/arm/debug_helper.c`, `v7m` for `target/arm/tcg/m_helper.c` and `nvic` for `hw/intc/armv7m_nvic.c`. Each entry gives `frontend` and `native_object` paths relative to the receipt, and the corresponding `frontend_sha256`, `native_object_sha256` and `source_sha256`. Generate the frontend bitcode with the same configured target, host ABI and hardening flags and Clang's `-Xclang -disable-llvm-passes`. Keep the native objects used in the attested capture QEMU link. The compiler checks all digests against the files, the executable and the selected source paths under `--qemu-source`.
 
+## Specializing a predicate inside an open helper
+
+The `study-arguments` pipeline can propagate proven caller arguments through
+a straight-line native prologue to a direct call to an integer predicate.
+SCOPT folds signed and unsigned range checks and SETcc instructions, follows
+the surviving register-only path, and removes overwritten results. If that
+result decides the caller's next branch, SCOPT can jump back to the chosen
+instruction in the original helper. The remaining helper can call other
+functions, access memory, or exit the CPU loop. An actual root CALL supplies
+the continuation. The splice reproduces the removed child CALL's stack write,
+preserves the flags from the caller's comparison and authenticates the child
+against its original ELF bytes. Older receipts replay their original lowering.
+
+On the Compute release capture, two previously rejected sites now eliminate
+one nested call and three branches apiece. Across six independently checked
+argument values, the captured 40-byte predicate specializes to 10–11 bytes.
+Libbench emitted identical cache bodies, records and semantic extension.
+
+The Compute comparison used the same study pipeline, profile and snapshots
+with and without range folding. Each of three held-out inputs ran in both
+orders on two pinned cores. Each window length had 24 measured pairs and
+every replay checked its guest output. Separate breakpoint runs counted the
+two emitted sites between benchmark start and end.
+
+| Compute window | Calls on the three held-out inputs | Change in vCPU time (95% paired interval) |
+| --- | --- | --- |
+| Full | 76,693 / 77,707 / 78,962 | +0.07% (−0.57% to +0.71%) |
+| Short | 137 / 145 / 170 | +2.00% (−0.80% to +4.88%) |
+
+For a 1% reduction in full Compute time, the two sites together would need
+to save an average of 106–109 ns per invocation, calculated from each
+input's baseline median. The measurements leave the sign of the actual
+performance change unresolved. Ordinary O4 retains its existing policy.
+[Paired vCPU samples](native-program-evaluation/helper-predicate-vcpu.csv)
+
+In a separate full-Compute run, randomized vCPU-time sampling placed 985 of
+1,297 samples in generated TB code. Every one mapped to a published cache
+body. Four public TBs accounted for 423 samples. Of the generated-code
+samples, 119 landed on the load of the host addend from a software TLB
+entry. An instruction-pointer sample identifies where execution was observed.
+It does not establish the latency of that instruction.
+
 ## Inspect individual stages
 
 The implementation lives in `scopt.helper_spec`. Its collector proves scalar integer arguments from the emitted host instructions at annotated helper calls, checks the call binding and signature against the capture, and limits propagation to supported instructions within a basic block. Each proof records the TB identifier, call offset, instruction offsets and code hash.

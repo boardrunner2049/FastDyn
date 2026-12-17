@@ -244,11 +244,11 @@ def _leaf_fallthrough_code(call_size: int,
 
 
 def _closed_fallthrough_code(call_size: int | None, body: NativeFrameBody,
-                             substitutions: dict[int, bytes]) -> bytes | None:
+                             substitutions: dict[int, bytes], *, allow_final_jump=False) -> bytes | None:
     """Emit a closed body with proved stack-independent replacements for direct calls."""
     instructions = sweep(body.code, body.address)
     if (not instructions or not tiles(instructions, body.address, body.address + len(body.code))
-            or instructions[-1].raw != b"\xc3"):
+            or not (instructions[-1].raw == b"\xc3" or allow_final_jump and instructions[-1].mnemonic == "jmp")):
         return None
     by_address = {insn.address: insn for insn in instructions}
     for insn in instructions:
@@ -299,11 +299,11 @@ def _closed_fallthrough_code(call_size: int | None, body: NativeFrameBody,
         else:
             pending.append(insn.end)
     unreachable = set(by_address) - reached
-    if (instructions[-1].address not in reached
+    if (not any(i.is_ret for i in instructions) or instructions[-1].address not in reached
             or any(by_address[address].mnemonic != "nop" for address in unreachable)):
         return None
 
-    final_ret = instructions[-1].address
+    final_ret = instructions[-1].address if instructions[-1].is_ret else None
     plans = {}
     source_to_output = {}
     cursor = 0
@@ -485,7 +485,8 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
            selected_root: bool = False, scalar_tail: bool = False, fixed_point_budget: int = 0,
            preserve_root_frame: bool = False,
            caller_arguments: tuple[tuple[str, int], ...] = (), fold_zero_leaf: bool = False, helper_tables=(),
-           switch_call_frame: bool = False, switch_direct_return: bool = False, dead_return_regs=()) -> NativeSplice:
+           switch_call_frame: bool = False, switch_direct_return: bool = False, dead_return_regs=(),
+           range_folding: bool | None = None) -> NativeSplice:
     _require(bool(graph) and graph[0] == NativeFrameBody(request.elf_address,
                                                         request.callee_code),
              "helper_graph_origin", "graph root differs from the captured helper")
@@ -500,6 +501,10 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
     _require(request.continuation_off == request.call_off + len(request.call_bytes)
              and len(request.call_bytes) in (5, 6),
              "helper_graph_origin", "expected one captured x86-64 helper CALL")
+    eligible = bool(caller_arguments and not helper_tables and not fold_zero_leaf)
+    if range_folding is None:
+        range_folding = eligible
+    _require(not range_folding or eligible, "helper_argument_proof", "range folding requires caller facts")
     if helper_tables:
         from .helper_switch import specialize_helper_switch
 
@@ -525,7 +530,7 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
                                                        fixed_point_budget=fixed_point_budget,
                                                        preserve_root_frame=preserve_root_frame,
                                                        caller_arguments=caller_arguments,
-                                                       fold_zero_leaf=fold_zero_leaf)
+                                                       fold_zero_leaf=fold_zero_leaf, range_folding=range_folding)
     else:
         code, lowering = _compile_graph(request.elf_address, request.target_abs,
                                         len(request.call_bytes), graph)
@@ -535,7 +540,7 @@ def _build(request: InlineCall, graph: tuple[NativeFrameBody, ...], *,
                         depth=0, frame_chain=children, selected_root=selected_root,
                         call_lowering=lowering, fixed_point_budget=fixed_point_budget,
                         preserve_root_frame=preserve_root_frame, caller_arguments=caller_arguments,
-                        fold_zero_leaf=fold_zero_leaf,
+                        fold_zero_leaf=fold_zero_leaf, range_folding=range_folding,
                         helper_tables=helper_tables, switch_call_frame=switch_call_frame,
                         switch_direct_return=switch_direct_return,
                         dead_return_clears=result.dead_return_clears if helper_tables else ())
@@ -548,7 +553,7 @@ def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address:
                                 preserve_root_frame: bool = False,
                                 specialize_arguments: bool = False, fold_zero_leaf: bool = False, switch_source=None,
                                 helper_tables=(), switch_call_frame: bool = False, switch_direct_return: bool = False,
-                                trim_return_clears: bool = False) -> NativeSplice:
+                                trim_return_clears: bool = False, range_folding: bool | None = None) -> NativeSplice:
     _verify_bound_site(unit, request, code_address, required_flags=None, allow_ldst=True)
     base = code_address + unit.tc_offset
     from ..decode.x86 import sweep
@@ -556,7 +561,7 @@ def prepare_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address:
     code_end = unit.pool_start if unit.pool_start is not None else unit.ldst_end
     callers = sweep(unit.code[:code_end], base)
     options = dict(selected_root=selected_root, scalar_tail=scalar_tail,
-                   fixed_point_budget=fixed_point_budget, preserve_root_frame=preserve_root_frame)
+                   fixed_point_budget=fixed_point_budget, preserve_root_frame=preserve_root_frame, range_folding=range_folding)
     facts = ()
     recipe = zero_leaf_recipe(request.callee_code) if fold_zero_leaf and selected_root and fixed_point_budget else None
     if specialize_arguments or recipe:
@@ -628,7 +633,7 @@ def verify_helper_graph_splice_body(request: InlineCall) -> None:
                                 *splice.frame_chain), selected_root=splice.selected_root,
                       scalar_tail=_uses_scalar_tail(splice), fixed_point_budget=splice.fixed_point_budget,
                       preserve_root_frame=splice.preserve_root_frame, caller_arguments=splice.caller_arguments,
-                      fold_zero_leaf=splice.fold_zero_leaf,
+                      fold_zero_leaf=splice.fold_zero_leaf, range_folding=splice.range_folding,
                       helper_tables=splice.helper_tables, switch_call_frame=splice.switch_call_frame,
                       switch_direct_return=splice.switch_direct_return,
                       dead_return_regs=splice.dead_return_clears)
@@ -646,7 +651,7 @@ def verify_helper_graph_splice(unit: TBUnit, request: InlineCall, code_address: 
         selected_root=splice.selected_root, scalar_tail=_uses_scalar_tail(splice),
         fixed_point_budget=splice.fixed_point_budget,
         preserve_root_frame=splice.preserve_root_frame, specialize_arguments=bool(splice.caller_arguments),
-        fold_zero_leaf=splice.fold_zero_leaf,
+        fold_zero_leaf=splice.fold_zero_leaf, range_folding=splice.range_folding,
         helper_tables=splice.helper_tables, switch_call_frame=splice.switch_call_frame,
         switch_direct_return=splice.switch_direct_return,
         trim_return_clears=bool(splice.dead_return_clears))

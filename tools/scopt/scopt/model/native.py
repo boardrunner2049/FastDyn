@@ -161,6 +161,7 @@ class NativeSplice:
     switch_direct_return: bool = False
     dead_return_clears: tuple[str, ...] = ()
     fold_zero_leaf: bool = False
+    range_folding: bool = False
 
     @property
     def physical_start(self) -> int:
@@ -208,6 +209,8 @@ class NativeSplice:
             doc["switch_direct_return"] = True
         if self.dead_return_clears:
             doc["dead_return_clears"] = list(self.dead_return_clears)
+        if self.range_folding:
+            doc["range_folding"] = True
         if self.fold_zero_leaf:
             doc["fold_zero_leaf"] = True
         if self.caller_arguments:
@@ -296,6 +299,7 @@ class InlineCall:
             splice_doc.get("selected_root", False),
             fixed_point_budget=splice_doc.get("fixed_point_budget", 0),
             preserve_root_frame=splice_doc.get("preserve_root_frame", False),
+            range_folding=splice_doc.get("range_folding", False),
             helper_tables=tables, fold_zero_leaf=splice_doc.get("fold_zero_leaf", False),
             dead_return_clears=tuple(splice_doc.get("dead_return_clears", ())),
             switch_call_frame=splice_doc.get("switch_call_frame", False),
@@ -309,6 +313,9 @@ class InlineCall:
         if splice is not None and (type(splice.fold_zero_leaf) is not bool or splice.fold_zero_leaf
                                    and (not splice.selected_root or not splice.caller_arguments or splice.helper_tables)):
             raise ValueError("zero-leaf folding requires a selected root with caller arguments")
+        if splice is not None and (type(splice.range_folding) is not bool or splice.range_folding
+                                   and (not splice.selected_root or not splice.caller_arguments or splice.helper_tables or splice.fold_zero_leaf)):
+            raise ValueError("invalid helper range folding")
         if splice is not None and splice.caller_arguments:
             facts = splice.caller_arguments
             if (not splice.fixed_point_budget

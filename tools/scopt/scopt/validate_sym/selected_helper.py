@@ -22,7 +22,8 @@ def selected_frame_chain(call, captured):
                                      scalar_tail=call.symbol in SCALAR_HELPERS and _uses_scalar_tail(call.splice),
                                      fixed_point_budget=call.splice.fixed_point_budget,
                                      preserve_root_frame=call.splice.preserve_root_frame,
-                                     caller_arguments=call.splice.caller_arguments, fold_zero_leaf=call.splice.fold_zero_leaf)
+                                     caller_arguments=call.splice.caller_arguments, range_folding=call.splice.range_folding,
+                                     fold_zero_leaf=call.splice.fold_zero_leaf)
     return used
 
 
@@ -39,7 +40,8 @@ def direct_children(root: NativeFrameBody, captured: tuple[NativeFrameBody, ...]
 def lower_selected_root(root: NativeFrameBody, children: tuple[NativeFrameBody, ...],
                         target_abs: int, call_size: int, *, scalar_tail: bool = False,
                         fixed_point_budget: int = 0, preserve_root_frame: bool = False,
-                        caller_arguments: tuple[tuple[str, int], ...] = (), fold_zero_leaf: bool = False):
+                        caller_arguments: tuple[tuple[str, int], ...] = (), fold_zero_leaf: bool = False,
+                        range_folding: bool = False):
     from .native_helper_graph import (_absolute_rip, _closed_fallthrough_code,
                                       _root_wrapper_fallthrough_code, _root_wrapper_plan)
     from .native_splice import _PADDING
@@ -59,12 +61,23 @@ def lower_selected_root(root: NativeFrameBody, children: tuple[NativeFrameBody, 
     if fixed_point_budget:
         from .helper_fixed_point import optimize_helpers
 
-        result = optimize_helpers((root, *children), fixed_point_budget, caller_arguments)
+        try:
+            result = optimize_helpers((root, *children), fixed_point_budget, caller_arguments,
+                                      range_folding=range_folding)
+        except NativeInlineError as error:
+            if range_folding and error.reason == "helper_argument_cfg":
+                from .helper_predicate import specialize_predicate_call
+
+                partial = specialize_predicate_call(root, children, target_abs, call_size,
+                                                    fixed_point_budget, caller_arguments)
+                if partial is not None:
+                    return partial
+            raise
         # Reuse the same closed-body proof on the final freshly decoded graph.
         try:
             code, _, lowering = lower_selected_root(result.bodies[0],
                                                     () if result.stop_reason == "growth_budget" else result.bodies[1:],
-                                                    target_abs, call_size, scalar_tail=scalar_tail)
+                                                    target_abs, call_size, scalar_tail=scalar_tail, range_folding=range_folding)
         except NativeInlineError as error:
             if not preserve_root_frame or error.reason != "selected_root_unsupported":
                 raise
@@ -93,11 +106,11 @@ def lower_selected_root(root: NativeFrameBody, children: tuple[NativeFrameBody, 
     substitutions = {}
     used = []
     for child in direct_children(root, children):
-        leaf = _closed_fallthrough_code(None, child, {})
+        leaf = _closed_fallthrough_code(None, child, {}, allow_final_jump=range_folding)
         if leaf is not None:
             substitutions[child.address] = leaf
             used.append(child)
-    code = _closed_fallthrough_code(call_size, root, substitutions)
+    code = _closed_fallthrough_code(call_size, root, substitutions, allow_final_jump=range_folding)
     if code is not None:
         return (code, tuple(used),
                 HelperCallLowering("fallthrough", 1 + len(calls), len(calls), 0))

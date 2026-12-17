@@ -49,3 +49,14 @@ def test_native_outputs_cover_high_bits_volatile_registers_and_state_stores():
 def test_unproved_flags_or_semantic_prefix_cannot_enter_a_proof(code):
     with pytest.raises(Unsupported):
         check(code, code)
+
+
+def test_known_range_setcc_and_address_arithmetic():
+    # lea eax,[rdi-8]; cmp eax,3; setbe al; movzx eax,al
+    predicate = '8d47f883f8030f96c00fb6c0c3'
+    for value, result in [(7, 0), (8, 1), (11, 1), (12, 0)]:
+        folded = 'b8' + result.to_bytes(4, 'little').hex() + 'c3'
+        assert check(predicate, folded, args=[(0, 64, value)], width=64) == 'equivalent'
+    for code in ['0f96c0c3', '488d0500000000c3']:
+        with pytest.raises(Unsupported):
+            check(code, code)
