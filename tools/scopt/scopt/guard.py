@@ -12,7 +12,8 @@ appends the stub ``S`` after R's pool (template id :data:`GUARD_TEMPLATE_ID`)::
             (Kf2 >= 2^31: mov rax, imm64 (48 b8 imm64); cmp qword [rbp+flags2], rax (48 39 85 d32))
         cmp  dword [rbp+pc], Vc_k     ; g_pc     81 bd d32 imm32     ; je L_k (0f 84 rel32)   (k = 1..2)
         jmp  F                                                        (e9 rel32)
-    L_k: nop* ; jmp rel32 0            ; the slot: rel32 field 4-aligned (relative to tc)
+         nop*
+    L_k: jmp rel32 0            ; the slot: rel32 field 4-aligned (relative to tc)
         reset GENERAL (registered): lea rax,[rip -> R_struct + n] (48 8d 05 d32) ; jmp tb_ret (e9 rel32)
         reset SPEC, or any unregistered slot: jmp F (e9 rel32)
     F:  mov rdi,rbp ; call [rip+d'] ; jmp rax    ; the original tail (same pool slot, d' re-resolved)
@@ -187,7 +188,7 @@ class SlotInfo:
     kind: str
     registered: bool
     pc_cmp_off: int  # the g_pc compare of this target
-    label_off: int  # L_k (first pad byte or the jmp)
+    label_off: int  # L_k (successful entry, including a legacy or fallthrough pad)
     jmp_off: int  # the e9 of the slot jump
     field_off: int  # jmp_insn_offset[n] (the rel32 field)
     reset_off: int  # jmp_reset_offset[n] == field_off + 4
@@ -408,11 +409,14 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
         jmp("F")
     infos = []
     for k, t in enumerate(targets):
-        labels[f"L{k}"] = len(buf)
-        lab_off = pos()
+        pad_start = pos()
         while (pos() + 1) % 4:
             buf.append(0x90)
         jo = pos()
+        # A taken guard can land directly on the aligned jump. Compact guards
+        # reach the slot by fallthrough and still execute any padding.
+        labels[f"L{k}"] = len(buf)
+        lab_off = pad_start if compact else jo
         buf.append(0xE9)
         fo = pos()
         buf.extend(b"\0\0\0\0")
@@ -622,13 +626,14 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
     reg = dict(registered or {})
     reversed_pair = len(pcs) == 2 and pcs[0][2] > pcs[1][2]
     for co, v, lk in sorted(pcs, key=lambda pc: pc[2]):
-        if p != lk:
-            raise GuardError(viol, f"L for {v:#x} at +{lk:#x}, expected +{p:#x}")
-        lab = p
+        pad_start = p
         while b[p:p + 1] == b"\x90":
             p += 1
-        if p - lab > 3 or (p + 1) % 4:
-            raise GuardError(viol, f"slot pad {p - lab} bytes, field not 4-aligned")
+        if p - pad_start > 3 or (p + 1) % 4:
+            raise GuardError(viol, f"slot pad {p - pad_start} bytes, field not 4-aligned")
+        if lk not in (pad_start, p):
+            raise GuardError(viol, f"L for {v:#x} at +{lk:#x} misses the slot entry")
+        lab = lk
         jo = p
         need(b"\xe9", "slot jmp")
         fo = p

@@ -996,6 +996,34 @@ def test_compact_single_guard_retains_all_failure_paths(kf2):
                      struct_off=-0xc0, registered={}, offsets=short.offsets)
 
 
+def test_taken_guard_skips_slot_padding_and_accepts_legacy_entry():
+    targets = (GuardTarget(0x1800, 0, "GENERAL"), GuardTarget(0x1c00, 1, "GENERAL"))
+    stub = _emit(targets)
+    code = bytes(stub.off) + stub.code
+    reg = {s.slot_n: (s.field_off, s.reset_off) for s in stub.slots}
+
+    def verify(body):
+        return decode_guard(body, stub.off, tc_abs=0x7fff_0000_00c0, struct_off=-0xc0,
+                            registered=reg, offsets=stub.offsets)
+
+    assert all(s.label_off == s.jmp_off for s in verify(code).slots)
+    first, second = stub.slots
+    pad_start = first.reset_off + 12  # GENERAL reset: lea, then jmp tb_ret
+    assert code[pad_start:second.jmp_off] == b"\x90" * 3
+    field = next(f for f, _, _, _, _, _, target in stub.sites
+                 if target == 0x7fff_0000_00c0 + second.jmp_off)
+
+    def with_target(target):
+        changed = bytearray(code)
+        changed[field:field + 4] = (target - field - 4).to_bytes(4, "little", signed=True)
+        return changed
+
+    assert verify(with_target(pad_start)).slots[1].label_off == pad_start
+    for bad in (pad_start + 1, second.jmp_off + 1, first.jmp_off):
+        with pytest.raises(GuardError):
+            verify(with_target(bad))
+
+
 def test_reversed_general_comparisons_preserve_slot_identity_and_fallback():
     targets = (GuardTarget(0x1800, 0, "GENERAL"), GuardTarget(0x1c00, 1, "GENERAL"))
     regular = _emit(targets)
