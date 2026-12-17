@@ -85,6 +85,21 @@ bodies matched. In the Compute training profile the 15 restored
 restored `helper_udiv` site accounted for 240,000 calls. These counts
 come from training and measure frequency, not per-call cycle cost.
 
+To isolate the MSR family, a third Compute build restored the generic target
+at just those 15 sites. The three-way run used all six execution orders.
+Dropping MSR specialization changed vCPU time by +1.35% [−1.60%, +4.39%]
+in 72 matched triplets. A separate two-way repeat gave +0.08%
+[−1.91%, +2.10%] in 72 pairs. Both intervals include zero. The three-way
+comparison of proof-mode and ordinary O4 also included zero, at +0.53%
+[−2.06%, +3.19%]. Attribution of the small full-Compute difference to an
+individual helper family remains open.
+
+The ordinary warm inputs had no semantic extension. Their public records and
+bodies matched the imported snapshots. Rebuilding ordinary O4 after the
+verifier changes reproduced the timed public and private bodies, public
+records and extension on both workloads. Per-run vCPU times, input IDs, core
+IDs and within-block order are in the [paired measurement data](native-program-evaluation/helper-proof-vcpu.csv).
+
 ## Find a call site
 
 Use the original imported snapshot and the exact unstripped x86-64 System V QEMU executable that produced it. Listing sites reads the capture and executable and needs no LLVM build. A matching helper-site profile adds measured call counts.
