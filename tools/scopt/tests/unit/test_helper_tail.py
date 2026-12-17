@@ -270,3 +270,51 @@ def test_recheck_helper_arguments_after_declared_public_rewrite(moved, case):
     after, = link.units
     expected = TARGET if case == "retained" else helper.func
     assert after.body == placed.body[:slot] + expected.to_bytes(8, "little") + placed.body[slot + 8:]
+
+
+@pytest.mark.parametrize("moved", [False, True])
+@pytest.mark.parametrize("case", ["ok", "before", "after", "duplicate", "orphan", "mixed_pool",
+                                  "wrong_reader", "overlapping", "outside", "alignment"])
+def test_v2_accounts_only_exact_rebound_helper_words(moved, case):
+    from scopt.link import relocate_unit
+    from scopt.validate import _account_helper_slots
+
+    source, _, base, call, slot = _source_with_pool_call()
+    before = source.bindings.helpers[0].func
+    linked = relocate_unit(source, source.tb_offset + (512 if moved else 0))
+    word = (slot, before, TARGET)
+    linked = replace(linked, body=linked.body[:slot] + TARGET.to_bytes(8, "little") + linked.body[slot + 8:],
+                     rebound_helper_slots=(word,))
+    if case == "before":
+        linked = replace(linked, rebound_helper_slots=((slot, before + 1, TARGET),))
+    elif case == "after":
+        linked = replace(linked, rebound_helper_slots=((slot, before, TARGET - 1),))
+    elif case == "duplicate":
+        linked = replace(linked, rebound_helper_slots=(word, word))
+    elif case == "orphan":
+        source = replace(source, sites=())
+    elif case == "mixed_pool":
+        source = replace(source, pool=(*source.pool, replace(source.pool[0], user_field_off=1)))
+    elif case == "wrong_reader":
+        linked = replace(linked, body=linked.body[:call + 1] + b"\x25" + linked.body[call + 2:])
+    elif case == "overlapping":
+        source = replace(source, pool=(*source.pool, replace(source.pool[0], slot_off=slot - 4)))
+    elif case == "outside":
+        linked = replace(linked, rebound_helper_slots=((len(linked.body), before, TARGET),))
+    elif case == "alignment":
+        base += 1
+    allowed = bytearray(len(linked.body))
+    issues = _account_helper_slots(source, linked, base, allowed)
+    assert bool(issues) == (case != "ok")
+    if case == "ok":
+        assert {i for i, mark in enumerate(allowed) if mark} == set(range(slot, slot + 8))
+
+
+def test_rebinding_requires_public_equivalence_even_without_a_pass_manager_rewrite():
+    from scopt.validate_sym.link_check import required_hostsym, u_label
+
+    unit = SimpleNamespace(uid="caller", rebound_helper_slots=((24, 1, 2),))
+    link = SimpleNamespace(units=(unit,), rewritten={})
+    assert required_hostsym(link).equiv == (u_label("caller"),)
+    link.rewritten = {"caller": ()}
+    assert required_hostsym(link).equiv == (u_label("caller"),)

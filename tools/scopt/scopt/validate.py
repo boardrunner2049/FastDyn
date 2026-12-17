@@ -2350,6 +2350,45 @@ def validate_firmware_v7(snapshot: Any, link: Any, art_dir: str | os.PathLike, *
     return v, result
 
 
+def _account_helper_slots(unit, linked, code_address, allowed):
+    """Account for the exact before/after words of captured pool-indirect calls in V2."""
+    from .formats.enums import Encoding, SiteKind
+
+    issues = []
+    seen = set()
+    sites = {site.field_off: site for site in unit.sites
+             if site.kind == SiteKind.HELPER_CALL and site.enc == Encoding.POOL_INDIRECT}
+    def owns_word(entry, slot, before):
+        if (entry.slot_off, entry.nlong, entry.rtype, entry.addend, entry.data0) != (slot, 1, 2, -4, before):
+            return False
+        field = entry.user_field_off
+        site = sites.get(field)
+        if (site is None or site.value != before or site.width != 4 or site.insn_off + 2 != field
+                or not 0 <= site.insn_off <= unit.ldst_end - 6):
+            return False
+        for code in (unit.code, linked.body):
+            displacement = int.from_bytes(code[field:field + 4], "little", signed=True)
+            if code[site.insn_off:field] != b"\xff\x15" or field + 4 + displacement != slot:
+                return False
+        return True
+
+    for slot, before, after in linked.rebound_helper_slots:
+        if (slot in seen or unit.pool_start is None or not unit.pool_start <= slot <= unit.pool_end - 8
+                or (code_address + unit.tc_offset + linked.delta + slot) % 8
+                or slot + 8 > len(linked.body) or not 0 < after < 1 << 64 or before == after
+                or int.from_bytes(unit.code[slot:slot + 8], 'little') != before
+                or int.from_bytes(linked.body[slot:slot + 8], 'little') != after):
+            issues.append(f"{unit.uid}: invalid helper pool word @{slot}")
+            continue
+        seen.add(slot)
+        users = [p for p in unit.pool if p.slot_off < slot + 8 and slot < p.slot_off + 8 * p.nlong]
+        if not users or not all(owns_word(p, slot, before) for p in users):
+            issues.append(f"{unit.uid}: unowned helper pool word @{slot}")
+            continue
+        allowed[slot:slot + 8] = b"\1" * 8
+    return issues
+
+
 def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
                 plan: Any = None, sidecar: Mapping[str, Any] | None = None,
                 layout: Any = None, semantic_exes: Iterable[str] = (),
@@ -2468,10 +2507,13 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
 
     # ---- V2 byte diff, relaxed ---------------------------------------------------------
     bad2 = []
+    has_rebindings = any(lu.rebound_helper_slots for lu in link.units)
     for lu in link.units:
         u = in_units[lu.uid]
         if lu.uid in grown:
             g = grown[lu.uid]
+            if lu.rebound_helper_slots:
+                bad2.append(f"{lu.uid}: unexpected helper rebinding in a grown unit")
             allowed = bytearray(len(lu.body))
             for f in g.unit.reloc.fixups:
                 allowed[f.field_off:f.field_off + f.width] = b"\1" * f.width
@@ -2492,6 +2534,8 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
             bad2.append(f"{lu.uid}: length")
             continue
         allowed = bytearray(len(old))
+        if lu.rebound_helper_slots:
+            bad2.extend(_account_helper_slots(u, lu, ca, allowed))
         if lu.moved:
             for f in u.reloc.fixups:
                 allowed[f.field_off:f.field_off + f.width] = b"\1" * f.width
@@ -2503,7 +2547,7 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
     v.add("V2", "byte_diff", not bad2,
           f"{len(grown)} grown, {len(rewritten)} rewritten, "
           f"{sum(lu.moved for lu in link.units)} relocated units differ only in declared ranges "
-          "(fixups, tails, stubs, patches)" if not bad2
+          "(fixups, tails, stubs, patches, helper pool words)" if not bad2
           else _few(bad2))
 
     # ---- V3 / V4 --------------------------------------------------------------------------
@@ -2707,7 +2751,7 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
             v.add("V8", "helper_spec_matches_capture", mode_matches, "captured helper specialization")
 
     # ---- V9 / V9' ---------------------------------------------------------------------------
-    no_edit = plan is not None and plan.empty
+    no_edit = plan is not None and plan.empty and not has_rebindings
     if no_edit and not has_ext:
         same = out.loadable and [out.record_bytes[i] for i in out.valid_slots] == \
             [u.record for u in snapshot.units()] and \
@@ -3307,7 +3351,7 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
         coverage_rows(v, req)
     stub_rows(v, ["V22"], "not_run: WP23 not approved (Tier 1 ops-xcheck)")
     b3_edit = bool(grown or getattr(link, "variants", ()) or getattr(link, "rewritten", None)
-                   or need_d2 or need_d3)
+                   or has_rebindings or need_d2 or need_d3)
     if b3_edit and ri is not None:
         v20_rows(v, ri, units=list(snapshot.units()), need_d3=need_d3, need_d2=need_d2)
     elif b3_edit:
@@ -3996,7 +4040,8 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         if res is None:  # cannot happen when V8 passed; fail closed anyway
             return _reject_b3(store, candidate_id, "reimport_failed", led, link, val)
         unc = ([]) if link.firmware_regions else (
-            uncertified_rows(val, link, plan) if not plan.empty else [])
+            uncertified_rows(val, link, plan) if not plan.empty or any(
+                lu.rebound_helper_slots for lu in link.units) else [])
         if unc and not allow_uncertified:
             return _reject_b3(store, candidate_id, "certification_not_run", led, link, val,
                               f"edited artifact without {', '.join(unc)}")

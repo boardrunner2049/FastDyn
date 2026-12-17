@@ -179,14 +179,20 @@ class HostsymRequired:
                 "links": [[p, list(fs)] for p, fs in self.links]}
 
 
+def _public_rewrites(link):
+    """Include caller pool rebindings applied after the pass manager's rewrite plan."""
+    return set(getattr(link, "rewritten", {}) or {}) | {
+        lu.uid for lu in getattr(link, "units", ()) if lu.rebound_helper_slots
+    }
+
+
 def required_hostsym(link: Any, plan: Any = None) -> HostsymRequired:
     """The verdict labels ``link`` (a :class:`~scopt.link.LinkResultV2`) requires,
     computed from the link (and ``plan``, a :class:`~scopt.link.B3Plan`, when given:
     its grown and rewritten units are required even if the link lost them)."""
     grown = dict(getattr(link, "grown", {}) or {})
-    rewritten = dict(getattr(link, "rewritten", {}) or {})
     g_uids = set(grown) | set(getattr(plan, "grow", {}) or {})
-    rw_uids = (set(rewritten) | set(getattr(plan, "rewrites", {}) or {})) - g_uids
+    rw_uids = (_public_rewrites(link) | set(getattr(plan, "rewrites", {}) or {})) - g_uids
     equiv = [r_label(u) for u in sorted(g_uids)] + [u_label(u) for u in sorted(rw_uids)]
     ent = [u for u in sorted(g_uids)
            if u not in grown or _has_guarded_slot(grown[u])]
@@ -398,7 +404,7 @@ def certify_link(snapshot: Any, link: Any, *, layout: Any, contract: Any = None,
         v = check_guarded_chain(r, rp, contract, layout=layout, env_abs=env_abs)
         equiv.append((r_label(uid), v))
         ent.append((uid, v))
-    for uid in sorted(getattr(link, "rewritten", {}) or {}):
+    for uid in sorted(_public_rewrites(link)):
         if uid in link.grown or not keep(uid):
             continue
         o = program_of(snapshot.unit(uid), w)

@@ -619,10 +619,12 @@ resamples of paired log time ratios within each core and input, excluding
 warmups. All three intervals include zero. The pass remains opt-in.
 [All 576 measured vCPU windows](global-specialization-store-merge-vcpu.csv)
 
-The raw-capture-to-final-cache audit is still incomplete. Its byte audit
-flags specialized helper pool entries, and its symbolic checker cannot
-identify the rebound callee at three changed Libbench sites and five Compute
-sites. The separate guarded-entry check also leaves three Compute field
+The initial raw-capture-to-final-cache audit flagged specialized helper pool
+entries in its byte audit. V2 now verifies the exact source and placed words
+and their captured pool-indirect callers. This check passes on ordinary O4
+for both captures. V12 now includes callers whose only edit was helper
+rebinding. It reports unresolved helper equivalence in 25 Libbench callers
+and 28 Compute callers on ordinary O4. The separate guarded-entry check also leaves three Compute field
 facts unresolved on ordinary O4 and on the candidate. The differential
 proof above compares two caches with the same helper targets and does not
 establish those helper contracts.
