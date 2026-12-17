@@ -6,8 +6,8 @@ from scopt.passes.base import Outcome
 from tests.synth.fake_snapshot import fake_snapshot
 
 
-RANKS_5_TO_11 = (
-    "local-scalar-cleanup", "retire-ordinary-exits", "eliminate-state-sync",
+OPT_IN_PASSES = (
+    "merge-state-stores", "local-scalar-cleanup", "retire-ordinary-exits", "eliminate-state-sync",
     "specialize-returns", "chain-returns", "specialize-edges", "chain-static",
 )
 
@@ -17,15 +17,15 @@ def test_ranked_defaults_skip_before_admission_or_calibration(monkeypatch):
         pytest.fail("a disabled pass requested calibration")
 
     monkeypatch.setattr("scopt.analysis.profitability.calibration_params", unexpected_calibration)
-    names = (*RANKS_5_TO_11, "identity")
+    names = (*OPT_IN_PASSES, "identity")
     pipeline = {"name": "custom", "pass": [{"name": n, "version": 1} for n in names]}
     snapshot = fake_snapshot(2)
     candidate = PassManager(snapshot, pipeline, b3=B3Env()).execute()
-    assert DEFAULT_DISABLED_PASSES == set(RANKS_5_TO_11)
+    assert DEFAULT_DISABLED_PASSES == set(OPT_IN_PASSES)
     assert set(names) <= set(default_pass_registry().names())
     assert not candidate.edits
-    assert candidate.ablation["disable"] == sorted(RANKS_5_TO_11)
-    for name in RANKS_5_TO_11:
+    assert candidate.ablation["disable"] == sorted(OPT_IN_PASSES)
+    for name in OPT_IN_PASSES:
         result = candidate.outcome(name)
         assert (result.outcome, result.reason, result.calibrated_costs) == (
             Outcome.SKIPPED_UNSUPPORTED, R.DISABLED_BY_DEFAULT, {})

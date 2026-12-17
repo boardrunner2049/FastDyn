@@ -907,7 +907,7 @@ def _compose(src_code: bytes, final: bytes, h: Any, history: Sequence[tuple[str,
                 return [replace(p, target=target) for p in ordered]
     # A consumer fold may encode one instruction across the old load/use
     # boundary. Keep the complete span even if a later pass edits its bytes.
-    interiors = {offset for _, patch in history if patch.template_id == "cp_consumer_imm"
+    interiors = {offset for _, patch in history if patch.template_id in ("cp_consumer_imm", "merge_state_words")
                  for offset in range(patch.host_off + 1, patch.host_off + len(patch.old_bytes))}
     out = []
     for o in h.ops:

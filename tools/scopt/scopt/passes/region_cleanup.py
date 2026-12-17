@@ -298,18 +298,19 @@ class RegionStateForward:
         for i, op in enumerate(h.ops):
             if (not region.allows(op.off, op.end) or count >= ctx.params.get("max_patches", 64)
                     or op.block != "insn" or op.log is not None or op.sites
-                    or op.kind != OpKind.ENV_STORE_IMM or op.imm is None
-                    or len(op.env) != 1 or not op.env[0].exact or op.env[0].width != 4):
+                    or op.kind not in (OpKind.ENV_STORE_IMM, OpKind.ENV_STORE_PAIR_IMM)
+                    or op.imm is None or not op.env):
                 continue
-            field = fields.get(op.store_field)
-            if field is None or hc.env_at(i).get(field) != op.imm & 0xffffffff:
+            known = hc.env_at(i)
+            if not all(a.field in fields and a.exact and a.width == 4 and
+                       known.get(fields[a.field]) == op.immediate_word(a) for a in op.env):
                 continue
             raw = vv.code[op.off:op.end]
             ci = decode_one(raw, 0, len(raw))
             if ci is None or ci.mnemonic != "mov" or any(ci.prefix):
                 continue
             edits.pure_rewrite(Patch(vv.variant_id, op.off, raw, nops(len(raw)), "region_same_store",
-                                     f"verified {field} already contains {op.imm & 0xffffffff:#x}"),
+                                     ", ".join(f"{a.field} already contains {op.immediate_word(a):#x}" for a in op.env)),
                                dependency_additions=tuple(f"fact:{f.fact_id}" for f in vv.factrefs))
             count += 1
         return PassResult(Outcome.CANDIDATE if count else Outcome.NO_CHANGE,

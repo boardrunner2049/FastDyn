@@ -106,7 +106,7 @@ def pipelines_dir() -> Path:
 
 DEFAULT_MIN_PROFILE_MATCH = 0.95
 DEFAULT_DISABLED_PASSES = frozenset({
-    "local-scalar-cleanup", "retire-ordinary-exits", "eliminate-state-sync",
+    "local-scalar-cleanup", "merge-state-stores", "retire-ordinary-exits", "eliminate-state-sync",
     "specialize-returns", "chain-returns", "specialize-edges", "chain-static",
 })
 LEDGER_STAGE = "optimized"

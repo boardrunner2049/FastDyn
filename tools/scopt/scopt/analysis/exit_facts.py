@@ -269,9 +269,8 @@ def _transfer(o: Any, regs: dict[str, int], env: dict[str, tuple],
             continue
         val = None
         if a.exact and a.width == 4:
-            if k == OpKind.ENV_STORE_IMM and o.imm is not None:
-                val = o.imm & _M32
-            elif k == OpKind.ENV_STORE_REG and o.src_reg:
+            val = o.immediate_word(a)
+            if k == OpKind.ENV_STORE_REG and o.src_reg:
                 fam = reg_family(o.src_reg)
                 if fam and fam[0] in regs:
                     val = regs[fam[0]] & _M32

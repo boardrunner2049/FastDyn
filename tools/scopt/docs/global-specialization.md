@@ -576,3 +576,53 @@ opportunity. Realizing it requires binding a specialized body to the
 certified source slot, preserving the general entry, and measuring vCPU
 time against the existing native chain. The surveyed caches execute the
 original stores. [Per-edge proof outcomes and negative controls](global-specialization-native-store-proofs.json)
+
+### Merging state writes at the public entry
+
+The Libbench successor above writes adjacent 32-bit fields. When the upper
+word is the sign extension of the lower word, x86-64 can write both with a
+single aligned immediate store. This works for arbitrary incoming values
+and keeps the existing chain and public entry. The opt-in
+`merge-state-stores` pass checks alignment, instruction boundaries, control
+flow, relocations, and references into the proposed rewrite. The compiler
+tracks both written fields through constant propagation and exit summaries.
+
+The first experiment revealed a linker interaction. Applying a same-size
+edit anywhere in a public TB excluded that whole TB from helper
+specialization. Compute lost five of 28 specialized calls and Libbench lost
+three of 25. The linker now reconstructs the declared edits and placement,
+rechecks eligibility on the final caller, and requires the original and final
+proofs to select the same target. Both measured arms retained all 28 and 25
+specializations, respectively.
+
+| Capture | Public store pairs merged | Public TBs changed | Additional private TBs changed | Changed bodies proved equivalent to ordinary O4 |
+|---|---:|---:|---:|---:|
+| Compute | 363 | 362 | 1 | 363 of 363 |
+| Libbench | 186 | 184 | 0 | 184 of 184 |
+
+Public record bytes, chain slots, and chain links matched O4 on both captures.
+The symbolic comparison used the emitted code and unconstrained entry state.
+Whole-program incoming facts matched at all 193 Compute and 116 Libbench
+contexts examined. Each capture also passed three held-out replay pairs
+without appending TBs.
+
+| Held-out workload | Paired runs | Median change in vCPU time | 95% bootstrap interval |
+|---|---:|---:|---:|
+| Libbench | 144 | −0.213% | −0.551% to +0.037% |
+| Compute, full | 72 | −0.026% | −0.481% to +0.418% |
+| Compute, short | 72 | +0.118% | −1.790% to +1.243% |
+
+The comparison times only the guest execution window. Negative values
+indicate less vCPU time. Each pair compares ordinary O4 with O4 plus store
+merging on the same input and core. The interval uses 20,000 stratified
+resamples of paired log time ratios within each core and input, excluding
+warmups. All three intervals include zero. The pass remains opt-in.
+[All 576 measured vCPU windows](global-specialization-store-merge-vcpu.csv)
+
+The raw-capture-to-final-cache audit is still incomplete. Its byte audit
+flags specialized helper pool entries, and its symbolic checker cannot
+identify the rebound callee at three changed Libbench sites and five Compute
+sites. The separate guarded-entry check also leaves three Compute field
+facts unresolved on ordinary O4 and on the candidate. The differential
+proof above compares two caches with the same helper targets and does not
+establish those helper contracts.

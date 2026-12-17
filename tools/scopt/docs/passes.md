@@ -22,13 +22,13 @@ scopt optimize "$SNAP" --pipeline PIPELINE --only PASS \
   --profile "$PROFILE" --store "$OUT" --json
 ```
 
-Seven experimental passes are disabled by default and still need `--enable PASS` when
+Eight experimental passes are disabled by default and still need `--enable PASS` when
 used with `--only`:
 
 ```text
 local-scalar-cleanup     retire-ordinary-exits   eliminate-state-sync
 specialize-returns       chain-returns           specialize-edges
-chain-static
+chain-static             merge-state-stores
 ```
 
 A pipeline can opt one of these passes in itself with `enabled = true` on its
@@ -108,6 +108,7 @@ loaded-artifact identity, behavior checks, and the declared paired timing protoc
 | `irq-entry-mem-compare` | `irq-entry` | on | Fuse an eligible IRQ scratch load and sign test. |
 | `llvm-cache-layout` | `b2-llvm-layout` | on | Order hot blocks with LLVM Cache-Directed Sort. |
 | `local-scalar-cleanup` | `local-scalar` | opt-in | Scalar cleanup at ordinary/public block entries. |
+| `merge-state-stores` | custom | opt-in | Combine adjacent word constants into an aligned native store at public entries. |
 | `move-units` | `activation-layout` | on | Place named blocks at explicit offsets. |
 | `native-scalar-cleanup` | `native-program` | on | Scalar cleanup inside private native variants. |
 | `order-cold` | `b2-layout` | on | Emit final warm/unknown/boot/cold section order. |
@@ -416,6 +417,16 @@ respect the public entry contract.
 - Evidence: byte-identical in one combined arm; an active FreeRTOS run measured 0.992x
   [0.967, 1.009], a neutral result.
 - Source: `scopt/passes/region_cleanup.py`; details: `docs/native-program.md`.
+
+## `merge-state-stores@1`
+
+Within one guest instruction, two immediate writes to adjacent full CPU-state
+fields can be encoded as one aligned 64-bit store if its sign-extended
+immediate reproduces both words. SCOPT checks the native bytes, layout, CFG,
+relocations and all interior entry and recovery offsets. It fills the remaining
+bytes with NOPs and preserves the public entry and chain slots. Select the
+pass with `enabled = true` on its entry in a custom pipeline.
+[Measurements and cross-block analysis](global-specialization.md#merging-state-writes-at-the-public-entry)
 
 ## `move-units@1`
 

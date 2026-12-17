@@ -2960,6 +2960,7 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
         h = build_hostops(u, layout, ca)
         blocks = h.blocks
         pair_anchors = None
+        merged_words = None
         for p in patches:
             npat += 1
             a, b = p.host_off, p.host_off + len(p.old_bytes)
@@ -2996,6 +2997,18 @@ def validate_b3(snapshot: Any, link: Any, art_dir: str | os.PathLike, *,
             if p.template_id == "b4_nop_store":
                 # WP25: "deletions only of deletable classes" (§9.1 V15, §7.2, §7.5)
                 bad15.extend(f"{who} @{a}: {e}" for e in _b4_deletion_problems(h, p, contract15))
+            elif p.template_id == "merge_state_words":
+                from .analysis.hcfg import build_hcfg
+                from .passes.merge_state_stores import store_pairs
+
+                if pc_targets is None:
+                    from .analysis.pc_update import recorded_targets
+                    pc_targets = recorded_targets(snapshot)
+                if merged_words is None:
+                    merged_words = {q.host_off: (q.old_bytes, q.new_bytes)
+                                    for q in store_pairs(u, h, build_hcfg(h), ca, pc_targets)}
+                if merged_words.get(a) != (p.old_bytes, p.new_bytes):
+                    bad15.append(f"{who} @{a}: invalid aligned immediate store pair")
             elif p.template_id in ("b4_nop_pair", "b4_absorb_nop"):
                 from .analysis.syncdead import b4_pair_anchors
 

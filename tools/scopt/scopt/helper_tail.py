@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from .decode.symbols import read_elf
 from .decode.x86 import sweep
 from .formats.enums import Encoding, SiteKind
 from .helper_spec.collect import check_host_abi, mapped_vaddr, signatures
-from .link import LinkError, _artifact_id8, relocate_unit, verified_whole_tb_move
+from .link import LinkError, _artifact_id8, relocate_unit, rewrite_unit, verified_whole_tb_move
 from .lookup_state_reuse import (
     _external_arena_targets, _interior_reference, _private_sources, _with_native_targets,
 )
@@ -208,16 +209,25 @@ def _residual_specializations(source, linked, effective, bindings, choose_sites)
     return targets
 
 
-def _placed_specializations(unit, linked, choose_sites):
-    """Re-prove surviving calls on the linked bytes of an ordinary whole-TB move."""
+def _placed_specializations(unit, linked, choose_sites, patches=()):
+    """Re-prove original call targets after declared same-size edits and placement."""
     original = choose_sites(unit)
-    if not original:
+    if not original or unit.native_fragments or linked.rebound_helper_slots:
         return unit, {}
-    moved = verified_whole_tb_move(unit, linked)
-    if moved is None:
+    if any(p.host_off + len(p.old_bytes) > unit.ldst_end for p in patches):
         return unit, {}
-    return moved, {off: target for off, target in choose_sites(moved).items()
-                   if original.get(off) == target}
+    try:
+        current = rewrite_unit(unit, patches) if patches else unit
+    except LinkError:
+        return unit, {}
+    if linked.moved:
+        current = verified_whole_tb_move(current, linked)
+        if current is None:
+            return unit, {}
+    elif linked.record != current.record or linked.body != current.code + current.search:
+        return unit, {}
+    return current, {off: target for off, target in choose_sites(current).items()
+                     if original.get(off) == target}
 
 
 def rebind_helper_slots(link, bindings, choose_sites=None):
@@ -242,11 +252,14 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
             continue
         verified_splice = False
         source_tc = unit.tc_offset
-        if linked.moved:
-            if choose_sites is None or linked.uid in link.grown or linked.uid in link.rewritten:
+        rewrites = getattr(link, "rewritten", {})
+        rewritten = linked.uid in rewrites
+        if linked.moved or rewritten:
+            patches = rewrites.get(linked.uid, ()) if isinstance(rewrites, Mapping) else ()
+            if choose_sites is None or linked.uid in link.grown or (rewritten and not patches):
                 output.append(linked)
                 continue
-            unit, targets = _placed_specializations(unit, linked, choose_sites)
+            unit, targets = _placed_specializations(unit, linked, choose_sites, patches)
         elif linked.record == unit.record and linked.body == unit.code + unit.search:
             targets = choose_sites(unit) if choose_sites is not None else None
         elif choose_sites is not None and linked.uid not in link.grown and linked.uid not in link.rewritten:
@@ -261,7 +274,7 @@ def rebind_helper_slots(link, bindings, choose_sites=None):
                  if targets is None or targets else [])
         if edits:
             refs = foreign
-            if verified_splice or linked.moved:
+            if verified_splice or linked.moved or rewritten:
                 if native_foreign is None:
                     native_foreign = _with_native_targets(foreign, src, link)
                 refs = native_foreign

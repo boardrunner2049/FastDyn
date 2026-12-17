@@ -63,6 +63,7 @@ from ..decode.logreg import NoMatch as _NoMatch
 from ..formats.envlayout_v1 import EnvLayout, FieldRef
 from ..formats.enums import OpMarkKind, SiteKind
 from .api import AnalysisSpec, ScopeRef
+from .obs_contract import D1_FIELDS
 
 __all__ = [
     "OpKind", "EnvAccess", "HostOp", "Block", "UnitHostOps", "build_hostops", "TCG_GLOBALS",
@@ -74,6 +75,7 @@ __all__ = [
 class OpKind(StrEnum):
     ENV_LOAD = "ENV_LOAD"
     ENV_STORE_IMM = "ENV_STORE_IMM"
+    ENV_STORE_PAIR_IMM = "ENV_STORE_PAIR_IMM"
     ENV_STORE_REG = "ENV_STORE_REG"
     ENV_STORE_OTHER = "ENV_STORE_OTHER"
     ENV_ADDR = "ENV_ADDR"
@@ -96,7 +98,7 @@ class OpKind(StrEnum):
     OPAQUE = "OPAQUE"
 
 
-ENV_STORE_KINDS = frozenset({OpKind.ENV_STORE_IMM, OpKind.ENV_STORE_REG, OpKind.ENV_STORE_OTHER})
+ENV_STORE_KINDS = frozenset({OpKind.ENV_STORE_IMM, OpKind.ENV_STORE_PAIR_IMM, OpKind.ENV_STORE_REG, OpKind.ENV_STORE_OTHER})
 
 # ARM frontend TCG globals (target/arm/tcg/translate.c:68-81): stores to these
 # are emitted by the register allocator's temp_sync.
@@ -221,9 +223,21 @@ class HostOp:
 
     @property
     def store_field(self) -> str | None:
+        if self.kind == OpKind.ENV_STORE_PAIR_IMM:
+            return None
         for a in self.env:
             if "w" in a.rw:
                 return a.field
+        return None
+
+    def immediate_word(self, access: EnvAccess) -> int | None:
+        if self.imm is None or not access.exact or access.width != 4:
+            return None
+        if self.kind == OpKind.ENV_STORE_IMM:
+            return self.imm & 0xffffffff
+        if self.kind == OpKind.ENV_STORE_PAIR_IMM:
+            shift = 8 * (access.disp - self.env[0].disp)
+            return (self.imm >> shift) & 0xffffffff
         return None
 
     def site_aux(self, kind: str) -> int | None:
@@ -700,6 +714,14 @@ class _Builder:
                     ref = self.lay.classify(mo.disp, 1)
                     env.append(self._acc(ref, mo.disp, 0, ""))
                     continue
+                if (m == "mov" and op.size == 8 and rw == "w" and mo.disp % 8 == 0
+                        and bytes(ci.bytes[:3]) in (b"\x48\xc7\x45", b"\x48\xc7\x85")
+                        and len(ops) == 2 and ops[1].type == X.X86_OP_IMM):
+                    words = [self._acc(self.lay.classify(d, 4), d, 4, rw)
+                             for d in (mo.disp, mo.disp + 4)]
+                    if all(a.exact and a.region == "env" and a.field in D1_FIELDS for a in words):
+                        return HostOp(kind=OpKind.ENV_STORE_PAIR_IMM, env=tuple(words),
+                                      imm=ops[1].imm & ((1 << 64) - 1), **common)
                 ref = self.lay.classify(mo.disp, op.size)
                 env.append(self._acc(ref, mo.disp, op.size, rw))
             elif base == "rbp" or index == "rbp":

@@ -345,24 +345,23 @@ def _step(h: UnitHostOps, i: int, code: bytes, st: _State, facts_tracked: frozen
         ev.unknown_writes(None, o)
         return _State.of(env, regs, flags), note
     if o.is_env_store:
-        fld = o.store_field
-        f = _ENV_OF_FACT.get(fld or "")
-        acc = next((a for a in o.env if "w" in a.rw), None)
-        if acc is None or not acc.classified:
+        writes = [a for a in o.env if "w" in a.rw]
+        if not writes or any(not a.classified for a in writes):
             _kill_facts(env)
-        elif f is not None and f in facts_tracked:
-            val = None
-            if acc.exact and acc.width == 4:
-                if k == OpKind.ENV_STORE_IMM and o.imm is not None:
-                    val = o.imm & 0xFFFFFFFF
-                elif k == OpKind.ENV_STORE_REG and o.src_reg:
+        else:
+            for acc in writes:
+                f = _ENV_OF_FACT.get(acc.field)
+                if f is None or f not in facts_tracked:
+                    continue
+                val = o.immediate_word(acc)
+                if acc.exact and acc.width == 4 and k == OpKind.ENV_STORE_REG and o.src_reg:
                     rf = reg_family(o.src_reg)
                     if rf is not None and rf[1] == 4 and rf[0] in regs:
                         val = regs[rf[0]] & 0xFFFFFFFF
-            if val is None:
-                env.pop(f, None)
-            else:
-                env[f] = val
+                if val is None:
+                    env.pop(f, None)
+                else:
+                    env[f] = val
         ev.unknown_writes(None, o)
         return _State.of(env, regs, flags), note
     ci = decode_one(code, o.off, o.size)

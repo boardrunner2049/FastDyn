@@ -220,3 +220,53 @@ def test_specialization_after_whole_tb_relocation(case):
     assert after.record == placed.record
     expected = TARGET if case == "moved" else helper.func
     assert after.body == placed.body[:slot] + expected.to_bytes(8, "little") + placed.body[slot + 8:]
+
+
+@pytest.mark.parametrize("moved", (False, True))
+@pytest.mark.parametrize("case", ("retained", "argument_changed", "undeclared_bytes", "stale_patch"))
+def test_recheck_helper_arguments_after_declared_public_rewrite(moved, case):
+    from scopt.helper_tail import rebind_helper_slots
+    from scopt.link import LinkResultV2, relocate_unit, rewrite_unit
+    from scopt.passes.base import Patch
+
+    source, _, base, call, slot = _source_with_pool_call()
+    # A literal argument in an otherwise ordinary body. The selection function
+    # accepts the original and rewritten proof only when their values agree.
+    off = call - 5
+    raw = b"\xbf\x01\0\0\0"
+    source = replace(source, code=source.code[:off - 5] + raw + raw + source.code[call:])
+    new = b"\xbf\x02\0\0\0" if case == "argument_changed" else b"\x90" * 5
+    patch = Patch(source.uid, off, raw, new, "dho_nop", "test")
+    current = rewrite_unit(source, (patch,))
+    placed = relocate_unit(current, source.tb_offset + (512 if moved else 0))
+    if case == "undeclared_bytes":
+        placed = replace(placed, body=placed.body[:-1] + bytes((placed.body[-1] ^ 1,)))
+    if case == "stale_patch":
+        patch = replace(patch, old_bytes=bytes(len(raw)))
+    snapshot = SimpleNamespace(unit=lambda uid: source, units=lambda: (source,),
+                               header=SimpleNamespace(code_address=base, code_size=65536))
+    helper = source.bindings.helpers[0]
+    target = TailTarget(helper.symbol, "specialized", TARGET)
+    link = LinkResultV2(ok=True, header=snapshot.header, units=(placed,),
+                        effective={source.uid: current}, rewritten={source.uid: (patch,)})
+    seen = []
+
+    def choose(unit):
+        seen.append(unit.code[off:call])
+        # Evaluate the fixture's MOV EDI, imm32 and five-byte NOP sequence.
+        value = None
+        for pos in (off - 5, off):
+            insn = unit.code[pos:pos + 5]
+            if insn[0] == 0xbf:
+                value = int.from_bytes(insn[1:], "little")
+            else:
+                assert insn == b"\x90" * 5
+        return {call: target} if value == 1 else {}
+
+    stats = rebind_helper_slots(link, HelperTailBindings(snapshot, helper.module, {}), choose)
+    assert stats["pool_slots"] == int(case == "retained")
+    if case in ("retained", "argument_changed"):
+        assert seen == [raw, new]
+    after, = link.units
+    expected = TARGET if case == "retained" else helper.func
+    assert after.body == placed.body[:slot] + expected.to_bytes(8, "little") + placed.body[slot + 8:]
