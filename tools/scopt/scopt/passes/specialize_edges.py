@@ -72,6 +72,7 @@ class SpecializeEdges(SpecializeReturns):
 
     def run(self, view, ctx, edits):
         self.chain_comparisons = []
+        self.context_comparisons = []
         count = ctx.params.get("partitions", 1)
         if not 1 <= count <= 64:
             return PassResult(Outcome.FAILED, "invalid_params", "partitions must be in [1, 64]")
@@ -89,7 +90,30 @@ class SpecializeEdges(SpecializeReturns):
             bind_effect_input(ctx.store, ctx.b3.layout)
         return super().run(view, ctx, edits)
 
+    def _choose_context(self, options, ctx):
+        if len(options) == 1 or not {"constant-propagation", "branch-folding"}.intersection(ctx.following_passes):
+            return super()._choose_context(options, ctx)
+        direct, guarded = options
+        plain = _value_guard_work(direct, ctx.following_passes, ctx)
+        checked = _value_guard_work(guarded, ctx.following_passes, ctx)
+        # A mismatch takes the public successor, so only the one-slot clone
+        # realizes its folds on every arrival. Only the two-slot clone pays
+        # the value test. Keep the direct option if resources later tighten.
+        direct_work = plain.fold_work
+        guarded_work = checked.fold_work - checked.target_hits
+        self.context_comparisons.append({
+            "source": direct["row"].uid, "exit": direct["row"].exit_id, "target": direct["cu"].uid,
+            "one_slot": asdict(plain), "two_slots": asdict(checked),
+            "one_slot_work_saved": direct_work, "two_slot_net_work_saved": guarded_work,
+            "preferred": "one_slot" if direct_work >= guarded_work and direct_work > 0 else "two_slots"})
+        if direct_work > 0:
+            if direct_work >= guarded_work:
+                return direct
+            return {**guarded, "one_slot_alternative": direct}
+        return guarded
+
     def _compare_alternatives(self, plans, view, ctx, refused):
+        from ..guard import COMPACT_GUARD
         from .chain_returns import general_slots
 
         following = ctx.following_passes
@@ -101,7 +125,7 @@ class SpecializeEdges(SpecializeReturns):
 
         def remember(slot):
             key = slot.exit_id, slot.target_vaddr, slot.key_C
-            ordinary.setdefault(slot.uid, set()).add(key)
+            ordinary.setdefault(slot.uid, {})[key] = slot.guard_template_id
 
         for kind, params in alternatives:
             general_slots(view, ctx, None, kind, params=params, observe=remember)
@@ -110,16 +134,29 @@ class SpecializeEdges(SpecializeReturns):
         for choice in plans:
             row, dest = choice["row"], choice["cu"]
             key = row.exit_id, choice["c"].vaddr, dest.key
-            same_source = ordinary.get(row.uid, set())
+            same_source = ordinary.get(row.uid, {})
+            if same_source.get(key) == COMPACT_GUARD:
+                if choice.get("general_slot") is None:
+                    choice = {**choice, "compact": True}
+                elif "one_slot_alternative" in choice:
+                    choice = {**choice, "one_slot_alternative": {**choice["one_slot_alternative"], "compact": True}}
             paired = choice.get("general_slot") is not None
             # The current linker cannot grow an outgoing stub in a variant
             # source. A value pair also consumes both slots of its predecessor.
-            if dest.uid in ordinary or (paired and same_source - {key}):
+            source_conflict = paired and bool(same_source.keys() - {key})
+            if source_conflict and dest.uid not in ordinary and key in same_source and "one_slot_alternative" in choice:
+                kept.append(choice["one_slot_alternative"])
+                self.chain_comparisons.append({"source": row.uid, "exit": row.exit_id, "target": dest.uid,
+                                               "reason": "keep_one_slot", "prefer_general": False})
+                displaced += 1
+                continue
+            if dest.uid in ordinary or source_conflict:
                 self.chain_comparisons.append({
                     "source": row.uid, "exit": row.exit_id, "target": dest.uid, "prefer_general": True,
                     "reason": "destination_has_chain" if dest.uid in ordinary else "source_slots_claimed"})
                 refused["not_profitable"] += 1
                 displaced += 1
+                rejected += 1
                 continue
             if paired and key in same_source:
                 compared += 1
@@ -132,7 +169,7 @@ class SpecializeEdges(SpecializeReturns):
                     continue
             kept.append(choice)
         return kept, {"ordinary_chains_compared": compared + displaced,
-                      "ordinary_chains_preferred": rejected + displaced, "chain_conflicts_avoided": displaced}
+                      "ordinary_chains_preferred": rejected, "chain_conflicts_avoided": displaced}
 
     def _emit(self, kept, view, ctx, edits):
         selection = self.coverage
@@ -219,6 +256,7 @@ class SpecializeEdges(SpecializeReturns):
         info["advisory_entry_bits"] = partial_bits
         info["private_edge_contexts"] = len(entries)
         info["guarded_value_contexts"] = sum(any(f.source == "guard" for f in e.facts) for e in entries)
+        info["private_context_comparisons"] = self.context_comparisons
         info["ordinary_chain_comparisons"] = self.chain_comparisons
         info["guarded_origins"] = [
             {"predecessor": d["row"].uid, "exit": d["row"].exit_id, "target": d["cu"].uid,
@@ -240,9 +278,12 @@ class GuardWorkEstimate:
     incremental_branch_folds: int
 
     @property
+    def fold_work(self):
+        return self.estimated_private_entries * max(self.incremental_load_folds, self.incremental_branch_folds)
+
+    @property
     def improves(self):
-        return (self.estimated_private_entries * max(self.incremental_load_folds, self.incremental_branch_folds)
-                > self.target_hits)
+        return self.fold_work > self.target_hits
 
 
 def _value_guard_work(choice, following, ctx):

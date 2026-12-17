@@ -297,7 +297,7 @@ def general_slots(view: Any, ctx: Any, edits: Any, exit_class: str, *,
         if marginal <= 0 or guarded < min_share * max(guarded, total):
             refused["not_profitable"] += 1
             continue
-        compact = ctx.params.get("compact_guard", False) and len(picked) == 1 and not have
+        compact = p.get("compact_guard", False) and len(picked) == 1 and not have
         additional_bytes = 0
         if byte_limit is not None:
             additional_bytes = stub_size_bound(len(have) + len(picked), compact) - (_exit_bound(x) if x else 0)

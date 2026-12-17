@@ -1,0 +1,206 @@
+{
+  "rejected": false,
+  "equiv": [
+    [
+      "R':tb:2adf584d1cb101679d3a84460763c400#0",
+      {
+        "status": "equivalent",
+        "reason": null,
+        "detail": "3 original / 9 candidate paths equal",
+        "o_paths": 3,
+        "n_paths": 9,
+        "data": {
+          "slots_reached": [
+            0
+          ]
+        }
+      }
+    ],
+    [
+      "R':tb:78223f181de0a570926805f771ce4f10#0",
+      {
+        "status": "equivalent",
+        "reason": null,
+        "detail": "3 original / 9 candidate paths equal",
+        "o_paths": 3,
+        "n_paths": 9,
+        "data": {
+          "slots_reached": [
+            0
+          ]
+        }
+      }
+    ],
+    [
+      "R':tb:79c7f03b224a3cf4b9d22e4831770cf1#0",
+      {
+        "status": "equivalent",
+        "reason": null,
+        "detail": "2 original / 8 candidate paths equal",
+        "o_paths": 2,
+        "n_paths": 8,
+        "data": {
+          "slots_reached": [
+            0
+          ]
+        }
+      }
+    ],
+    [
+      "R':tb:d728533ce0f9e83fb6f08f93f8d61861#0",
+      {
+        "status": "equivalent",
+        "reason": null,
+        "detail": "2 original / 8 candidate paths equal",
+        "o_paths": 2,
+        "n_paths": 8,
+        "data": {
+          "slots_reached": [
+            0
+          ]
+        }
+      }
+    ],
+    [
+      "C':tb:690a7c5900b901f5f740069d2876d880#0@v0<-tb:d728533ce0f9e83fb6f08f93f8d61861#0|0",
+      {
+        "status": "equivalent",
+        "reason": null,
+        "detail": "3 original / 3 candidate paths equal",
+        "o_paths": 3,
+        "n_paths": 3
+      }
+    ]
+  ],
+  "entailment": [
+    [
+      "tb:2adf584d1cb101679d3a84460763c400#0",
+      {
+        "status": "equivalent",
+        "reason": null,
+        "detail": "3 original / 9 candidate paths equal",
+        "o_paths": 3,
+        "n_paths": 9,
+        "data": {
+          "slots_reached": [
+            0
+          ]
+        }
+      }
+    ],
+    [
+      "tb:78223f181de0a570926805f771ce4f10#0",
+      {
+        "status": "equivalent",
+        "reason": null,
+        "detail": "3 original / 9 candidate paths equal",
+        "o_paths": 3,
+        "n_paths": 9,
+        "data": {
+          "slots_reached": [
+            0
+          ]
+        }
+      }
+    ],
+    [
+      "tb:79c7f03b224a3cf4b9d22e4831770cf1#0",
+      {
+        "status": "equivalent",
+        "reason": null,
+        "detail": "2 original / 8 candidate paths equal",
+        "o_paths": 2,
+        "n_paths": 8,
+        "data": {
+          "slots_reached": [
+            0
+          ]
+        }
+      }
+    ],
+    [
+      "tb:d728533ce0f9e83fb6f08f93f8d61861#0",
+      {
+        "status": "equivalent",
+        "reason": null,
+        "detail": "2 original / 8 candidate paths equal",
+        "o_paths": 2,
+        "n_paths": 8,
+        "data": {
+          "slots_reached": [
+            0
+          ]
+        }
+      }
+    ]
+  ],
+  "facts": [
+    {
+      "label": "tb:d728533ce0f9e83fb6f08f93f8d61861#0|0->v0:r1",
+      "cert": {
+        "field": [
+          4,
+          4
+        ],
+        "status": "certified",
+        "value": 0,
+        "paths": 1,
+        "detail": "constant on every feasible path",
+        "cert_hash": "sha256:05d86d128eb89e4f766af5de6a315221711df42b08c75cab6eb5b667cc089800"
+      },
+      "proposed": 0,
+      "provenance": {
+        "summary_row_hash": "sha256:ba51b88980cb3533517d8d08b7f2ad68c1fc966cdf455e0c2d506c9fc7976418",
+        "return_unit": "tb:d728533ce0f9e83fb6f08f93f8d61861#0",
+        "fact_id": "sha256:7381458afe976275ac1ae422537e6058eb71987a9d1f7a747dc8b2696a92dc94",
+        "source": "guest_code",
+        "status": "certified"
+      }
+    },
+    {
+      "label": "tb:d728533ce0f9e83fb6f08f93f8d61861#0|0->v0:NF",
+      "cert": {
+        "field": [
+          536,
+          4
+        ],
+        "status": "certified",
+        "value": 0,
+        "paths": 1,
+        "detail": "constant on every feasible path",
+        "cert_hash": "sha256:191891f7608ad15003146d92a11fbc24f76a33c64cf6918a2b32e4c8d63ed1ed"
+      },
+      "proposed": 0,
+      "provenance": {
+        "summary_row_hash": "sha256:ba51b88980cb3533517d8d08b7f2ad68c1fc966cdf455e0c2d506c9fc7976418",
+        "return_unit": "tb:d728533ce0f9e83fb6f08f93f8d61861#0",
+        "fact_id": "sha256:4c109ae895f655747e8837db9187d972f63d30b04a3d1bdd750641f7530ea6fb",
+        "source": "guest_code",
+        "status": "certified"
+      }
+    },
+    {
+      "label": "tb:d728533ce0f9e83fb6f08f93f8d61861#0|0->v0:ZF",
+      "cert": {
+        "field": [
+          540,
+          4
+        ],
+        "status": "certified",
+        "value": 0,
+        "paths": 1,
+        "detail": "constant on every feasible path",
+        "cert_hash": "sha256:5262b462ab33eae18617e39728ee216fd5dad1525130c14ff62efeb3470633ed"
+      },
+      "proposed": 0,
+      "provenance": {
+        "summary_row_hash": "sha256:ba51b88980cb3533517d8d08b7f2ad68c1fc966cdf455e0c2d506c9fc7976418",
+        "return_unit": "tb:d728533ce0f9e83fb6f08f93f8d61861#0",
+        "fact_id": "sha256:81ca762ca21ddc72c30ac1775d6d54c6f5a5225c9defbebf272c7a84a998d237",
+        "source": "guest_code",
+        "status": "certified"
+      }
+    }
+  ],
+  "failures": []
+}

@@ -8,6 +8,10 @@ prefix entry check, never an LDST fast-path ``jne``) whose condition
   ``7x rel8`` -> ``eb rel8``; ``0f 8x rel32`` -> ``e9 rel32+1`` + ``nop``);
 * not taken -> nops of the same length (``bf_jcc_to_nop``).
 
+The pass also threads direct taken edges through chains of local unconditional
+jumps and NOPs in the current private body. This includes chains exposed by
+dead-host-op elimination on a preceding fixed-point round.
+
 The compare/test feeding the jump is left to DHO (disjoint effects). A
 variant where no branch is decided gets ``fact_unused`` (§3.8; T-B3-41's
 "BF no decided branch"). Profitability: decided branches × C' entries > 0.
@@ -18,6 +22,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any, ClassVar
 
+from ..analysis.hostops import OpKind
 from ..analysis.profitability import simplification_saving
 from .base import Outcome, PassDescriptor, PassResult, Patch
 from ._b3util import nops, refusal_result
@@ -38,6 +43,90 @@ def fold_jcc(old: bytes, taken: bool) -> tuple[bytes, str] | None:
             return None
         return b"\xe9" + rel.to_bytes(4, "little", signed=True) + b"\x90", "bf_jcc_to_jmp"
     return None
+
+
+def _local_branch(code, op):
+    """Match the captured label against the current native displacement."""
+    raw = code[op.off:op.end]
+    if op.kind == OpKind.JMP and op.sites == ("LABEL_JMP",):
+        if len(raw) == 2 and raw[0] == 0xeb:
+            width = 1
+        elif len(raw) == 5 and raw[0] == 0xe9:
+            width = 4
+        else:
+            return None
+    elif op.kind == OpKind.JCC and op.sites == ("LABEL_JCC",):
+        if len(raw) == 2 and 0x70 <= raw[0] <= 0x7f:
+            width = 1
+        elif len(raw) == 6 and raw[0] == 0x0f and 0x80 <= raw[1] <= 0x8f:
+            width = 4
+        else:
+            return None
+    else:
+        return None
+    if op.end + int.from_bytes(raw[-width:], "little", signed=True) != op.target:
+        return None
+    return width
+
+
+def thread_jumps(vv, host, reachable, excluded, limit):
+    """Shorten taken edges through local jumps and padding in the private body."""
+    if limit <= 0 or not any(op.kind == OpKind.JMP and op.target is not None for op in host.ops):
+        return []
+    protected = {m.host_off for m in vv.src.opmarks} | {r.host_return_offset for r in vv.src.recovery}
+    for f in vv.src.reloc.fixups:
+        protected.update(range(f.field_off, f.field_off + f.width))
+    body = {op.off: op for op in host.ops if op.block == "insn" and op.insn is not None
+            and op.log is None and op.ldst is None and op.exit is None}
+    transitions = {}
+    branches = {}
+    for off, op in body.items():
+        if any(b in protected for b in range(off, op.end)):
+            continue
+        if op.kind == OpKind.NOP and not op.sites:
+            transitions[off] = (op.end, 0)
+        elif op.kind in (OpKind.JMP, OpKind.JCC):
+            width = _local_branch(vv.code, op)
+            if width is not None:
+                branches[off] = width
+                if op.kind == OpKind.JMP:
+                    transitions[off] = (op.target, 1)
+
+    # Cache complete paths. Cycles and transfers outside the ordinary body
+    # have no admissible landing, even when a prefix of the walk is acyclic.
+    landings = {}
+
+    def resolve(off):
+        path = {}
+        while off in transitions and off not in path and off not in landings:
+            following, count = transitions[off]
+            path[off] = count
+            off = following
+        dest, jumps = landings.get(off, (off if off in body and off not in path else None, 0))
+        for start, count in reversed(path.items()):
+            jumps += count
+            landings[start] = (dest, jumps)
+        return dest, jumps
+
+    out = []
+    for i in sorted(reachable):
+        op = host.ops[i]
+        width = branches.get(op.off)
+        if width is None or op.off in excluded:
+            continue
+        target, jumps = resolve(op.target)
+        if target is None or not jumps or target == op.off:
+            continue
+        delta = target - op.end
+        if not -(1 << (8 * width - 1)) <= delta < (1 << (8 * width - 1)):
+            continue
+        old = vv.code[op.off:op.end]
+        new = old[:-width] + delta.to_bytes(width, "little", signed=True)
+        out.append(Patch(vv.variant_id, op.off, old, new, "bf_thread_jump",
+                         f"bypass {jumps} local jumps to +{target:#x}"))
+        if len(out) == limit:
+            break
+    return out
 
 
 class BranchFolding:
@@ -74,6 +163,9 @@ class BranchFolding:
                              + ", ".join(f"{k}={v:#x}" for k, v in sorted(vv.facts.items()))))
         cap = int(ctx.params.get("max_patches", 64))
         out = out[:cap]
+        folded = len(out)
+        threaded = thread_jumps(vv, h, hc.reachable, {p.host_off for p in out}, cap - folded)
+        out.extend(threaded)
         if out:
             _s, ok = simplification_saving(len(out), vv.weight)
             if not ok:
@@ -84,10 +176,10 @@ class BranchFolding:
         deps = tuple(f"fact:{f.fact_id}" for f in vv.factrefs) + (f"variant:{vv.variant_id}",)
         for p in out:
             edits.pure_rewrite(p, dependency_additions=deps)
-        stats = {"decided_branches": len(out), "removed_work": len(out) * vv.weight}
+        stats = {"decided_branches": folded, "threaded_jumps": len(threaded), "removed_work": len(out) * vv.weight}
         stats.update(refusal_sites)
         if out:
-            return PassResult(Outcome.CANDIDATE, "", f"{len(out)} branches folded",
+            return PassResult(Outcome.CANDIDATE, "", f"{folded} branches folded, {len(threaded)} jumps threaded",
                               affected=(vv.src.uid,), stats=stats)
         return refusal_result(refused, nothing="no_decided_branch", stats=stats,
                               detail="no decided branch" if refused.get("fact_unused") else "")

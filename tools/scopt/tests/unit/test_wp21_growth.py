@@ -70,6 +70,15 @@ def test_fit_growth_rank_order():
     assert kept == [] and dropped == 3
 
 
+def test_growth_budget_can_keep_the_one_slot_specialization():
+    direct = _plan("R", 10, "C1", 100)
+    guarded = {**direct, "weight": 50, "general_slot": 1, "facts": [{"source": "guard"}],
+               "one_slot_alternative": direct}
+    assert _fit([guarded], 400 + stub_bytes_estimate(2, True)) == ([guarded], 0)
+    assert _fit([guarded], 400 + STUB1) == ([direct], 0)
+    assert _fit([guarded], 399 + STUB1) == ([], 1)
+
+
 def test_fit_growth_two_targets_on_one_exit_share_a_stub():
     plans = [_plan("R1", 10, "C1", 900), _plan("R1", 10, "C3", 800)]
     need = 400 + 100 + stub_bytes_estimate(2)

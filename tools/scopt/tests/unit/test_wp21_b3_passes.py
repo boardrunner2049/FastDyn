@@ -183,6 +183,60 @@ def test_padding_has_no_memory_register_or_flag_effects(tmp_path):
         start += width
 
 
+@pytest.mark.parametrize("condition", [False, True])
+def test_threaded_branch_agrees_with_reanalyzed_label_and_preserves_condition(condition):
+    from scopt.analysis.hostops import HostOp, OpKind
+    from scopt.formats.enums import Encoding, SiteKind
+    from scopt.manager_b3 import analysis_unit
+    from scopt.model.unit import Site
+    from scopt.passes.branch_folding import thread_jumps
+
+    # Taken edge at 0, padding at 4, then a local jump at 5 to a register write at 9.
+    code = bytes.fromhex(("75" if condition else "eb") + "02909090eb02909031c0")
+    kind, label = (OpKind.JCC, "LABEL_JCC") if condition else (OpKind.JMP, "LABEL_JMP")
+    source = HostOp(0, 2, "", kind, "insn", 0, sites=(label,), target=4)
+    pad = HostOp(4, 1, "", OpKind.NOP, "insn", 1)
+    jump = HostOp(5, 2, "", OpKind.JMP, "insn", 1, sites=("LABEL_JMP",), target=9)
+    write = HostOp(9, 2, "", OpKind.CONST, "insn", 2)
+    base = 0x10000000
+    site = Site(1, 0, 1, Encoding.REL8, SiteKind[label], 0, base + 4, 0, 2)
+    src = SimpleNamespace(opmarks=[], recovery=[], reloc=SimpleNamespace(fixups=[]))
+    view = SimpleNamespace(code=code, src=src, variant_id="clone")
+
+    def apply(ops):
+        return thread_jumps(view, SimpleNamespace(ops=ops), {0}, set(), 1)
+
+    patch, = apply([source, pad, jump, write])
+    assert patch.new_bytes == bytes([code[0], 7]) and patch.host_off == 0
+    from dataclasses import dataclass
+
+    @dataclass
+    class Unit:
+        code: bytes
+        sites: tuple
+
+    original = Unit(code, (site,))
+    revised, = analysis_unit(original, patch.new_bytes + code[2:]).sites
+    assert revised.value == base + 9 and revised.final_field == 7 and revised.kind == site.kind
+
+    for barrier in (replace(pad, kind=OpKind.ENV_LOAD), replace(pad, log=3),
+                    replace(jump, sites=("GOTO_TB",)), replace(jump, target=8),
+                    replace(jump, block="ldst_fast")):
+        assert not apply([source, barrier if barrier.off == 4 else pad,
+                          barrier if barrier.off == 5 else jump, write])
+    src.recovery = [SimpleNamespace(host_return_offset=4)]
+    assert not apply([source, pad, jump, write])
+    src.recovery = []
+    src.opmarks = [SimpleNamespace(host_off=5)]
+    assert not apply([source, pad, jump, write])
+    src.opmarks = []
+    view.code = code[:5] + bytes.fromhex("ebfd") + code[7:]
+    assert not apply([source, pad, replace(jump, target=4), write])
+    # A short incoming branch cannot reach the end of this near-jump chain.
+    view.code = code[:5] + bytes.fromhex("e9be000000") + bytes(191)
+    assert not apply([source, pad, replace(jump, size=5, target=200), replace(write, off=200)])
+
+
 def test_encodings():
     assert xor_zero("ebx") == bytes.fromhex("31db")
     assert xor_zero("r12d") == bytes.fromhex("4531e4")

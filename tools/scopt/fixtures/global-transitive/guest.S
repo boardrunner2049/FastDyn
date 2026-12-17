@@ -46,7 +46,11 @@ write_r0:
 .global preserve
 .thumb_func
 preserve:
+    .ifdef mixed_facts
+    movs r1, #0
+    .else
     nop
+    .endif
     b.w consumer
 
 .section .consumer_code,"ax",%progbits
@@ -55,6 +59,13 @@ preserve:
 consumer:
     .global hot_loop
 hot_loop:
+    .ifdef mixed_facts
+    cmp r1, #0
+    .rept 4
+    it ne
+    addne r6, #16
+    .endr
+    .endif
 
     .ifdef repeated_predicate
     .ifdef register_predicate

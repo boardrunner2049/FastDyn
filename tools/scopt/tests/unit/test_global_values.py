@@ -141,7 +141,7 @@ def test_changed_file_backed_helper_effect_invalidates_cached_summary(tmp_path, 
 def test_one_slot_and_irrelevant_value_predicates_use_proved_local_facts(tmp_path):
     from scopt.analysis.hcfg import build_hcfg
     from scopt.analysis.hostops import build_hostops
-    from scopt.passes.specialize_returns import _context_for_target
+    from scopt.passes.specialize_returns import _target_contexts
     from scopt.formats.envlayout_v1 import find_envlayout
     from tests.synth.builders import simple_units
     from tests.unit.test_wp10_link import make_snapshot
@@ -154,11 +154,13 @@ def test_one_slot_and_irrelevant_value_predicates_use_proved_local_facts(tmp_pat
         unit, = snap.units()
         host = build_hostops(unit, layout, snap.header.code_address)
         args = (host, build_hcfg(host), unit.code)
-        selected, analysis = _context_for_target([local, guard], *args, allow_guard=True)
+        options = list(_target_contexts([local, guard], *args, allow_guard=True))
+        assert len(options) == len(expected) and options[0][0] == [local]
+        selected, analysis = options[-1]
         assert selected == expected and analysis.ok and len(analysis.foldable) == len(expected)
-        selected, analysis = _context_for_target([local, guard], *args, allow_guard=False)
+        (selected, analysis), = _target_contexts([local, guard], *args, allow_guard=False)
         assert selected == [local] and analysis.ok and len(analysis.foldable) == 1
-        assert _context_for_target([guard], *args, allow_guard=False) == ([], None)
+        assert not list(_target_contexts([guard], *args, allow_guard=False))
 
 
 @pytest.mark.parametrize("paired", [False, True])
@@ -435,3 +437,26 @@ def test_value_guard_must_remove_incremental_lowerable_work_against_general_chai
     generic.foldable.clear()
     folds[0] = ("r0", 42, "eax")  # an immediate move cannot fit the original disp8 load
     assert not _value_guard_work(choice, following, ctx).improves
+
+
+def test_one_slot_context_benefits_every_arrival_before_comparing_guard():
+    from scopt.passes.specialize_edges import SpecializeEdges
+
+    host = SimpleNamespace(ops=[SimpleNamespace(size=3)] * 8)
+    public = SimpleNamespace(foldable={}, decided={})
+    live = SimpleNamespace(live_out=[frozenset()] * 8)
+    ctx = SimpleNamespace(b3=SimpleNamespace(hostops=lambda uid: host),
+                          following_passes={"constant-propagation": {}},
+                          analysis=lambda name, scope: SimpleNamespace(value={"hconst": public, "hlive": live}[name]))
+    planner = SpecializeEdges()
+    planner.context_comparisons = []
+    folds = {i: ("r0", 0, "eax") for i in range(8)}
+    direct = dict(cu=SimpleNamespace(uid="C"), row=SimpleNamespace(uid="R", exit_id="x"),
+                  c=SimpleNamespace(count=100), weight=100, general_slot=None,
+                  hconst=SimpleNamespace(foldable=dict(list(folds.items())[:4]), decided={}))
+    guarded = {**direct, "weight": 50, "general_slot": 1, "hconst": SimpleNamespace(foldable=folds, decided={})}
+    assert planner._choose_context([direct, guarded], ctx) is direct
+    receipt = planner.context_comparisons[-1]
+    assert (receipt["one_slot_work_saved"], receipt["two_slot_net_work_saved"]) == (400, 300)
+    selected = planner._choose_context([direct, {**guarded, "weight": 80}], ctx)
+    assert selected["general_slot"] == 1 and selected["one_slot_alternative"] is direct

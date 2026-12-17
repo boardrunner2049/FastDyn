@@ -15,7 +15,7 @@ from scopt.passes.chain_static import ChainStatic
 
 
 def run_slots(monkeypatch, hits, *, params=None, replays=1, exit_class="return",
-              existing=(), complete=True, source_status="exact", extra_rows=(), variant_size=0):
+              existing=(), complete=True, source_status="exact", extra_rows=(), variant_size=0, check_preview=False):
     monkeypatch.setattr("scopt.guard.guard_key", lambda flags, cs: (flags, cs))
     candidates = tuple(
         Candidate(f"target-{i}", i * 0x200, count, status, 1.0, count, i, ())
@@ -47,9 +47,20 @@ def run_slots(monkeypatch, hits, *, params=None, replays=1, exit_class="return",
     redirected = []
     edits = SimpleNamespace(redirect_exit=lambda slot, **kw: redirected.append(slot))
     result = general_slots(view, ctx, edits, exit_class)
+    if check_preview:
+        preview = []
+        ctx.params = {}
+        general_slots(view, ctx, None, exit_class, params=params, observe=preview.append)
+        assert preview == redirected
     if params and params.get("min_return_share") and redirected:
         assert [row.guard_template_id for row in redirected] == [COMPACT_GUARD]
     return result, [row.target_vaddr for row in redirected]
+
+
+def test_ordinary_alternative_uses_downstream_compact_encoding_in_byte_budget(monkeypatch):
+    result, targets = run_slots(monkeypatch, [(100, "exact")], exit_class="static", check_preview=True,
+                                params={"compact_guard": True, "max_total_growth_bytes": stub_size_bound(1, True)})
+    assert result.outcome == Outcome.CANDIDATE and targets == [0x200]
 
 
 @pytest.mark.parametrize("exit_class", ("static", "return"))

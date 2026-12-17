@@ -965,11 +965,12 @@ def test_multi_tb_region_is_failed_outcome():
 
 
 @pytest.mark.parametrize("kf2", [0x400, 0x8000_0400])
-def test_compact_single_guard_retains_all_failure_paths(kf2):
+@pytest.mark.parametrize("kind", ["GENERAL", "SPEC"])
+def test_compact_single_guard_retains_all_failure_paths(kf2, kind):
     from scopt.formats.enums import Encoding
     from scopt.guard import COMPACT_GUARD
 
-    target = GuardTarget(0x1ede, 0, "GENERAL")
+    target = GuardTarget(0x1ede, 0, kind)
     original = _emit((target,), kf2=kf2)
     short = _emit((replace(target, compact=True),), kf2=kf2)
     assert short.template_id == COMPACT_GUARD and len(short.code) < len(original.code)
@@ -979,7 +980,8 @@ def test_compact_single_guard_retains_all_failure_paths(kf2):
     decoded = decode_guard(code, short.off, tc_abs=0x7FFF_0000_00C0,
                            struct_off=-0xc0, registered=reg, offsets=short.offsets)
     assert decoded.f_off == short.f_off and decoded.vaddrs == (target.vaddr,)
-    assert decoded.slots[0].reset_kind == "exit_tb"
+    assert decoded.slots[0].kind == kind
+    assert decoded.slots[0].reset_kind == ("exit_tb" if kind == "GENERAL" else "jmp_F")
     checks = [s for s in short.sites if s[3] == Encoding.REL8]
     assert len(checks) == 6
     # V13 must reject each inverted condition and each failure accepting any slot.

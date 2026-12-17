@@ -199,7 +199,7 @@ PATCH_TEMPLATES = {
     "native-scalar-cleanup": SCALAR_TEMPLATES,
     "local-scalar-cleanup": SCALAR_TEMPLATES,
     "constant-propagation": ("cp_xor_zero", "cp_mov_imm"),
-    "branch-folding": ("bf_jcc_to_jmp", "bf_jcc_to_nop"),
+    "branch-folding": ("bf_jcc_to_jmp", "bf_jcc_to_nop", "bf_thread_jump"),
     "dead-host-ops": ("dho_nop",),
     "eliminate-state-sync": ("b4_nop_store", "b4_nop_pair", "b4_absorb_nop"),
 }

@@ -751,8 +751,8 @@ def _boundaries(code: bytes, end: int) -> frozenset[int]:
 def analysis_unit(src: Any, code: bytes) -> Any:
     """``src`` with ``code`` and its branch sites adjusted to the patched bytes, for the
     passes' own analyses (hostops/hcfg/hlive/hconst on a variant's current bytes): a
-    LABEL_JCC whose jcc became a ``jmp`` becomes a LABEL_JMP at the new rel field; one
-    whose jcc became a nop is dropped. The validators never use this (they use C's
+    folded or threaded jump gets its actual opcode, relative field and target;
+    a branch replaced by padding loses its site. The validators never use this (they use C's
     metadata and the declared patches)."""
     from .analysis.hconst import decode_one
     from .formats.enums import Encoding, SiteKind
@@ -769,22 +769,23 @@ def analysis_unit(src: Any, code: bytes) -> Any:
                 s.insn_off < hi and lo <= s.field_off + s.width and \
                 bytes(code[s.insn_off:s.field_off + s.width]) != \
                 bytes(src.code[s.insn_off:s.field_off + s.width]):
-            # find the instruction covering the old branch's field in the new bytes
-            moved = None
-            for start in range(s.insn_off, s.insn_off + 2):
-                ci = decode_one(code, start, 15)
-                if ci is None:
-                    continue
-                if ci.mnemonic == "jmp" and ci.operands and ci.operands[0].type == 2:
-                    w = 4 if ci.size >= 5 else 1
-                    fo = start + ci.size - w
-                    tgt_rel = int.from_bytes(code[fo:fo + w], "little", signed=True)
-                    moved = replace(s, kind=SiteKind.LABEL_JMP, insn_off=start, field_off=fo,
-                                    width=w, enc=Encoding.REL32 if w == 4 else s.enc,
-                                    final_field=tgt_rel & ((1 << (8 * w)) - 1))
-                    break
-            if moved is not None:
-                sites.append(moved)
+            old_end = s.field_off + s.width
+            old_disp = int.from_bytes(src.code[s.field_off:old_end], "little", signed=True)
+            base = s.value - (old_end + old_disp)
+            start = s.insn_off
+            ci = decode_one(code, start, old_end - start)
+            if ci is not None and ci.mnemonic == "nop" and ci.size == 1 and start + 1 < old_end:
+                start += 1
+                ci = decode_one(code, start, old_end - start)
+            if ci is not None and ci.mnemonic.startswith("j") and ci.imm_size in (1, 4):
+                w = ci.imm_size
+                fo = start + ci.imm_offset
+                rel = int.from_bytes(code[fo:fo + w], "little", signed=True)
+                sites.append(replace(s, kind=SiteKind.LABEL_JMP if ci.mnemonic == "jmp" else SiteKind.LABEL_JCC,
+                                     insn_off=start, field_off=fo, width=w,
+                                     enc=Encoding.REL32 if w == 4 else Encoding.REL8,
+                                     value=base + start + ci.size + rel,
+                                     final_field=rel & ((1 << (8 * w)) - 1)))
             continue
         sites.append(s)
     return replace(src, code=bytes(code), sites=tuple(sites))

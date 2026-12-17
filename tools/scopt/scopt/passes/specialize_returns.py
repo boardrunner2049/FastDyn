@@ -56,6 +56,9 @@ class SpecializeReturns:
     def _select_target(self, row: Any, candidate: Any, unit: Any) -> bool:
         return True
 
+    def _choose_context(self, options, ctx):
+        return options[-1]
+
     def _compare_alternatives(self, plans, view, ctx, refused):
         return plans, {}
 
@@ -155,24 +158,27 @@ class SpecializeReturns:
                 g = b3.hcfg(cu.uid)
                 ctx.analysis("hcfg", ScopeRef("unit", cu.uid))
                 ctx.analysis("hconst", ScopeRef("unit", cu.uid))
-                selected, hc = _context_for_target(cf, h, g, cu.code, allow_guard=len(slots) >= 2)
-                if not selected:
-                    refused["slot_budget"] += 1
+                options = []
+                reason = "slot_budget"
+                for selected, hc in _target_contexts(cf, h, g, cu.code, allow_guard=len(slots) >= 2):
+                    if not hc.ok or not hc.useful:
+                        reason = "fact_unused"
+                        continue
+                    guarded = any(f["source"] == "guard" for f in selected)
+                    count = estimated_guard_hits(srow, int(c.count)) if guarded else int(c.count)
+                    saving = exit_saving(count, total, cal, min_share=min_share)
+                    if not saving.profitable:
+                        reason = "not_profitable"
+                        continue
+                    options.append({"row": row, "srow": srow, "facts": selected, "c": c, "cu": cu,
+                                    "slot": slots[0], "general_slot": slots[1] if guarded else None,
+                                    "weight": count, "saving": saving, "hconst": hc})
+                if not options:
+                    refused[reason] += 1
                     continue
-                if not hc.ok or not hc.useful:
-                    refused["fact_unused"] += 1
-                    continue
-                value_guard = any(f["source"] == "guard" for f in selected)
-                guarded_count = estimated_guard_hits(srow, int(c.count)) if value_guard else int(c.count)
-                sv = exit_saving(guarded_count, total, cal, min_share=min_share)
-                if not sv.profitable:
-                    refused["not_profitable"] += 1
-                    continue
-                slot = slots.pop(0)
-                general_slot = slots.pop(0) if value_guard else None
-                plans.append({"row": row, "srow": srow, "facts": selected, "c": c, "cu": cu,
-                              "slot": slot, "general_slot": general_slot, "weight": guarded_count, "saving": sv,
-                              "hconst": hc})
+                choice = self._choose_context(options, ctx)
+                plans.append(choice)
+                del slots[:1 + int(choice["general_slot"] is not None)]
         # budgets: per C (ranked by the R unit's own train weight) and per artifact
         plans, comparison = self._compare_alternatives(plans, view, ctx, refused)
         plans.sort(key=lambda d: (-d["weight"], d["row"].uid, d["row"].exit_id, d["c"].dst))
@@ -207,22 +213,21 @@ class SpecializeReturns:
         return refusal_result(refused, nothing=self.no_exit_reason, stats=stats, detail=detail or "")
 
 
-def _context_for_target(facts, host, cfg, code, *, allow_guard):
-    """Keep a conditional predicate only when it adds a new simplification."""
+def _target_contexts(facts, host, cfg, code, *, allow_guard):
+    """Enumerate the one-slot private body and the body that needs a second slot."""
     def analyze(rows):
         values = {f["field"]: int(f["value"], 0) for f in rows}
         return build_hconst(host, cfg, values, code=code)
 
     unconditional = [f for f in facts if f["source"] != "guard"]
-    if not allow_guard or len(facts) == len(unconditional):
-        return unconditional, analyze(unconditional) if unconditional else None
-    combined = analyze(facts)
+    direct = None
     if unconditional:
         direct = analyze(unconditional)
-        if direct.ok and direct.useful and (
-                not combined.ok or (direct.foldable == combined.foldable and direct.decided == combined.decided)):
-            return unconditional, direct
-    return facts, combined
+        yield unconditional, direct
+    if allow_guard and len(unconditional) != len(facts):
+        combined = analyze(facts)
+        if direct is None or not direct.ok or (direct.foldable != combined.foldable or direct.decided != combined.decided):
+            yield facts, combined
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,6 +245,7 @@ class PlannedSpecialization:
     facts: tuple[FactRef, ...]
     summary_hash: str
     general_slot: int | None = None
+    compact: bool = False
 
     @classmethod
     def from_choice(cls, choice: dict[str, Any]) -> "PlannedSpecialization":
@@ -247,13 +253,13 @@ class PlannedSpecialization:
         return cls(row.uid, summary["deps"]["unit"]["content_hash"], row.exit_id, row.exit_class,
                    row.tail_off, choice["slot"], dest.uid, dest.content_hash, cand.vaddr, dest.key,
                    tuple(factref_of_row(summary, f) for f in choice["facts"]), summary["row_hash"],
-                   choice.get("general_slot"))
+                   choice.get("general_slot"), choice.get("compact", False))
 
 
 def emit_specialization(choice: PlannedSpecialization, offsets: Any, edits: Any,
                         dependencies: tuple[str, ...] = ()) -> None:
     """Emit a selected and certified predecessor-specific variant."""
-    from ..guard import guard_atoms, guard_key, register_guard
+    from ..guard import COMPACT_GUARD, GUARD_TEMPLATE_ID, guard_atoms, guard_key, register_guard
 
     refs = choice.facts
     vid = variant_key(choice.dest, choice.source, choice.exit_id, [r.to_json() for r in refs], ())
@@ -269,6 +275,7 @@ def emit_specialization(choice: PlannedSpecialization, offsets: Any, edits: Any,
     edits.clone(Clone(choice.dest, vid, refs), dependency_additions=deps)
     edits.redirect_exit(GuardedSlot(choice.source, choice.exit_id, choice.slot, "SPEC",
                                     choice.exit_class, choice.vaddr, choice.key, variant_ref=vid,
+                                    guard_template_id=COMPACT_GUARD if choice.compact else GUARD_TEMPLATE_ID,
                                     tail_off=choice.tail_off), dependency_additions=deps)
     if choice.general_slot is not None:
         edits.redirect_exit(GuardedSlot(choice.source, choice.exit_id, choice.general_slot, "GENERAL",
@@ -315,17 +322,20 @@ def _fit_growth(kept: list[dict[str, Any]], st: Any, units: Any, b3: Any,
     dropped = 0
     for d in kept:
         k = (d["row"].uid, d["row"].tail_off)
-        sl = dict(slots)
-        sl[k] = sl.get(k, 0) + 1 + int(d.get("general_slot") is not None)
         sp = spec | {k}
         vb = variant_bytes + d["cu"].end_offset - d["cu"].tb_offset
-        gd = guarded | ({k} if any(f["source"] == "guard" for f in d.get("facts", ())) else set())
-        g = growth(sl, sp, gd, vb)
-        if g > budget and g > base:
+        alternatives = (d, d["one_slot_alternative"]) if "one_slot_alternative" in d else (d,)
+        for choice in alternatives:
+            sl = dict(slots)
+            sl[k] = sl.get(k, 0) + 1 + int(choice.get("general_slot") is not None)
+            gd = guarded | ({k} if any(f["source"] == "guard" for f in choice.get("facts", ())) else set())
+            g = growth(sl, sp, gd, vb)
+            if g <= budget or g <= base:
+                out.append(choice)
+                slots, spec, guarded, variant_bytes = sl, sp, gd, vb
+                break
+        else:
             dropped += 1
-            continue
-        out.append(d)
-        slots, spec, guarded, variant_bytes = sl, sp, gd, vb
     return out, dropped
 
 

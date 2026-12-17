@@ -420,7 +420,7 @@ def emit_guard(*, stub_off: int, tail: bytes, pool_slot_off: int, lookup_helper_
     buf = bytearray()
     labels: dict[str, int] = {}
     compact = (len(targets) == 1 and targets[0].compact and targets[0].registered
-               and targets[0].kind == "GENERAL" and not predicate)
+               and not predicate)
     fix: list[tuple[int, str, int]] = []
     sites: list[tuple] = []
     marks: list[tuple] = []
@@ -776,9 +776,8 @@ def decode_guard(code: bytes, off: int, *, tc_abs: int, struct_off: int,
             srel.append(None)
     if reversed_pair and not all(s.registered and s.kind == "GENERAL" for s in slots):
         raise GuardError(viol, "reversed comparisons require two registered GENERAL slots")
-    if compact and not companion and (has_value or len(slots) != 1 or not slots[0].registered
-                                      or slots[0].kind != "GENERAL"):
-        raise GuardError(viol, "compact guard requires one registered GENERAL slot")
+    if compact and not companion and (has_value or len(slots) != 1 or not slots[0].registered):
+        raise GuardError(viol, "compact guard requires one registered slot with no value predicate")
     if has_value:
         if slots[0].kind != "SPEC" or not slots[0].registered:
             raise GuardError(viol, "the value check must protect the private slot")

@@ -276,8 +276,9 @@ by observed supporting arrivals times the number of exact four-byte loads
 of each register in the destination. This ranking nominates a predicate.
 The host constant analysis then checks whether it actually enables a
 simplification. If locally proved facts enable the same folds, SCOPT drops
-the runtime predicate and can use one slot. With a single slot available,
-locally proved facts can still specialize the successor independently.
+the runtime predicate. If the guard enables additional folds, SCOPT can
+compare both private contexts before fitting them into the slot and growth
+budgets. Locally proved facts can specialize the successor with one slot.
 
 The register index and full 32-bit constant in the selected plan determine
 the native comparison. The register offset comes from the executable's
@@ -346,3 +347,55 @@ Libbench changed two private bodies. The two Compute caches were
 byte-identical, so their measured differences show run-to-run variation.
 The change reduces the number of padding instructions. These measurements
 establish no vCPU speedup. [Paired timings](global-specialization-padding-vcpu.csv)
+
+### Choosing private contexts and simplifying their branches
+
+The planner compares two ways to specialize the same successor. The first
+uses facts proved at the predecessor's exit and applies them on every
+matching translation key. The second tests an additional value at runtime.
+Only visits that pass that test benefit from the stronger private body.
+SCOPT counts loads and branches that the enabled passes can actually fold
+within their patch budgets. It weights the larger of these counts by
+estimated private entries and charges the two-slot version one test per
+key match. These scores estimate work. They do not predict host cycles.
+
+The global-transitive-mixed fixture supplies one register constant on every
+arrival and a second on some arrivals. At 45% minimum support, the one-slot
+option scores 32,768 (four sites times 8,192 arrivals). The guarded option
+scores 24,568 (eight sites times 4,095 arrivals, less 8,192 tests). SCOPT
+selects the first and can reuse the compact jump encoding available to an
+ordinary chain at that exit. Both held-out inputs reached the private body
+4,095 times after one reset. Their outputs matched ordinary execution with
+zero appended TBs. Symbolic verification of the linked bytes passed for
+four predecessors, their four guard obligations, and the private consumer.
+[Machine-code proof](global-specialization-context-proof.json)
+
+Within each private TB, branch folding now follows local native jumps
+across padding to their final target. It preserves the original
+condition and displacement width, verifies branch target metadata against
+the bytes, and stops at observation points, fixups, and mutable exits. On
+the register fixture it bypassed two jumps along the folded path.
+
+| Campaign and candidate | Control | Input 0, median [95% interval] | Input 1, median [95% interval] |
+|---|---|---:|---:|
+| Register, threaded guarded copy | Compact ordinary chain | +4.05% [+0.61%, +7.22%] | +1.09% [−2.12%, +7.01%] |
+| Register, threaded guarded copy | Previous guarded copy | −0.19% [−4.29%, +5.25%] | −2.62% [−5.64%, +0.97%] |
+| Mixed, one slot with long guard encoding | Two slots with threading | −1.85% [−4.78%, +0.49%] | −5.06% [−7.25%, −1.43%] |
+| Mixed, final one-slot compact encoding | Compact ordinary chain | +1.20% [−2.49%, +5.20%] | +2.08% [−1.57%, +6.39%] |
+| Mixed, final one-slot compact encoding | Previous optimizer | +0.27% [−2.86%, +3.53%] | +2.85% [−1.64%, +5.30%] |
+
+Each cell uses 96 paired marker-delimited vCPU observations, 48 per pinned
+core with balanced arm order. Intervals are percentile intervals over
+20,000 within-core resamples of paired log time ratios. Lower times are
+better. Input 0 satisfies the optional register predicate. Input 1
+conflicts with it. In the raw file, each campaign's final arm is named
+`chained-specialization`, and `previous` is commit 17517c72. Comparisons
+use observations within the same campaign. [All 2,112 timings](global-specialization-context-vcpu.csv)
+
+The register-only slowdown against ordinary chaining occurred with the
+minimum support explicitly lowered to 45%. The default 50% gate rejected
+that copy (4,095 of 8,192 arrivals) and produced a byte-identical ordinary
+cache. On mixed facts the final optimizer produced identical cache bytes at
+both thresholds. The final mixed comparisons establish no vCPU speedup over
+ordinary chaining. Rebuilding both the Compute and Libbench captures
+produced cache bytes identical to the previous optimizer on each capture.
