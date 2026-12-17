@@ -1,0 +1,486 @@
+fixture,arm,input,step,segment,offset,bytes,instruction,operands
+register,already-chained,0,0,guard,0x0,4883bd80d6ffff00,cmp,"qword ptr [rbp - 0x2980], 0"
+register,already-chained,0,1,guard,0x8,754a,jne,0x7fff70000d54
+register,already-chained,0,2,guard,0xa,80bd4d01000001,cmp,"byte ptr [rbp + 0x14d], 1"
+register,already-chained,0,3,guard,0x11,7541,jne,0x7fff70000d54
+register,already-chained,0,4,guard,0x13,83bd2802000000,cmp,"dword ptr [rbp + 0x228], 0"
+register,already-chained,0,5,guard,0x1a,7538,jne,0x7fff70000d54
+register,already-chained,0,6,guard,0x1c,81bd5001000010010000,cmp,"dword ptr [rbp + 0x150], 0x110"
+register,already-chained,0,7,guard,0x26,752c,jne,0x7fff70000d54
+register,already-chained,0,8,guard,0x28,4881bd5801000000040000,cmp,"qword ptr [rbp + 0x158], 0x400"
+register,already-chained,0,9,guard,0x33,751f,jne,0x7fff70000d54
+register,already-chained,0,10,guard,0x35,81bd3c00000000200008,cmp,"dword ptr [rbp + 0x3c], 0x8002000"
+register,already-chained,0,11,guard,0x3f,7513,jne,0x7fff70000d54
+register,already-chained,0,12,guard,0x41,90,nop,
+register,already-chained,0,13,guard,0x42,90,nop,
+register,already-chained,0,14,guard,0x43,e938f8ffff,jmp,0x7fff70000580
+register,already-chained,0,15,public,0x0,8b5df8,mov,"ebx, dword ptr [rbp - 8]"
+register,already-chained,0,16,public,0x3,85db,test,"ebx, ebx"
+register,already-chained,0,17,public,0x5,0f8cb9000000,jl,0x7fff70000644
+register,already-chained,0,18,public,0xb,c645fc00,mov,"byte ptr [rbp - 4], 0"
+register,already-chained,0,19,public,0xf,8b5d0c,mov,"ebx, dword ptr [rbp + 0xc]"
+register,already-chained,0,20,public,0x12,448da300000080,lea,"r12d, [rbx - 0x80000000]"
+register,already-chained,0,21,public,0x19,4489a518020000,mov,"dword ptr [rbp + 0x218], r12d"
+register,already-chained,0,22,public,0x20,458bec,mov,"r13d, r12d"
+register,already-chained,0,23,public,0x23,4489ad1c020000,mov,"dword ptr [rbp + 0x21c], r13d"
+register,already-chained,0,24,public,0x2a,81fb00000080,cmp,"ebx, 0x80000000"
+register,already-chained,0,25,public,0x30,451bf6,sbb,"r14d, r14d"
+register,already-chained,0,26,public,0x33,41ffc6,inc,r14d
+register,already-chained,0,27,public,0x36,4489b510020000,mov,"dword ptr [rbp + 0x210], r14d"
+register,already-chained,0,28,public,0x3d,4433e3,xor,"r12d, ebx"
+register,already-chained,0,29,public,0x40,81f300000080,xor,"ebx, 0x80000000"
+register,already-chained,0,30,public,0x46,4423e3,and,"r12d, ebx"
+register,already-chained,0,31,public,0x49,4489a514020000,mov,"dword ptr [rbp + 0x214], r12d"
+register,already-chained,0,32,public,0x50,4585ed,test,"r13d, r13d"
+register,already-chained,0,33,public,0x53,0f8508000000,jne,0x7fff700005e1
+register,already-chained,0,34,public,0x59,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+register,already-chained,0,35,public,0x5c,ffc3,inc,ebx
+register,already-chained,0,36,public,0x5e,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+register,already-chained,0,37,public,0x61,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+register,already-chained,0,38,public,0x67,85db,test,"ebx, ebx"
+register,already-chained,0,39,public,0x69,0f8408000000,je,0x7fff700005f7
+register,already-chained,0,40,public,0x77,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+register,already-chained,0,41,public,0x7d,85db,test,"ebx, ebx"
+register,already-chained,0,42,public,0x7f,0f8408000000,je,0x7fff7000060d
+register,already-chained,0,43,public,0x8d,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+register,already-chained,0,44,public,0x93,85db,test,"ebx, ebx"
+register,already-chained,0,45,public,0x95,0f8408000000,je,0x7fff70000623
+register,already-chained,0,46,public,0xa3,c645fc01,mov,"byte ptr [rbp - 4], 1"
+register,already-chained,0,47,public,0xa7,8b5d3c,mov,"ebx, dword ptr [rbp + 0x3c]"
+register,already-chained,0,48,public,0xaa,83c316,add,"ebx, 0x16"
+register,already-chained,0,49,public,0xad,895d3c,mov,"dword ptr [rbp + 0x3c], ebx"
+register,already-chained,0,50,public,0xb0,666690,nop,
+register,already-chained,0,51,public,0xb3,e908080000,jmp,0x7fff70000e40
+register,already-chained,1,0,guard,0x0,4883bd80d6ffff00,cmp,"qword ptr [rbp - 0x2980], 0"
+register,already-chained,1,1,guard,0x8,754a,jne,0x7fff70000d54
+register,already-chained,1,2,guard,0xa,80bd4d01000001,cmp,"byte ptr [rbp + 0x14d], 1"
+register,already-chained,1,3,guard,0x11,7541,jne,0x7fff70000d54
+register,already-chained,1,4,guard,0x13,83bd2802000000,cmp,"dword ptr [rbp + 0x228], 0"
+register,already-chained,1,5,guard,0x1a,7538,jne,0x7fff70000d54
+register,already-chained,1,6,guard,0x1c,81bd5001000010010000,cmp,"dword ptr [rbp + 0x150], 0x110"
+register,already-chained,1,7,guard,0x26,752c,jne,0x7fff70000d54
+register,already-chained,1,8,guard,0x28,4881bd5801000000040000,cmp,"qword ptr [rbp + 0x158], 0x400"
+register,already-chained,1,9,guard,0x33,751f,jne,0x7fff70000d54
+register,already-chained,1,10,guard,0x35,81bd3c00000000200008,cmp,"dword ptr [rbp + 0x3c], 0x8002000"
+register,already-chained,1,11,guard,0x3f,7513,jne,0x7fff70000d54
+register,already-chained,1,12,guard,0x41,90,nop,
+register,already-chained,1,13,guard,0x42,90,nop,
+register,already-chained,1,14,guard,0x43,e938f8ffff,jmp,0x7fff70000580
+register,already-chained,1,15,public,0x0,8b5df8,mov,"ebx, dword ptr [rbp - 8]"
+register,already-chained,1,16,public,0x3,85db,test,"ebx, ebx"
+register,already-chained,1,17,public,0x5,0f8cb9000000,jl,0x7fff70000644
+register,already-chained,1,18,public,0xb,c645fc00,mov,"byte ptr [rbp - 4], 0"
+register,already-chained,1,19,public,0xf,8b5d0c,mov,"ebx, dword ptr [rbp + 0xc]"
+register,already-chained,1,20,public,0x12,448da300000080,lea,"r12d, [rbx - 0x80000000]"
+register,already-chained,1,21,public,0x19,4489a518020000,mov,"dword ptr [rbp + 0x218], r12d"
+register,already-chained,1,22,public,0x20,458bec,mov,"r13d, r12d"
+register,already-chained,1,23,public,0x23,4489ad1c020000,mov,"dword ptr [rbp + 0x21c], r13d"
+register,already-chained,1,24,public,0x2a,81fb00000080,cmp,"ebx, 0x80000000"
+register,already-chained,1,25,public,0x30,451bf6,sbb,"r14d, r14d"
+register,already-chained,1,26,public,0x33,41ffc6,inc,r14d
+register,already-chained,1,27,public,0x36,4489b510020000,mov,"dword ptr [rbp + 0x210], r14d"
+register,already-chained,1,28,public,0x3d,4433e3,xor,"r12d, ebx"
+register,already-chained,1,29,public,0x40,81f300000080,xor,"ebx, 0x80000000"
+register,already-chained,1,30,public,0x46,4423e3,and,"r12d, ebx"
+register,already-chained,1,31,public,0x49,4489a514020000,mov,"dword ptr [rbp + 0x214], r12d"
+register,already-chained,1,32,public,0x50,4585ed,test,"r13d, r13d"
+register,already-chained,1,33,public,0x53,0f8508000000,jne,0x7fff700005e1
+register,already-chained,1,34,public,0x61,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+register,already-chained,1,35,public,0x67,85db,test,"ebx, ebx"
+register,already-chained,1,36,public,0x69,0f8408000000,je,0x7fff700005f7
+register,already-chained,1,37,public,0x6f,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+register,already-chained,1,38,public,0x72,ffc3,inc,ebx
+register,already-chained,1,39,public,0x74,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+register,already-chained,1,40,public,0x77,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+register,already-chained,1,41,public,0x7d,85db,test,"ebx, ebx"
+register,already-chained,1,42,public,0x7f,0f8408000000,je,0x7fff7000060d
+register,already-chained,1,43,public,0x85,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+register,already-chained,1,44,public,0x88,ffc3,inc,ebx
+register,already-chained,1,45,public,0x8a,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+register,already-chained,1,46,public,0x8d,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+register,already-chained,1,47,public,0x93,85db,test,"ebx, ebx"
+register,already-chained,1,48,public,0x95,0f8408000000,je,0x7fff70000623
+register,already-chained,1,49,public,0x9b,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+register,already-chained,1,50,public,0x9e,ffc3,inc,ebx
+register,already-chained,1,51,public,0xa0,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+register,already-chained,1,52,public,0xa3,c645fc01,mov,"byte ptr [rbp - 4], 1"
+register,already-chained,1,53,public,0xa7,8b5d3c,mov,"ebx, dword ptr [rbp + 0x3c]"
+register,already-chained,1,54,public,0xaa,83c316,add,"ebx, 0x16"
+register,already-chained,1,55,public,0xad,895d3c,mov,"dword ptr [rbp + 0x3c], ebx"
+register,already-chained,1,56,public,0xb0,666690,nop,
+register,already-chained,1,57,public,0xb3,e908080000,jmp,0x7fff70000e40
+register,chained-specialization,0,0,guard,0x0,4883bd80d6ffff00,cmp,"qword ptr [rbp - 0x2980], 0"
+register,chained-specialization,0,1,guard,0x8,7562,jne,0x7fff70000d6c
+register,chained-specialization,0,2,guard,0xa,80bd4d01000001,cmp,"byte ptr [rbp + 0x14d], 1"
+register,chained-specialization,0,3,guard,0x11,7559,jne,0x7fff70000d6c
+register,chained-specialization,0,4,guard,0x13,83bd2802000000,cmp,"dword ptr [rbp + 0x228], 0"
+register,chained-specialization,0,5,guard,0x1a,7550,jne,0x7fff70000d6c
+register,chained-specialization,0,6,guard,0x1c,81bd5001000010010000,cmp,"dword ptr [rbp + 0x150], 0x110"
+register,chained-specialization,0,7,guard,0x26,7544,jne,0x7fff70000d6c
+register,chained-specialization,0,8,guard,0x28,4881bd5801000000040000,cmp,"qword ptr [rbp + 0x158], 0x400"
+register,chained-specialization,0,9,guard,0x33,7537,jne,0x7fff70000d6c
+register,chained-specialization,0,10,guard,0x35,81bd3c00000000200008,cmp,"dword ptr [rbp + 0x3c], 0x8002000"
+register,chained-specialization,0,11,guard,0x3f,752b,jne,0x7fff70000d6c
+register,chained-specialization,0,12,guard,0x41,81bd0c00000000000080,cmp,"dword ptr [rbp + 0xc], 0x80000000"
+register,chained-specialization,0,13,guard,0x4b,750e,jne,0x7fff70000d5b
+register,chained-specialization,0,14,guard,0x4d,90,nop,
+register,chained-specialization,0,15,guard,0x4e,90,nop,
+register,chained-specialization,0,16,guard,0x4f,e96c060000,jmp,0x7fff700013c0
+register,chained-specialization,0,17,private,0x0,8b5df8,mov,"ebx, dword ptr [rbp - 8]"
+register,chained-specialization,0,18,private,0x3,85db,test,"ebx, ebx"
+register,chained-specialization,0,19,private,0x5,0f8cb9000000,jl,0x7fff70001484
+register,chained-specialization,0,20,private,0xb,c645fc00,mov,"byte ptr [rbp - 4], 0"
+register,chained-specialization,0,21,private,0xf,8b5d0c,mov,"ebx, dword ptr [rbp + 0xc]"
+register,chained-specialization,0,22,private,0x12,448da300000080,lea,"r12d, [rbx - 0x80000000]"
+register,chained-specialization,0,23,private,0x19,4489a518020000,mov,"dword ptr [rbp + 0x218], r12d"
+register,chained-specialization,0,24,private,0x20,458bec,mov,"r13d, r12d"
+register,chained-specialization,0,25,private,0x23,4489ad1c020000,mov,"dword ptr [rbp + 0x21c], r13d"
+register,chained-specialization,0,26,private,0x2a,81fb00000080,cmp,"ebx, 0x80000000"
+register,chained-specialization,0,27,private,0x30,451bf6,sbb,"r14d, r14d"
+register,chained-specialization,0,28,private,0x33,41ffc6,inc,r14d
+register,chained-specialization,0,29,private,0x36,4489b510020000,mov,"dword ptr [rbp + 0x210], r14d"
+register,chained-specialization,0,30,private,0x3d,4433e3,xor,"r12d, ebx"
+register,chained-specialization,0,31,private,0x40,81f300000080,xor,"ebx, 0x80000000"
+register,chained-specialization,0,32,private,0x46,4423e3,and,"r12d, ebx"
+register,chained-specialization,0,33,private,0x49,4489a514020000,mov,"dword ptr [rbp + 0x214], r12d"
+register,chained-specialization,0,34,private,0x50,0f1f00,nop,dword ptr [rax]
+register,chained-specialization,0,35,private,0x53,660f1f440000,nop,word ptr [rax + rax]
+register,chained-specialization,0,36,private,0x59,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+register,chained-specialization,0,37,private,0x5c,ffc3,inc,ebx
+register,chained-specialization,0,38,private,0x5e,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+register,chained-specialization,0,39,private,0x61,6690,nop,
+register,chained-specialization,0,40,private,0x63,0f1f4000,nop,dword ptr [rax]
+register,chained-specialization,0,41,private,0x67,6690,nop,
+register,chained-specialization,0,42,private,0x69,e935000000,jmp,0x7fff70001463
+register,chained-specialization,0,43,private,0xa3,c645fc01,mov,"byte ptr [rbp - 4], 1"
+register,chained-specialization,0,44,private,0xa7,8b5d3c,mov,"ebx, dword ptr [rbp + 0x3c]"
+register,chained-specialization,0,45,private,0xaa,83c316,add,"ebx, 0x16"
+register,chained-specialization,0,46,private,0xad,895d3c,mov,"dword ptr [rbp + 0x3c], ebx"
+register,chained-specialization,0,47,private,0xb0,666690,nop,
+register,chained-specialization,0,48,private,0xb3,e908faffff,jmp,0x7fff70000e80
+register,chained-specialization,1,0,guard,0x0,4883bd80d6ffff00,cmp,"qword ptr [rbp - 0x2980], 0"
+register,chained-specialization,1,1,guard,0x8,7562,jne,0x7fff70000d6c
+register,chained-specialization,1,2,guard,0xa,80bd4d01000001,cmp,"byte ptr [rbp + 0x14d], 1"
+register,chained-specialization,1,3,guard,0x11,7559,jne,0x7fff70000d6c
+register,chained-specialization,1,4,guard,0x13,83bd2802000000,cmp,"dword ptr [rbp + 0x228], 0"
+register,chained-specialization,1,5,guard,0x1a,7550,jne,0x7fff70000d6c
+register,chained-specialization,1,6,guard,0x1c,81bd5001000010010000,cmp,"dword ptr [rbp + 0x150], 0x110"
+register,chained-specialization,1,7,guard,0x26,7544,jne,0x7fff70000d6c
+register,chained-specialization,1,8,guard,0x28,4881bd5801000000040000,cmp,"qword ptr [rbp + 0x158], 0x400"
+register,chained-specialization,1,9,guard,0x33,7537,jne,0x7fff70000d6c
+register,chained-specialization,1,10,guard,0x35,81bd3c00000000200008,cmp,"dword ptr [rbp + 0x3c], 0x8002000"
+register,chained-specialization,1,11,guard,0x3f,752b,jne,0x7fff70000d6c
+register,chained-specialization,1,12,guard,0x41,81bd0c00000000000080,cmp,"dword ptr [rbp + 0xc], 0x80000000"
+register,chained-specialization,1,13,guard,0x4b,750e,jne,0x7fff70000d5b
+register,chained-specialization,1,14,guard,0x5b,e920f8ffff,jmp,0x7fff70000580
+register,chained-specialization,1,15,public,0x0,8b5df8,mov,"ebx, dword ptr [rbp - 8]"
+register,chained-specialization,1,16,public,0x3,85db,test,"ebx, ebx"
+register,chained-specialization,1,17,public,0x5,0f8cb9000000,jl,0x7fff70000644
+register,chained-specialization,1,18,public,0xb,c645fc00,mov,"byte ptr [rbp - 4], 0"
+register,chained-specialization,1,19,public,0xf,8b5d0c,mov,"ebx, dword ptr [rbp + 0xc]"
+register,chained-specialization,1,20,public,0x12,448da300000080,lea,"r12d, [rbx - 0x80000000]"
+register,chained-specialization,1,21,public,0x19,4489a518020000,mov,"dword ptr [rbp + 0x218], r12d"
+register,chained-specialization,1,22,public,0x20,458bec,mov,"r13d, r12d"
+register,chained-specialization,1,23,public,0x23,4489ad1c020000,mov,"dword ptr [rbp + 0x21c], r13d"
+register,chained-specialization,1,24,public,0x2a,81fb00000080,cmp,"ebx, 0x80000000"
+register,chained-specialization,1,25,public,0x30,451bf6,sbb,"r14d, r14d"
+register,chained-specialization,1,26,public,0x33,41ffc6,inc,r14d
+register,chained-specialization,1,27,public,0x36,4489b510020000,mov,"dword ptr [rbp + 0x210], r14d"
+register,chained-specialization,1,28,public,0x3d,4433e3,xor,"r12d, ebx"
+register,chained-specialization,1,29,public,0x40,81f300000080,xor,"ebx, 0x80000000"
+register,chained-specialization,1,30,public,0x46,4423e3,and,"r12d, ebx"
+register,chained-specialization,1,31,public,0x49,4489a514020000,mov,"dword ptr [rbp + 0x214], r12d"
+register,chained-specialization,1,32,public,0x50,4585ed,test,"r13d, r13d"
+register,chained-specialization,1,33,public,0x53,0f8508000000,jne,0x7fff700005e1
+register,chained-specialization,1,34,public,0x61,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+register,chained-specialization,1,35,public,0x67,85db,test,"ebx, ebx"
+register,chained-specialization,1,36,public,0x69,0f8408000000,je,0x7fff700005f7
+register,chained-specialization,1,37,public,0x6f,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+register,chained-specialization,1,38,public,0x72,ffc3,inc,ebx
+register,chained-specialization,1,39,public,0x74,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+register,chained-specialization,1,40,public,0x77,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+register,chained-specialization,1,41,public,0x7d,85db,test,"ebx, ebx"
+register,chained-specialization,1,42,public,0x7f,0f8408000000,je,0x7fff7000060d
+register,chained-specialization,1,43,public,0x85,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+register,chained-specialization,1,44,public,0x88,ffc3,inc,ebx
+register,chained-specialization,1,45,public,0x8a,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+register,chained-specialization,1,46,public,0x8d,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+register,chained-specialization,1,47,public,0x93,85db,test,"ebx, ebx"
+register,chained-specialization,1,48,public,0x95,0f8408000000,je,0x7fff70000623
+register,chained-specialization,1,49,public,0x9b,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+register,chained-specialization,1,50,public,0x9e,ffc3,inc,ebx
+register,chained-specialization,1,51,public,0xa0,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+register,chained-specialization,1,52,public,0xa3,c645fc01,mov,"byte ptr [rbp - 4], 1"
+register,chained-specialization,1,53,public,0xa7,8b5d3c,mov,"ebx, dword ptr [rbp + 0x3c]"
+register,chained-specialization,1,54,public,0xaa,83c316,add,"ebx, 0x16"
+register,chained-specialization,1,55,public,0xad,895d3c,mov,"dword ptr [rbp + 0x3c], ebx"
+register,chained-specialization,1,56,public,0xb0,666690,nop,
+register,chained-specialization,1,57,public,0xb3,e948080000,jmp,0x7fff70000e80
+mixed,already-chained,0,0,guard,0x0,4883bd80d6ffff00,cmp,"qword ptr [rbp - 0x2980], 0"
+mixed,already-chained,0,1,guard,0x8,754a,jne,0x7fff70000e34
+mixed,already-chained,0,2,guard,0xa,80bd4d01000001,cmp,"byte ptr [rbp + 0x14d], 1"
+mixed,already-chained,0,3,guard,0x11,7541,jne,0x7fff70000e34
+mixed,already-chained,0,4,guard,0x13,83bd2802000000,cmp,"dword ptr [rbp + 0x228], 0"
+mixed,already-chained,0,5,guard,0x1a,7538,jne,0x7fff70000e34
+mixed,already-chained,0,6,guard,0x1c,81bd5001000010010000,cmp,"dword ptr [rbp + 0x150], 0x110"
+mixed,already-chained,0,7,guard,0x26,752c,jne,0x7fff70000e34
+mixed,already-chained,0,8,guard,0x28,4881bd5801000000040000,cmp,"qword ptr [rbp + 0x158], 0x400"
+mixed,already-chained,0,9,guard,0x33,751f,jne,0x7fff70000e34
+mixed,already-chained,0,10,guard,0x35,81bd3c00000000200008,cmp,"dword ptr [rbp + 0x3c], 0x8002000"
+mixed,already-chained,0,11,guard,0x3f,7513,jne,0x7fff70000e34
+mixed,already-chained,0,12,guard,0x41,90,nop,
+mixed,already-chained,0,13,guard,0x42,90,nop,
+mixed,already-chained,0,14,guard,0x43,e958f7ffff,jmp,0x7fff70000580
+mixed,already-chained,0,15,public,0x0,8b5df8,mov,"ebx, dword ptr [rbp - 8]"
+mixed,already-chained,0,16,public,0x3,85db,test,"ebx, ebx"
+mixed,already-chained,0,17,public,0x5,0f8c31010000,jl,0x7fff700006bc
+mixed,already-chained,0,18,public,0xb,c645fc00,mov,"byte ptr [rbp - 4], 0"
+mixed,already-chained,0,19,public,0xf,8b5d04,mov,"ebx, dword ptr [rbp + 4]"
+mixed,already-chained,0,20,public,0x12,899d18020000,mov,"dword ptr [rbp + 0x218], ebx"
+mixed,already-chained,0,21,public,0x18,899d1c020000,mov,"dword ptr [rbp + 0x21c], ebx"
+mixed,already-chained,0,22,public,0x1e,c7851002000001000000,mov,"dword ptr [rbp + 0x210], 1"
+mixed,already-chained,0,23,public,0x28,c7851402000000000000,mov,"dword ptr [rbp + 0x214], 0"
+mixed,already-chained,0,24,public,0x32,85db,test,"ebx, ebx"
+mixed,already-chained,0,25,public,0x34,0f8409000000,je,0x7fff700005c3
+mixed,already-chained,0,26,public,0x43,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,0,27,public,0x49,85db,test,"ebx, ebx"
+mixed,already-chained,0,28,public,0x4b,0f8409000000,je,0x7fff700005da
+mixed,already-chained,0,29,public,0x5a,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,0,30,public,0x60,85db,test,"ebx, ebx"
+mixed,already-chained,0,31,public,0x62,0f8409000000,je,0x7fff700005f1
+mixed,already-chained,0,32,public,0x71,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,0,33,public,0x77,85db,test,"ebx, ebx"
+mixed,already-chained,0,34,public,0x79,0f8409000000,je,0x7fff70000608
+mixed,already-chained,0,35,public,0x88,8b5d0c,mov,"ebx, dword ptr [rbp + 0xc]"
+mixed,already-chained,0,36,public,0x8b,448da300000080,lea,"r12d, [rbx - 0x80000000]"
+mixed,already-chained,0,37,public,0x92,4489a518020000,mov,"dword ptr [rbp + 0x218], r12d"
+mixed,already-chained,0,38,public,0x99,458bec,mov,"r13d, r12d"
+mixed,already-chained,0,39,public,0x9c,4489ad1c020000,mov,"dword ptr [rbp + 0x21c], r13d"
+mixed,already-chained,0,40,public,0xa3,81fb00000080,cmp,"ebx, 0x80000000"
+mixed,already-chained,0,41,public,0xa9,451bf6,sbb,"r14d, r14d"
+mixed,already-chained,0,42,public,0xac,41ffc6,inc,r14d
+mixed,already-chained,0,43,public,0xaf,4489b510020000,mov,"dword ptr [rbp + 0x210], r14d"
+mixed,already-chained,0,44,public,0xb6,4433e3,xor,"r12d, ebx"
+mixed,already-chained,0,45,public,0xb9,81f300000080,xor,"ebx, 0x80000000"
+mixed,already-chained,0,46,public,0xbf,4423e3,and,"r12d, ebx"
+mixed,already-chained,0,47,public,0xc2,4489a514020000,mov,"dword ptr [rbp + 0x214], r12d"
+mixed,already-chained,0,48,public,0xc9,4585ed,test,"r13d, r13d"
+mixed,already-chained,0,49,public,0xcc,0f8508000000,jne,0x7fff7000065a
+mixed,already-chained,0,50,public,0xd2,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+mixed,already-chained,0,51,public,0xd5,ffc3,inc,ebx
+mixed,already-chained,0,52,public,0xd7,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+mixed,already-chained,0,53,public,0xda,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,0,54,public,0xe0,85db,test,"ebx, ebx"
+mixed,already-chained,0,55,public,0xe2,0f8408000000,je,0x7fff70000670
+mixed,already-chained,0,56,public,0xf0,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,0,57,public,0xf6,85db,test,"ebx, ebx"
+mixed,already-chained,0,58,public,0xf8,0f8408000000,je,0x7fff70000686
+mixed,already-chained,0,59,public,0x106,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,0,60,public,0x10c,85db,test,"ebx, ebx"
+mixed,already-chained,0,61,public,0x10e,0f8408000000,je,0x7fff7000069c
+mixed,already-chained,0,62,public,0x11c,c645fc01,mov,"byte ptr [rbp - 4], 1"
+mixed,already-chained,0,63,public,0x120,8b5d3c,mov,"ebx, dword ptr [rbp + 0x3c]"
+mixed,already-chained,0,64,public,0x123,83c328,add,"ebx, 0x28"
+mixed,already-chained,0,65,public,0x126,895d3c,mov,"dword ptr [rbp + 0x3c], ebx"
+mixed,already-chained,0,66,public,0x129,6690,nop,
+mixed,already-chained,0,67,public,0x12b,e990080000,jmp,0x7fff70000f40
+mixed,already-chained,1,0,guard,0x0,4883bd80d6ffff00,cmp,"qword ptr [rbp - 0x2980], 0"
+mixed,already-chained,1,1,guard,0x8,754a,jne,0x7fff70000e34
+mixed,already-chained,1,2,guard,0xa,80bd4d01000001,cmp,"byte ptr [rbp + 0x14d], 1"
+mixed,already-chained,1,3,guard,0x11,7541,jne,0x7fff70000e34
+mixed,already-chained,1,4,guard,0x13,83bd2802000000,cmp,"dword ptr [rbp + 0x228], 0"
+mixed,already-chained,1,5,guard,0x1a,7538,jne,0x7fff70000e34
+mixed,already-chained,1,6,guard,0x1c,81bd5001000010010000,cmp,"dword ptr [rbp + 0x150], 0x110"
+mixed,already-chained,1,7,guard,0x26,752c,jne,0x7fff70000e34
+mixed,already-chained,1,8,guard,0x28,4881bd5801000000040000,cmp,"qword ptr [rbp + 0x158], 0x400"
+mixed,already-chained,1,9,guard,0x33,751f,jne,0x7fff70000e34
+mixed,already-chained,1,10,guard,0x35,81bd3c00000000200008,cmp,"dword ptr [rbp + 0x3c], 0x8002000"
+mixed,already-chained,1,11,guard,0x3f,7513,jne,0x7fff70000e34
+mixed,already-chained,1,12,guard,0x41,90,nop,
+mixed,already-chained,1,13,guard,0x42,90,nop,
+mixed,already-chained,1,14,guard,0x43,e958f7ffff,jmp,0x7fff70000580
+mixed,already-chained,1,15,public,0x0,8b5df8,mov,"ebx, dword ptr [rbp - 8]"
+mixed,already-chained,1,16,public,0x3,85db,test,"ebx, ebx"
+mixed,already-chained,1,17,public,0x5,0f8c31010000,jl,0x7fff700006bc
+mixed,already-chained,1,18,public,0xb,c645fc00,mov,"byte ptr [rbp - 4], 0"
+mixed,already-chained,1,19,public,0xf,8b5d04,mov,"ebx, dword ptr [rbp + 4]"
+mixed,already-chained,1,20,public,0x12,899d18020000,mov,"dword ptr [rbp + 0x218], ebx"
+mixed,already-chained,1,21,public,0x18,899d1c020000,mov,"dword ptr [rbp + 0x21c], ebx"
+mixed,already-chained,1,22,public,0x1e,c7851002000001000000,mov,"dword ptr [rbp + 0x210], 1"
+mixed,already-chained,1,23,public,0x28,c7851402000000000000,mov,"dword ptr [rbp + 0x214], 0"
+mixed,already-chained,1,24,public,0x32,85db,test,"ebx, ebx"
+mixed,already-chained,1,25,public,0x34,0f8409000000,je,0x7fff700005c3
+mixed,already-chained,1,26,public,0x43,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,1,27,public,0x49,85db,test,"ebx, ebx"
+mixed,already-chained,1,28,public,0x4b,0f8409000000,je,0x7fff700005da
+mixed,already-chained,1,29,public,0x5a,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,1,30,public,0x60,85db,test,"ebx, ebx"
+mixed,already-chained,1,31,public,0x62,0f8409000000,je,0x7fff700005f1
+mixed,already-chained,1,32,public,0x71,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,1,33,public,0x77,85db,test,"ebx, ebx"
+mixed,already-chained,1,34,public,0x79,0f8409000000,je,0x7fff70000608
+mixed,already-chained,1,35,public,0x88,8b5d0c,mov,"ebx, dword ptr [rbp + 0xc]"
+mixed,already-chained,1,36,public,0x8b,448da300000080,lea,"r12d, [rbx - 0x80000000]"
+mixed,already-chained,1,37,public,0x92,4489a518020000,mov,"dword ptr [rbp + 0x218], r12d"
+mixed,already-chained,1,38,public,0x99,458bec,mov,"r13d, r12d"
+mixed,already-chained,1,39,public,0x9c,4489ad1c020000,mov,"dword ptr [rbp + 0x21c], r13d"
+mixed,already-chained,1,40,public,0xa3,81fb00000080,cmp,"ebx, 0x80000000"
+mixed,already-chained,1,41,public,0xa9,451bf6,sbb,"r14d, r14d"
+mixed,already-chained,1,42,public,0xac,41ffc6,inc,r14d
+mixed,already-chained,1,43,public,0xaf,4489b510020000,mov,"dword ptr [rbp + 0x210], r14d"
+mixed,already-chained,1,44,public,0xb6,4433e3,xor,"r12d, ebx"
+mixed,already-chained,1,45,public,0xb9,81f300000080,xor,"ebx, 0x80000000"
+mixed,already-chained,1,46,public,0xbf,4423e3,and,"r12d, ebx"
+mixed,already-chained,1,47,public,0xc2,4489a514020000,mov,"dword ptr [rbp + 0x214], r12d"
+mixed,already-chained,1,48,public,0xc9,4585ed,test,"r13d, r13d"
+mixed,already-chained,1,49,public,0xcc,0f8508000000,jne,0x7fff7000065a
+mixed,already-chained,1,50,public,0xda,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,1,51,public,0xe0,85db,test,"ebx, ebx"
+mixed,already-chained,1,52,public,0xe2,0f8408000000,je,0x7fff70000670
+mixed,already-chained,1,53,public,0xe8,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+mixed,already-chained,1,54,public,0xeb,ffc3,inc,ebx
+mixed,already-chained,1,55,public,0xed,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+mixed,already-chained,1,56,public,0xf0,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,1,57,public,0xf6,85db,test,"ebx, ebx"
+mixed,already-chained,1,58,public,0xf8,0f8408000000,je,0x7fff70000686
+mixed,already-chained,1,59,public,0xfe,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+mixed,already-chained,1,60,public,0x101,ffc3,inc,ebx
+mixed,already-chained,1,61,public,0x103,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+mixed,already-chained,1,62,public,0x106,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,already-chained,1,63,public,0x10c,85db,test,"ebx, ebx"
+mixed,already-chained,1,64,public,0x10e,0f8408000000,je,0x7fff7000069c
+mixed,already-chained,1,65,public,0x114,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+mixed,already-chained,1,66,public,0x117,ffc3,inc,ebx
+mixed,already-chained,1,67,public,0x119,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+mixed,already-chained,1,68,public,0x11c,c645fc01,mov,"byte ptr [rbp - 4], 1"
+mixed,already-chained,1,69,public,0x120,8b5d3c,mov,"ebx, dword ptr [rbp + 0x3c]"
+mixed,already-chained,1,70,public,0x123,83c328,add,"ebx, 0x28"
+mixed,already-chained,1,71,public,0x126,895d3c,mov,"dword ptr [rbp + 0x3c], ebx"
+mixed,already-chained,1,72,public,0x129,6690,nop,
+mixed,already-chained,1,73,public,0x12b,e990080000,jmp,0x7fff70000f40
+mixed,chained-specialization,0,0,guard,0x0,4883bd80d6ffff00,cmp,"qword ptr [rbp - 0x2980], 0"
+mixed,chained-specialization,0,1,guard,0x8,7543,jne,0x7fff70000e2d
+mixed,chained-specialization,0,2,guard,0xa,80bd4d01000001,cmp,"byte ptr [rbp + 0x14d], 1"
+mixed,chained-specialization,0,3,guard,0x11,753a,jne,0x7fff70000e2d
+mixed,chained-specialization,0,4,guard,0x13,83bd2802000000,cmp,"dword ptr [rbp + 0x228], 0"
+mixed,chained-specialization,0,5,guard,0x1a,7531,jne,0x7fff70000e2d
+mixed,chained-specialization,0,6,guard,0x1c,81bd5001000010010000,cmp,"dword ptr [rbp + 0x150], 0x110"
+mixed,chained-specialization,0,7,guard,0x26,7525,jne,0x7fff70000e2d
+mixed,chained-specialization,0,8,guard,0x28,4881bd5801000000040000,cmp,"qword ptr [rbp + 0x158], 0x400"
+mixed,chained-specialization,0,9,guard,0x33,7518,jne,0x7fff70000e2d
+mixed,chained-specialization,0,10,guard,0x35,81bd3c00000000200008,cmp,"dword ptr [rbp + 0x3c], 0x8002000"
+mixed,chained-specialization,0,11,guard,0x3f,750c,jne,0x7fff70000e2d
+mixed,chained-specialization,0,12,guard,0x41,90,nop,
+mixed,chained-specialization,0,13,guard,0x42,90,nop,
+mixed,chained-specialization,0,14,guard,0x43,e958060000,jmp,0x7fff70001480
+mixed,chained-specialization,0,15,private,0x0,8b5df8,mov,"ebx, dword ptr [rbp - 8]"
+mixed,chained-specialization,0,16,private,0x3,85db,test,"ebx, ebx"
+mixed,chained-specialization,0,17,private,0x5,0f8c31010000,jl,0x7fff700015bc
+mixed,chained-specialization,0,18,private,0xb,c645fc00,mov,"byte ptr [rbp - 4], 0"
+mixed,chained-specialization,0,19,private,0xf,31db,xor,"ebx, ebx"
+mixed,chained-specialization,0,20,private,0x11,90,nop,
+mixed,chained-specialization,0,21,private,0x12,899d18020000,mov,"dword ptr [rbp + 0x218], ebx"
+mixed,chained-specialization,0,22,private,0x18,899d1c020000,mov,"dword ptr [rbp + 0x21c], ebx"
+mixed,chained-specialization,0,23,private,0x1e,c7851002000001000000,mov,"dword ptr [rbp + 0x210], 1"
+mixed,chained-specialization,0,24,private,0x28,c7851402000000000000,mov,"dword ptr [rbp + 0x214], 0"
+mixed,chained-specialization,0,25,private,0x32,6690,nop,
+mixed,chained-specialization,0,26,private,0x34,e94f000000,jmp,0x7fff70001508
+mixed,chained-specialization,0,27,private,0x88,8b5d0c,mov,"ebx, dword ptr [rbp + 0xc]"
+mixed,chained-specialization,0,28,private,0x8b,448da300000080,lea,"r12d, [rbx - 0x80000000]"
+mixed,chained-specialization,0,29,private,0x92,4489a518020000,mov,"dword ptr [rbp + 0x218], r12d"
+mixed,chained-specialization,0,30,private,0x99,458bec,mov,"r13d, r12d"
+mixed,chained-specialization,0,31,private,0x9c,4489ad1c020000,mov,"dword ptr [rbp + 0x21c], r13d"
+mixed,chained-specialization,0,32,private,0xa3,81fb00000080,cmp,"ebx, 0x80000000"
+mixed,chained-specialization,0,33,private,0xa9,451bf6,sbb,"r14d, r14d"
+mixed,chained-specialization,0,34,private,0xac,41ffc6,inc,r14d
+mixed,chained-specialization,0,35,private,0xaf,4489b510020000,mov,"dword ptr [rbp + 0x210], r14d"
+mixed,chained-specialization,0,36,private,0xb6,4433e3,xor,"r12d, ebx"
+mixed,chained-specialization,0,37,private,0xb9,81f300000080,xor,"ebx, 0x80000000"
+mixed,chained-specialization,0,38,private,0xbf,4423e3,and,"r12d, ebx"
+mixed,chained-specialization,0,39,private,0xc2,4489a514020000,mov,"dword ptr [rbp + 0x214], r12d"
+mixed,chained-specialization,0,40,private,0xc9,4585ed,test,"r13d, r13d"
+mixed,chained-specialization,0,41,private,0xcc,0f8508000000,jne,0x7fff7000155a
+mixed,chained-specialization,0,42,private,0xd2,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+mixed,chained-specialization,0,43,private,0xd5,ffc3,inc,ebx
+mixed,chained-specialization,0,44,private,0xd7,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+mixed,chained-specialization,0,45,private,0xda,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,chained-specialization,0,46,private,0xe0,85db,test,"ebx, ebx"
+mixed,chained-specialization,0,47,private,0xe2,0f8408000000,je,0x7fff70001570
+mixed,chained-specialization,0,48,private,0xf0,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,chained-specialization,0,49,private,0xf6,85db,test,"ebx, ebx"
+mixed,chained-specialization,0,50,private,0xf8,0f8408000000,je,0x7fff70001586
+mixed,chained-specialization,0,51,private,0x106,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,chained-specialization,0,52,private,0x10c,85db,test,"ebx, ebx"
+mixed,chained-specialization,0,53,private,0x10e,0f8408000000,je,0x7fff7000159c
+mixed,chained-specialization,0,54,private,0x11c,c645fc01,mov,"byte ptr [rbp - 4], 1"
+mixed,chained-specialization,0,55,private,0x120,8b5d3c,mov,"ebx, dword ptr [rbp + 0x3c]"
+mixed,chained-specialization,0,56,private,0x123,83c328,add,"ebx, 0x28"
+mixed,chained-specialization,0,57,private,0x126,895d3c,mov,"dword ptr [rbp + 0x3c], ebx"
+mixed,chained-specialization,0,58,private,0x129,6690,nop,
+mixed,chained-specialization,0,59,private,0x12b,e990f9ffff,jmp,0x7fff70000f40
+mixed,chained-specialization,1,0,guard,0x0,4883bd80d6ffff00,cmp,"qword ptr [rbp - 0x2980], 0"
+mixed,chained-specialization,1,1,guard,0x8,7543,jne,0x7fff70000e2d
+mixed,chained-specialization,1,2,guard,0xa,80bd4d01000001,cmp,"byte ptr [rbp + 0x14d], 1"
+mixed,chained-specialization,1,3,guard,0x11,753a,jne,0x7fff70000e2d
+mixed,chained-specialization,1,4,guard,0x13,83bd2802000000,cmp,"dword ptr [rbp + 0x228], 0"
+mixed,chained-specialization,1,5,guard,0x1a,7531,jne,0x7fff70000e2d
+mixed,chained-specialization,1,6,guard,0x1c,81bd5001000010010000,cmp,"dword ptr [rbp + 0x150], 0x110"
+mixed,chained-specialization,1,7,guard,0x26,7525,jne,0x7fff70000e2d
+mixed,chained-specialization,1,8,guard,0x28,4881bd5801000000040000,cmp,"qword ptr [rbp + 0x158], 0x400"
+mixed,chained-specialization,1,9,guard,0x33,7518,jne,0x7fff70000e2d
+mixed,chained-specialization,1,10,guard,0x35,81bd3c00000000200008,cmp,"dword ptr [rbp + 0x3c], 0x8002000"
+mixed,chained-specialization,1,11,guard,0x3f,750c,jne,0x7fff70000e2d
+mixed,chained-specialization,1,12,guard,0x41,90,nop,
+mixed,chained-specialization,1,13,guard,0x42,90,nop,
+mixed,chained-specialization,1,14,guard,0x43,e958060000,jmp,0x7fff70001480
+mixed,chained-specialization,1,15,private,0x0,8b5df8,mov,"ebx, dword ptr [rbp - 8]"
+mixed,chained-specialization,1,16,private,0x3,85db,test,"ebx, ebx"
+mixed,chained-specialization,1,17,private,0x5,0f8c31010000,jl,0x7fff700015bc
+mixed,chained-specialization,1,18,private,0xb,c645fc00,mov,"byte ptr [rbp - 4], 0"
+mixed,chained-specialization,1,19,private,0xf,31db,xor,"ebx, ebx"
+mixed,chained-specialization,1,20,private,0x11,90,nop,
+mixed,chained-specialization,1,21,private,0x12,899d18020000,mov,"dword ptr [rbp + 0x218], ebx"
+mixed,chained-specialization,1,22,private,0x18,899d1c020000,mov,"dword ptr [rbp + 0x21c], ebx"
+mixed,chained-specialization,1,23,private,0x1e,c7851002000001000000,mov,"dword ptr [rbp + 0x210], 1"
+mixed,chained-specialization,1,24,private,0x28,c7851402000000000000,mov,"dword ptr [rbp + 0x214], 0"
+mixed,chained-specialization,1,25,private,0x32,6690,nop,
+mixed,chained-specialization,1,26,private,0x34,e94f000000,jmp,0x7fff70001508
+mixed,chained-specialization,1,27,private,0x88,8b5d0c,mov,"ebx, dword ptr [rbp + 0xc]"
+mixed,chained-specialization,1,28,private,0x8b,448da300000080,lea,"r12d, [rbx - 0x80000000]"
+mixed,chained-specialization,1,29,private,0x92,4489a518020000,mov,"dword ptr [rbp + 0x218], r12d"
+mixed,chained-specialization,1,30,private,0x99,458bec,mov,"r13d, r12d"
+mixed,chained-specialization,1,31,private,0x9c,4489ad1c020000,mov,"dword ptr [rbp + 0x21c], r13d"
+mixed,chained-specialization,1,32,private,0xa3,81fb00000080,cmp,"ebx, 0x80000000"
+mixed,chained-specialization,1,33,private,0xa9,451bf6,sbb,"r14d, r14d"
+mixed,chained-specialization,1,34,private,0xac,41ffc6,inc,r14d
+mixed,chained-specialization,1,35,private,0xaf,4489b510020000,mov,"dword ptr [rbp + 0x210], r14d"
+mixed,chained-specialization,1,36,private,0xb6,4433e3,xor,"r12d, ebx"
+mixed,chained-specialization,1,37,private,0xb9,81f300000080,xor,"ebx, 0x80000000"
+mixed,chained-specialization,1,38,private,0xbf,4423e3,and,"r12d, ebx"
+mixed,chained-specialization,1,39,private,0xc2,4489a514020000,mov,"dword ptr [rbp + 0x214], r12d"
+mixed,chained-specialization,1,40,private,0xc9,4585ed,test,"r13d, r13d"
+mixed,chained-specialization,1,41,private,0xcc,0f8508000000,jne,0x7fff7000155a
+mixed,chained-specialization,1,42,private,0xda,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,chained-specialization,1,43,private,0xe0,85db,test,"ebx, ebx"
+mixed,chained-specialization,1,44,private,0xe2,0f8408000000,je,0x7fff70001570
+mixed,chained-specialization,1,45,private,0xe8,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+mixed,chained-specialization,1,46,private,0xeb,ffc3,inc,ebx
+mixed,chained-specialization,1,47,private,0xed,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+mixed,chained-specialization,1,48,private,0xf0,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,chained-specialization,1,49,private,0xf6,85db,test,"ebx, ebx"
+mixed,chained-specialization,1,50,private,0xf8,0f8408000000,je,0x7fff70001586
+mixed,chained-specialization,1,51,private,0xfe,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+mixed,chained-specialization,1,52,private,0x101,ffc3,inc,ebx
+mixed,chained-specialization,1,53,private,0x103,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+mixed,chained-specialization,1,54,private,0x106,8b9d1c020000,mov,"ebx, dword ptr [rbp + 0x21c]"
+mixed,chained-specialization,1,55,private,0x10c,85db,test,"ebx, ebx"
+mixed,chained-specialization,1,56,private,0x10e,0f8408000000,je,0x7fff7000159c
+mixed,chained-specialization,1,57,private,0x114,8b5d18,mov,"ebx, dword ptr [rbp + 0x18]"
+mixed,chained-specialization,1,58,private,0x117,ffc3,inc,ebx
+mixed,chained-specialization,1,59,private,0x119,895d18,mov,"dword ptr [rbp + 0x18], ebx"
+mixed,chained-specialization,1,60,private,0x11c,c645fc01,mov,"byte ptr [rbp - 4], 1"
+mixed,chained-specialization,1,61,private,0x120,8b5d3c,mov,"ebx, dword ptr [rbp + 0x3c]"
+mixed,chained-specialization,1,62,private,0x123,83c328,add,"ebx, 0x28"
+mixed,chained-specialization,1,63,private,0x126,895d3c,mov,"dword ptr [rbp + 0x3c], ebx"
+mixed,chained-specialization,1,64,private,0x129,6690,nop,
+mixed,chained-specialization,1,65,private,0x12b,e990f9ffff,jmp,0x7fff70000f40

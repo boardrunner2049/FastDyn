@@ -291,6 +291,46 @@ def test_hconst_fb3_1():
         build_hconst(h, g, {"pc": 0}, code=c.code)
 
 
+def test_taken_branch_to_fallthrough_preserves_reachability():
+    from scopt.analysis.hcfg import build_hcfg
+    from scopt.analysis.hostops import EnvAccess, HostOp, OpKind, UnitHostOps
+
+    code = bytes.fromhex("31c0 7400 8b5d00 e900000000")
+    ops = (HostOp(0, 2, "xor eax, eax", OpKind.CONST, "insn", 0),
+           HostOp(2, 2, "je +0", OpKind.JCC, "insn", 0, sites=("LABEL_JCC",), target=4),
+           HostOp(4, 3, "mov ebx, [rbp]", OpKind.ENV_LOAD, "insn", 0,
+                  env=(EnvAccess("regs[0]", 0, 4, "r", True),), dst_reg="ebx"),
+           HostOp(7, 5, "jmp", OpKind.EXIT_JMP, "exit_stub", 0, sites=("EXIT_TB_EPI_JMP",)))
+    h = UnitHostOps("C", "ok", (), ops, (), 0, len(code), len(code), None, len(code), 1, 0, None)
+    g = build_hcfg(h)
+    assert g.succ_atomic[1] == (2, 2)
+    result = build_hconst(h, g, {"r0": 9}, code=code)
+    assert result.decided == {1: True}
+    assert result.reachable == {0, 1, 2, 3}
+    assert result.foldable[2] == ("r0", 9, "ebx")
+
+
+def test_zero_displacement_branch_keeps_both_inputs_at_later_merge():
+    from scopt.analysis.hcfg import build_hcfg
+    from scopt.analysis.hostops import HostOp, OpKind, UnitHostOps
+
+    # The incoming flags are unknown. The paths set ebx to different values.
+    code = bytes.fromhex("750b 31c0 7400 bb01000000 eb05 bb02000000 83fb01 7401 90 e900000000")
+    def branch(off, mnemonic, target):
+        kind, site = (OpKind.JMP, "LABEL_JMP") if mnemonic == "jmp" else (OpKind.JCC, "LABEL_JCC")
+        return HostOp(off, 2, mnemonic, kind, "insn", 0, sites=(site,), target=target)
+    ops = (branch(0, "jne", 13), HostOp(2, 2, "xor", OpKind.CONST, "insn", 0),
+           branch(4, "je", 6), HostOp(6, 5, "mov", OpKind.CONST, "insn", 0),
+           branch(11, "jmp", 18), HostOp(13, 5, "mov", OpKind.CONST, "insn", 0),
+           HostOp(18, 3, "cmp", OpKind.FLAGS, "insn", 0), branch(21, "je", 24),
+           HostOp(23, 1, "nop", OpKind.NOP, "insn", 0),
+           HostOp(24, 5, "jmp", OpKind.EXIT_JMP, "exit_stub", 0, sites=("EXIT_TB_EPI_JMP",)))
+    h = UnitHostOps("C", "ok", (), ops, (), 0, len(code), len(code), None, len(code), 1, 0, None)
+    result = build_hconst(h, build_hcfg(h), code=code)
+    assert result.ok and result.decided == {2: True}
+    assert result.reachable == set(range(len(ops)))
+
+
 def test_hconst_kill_rules():
     """A flags-0 call (or a plugin callback) between two loads kills the fact."""
     from scopt.analysis.hcfg import build_hcfg

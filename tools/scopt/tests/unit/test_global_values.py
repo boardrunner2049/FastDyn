@@ -416,14 +416,27 @@ def test_unused_value_specialization_retains_only_the_general_chain():
     assert (target.slot_n, target.kind, target.r0_zero) == (1, "GENERAL", False)
 
 
+def _straight_host_cfg(n):
+    from scopt.analysis.hcfg import HCfg
+
+    succ = tuple((i + 1,) for i in range(n - 1)) + ((),)
+    return HCfg("C", True, (), n, succ, succ, {}, {n - 1: "goto_ptr"})
+
+
+def _uninterrupted_profile(phase):
+    from scopt.formats.profile_v1 import Count
+
+    return SimpleNamespace(count=lambda uid, name, field: Count(0, "exact"))
+
+
 def test_value_guard_must_remove_incremental_lowerable_work_against_general_chain():
     from scopt.passes.specialize_edges import _value_guard_work
 
     host = SimpleNamespace(ops=[SimpleNamespace(size=3) for _ in range(3)])
-    b3 = SimpleNamespace(hostops=lambda uid: host)
+    b3 = SimpleNamespace(hostops=lambda uid: host, hcfg=lambda uid: _straight_host_cfg(3))
     generic = SimpleNamespace(foldable={}, decided={})
     liveness = SimpleNamespace(live_out=[frozenset() for _ in host.ops])
-    ctx = SimpleNamespace(b3=b3, analysis=lambda name, scope: SimpleNamespace(
+    ctx = SimpleNamespace(b3=b3, profile=_uninterrupted_profile, analysis=lambda name, scope: SimpleNamespace(
         value={"hconst": generic, "hlive": liveness}[name]))
     folds = {i: ("r0", 0, "eax") for i in range(3)}
     choice = dict(cu=SimpleNamespace(uid="C"), weight=50, c=SimpleNamespace(count=100),
@@ -445,7 +458,8 @@ def test_one_slot_context_benefits_every_arrival_before_comparing_guard():
     host = SimpleNamespace(ops=[SimpleNamespace(size=3)] * 8)
     public = SimpleNamespace(foldable={}, decided={})
     live = SimpleNamespace(live_out=[frozenset()] * 8)
-    ctx = SimpleNamespace(b3=SimpleNamespace(hostops=lambda uid: host),
+    ctx = SimpleNamespace(b3=SimpleNamespace(hostops=lambda uid: host, hcfg=lambda uid: _straight_host_cfg(8)),
+                          profile=_uninterrupted_profile,
                           following_passes={"constant-propagation": {}},
                           analysis=lambda name, scope: SimpleNamespace(value={"hconst": public, "hlive": live}[name]))
     planner = SpecializeEdges()
@@ -460,3 +474,43 @@ def test_one_slot_context_benefits_every_arrival_before_comparing_guard():
     assert (receipt["one_slot_work_saved"], receipt["two_slot_net_work_saved"]) == (400, 300)
     selected = planner._choose_context([direct, {**guarded, "weight": 80}], ctx)
     assert selected["general_slot"] == 1 and selected["one_slot_alternative"] is direct
+
+    # All folds may be bypassed: the value check still executes on every match.
+    cfg = _straight_host_cfg(8)
+    succ = ((1, 7),) + cfg.succ_atomic[1:]
+    ctx.b3.hcfg = lambda uid: replace(cfg, succ_atomic=succ)
+    folds.pop(0)
+    folds.pop(7)
+    direct["hconst"].foldable.pop(0)
+    assert planner._choose_context([direct, guarded], ctx) is direct
+    assert planner.context_comparisons[-1]["one_slot_work_saved"] == 0
+
+
+def test_incremental_folds_count_the_cheapest_feasible_complete_path():
+    from scopt.passes.specialize_edges import _minimum_path_folds
+
+    # The prefix can abort. In the body, either of two arms may loop or exit.
+    cfg = _straight_host_cfg(8)
+    succ = ((1, 7), (2, 4), (3,), (1, 6), (5,), (6,), (), ())
+    cfg = replace(cfg, succ_atomic=succ, exits={6: "goto_ptr", 7: "exit_tb:3"})
+    assert _minimum_path_folds(cfg, {}, {2, 3}) == 0
+    assert _minimum_path_folds(cfg, {}, {2, 3, 4}) == 1
+    assert _minimum_path_folds(cfg, {1: False}, {2, 3, 4}) == 2
+    assert _minimum_path_folds(cfg, {1: True}, {2, 3, 4}) == 1
+    # A decided backward edge precludes completion along that arm.
+    assert _minimum_path_folds(cfg, {1: False, 3: False}, {2, 3}) == 0
+    succ = ((1, 1), (2,), (), (), (), (), (), ())
+    assert _minimum_path_folds(replace(cfg, succ_atomic=succ, exits={2: "goto_ptr"}), {0: True}, {1}) == 1
+
+
+def test_interrupted_entries_may_all_belong_to_the_private_context():
+    from scopt.formats.profile_v1 import Count
+    from scopt.passes.specialize_edges import _completed_private_entries
+
+    counts = {"aborted": Count(4, "exact"), "longjmp": Count(3, "exact")}
+    profile = SimpleNamespace(count=lambda uid, phase, field: counts[field])
+    assert _completed_private_entries(profile, "C", 10) == 3
+    assert _completed_private_entries(profile, "C", 6) == 0
+    counts["aborted"] = Count(None, "unknown")
+    assert _completed_private_entries(profile, "C", 10) == 0
+    assert _completed_private_entries(None, "C", 10) == 0

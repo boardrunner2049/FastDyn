@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import deque
 from dataclasses import asdict, dataclass, replace
 
 from ..analysis.api import ScopeRef
@@ -101,14 +102,15 @@ class SpecializeEdges(SpecializeReturns):
         # the value test. Keep the direct option if resources later tighten.
         direct_work = plain.fold_work
         guarded_work = checked.fold_work - checked.target_hits
+        prefer_direct = direct_work >= guarded_work
         self.context_comparisons.append({
             "source": direct["row"].uid, "exit": direct["row"].exit_id, "target": direct["cu"].uid,
             "one_slot": asdict(plain), "two_slots": asdict(checked),
             "one_slot_work_saved": direct_work, "two_slot_net_work_saved": guarded_work,
-            "preferred": "one_slot" if direct_work >= guarded_work and direct_work > 0 else "two_slots"})
+            "preferred": "one_slot" if prefer_direct else "two_slots"})
+        if prefer_direct:
+            return direct
         if direct_work > 0:
-            if direct_work >= guarded_work:
-                return direct
             return {**guarded, "one_slot_alternative": direct}
         return guarded
 
@@ -276,22 +278,66 @@ class GuardWorkEstimate:
     target_hits: int
     incremental_load_folds: int
     incremental_branch_folds: int
+    estimated_completed_private_entries: int
+    minimum_path_load_folds: int
+    minimum_path_branch_folds: int
 
     @property
     def fold_work(self):
-        return self.estimated_private_entries * max(self.incremental_load_folds, self.incremental_branch_folds)
+        return self.estimated_completed_private_entries * max(self.minimum_path_load_folds, self.minimum_path_branch_folds)
 
     @property
     def improves(self):
         return self.fold_work > self.target_hits
 
 
+def _minimum_path_folds(cfg, decided, folds):
+    """Minimum executed folds on a completed atomic host path, including loops.
+
+    Only a certified branch decision prunes a successor. A taken edge can
+    still land on the fall-through instruction. Zero/one edge weights let us
+    find the cheapest path without enumerating branch combinations.
+    """
+    if not folds or not cfg.ok or not cfg.n:
+        return 0
+    start_cost = int(cfg.entry in folds)
+    distance = {cfg.entry: start_cost}
+    queue = deque([(cfg.entry, start_cost)])
+    while queue:
+        i, cost = queue.popleft()
+        if distance[i] != cost:
+            continue
+        if i in cfg.exits:
+            if cfg.exits[i] != "exit_tb:3":
+                return cost
+            continue
+        for j in cfg.branch_successors(i, decided.get(i)):
+            next_cost = cost + int(j in folds)
+            if j not in distance or next_cost < distance[j]:
+                distance[j] = next_cost
+                if j in folds:
+                    queue.append((j, next_cost))
+                else:
+                    queue.appendleft((j, next_cost))
+    return 0
+
+
+def _completed_private_entries(profile, uid, entries):
+    """An interrupted visit may have belonged to this private context."""
+    if profile is None:
+        return 0
+    counts = [profile.count(uid, "steady", field) for field in ("aborted", "longjmp")]
+    if any(not c.exact for c in counts):
+        return 0
+    return max(0, entries - sum(c.value for c in counts))
+
+
 def _value_guard_work(choice, following, ctx):
     """Estimate incremental loads and branches against a chain to the same PC.
 
     One value load and one conditional run on every key match. Only matching
-    values reach the private successor. Count lowerable sites once per entry,
-    subject to downstream pass caps. These are work estimates, not timings.
+    values reach the private successor. Price only lowerable work on the
+    cheapest feasible complete paths, subject to downstream pass caps.
     """
     from .branch_folding import fold_jcc
     from .constant_propagation import constant_load_encoding
@@ -300,7 +346,7 @@ def _value_guard_work(choice, following, ctx):
     scope = ScopeRef("unit", unit.uid)
     general = ctx.analysis("hconst", scope).value
     host = ctx.b3.hostops(unit.uid)
-    loads = branches = 0
+    loads, branches = set(), set()
     if "constant-propagation" in following:
         live = ctx.analysis("hlive", scope).value
         available = following["constant-propagation"].get("max_patches", 64)
@@ -310,7 +356,8 @@ def _value_guard_work(choice, following, ctx):
             _, value, reg = fold
             if constant_load_encoding(reg, value, live.live_out[i], host.ops[i].size) is not None:
                 available -= 1
-                loads += int(fold != general.foldable.get(i))
+                if fold != general.foldable.get(i):
+                    loads.add(i)
     if "branch-folding" in following:
         available = following["branch-folding"].get("max_patches", 64)
         for i, taken in sorted(specialized.decided.items()):
@@ -319,8 +366,13 @@ def _value_guard_work(choice, following, ctx):
             op = host.ops[i]
             if fold_jcc(unit.code[op.off:op.end], taken) is not None:
                 available -= 1
-                branches += int(taken != general.decided.get(i))
-    return GuardWorkEstimate(choice["weight"], choice["c"].count, loads, branches)
+                if taken != general.decided.get(i):
+                    branches.add(i)
+    cfg = ctx.b3.hcfg(unit.uid)
+    return GuardWorkEstimate(choice["weight"], choice["c"].count, len(loads), len(branches),
+                             _completed_private_entries(ctx.profile("steady"), unit.uid, choice["weight"]),
+                             _minimum_path_folds(cfg, specialized.decided, loads),
+                             _minimum_path_folds(cfg, specialized.decided, branches))
 
 
 PASSES = (SpecializeEdges,)

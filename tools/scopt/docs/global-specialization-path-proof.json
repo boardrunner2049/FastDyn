@@ -1,0 +1,519 @@
+{
+  "comparison": {
+    "estimated_completed_private_entries": 4095,
+    "estimated_private_entries": 4095,
+    "exit": "x0",
+    "incremental_branch_folds": 0,
+    "incremental_load_folds": 6,
+    "minimum_path_branch_folds": 0,
+    "minimum_path_load_folds": 0,
+    "prefer_general": true,
+    "source": "tb:d43488862eff0277de911b6df498a44d#0",
+    "target": "tb:c8c1786b8837c283f829a6259d95269a#0",
+    "target_hits": 8192
+  },
+  "probes": {
+    "training-0": [
+      4095,
+      4095,
+      4095,
+      4095,
+      4095,
+      4095,
+      4095
+    ],
+    "training-1": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "heldout-0": [
+      4095,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "heldout-1": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "offsets": [
+    "0x0",
+    "0x2c",
+    "0x47",
+    "0x62",
+    "0x7d",
+    "0x98",
+    "0xb3"
+  ],
+  "previous_guarded": {
+    "rejected": false,
+    "equiv": [
+      [
+        "R':tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:78223f181de0a570926805f771ce4f10#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:d43488862eff0277de911b6df498a44d#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 9 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0,
+              1
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "C':tb:c8c1786b8837c283f829a6259d95269a#0@v0<-tb:d43488862eff0277de911b6df498a44d#0|0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "5 original / 5 candidate paths equal",
+          "o_paths": 5,
+          "n_paths": 5
+        }
+      ]
+    ],
+    "entailment": [
+      [
+        "tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:78223f181de0a570926805f771ce4f10#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:d43488862eff0277de911b6df498a44d#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 9 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0,
+              1
+            ]
+          }
+        }
+      ],
+      [
+        "tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ]
+    ],
+    "facts": [
+      {
+        "label": "tb:d43488862eff0277de911b6df498a44d#0|0->v0:r0",
+        "cert": {
+          "field": [
+            0,
+            4
+          ],
+          "status": "certified",
+          "value": 0,
+          "paths": 1,
+          "detail": "constant on every feasible path",
+          "cert_hash": "sha256:0d4aa93426ce39f8c7fb20021d22011224510de644eec7773e27d7de19bbe8b4"
+        },
+        "proposed": 0,
+        "provenance": {
+          "summary_row_hash": "sha256:b2e72347a73ed7908e4c099ae010e50631b2fa5ffae275fcca3230c7ad590062",
+          "return_unit": "tb:d43488862eff0277de911b6df498a44d#0",
+          "fact_id": "sha256:5a66c3414922d6d46d985f0b3d66b94ff8e081e501b3eec0a2bedc0f427f38ca",
+          "source": "guard",
+          "status": "guarded"
+        }
+      }
+    ],
+    "failures": []
+  },
+  "new_ordinary": {
+    "rejected": false,
+    "equiv": [
+      [
+        "R':tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:78223f181de0a570926805f771ce4f10#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:d43488862eff0277de911b6df498a44d#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ]
+    ],
+    "entailment": [
+      [
+        "tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:78223f181de0a570926805f771ce4f10#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:d43488862eff0277de911b6df498a44d#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:e7834457589dfa2215c4f680e39bb95a#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ]
+    ],
+    "facts": [],
+    "failures": []
+  },
+  "register_identity_control": {
+    "rejected": false,
+    "equiv": [
+      [
+        "R':tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:2eca602eb28be168688173e5359ac4f2#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:79c7f03b224a3cf4b9d22e4831770cf1#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "R':tb:d43488862eff0277de911b6df498a44d#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 9 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0,
+              1
+            ]
+          }
+        }
+      ],
+      [
+        "C':tb:8cc2b7f1e334d4a00aae44bde9f780c2#0@v0<-tb:d43488862eff0277de911b6df498a44d#0|0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 2 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 2
+        }
+      ]
+    ],
+    "entailment": [
+      [
+        "tb:2adf584d1cb101679d3a84460763c400#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:2eca602eb28be168688173e5359ac4f2#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "3 original / 9 candidate paths equal",
+          "o_paths": 3,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:79c7f03b224a3cf4b9d22e4831770cf1#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 8 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 8,
+          "data": {
+            "slots_reached": [
+              0
+            ]
+          }
+        }
+      ],
+      [
+        "tb:d43488862eff0277de911b6df498a44d#0",
+        {
+          "status": "equivalent",
+          "reason": null,
+          "detail": "2 original / 9 candidate paths equal",
+          "o_paths": 2,
+          "n_paths": 9,
+          "data": {
+            "slots_reached": [
+              0,
+              1
+            ]
+          }
+        }
+      ]
+    ],
+    "facts": [
+      {
+        "label": "tb:d43488862eff0277de911b6df498a44d#0|0->v0:r3",
+        "cert": {
+          "field": [
+            12,
+            4
+          ],
+          "status": "certified",
+          "value": 2147483648,
+          "paths": 1,
+          "detail": "constant on every feasible path",
+          "cert_hash": "sha256:ce235dd519b74231704e6a3bc350b7698f6675bff5cbb4ac1bedb4816ab0c28a"
+        },
+        "proposed": 2147483648,
+        "provenance": {
+          "summary_row_hash": "sha256:36aa6b229f8702680e29e179f150ca92fd09013dde85f3be13c7e491dfa1b9c5",
+          "return_unit": "tb:d43488862eff0277de911b6df498a44d#0",
+          "fact_id": "sha256:7583b5ca7c16e4b2530cc82fbf8efe57d2c5fc1d8ac393c6598b38d0f7965323",
+          "source": "guard",
+          "status": "guarded"
+        }
+      }
+    ],
+    "failures": []
+  }
+}

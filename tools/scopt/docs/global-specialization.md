@@ -399,3 +399,107 @@ cache. On mixed facts the final optimizer produced identical cache bytes at
 both thresholds. The final mixed comparisons establish no vCPU speedup over
 ordinary chaining. Rebuilding both the Compute and Libbench captures
 produced cache bytes identical to the previous optimizer on each capture.
+
+### Pricing executed folds
+
+The edge planner keeps the number of lowerable sites and computes the
+minimum number visited on a completed path through the specialized TB.
+It computes load and branch minima separately on the atomic host CFG using
+a zero/one shortest-path search. A certified branch decision selects its
+native successor. Unknown branches retain both edges. Cycles do not require
+path enumeration. The ordinary icount-abort exit contributes no completed
+path. The planner deducts the destination's exact steady-phase abort and
+longjmp counts from the estimated private visits, down to zero. All those
+interruptions could belong to the private context. Missing counts yield
+zero credited completions. The guard still costs one test for every key
+match. All quantities here are selection estimates.
+
+Both the constant analysis and the planner follow the same native branch
+edges. A conditional jump can target its own fall-through instruction.
+Previously the constant analysis could discard that path when the branch
+was known taken. A regression test joins two paths that write different
+values and checks that a later comparison stays undecided. The previous
+analysis fails that test. The original Compute and Libbench captures
+contained zero such native label branches among 1,552 and 853 respectively.
+
+Use `--fixture global-transitive-optional` with the 45% experimental gate
+above to exercise six loads behind guest conditions. The old planner
+credited 24,570 load folds across 4,095 estimated private visits. The new
+path minimum is zero, so the emitted cache is byte-identical to ordinary
+chaining. On a matching training input, separate breakpoint runs counted
+4,095 visits to the private body and to each of the six rewritten sites.
+On a matching held-out input, the same body ran 4,095 times and each site
+ran zero times. The conflicting inputs never entered the private copy.
+Both caches passed machine-code checks and replay produced both expected
+held-out outputs without appending a TB. Compute, Libbench, and the earlier
+register and mixed-fact configurations emitted byte-identical caches to
+the preceding optimizer. [Probe counts, planner decision and machine-code checks](global-specialization-path-proof.json)
+
+| Optional-load input | Previous guarded copy vs new ordinary chain, vCPU time | 95% paired interval |
+|---|---:|---:|
+| Training, matching | −2.81% | −5.23% to +0.02% |
+| Training, conflicting | +0.80% | −0.70% to +3.75% |
+| Held out, matching | +2.98% | −0.51% to +5.08% |
+| Held out, conflicting | +2.90% | +0.58% to +5.38% |
+
+Each row uses 96 paired observations on two pinned cores with balanced order.
+Only the marker-delimited vCPU interval is scored. Intervals use 20,000
+within-core bootstrap resamples of paired log time ratios. The planner's
+minimum can discount a profitable path if the capture lacks the internal
+branch counts needed to establish how frequently that path runs.
+[All 768 timings](global-specialization-path-vcpu.csv)
+
+On the earlier register case the path minimum retained all three load
+folds and four branch folds. Single-stepping a hot, installed chain on
+matching input found 15 native instructions in the ordinary guard and 37
+in its consumer. The value-guarded version executed 17 in the guard and
+32 in its consumer, including six NOPs. The combined counts were 52 and
+49. Conflicting input executed 58 in each. In the mixed-fact case the
+one-slot clone saved eight native instructions on either input and used
+the same number of guard instructions. These traces cover one hot visit
+from guard entry through consumer exit. They establish which instructions
+ran. Cycle attribution requires a separate measurement.
+[Executed native instructions in order](global-specialization-path-trace.csv)
+
+To isolate the private consumer's rewrites on the register fixture, a
+diagnostic build used the same link plan and private slot but emitted the
+private body with an empty patch list. The public native bodies, public
+records, slot descriptors, link rows, and private body address and size
+matched the optimized build. Forty private code bytes differed. The
+identity copy passed the linked machine-code checks and both held-out
+replays. With identical placement this comparison can isolate the private
+rewrites. Comparing either private build to ordinary chaining also changes
+the predecessor guard and cache layout.
+
+| Register input | Optimized vs ordinary | Identity copy vs ordinary | Optimized vs identity copy |
+|---|---:|---:|---:|
+| Matching | +0.25% [−2.73%, +5.44%] | +1.78% [−0.08%, +4.79%] | +0.83% [−3.70%, +3.36%] |
+| Conflicting | +2.02% [−0.55%, +5.71%] | +4.10% [−0.54%, +6.57%] | −1.50% [−6.40%, +4.38%] |
+
+Each input has 96 paired, order-balanced blocks across two pinned cores.
+The earlier +4.05% matching-input slowdown against ordinary chaining did
+not reproduce conclusively in this campaign. The private-body comparison
+also spans zero. These data leave the cause of that timing difference open.
+[All 576 timings](global-specialization-identity-vcpu.csv)
+
+### Existing native direct edges
+
+A survey of the original captures restricted each steady-phase profile to
+exact, unflagged chain0/chain1 edges that match the captured source slot
+and destination candidate. For each source exit, it applied the local
+transfer to an unknown input, then compared ordinary and specialized
+constant analysis on the destination. This explores a future entry mode.
+The counts describe potential transformations before proof and linking.
+
+| Capture | Bound direct arrivals | With a proposed full field constant | With an incremental fold at the destination | With a fold encodable on the cheapest completed path |
+|---|---:|---:|---:|---:|
+| Compute | 318,777,040 | 104,892,902 | 1,175,437 | 58,068 |
+| Libbench | 235,985,631 | 82,427,544 | 67,464 | 67,464 |
+
+The most frequent Compute example accounts for 486,049 arrivals. Its
+source summary supplies guest r3 = 1. The consumer loads that value into
+ebx with a three-byte instruction, then stores ebx to another guest
+register. The current constant pass cannot put the five-byte immediate
+move in that three-byte slot. This constrains what merely adding direct
+edges could deliver. The survey counts arrivals, with no assumed cycle
+saving. [Per-edge counts and native instructions](global-specialization-direct-survey.json)

@@ -1,0 +1,731 @@
+{
+  "Compute": {
+    "counts": {
+      "profiled_arrivals": 318777040,
+      "bound_arrivals": 318777040,
+      "arrivals_with_proposed_constant": 104892902,
+      "arrivals_with_incremental_site": 1175437,
+      "arrivals_with_priced_site": 58068
+    },
+    "edges": [
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 1,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:7de23e3cfed065d3e4b4ecd5c65c81bc#0",
+        "slot": 0,
+        "dst": "tb:7f78bc396a4a64dc53335590b9b5c2f1#0",
+        "entries": 486049,
+        "facts": {
+          "r3": 1,
+          "NF": 1,
+          "ZF": 1
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 0,
+        "lowerable_branches": 0,
+        "path_loads": 0,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 1,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:70668f165861bf314530f50a7a7a1331#0",
+        "slot": 0,
+        "dst": "tb:f0c83d04a7ba926ee3be09c305d8bf42#0",
+        "entries": 258591,
+        "facts": {
+          "r3": 1,
+          "NF": 1,
+          "ZF": 1
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 0,
+        "lowerable_branches": 0,
+        "path_loads": 0,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 1,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:f78022c17a377749cfa06e7b9a4e5e61#0",
+        "slot": 0,
+        "dst": "tb:5d953b4b08743c276dbf66d1d5b0cf76#0",
+        "entries": 197364,
+        "facts": {
+          "r3": 1,
+          "NF": 1,
+          "ZF": 1
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 0,
+        "lowerable_branches": 0,
+        "path_loads": 0,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 1,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:898d474cbfd3f61bad02beadeea6cba6#0",
+        "slot": 0,
+        "dst": "tb:8505fc7fa1c6ef7a1dabb3f480524ade#0",
+        "entries": 127005,
+        "facts": {
+          "r3": 1,
+          "NF": 1,
+          "ZF": 1
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 0,
+        "lowerable_branches": 0,
+        "path_loads": 0,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 1,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:bec7856af422c40177d94a83bdca9970#0",
+        "slot": 0,
+        "dst": "tb:ce166eddef682bf196203befe1946575#0",
+        "entries": 47772,
+        "facts": {
+          "r3": 1,
+          "NF": 1,
+          "ZF": 1
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 0,
+        "lowerable_branches": 0,
+        "path_loads": 0,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:f3afc4991a9d469948e8c6f413a9d740#0",
+        "slot": 0,
+        "dst": "tb:a7277543dcd1ff799a7edb2fc0bb5398#0",
+        "entries": 34341,
+        "facts": {
+          "r3": 0,
+          "NF": 0,
+          "ZF": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:28d9abc146dc4eec2ecfa69d5cb7ae67#0",
+        "slot": 0,
+        "dst": "tb:5d953b4b08743c276dbf66d1d5b0cf76#0",
+        "entries": 11145,
+        "facts": {
+          "r3": 0,
+          "NF": 0,
+          "ZF": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:ff2af19c3f4770f9366113c07f02cd58#0",
+        "slot": 0,
+        "dst": "tb:f0c83d04a7ba926ee3be09c305d8bf42#0",
+        "entries": 5568,
+        "facts": {
+          "r3": 0,
+          "NF": 0,
+          "ZF": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:a56d94b7657e49520544ce4b18869418#0",
+        "slot": 0,
+        "dst": "tb:c001d3aec8acb707b45aefbb6ff2c813#0",
+        "entries": 2324,
+        "facts": {
+          "r3": 0,
+          "NF": 0,
+          "ZF": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:f353f5d62f42b8657035a95b696cfe73#0",
+        "slot": 0,
+        "dst": "tb:c001d3aec8acb707b45aefbb6ff2c813#0",
+        "entries": 2072,
+        "facts": {
+          "r3": 0,
+          "NF": 0,
+          "ZF": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:56ddaa65e13f52a1e51cde79b02f1659#0",
+        "slot": 0,
+        "dst": "tb:2e83067282e8aaff17a066a01723d946#0",
+        "entries": 1064,
+        "facts": {
+          "r3": 0,
+          "NF": 0,
+          "ZF": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:7f9ef667bdd3d4cf563d8a010d476535#0",
+        "slot": 0,
+        "dst": "tb:a9f0c9ba45522236f34d0eac4defaf58#0",
+        "entries": 966,
+        "facts": {
+          "r3": 0,
+          "NF": 0,
+          "ZF": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 1,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "movzx ebx, bl",
+              "mov dword ptr [rbp + 8], ebx"
+            ],
+            "live_out": [
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:8640d861f22f8dc550bcf8f2bca2607b#0",
+        "slot": 0,
+        "dst": "tb:5af59c19a92c00028419a79f8675f33e#0",
+        "entries": 588,
+        "facts": {
+          "r3": 1,
+          "NF": 1,
+          "ZF": 1
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 0,
+        "lowerable_branches": 0,
+        "path_loads": 0,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:125c486335bf1b6954ed057be6420b85#0",
+        "slot": 0,
+        "dst": "tb:be030e433b47cf3e8134e2f91a3cb570#0",
+        "entries": 322,
+        "facts": {
+          "r3": 0,
+          "NF": 0,
+          "ZF": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r3",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d0c",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0xc]",
+              "mov dword ptr [rbp], ebx",
+              "mov ebx, dword ptr [rbp + 0x1c]"
+            ],
+            "live_out": [
+              "r13",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:1750fb4e6324191567577a7edc670430#0",
+        "slot": 0,
+        "dst": "tb:c001d3aec8acb707b45aefbb6ff2c813#0",
+        "entries": 266,
+        "facts": {
+          "r3": 0,
+          "NF": 0,
+          "ZF": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      }
+    ]
+  },
+  "Libbench": {
+    "counts": {
+      "profiled_arrivals": 235985631,
+      "bound_arrivals": 235985631,
+      "arrivals_with_proposed_constant": 82427544,
+      "arrivals_with_incremental_site": 67464,
+      "arrivals_with_priced_site": 67464
+    },
+    "edges": [
+      {
+        "windows": [
+          {
+            "field": "r10",
+            "value": 0,
+            "offset": 15,
+            "gpr": "ebx",
+            "bytes": "8b5d28",
+            "window": [
+              "mov byte ptr [rbp - 4], 0",
+              "mov ebx, dword ptr [rbp + 0x28]",
+              "mov r12d, dword ptr [rbp + 0x14]",
+              "add ebx, r12d"
+            ],
+            "live_out": [
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rcx",
+              "rdx",
+              "rsi",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:0467dc310bc715f40e1d7149d8a6eb14#0",
+        "slot": 0,
+        "dst": "tb:7916dc14934537e3890606e4ab740ba1#0",
+        "entries": 44997,
+        "facts": {
+          "r10": 0
+        },
+        "loads": 1,
+        "branches": 0,
+        "lowerable_loads": 1,
+        "lowerable_branches": 0,
+        "path_loads": 1,
+        "path_branches": 0
+      },
+      {
+        "windows": [
+          {
+            "field": "r8",
+            "value": 1,
+            "offset": 21,
+            "gpr": "r12d",
+            "bytes": "448b6520",
+            "window": [
+              "mov dword ptr [rbp + 4], ebx",
+              "mov r12d, dword ptr [rbp + 0x20]",
+              "mov dword ptr [rbp + 0x28], r12d",
+              "mov r13d, dword ptr [rbp + 0x34]"
+            ],
+            "live_out": [
+              "r12",
+              "r8",
+              "r9",
+              "rbp",
+              "rbx",
+              "rsp"
+            ]
+          }
+        ],
+        "src": "tb:3aed441b21f4cabb726f8c3a22b2eb21#0",
+        "slot": 1,
+        "dst": "tb:4cdf9cc9aa83761e2ce07f9fec7097a6#0",
+        "entries": 22467,
+        "facts": {
+          "r8": 1
+        },
+        "loads": 1,
+        "branches": 1,
+        "lowerable_loads": 0,
+        "lowerable_branches": 1,
+        "path_loads": 0,
+        "path_branches": 1
+      }
+    ]
+  }
+}

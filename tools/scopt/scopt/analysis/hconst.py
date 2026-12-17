@@ -598,10 +598,8 @@ def build_hconst(h: UnitHostOps, g: HCfg, facts: Mapping[str, int] | None = None
         succ = g.successors(i, atomic=True)
         o = h.ops[i]
         if "decided" in note and o.kind == OpKind.JCC and o.block == "insn" and \
-                o.log is None and "LDST_FAST_JCC" not in o.sites and len(succ) == 2:
-            nxt = i + 1
-            tgt = next((j for j in succ if j != nxt), None)
-            succ = (tgt,) if note["decided"] else (nxt,)
+                o.log is None and "LDST_FAST_JCC" not in o.sites:
+            succ = g.branch_successors(i, note["decided"])
         for j in succ:
             if j is None:
                 continue

@@ -76,6 +76,15 @@ class HCfg:
     def successors(self, i: int, *, atomic: bool = True) -> tuple[int, ...]:
         return (self.succ_atomic if atomic else self.succ_full)[i]
 
+    def branch_successors(self, i: int, taken: bool | None) -> tuple[int, ...]:
+        """Atomic edges after an optional decision on an ordinary native JCC."""
+        successors = self.succ_atomic[i]
+        if taken is None or len(successors) != 2:
+            return successors
+        # build_hcfg appends fall-through first, then the captured target.
+        # Both edges may legitimately lead to the next instruction.
+        return (successors[int(taken)],)
+
     def predecessors(self, i: int, *, atomic: bool = True) -> tuple[int, ...]:
         if getattr(self, "_pred", None) is None:
             pa: list[list[int]] = [[] for _ in range(self.n)]

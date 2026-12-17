@@ -67,6 +67,17 @@ hot_loop:
     .endr
     .endif
 
+    .ifdef optional_work
+    tst r4, #2
+    .rept 6
+    it eq
+    addeq r7, r7, r0
+    .endr
+    tst r4, #1
+    ite eq
+    addeq r6, #1
+    addne r6, #3
+    .else
     .ifdef repeated_predicate
     .ifdef register_predicate
     cmp r3, #0x80000000
@@ -87,6 +98,7 @@ hot_loop:
     b done
 nonzero:
     adds r6, #3
+    .endif
     .endif
     .ifdef local_consumer_exit
     b.n done
