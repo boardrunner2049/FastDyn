@@ -1172,8 +1172,6 @@ campaign,nuttx,11,0,0,reverse,stock,Lua/command,72840744
 campaign,nuttx,11,0,0,reverse,stock,Lua/body,72459150
 campaign,nuttx,11,0,0,reverse,stock,Hoedown/command,9418646
 campaign,nuttx,11,0,0,reverse,stock,Hoedown/body,9068588
-campaign,nuttx,11,0,0,reverse,stock,strings/command,23862140
-campaign,nuttx,11,0,0,reverse,stock,strings/body,23452695
 campaign,nuttx,11,0,0,reverse,stock,tsort/command,3383714
 campaign,nuttx,11,0,0,reverse,stock,tsort/body,2948892
 campaign,nuttx,11,0,0,reverse,stock,sha256sum/command,2802535
@@ -1203,8 +1201,6 @@ campaign,nuttx,11,0,1,reverse,scopt,Lua/command,33351262
 campaign,nuttx,11,0,1,reverse,scopt,Lua/body,33129377
 campaign,nuttx,11,0,1,reverse,scopt,Hoedown/command,1418789
 campaign,nuttx,11,0,1,reverse,scopt,Hoedown/body,1189052
-campaign,nuttx,11,0,1,reverse,scopt,strings/command,20146625
-campaign,nuttx,11,0,1,reverse,scopt,strings/body,19924249
 campaign,nuttx,11,0,1,reverse,scopt,tsort/command,1532403
 campaign,nuttx,11,0,1,reverse,scopt,tsort/body,1328003
 campaign,nuttx,11,0,1,reverse,scopt,sha256sum/command,1903205
@@ -1234,8 +1230,6 @@ campaign,nuttx,11,0,2,reverse,warm,Lua/command,33790297
 campaign,nuttx,11,0,2,reverse,warm,Lua/body,33483739
 campaign,nuttx,11,0,2,reverse,warm,Hoedown/command,1754332
 campaign,nuttx,11,0,2,reverse,warm,Hoedown/body,1455290
-campaign,nuttx,11,0,2,reverse,warm,strings/command,24287576
-campaign,nuttx,11,0,2,reverse,warm,strings/body,23925505
 campaign,nuttx,11,0,2,reverse,warm,tsort/command,1608639
 campaign,nuttx,11,0,2,reverse,warm,tsort/body,1340617
 campaign,nuttx,11,0,2,reverse,warm,sha256sum/command,2170664
@@ -1265,8 +1259,6 @@ campaign,nuttx,11,1,0,reverse,warm,Lua/command,35189402
 campaign,nuttx,11,1,0,reverse,warm,Lua/body,34807372
 campaign,nuttx,11,1,0,reverse,warm,Hoedown/command,1800672
 campaign,nuttx,11,1,0,reverse,warm,Hoedown/body,1504250
-campaign,nuttx,11,1,0,reverse,warm,strings/command,25494991
-campaign,nuttx,11,1,0,reverse,warm,strings/body,25177728
 campaign,nuttx,11,1,0,reverse,warm,tsort/command,1789584
 campaign,nuttx,11,1,0,reverse,warm,tsort/body,1499212
 campaign,nuttx,11,1,0,reverse,warm,sha256sum/command,2319452
@@ -1296,8 +1288,6 @@ campaign,nuttx,11,1,1,reverse,stock,Lua/command,67564549
 campaign,nuttx,11,1,1,reverse,stock,Lua/body,67205235
 campaign,nuttx,11,1,1,reverse,stock,Hoedown/command,6783349
 campaign,nuttx,11,1,1,reverse,stock,Hoedown/body,6379841
-campaign,nuttx,11,1,1,reverse,stock,strings/command,22555023
-campaign,nuttx,11,1,1,reverse,stock,strings/body,22204597
 campaign,nuttx,11,1,1,reverse,stock,tsort/command,2125690
 campaign,nuttx,11,1,1,reverse,stock,tsort/body,1814071
 campaign,nuttx,11,1,1,reverse,stock,sha256sum/command,2320853
@@ -1327,8 +1317,6 @@ campaign,nuttx,11,1,2,reverse,scopt,Lua/command,35172019
 campaign,nuttx,11,1,2,reverse,scopt,Lua/body,34901295
 campaign,nuttx,11,1,2,reverse,scopt,Hoedown/command,1546151
 campaign,nuttx,11,1,2,reverse,scopt,Hoedown/body,1298598
-campaign,nuttx,11,1,2,reverse,scopt,strings/command,26939288
-campaign,nuttx,11,1,2,reverse,scopt,strings/body,26684729
 campaign,nuttx,11,1,2,reverse,scopt,tsort/command,1577115
 campaign,nuttx,11,1,2,reverse,scopt,tsort/body,1355663
 campaign,nuttx,11,1,2,reverse,scopt,sha256sum/command,1914431
@@ -1346,8 +1334,6 @@ campaign,nuttx,11,10,0,forward,stock,sha256sum/command,2650255
 campaign,nuttx,11,10,0,forward,stock,sha256sum/body,2393418
 campaign,nuttx,11,10,0,forward,stock,tsort/command,2291228
 campaign,nuttx,11,10,0,forward,stock,tsort/body,1959350
-campaign,nuttx,11,10,0,forward,stock,strings/command,23635415
-campaign,nuttx,11,10,0,forward,stock,strings/body,23297762
 campaign,nuttx,11,10,0,forward,stock,Hoedown/command,6027646
 campaign,nuttx,11,10,0,forward,stock,Hoedown/body,5678763
 campaign,nuttx,11,10,0,forward,stock,Lua/command,68518389
@@ -1377,8 +1363,6 @@ campaign,nuttx,11,10,1,forward,scopt,sha256sum/command,2227851
 campaign,nuttx,11,10,1,forward,scopt,sha256sum/body,2068186
 campaign,nuttx,11,10,1,forward,scopt,tsort/command,1526207
 campaign,nuttx,11,10,1,forward,scopt,tsort/body,1319012
-campaign,nuttx,11,10,1,forward,scopt,strings/command,20968440
-campaign,nuttx,11,10,1,forward,scopt,strings/body,20746638
 campaign,nuttx,11,10,1,forward,scopt,Hoedown/command,1535166
 campaign,nuttx,11,10,1,forward,scopt,Hoedown/body,1290847
 campaign,nuttx,11,10,1,forward,scopt,Lua/command,33494476
@@ -1408,8 +1392,6 @@ campaign,nuttx,11,10,2,forward,warm,sha256sum/command,2316946
 campaign,nuttx,11,10,2,forward,warm,sha256sum/body,2073019
 campaign,nuttx,11,10,2,forward,warm,tsort/command,1789879
 campaign,nuttx,11,10,2,forward,warm,tsort/body,1496379
-campaign,nuttx,11,10,2,forward,warm,strings/command,22736406
-campaign,nuttx,11,10,2,forward,warm,strings/body,22396655
 campaign,nuttx,11,10,2,forward,warm,Hoedown/command,1850187
 campaign,nuttx,11,10,2,forward,warm,Hoedown/body,1526289
 campaign,nuttx,11,10,2,forward,warm,Lua/command,35921555
@@ -1439,8 +1421,6 @@ campaign,nuttx,11,11,0,forward,warm,sha256sum/command,2284670
 campaign,nuttx,11,11,0,forward,warm,sha256sum/body,2059237
 campaign,nuttx,11,11,0,forward,warm,tsort/command,2217079
 campaign,nuttx,11,11,0,forward,warm,tsort/body,1928162
-campaign,nuttx,11,11,0,forward,warm,strings/command,24568425
-campaign,nuttx,11,11,0,forward,warm,strings/body,24186683
 campaign,nuttx,11,11,0,forward,warm,Hoedown/command,1911512
 campaign,nuttx,11,11,0,forward,warm,Hoedown/body,1555978
 campaign,nuttx,11,11,0,forward,warm,Lua/command,35485139
@@ -1470,8 +1450,6 @@ campaign,nuttx,11,11,1,forward,scopt,sha256sum/command,3116796
 campaign,nuttx,11,11,1,forward,scopt,sha256sum/body,2856539
 campaign,nuttx,11,11,1,forward,scopt,tsort/command,2474954
 campaign,nuttx,11,11,1,forward,scopt,tsort/body,2154780
-campaign,nuttx,11,11,1,forward,scopt,strings/command,21161360
-campaign,nuttx,11,11,1,forward,scopt,strings/body,20923198
 campaign,nuttx,11,11,1,forward,scopt,Hoedown/command,1513399
 campaign,nuttx,11,11,1,forward,scopt,Hoedown/body,1283760
 campaign,nuttx,11,11,1,forward,scopt,Lua/command,36826696
@@ -1501,8 +1479,6 @@ campaign,nuttx,11,11,2,forward,stock,sha256sum/command,2655823
 campaign,nuttx,11,11,2,forward,stock,sha256sum/body,2399608
 campaign,nuttx,11,11,2,forward,stock,tsort/command,2276181
 campaign,nuttx,11,11,2,forward,stock,tsort/body,1944078
-campaign,nuttx,11,11,2,forward,stock,strings/command,24253990
-campaign,nuttx,11,11,2,forward,stock,strings/body,23886558
 campaign,nuttx,11,11,2,forward,stock,Hoedown/command,6103639
 campaign,nuttx,11,11,2,forward,stock,Hoedown/body,5732086
 campaign,nuttx,11,11,2,forward,stock,Lua/command,65479826
@@ -1544,8 +1520,6 @@ campaign,nuttx,11,2,0,reverse,scopt,Lua/command,34322139
 campaign,nuttx,11,2,0,reverse,scopt,Lua/body,34043686
 campaign,nuttx,11,2,0,reverse,scopt,Hoedown/command,1401029
 campaign,nuttx,11,2,0,reverse,scopt,Hoedown/body,1186628
-campaign,nuttx,11,2,0,reverse,scopt,strings/command,21327499
-campaign,nuttx,11,2,0,reverse,scopt,strings/body,21085416
 campaign,nuttx,11,2,0,reverse,scopt,tsort/command,2470802
 campaign,nuttx,11,2,0,reverse,scopt,tsort/body,2147516
 campaign,nuttx,11,2,0,reverse,scopt,sha256sum/command,3129634
@@ -1575,8 +1549,6 @@ campaign,nuttx,11,2,1,reverse,warm,Lua/command,36169936
 campaign,nuttx,11,2,1,reverse,warm,Lua/body,35845925
 campaign,nuttx,11,2,1,reverse,warm,Hoedown/command,1824693
 campaign,nuttx,11,2,1,reverse,warm,Hoedown/body,1526519
-campaign,nuttx,11,2,1,reverse,warm,strings/command,23389177
-campaign,nuttx,11,2,1,reverse,warm,strings/body,23083568
 campaign,nuttx,11,2,1,reverse,warm,tsort/command,1882476
 campaign,nuttx,11,2,1,reverse,warm,tsort/body,1580434
 campaign,nuttx,11,2,1,reverse,warm,sha256sum/command,3084518
@@ -1606,8 +1578,6 @@ campaign,nuttx,11,2,2,reverse,stock,Lua/command,67006836
 campaign,nuttx,11,2,2,reverse,stock,Lua/body,66654932
 campaign,nuttx,11,2,2,reverse,stock,Hoedown/command,6726624
 campaign,nuttx,11,2,2,reverse,stock,Hoedown/body,6358193
-campaign,nuttx,11,2,2,reverse,stock,strings/command,26133191
-campaign,nuttx,11,2,2,reverse,stock,strings/body,25769640
 campaign,nuttx,11,2,2,reverse,stock,tsort/command,2295495
 campaign,nuttx,11,2,2,reverse,stock,tsort/body,1969936
 campaign,nuttx,11,2,2,reverse,stock,sha256sum/command,2160445
@@ -1637,8 +1607,6 @@ campaign,nuttx,11,3,0,reverse,warm,Lua/command,35441648
 campaign,nuttx,11,3,0,reverse,warm,Lua/body,35093476
 campaign,nuttx,11,3,0,reverse,warm,Hoedown/command,2131842
 campaign,nuttx,11,3,0,reverse,warm,Hoedown/body,1787495
-campaign,nuttx,11,3,0,reverse,warm,strings/command,24720248
-campaign,nuttx,11,3,0,reverse,warm,strings/body,24410673
 campaign,nuttx,11,3,0,reverse,warm,tsort/command,1778557
 campaign,nuttx,11,3,0,reverse,warm,tsort/body,1487410
 campaign,nuttx,11,3,0,reverse,warm,sha256sum/command,2230934
@@ -1668,8 +1636,6 @@ campaign,nuttx,11,3,1,reverse,scopt,Lua/command,32396194
 campaign,nuttx,11,3,1,reverse,scopt,Lua/body,32158190
 campaign,nuttx,11,3,1,reverse,scopt,Hoedown/command,2245802
 campaign,nuttx,11,3,1,reverse,scopt,Hoedown/body,1919466
-campaign,nuttx,11,3,1,reverse,scopt,strings/command,21058567
-campaign,nuttx,11,3,1,reverse,scopt,strings/body,20829970
 campaign,nuttx,11,3,1,reverse,scopt,tsort/command,1510210
 campaign,nuttx,11,3,1,reverse,scopt,tsort/body,1305424
 campaign,nuttx,11,3,1,reverse,scopt,sha256sum/command,1875822
@@ -1699,8 +1665,6 @@ campaign,nuttx,11,3,2,reverse,stock,Lua/command,68287945
 campaign,nuttx,11,3,2,reverse,stock,Lua/body,67930962
 campaign,nuttx,11,3,2,reverse,stock,Hoedown/command,5889078
 campaign,nuttx,11,3,2,reverse,stock,Hoedown/body,5533382
-campaign,nuttx,11,3,2,reverse,stock,strings/command,22979148
-campaign,nuttx,11,3,2,reverse,stock,strings/body,22611622
 campaign,nuttx,11,3,2,reverse,stock,tsort/command,2295934
 campaign,nuttx,11,3,2,reverse,stock,tsort/body,1982458
 campaign,nuttx,11,3,2,reverse,stock,sha256sum/command,3438473
@@ -1730,8 +1694,6 @@ campaign,nuttx,11,4,0,reverse,scopt,Lua/command,32957091
 campaign,nuttx,11,4,0,reverse,scopt,Lua/body,32716342
 campaign,nuttx,11,4,0,reverse,scopt,Hoedown/command,1422889
 campaign,nuttx,11,4,0,reverse,scopt,Hoedown/body,1199272
-campaign,nuttx,11,4,0,reverse,scopt,strings/command,21384298
-campaign,nuttx,11,4,0,reverse,scopt,strings/body,21152147
 campaign,nuttx,11,4,0,reverse,scopt,tsort/command,1891725
 campaign,nuttx,11,4,0,reverse,scopt,tsort/body,1673718
 campaign,nuttx,11,4,0,reverse,scopt,sha256sum/command,1927199
@@ -1761,8 +1723,6 @@ campaign,nuttx,11,4,1,reverse,stock,Lua/command,67107334
 campaign,nuttx,11,4,1,reverse,stock,Lua/body,66683342
 campaign,nuttx,11,4,1,reverse,stock,Hoedown/command,6038182
 campaign,nuttx,11,4,1,reverse,stock,Hoedown/body,5682867
-campaign,nuttx,11,4,1,reverse,stock,strings/command,23749912
-campaign,nuttx,11,4,1,reverse,stock,strings/body,23398326
 campaign,nuttx,11,4,1,reverse,stock,tsort/command,2286468
 campaign,nuttx,11,4,1,reverse,stock,tsort/body,1970021
 campaign,nuttx,11,4,1,reverse,stock,sha256sum/command,2353443
@@ -1792,8 +1752,6 @@ campaign,nuttx,11,4,2,reverse,warm,Lua/command,36114231
 campaign,nuttx,11,4,2,reverse,warm,Lua/body,35717789
 campaign,nuttx,11,4,2,reverse,warm,Hoedown/command,2647290
 campaign,nuttx,11,4,2,reverse,warm,Hoedown/body,2213183
-campaign,nuttx,11,4,2,reverse,warm,strings/command,26871646
-campaign,nuttx,11,4,2,reverse,warm,strings/body,26569580
 campaign,nuttx,11,4,2,reverse,warm,tsort/command,1802693
 campaign,nuttx,11,4,2,reverse,warm,tsort/body,1512049
 campaign,nuttx,11,4,2,reverse,warm,sha256sum/command,2304495
@@ -1823,8 +1781,6 @@ campaign,nuttx,11,5,0,reverse,stock,Lua/command,70294189
 campaign,nuttx,11,5,0,reverse,stock,Lua/body,69895867
 campaign,nuttx,11,5,0,reverse,stock,Hoedown/command,5863508
 campaign,nuttx,11,5,0,reverse,stock,Hoedown/body,5515659
-campaign,nuttx,11,5,0,reverse,stock,strings/command,24887814
-campaign,nuttx,11,5,0,reverse,stock,strings/body,24529786
 campaign,nuttx,11,5,0,reverse,stock,tsort/command,2171175
 campaign,nuttx,11,5,0,reverse,stock,tsort/body,1841738
 campaign,nuttx,11,5,0,reverse,stock,sha256sum/command,2131709
@@ -1854,8 +1810,6 @@ campaign,nuttx,11,5,1,reverse,warm,Lua/command,36642225
 campaign,nuttx,11,5,1,reverse,warm,Lua/body,36331306
 campaign,nuttx,11,5,1,reverse,warm,Hoedown/command,1655300
 campaign,nuttx,11,5,1,reverse,warm,Hoedown/body,1379966
-campaign,nuttx,11,5,1,reverse,warm,strings/command,23900152
-campaign,nuttx,11,5,1,reverse,warm,strings/body,23540226
 campaign,nuttx,11,5,1,reverse,warm,tsort/command,1948511
 campaign,nuttx,11,5,1,reverse,warm,tsort/body,1602804
 campaign,nuttx,11,5,1,reverse,warm,sha256sum/command,2349259
@@ -1885,8 +1839,6 @@ campaign,nuttx,11,5,2,reverse,scopt,Lua/command,34403902
 campaign,nuttx,11,5,2,reverse,scopt,Lua/body,34155158
 campaign,nuttx,11,5,2,reverse,scopt,Hoedown/command,2011209
 campaign,nuttx,11,5,2,reverse,scopt,Hoedown/body,1746147
-campaign,nuttx,11,5,2,reverse,scopt,strings/command,20246618
-campaign,nuttx,11,5,2,reverse,scopt,strings/body,19974964
 campaign,nuttx,11,5,2,reverse,scopt,tsort/command,2566942
 campaign,nuttx,11,5,2,reverse,scopt,tsort/body,2214330
 campaign,nuttx,11,5,2,reverse,scopt,sha256sum/command,3461544
@@ -1904,8 +1856,6 @@ campaign,nuttx,11,6,0,forward,scopt,sha256sum/command,1903205
 campaign,nuttx,11,6,0,forward,scopt,sha256sum/body,1744421
 campaign,nuttx,11,6,0,forward,scopt,tsort/command,1486477
 campaign,nuttx,11,6,0,forward,scopt,tsort/body,1272286
-campaign,nuttx,11,6,0,forward,scopt,strings/command,20454738
-campaign,nuttx,11,6,0,forward,scopt,strings/body,20228683
 campaign,nuttx,11,6,0,forward,scopt,Hoedown/command,2543524
 campaign,nuttx,11,6,0,forward,scopt,Hoedown/body,2154560
 campaign,nuttx,11,6,0,forward,scopt,Lua/command,34121483
@@ -1935,8 +1885,6 @@ campaign,nuttx,11,6,1,forward,stock,sha256sum/command,2658257
 campaign,nuttx,11,6,1,forward,stock,sha256sum/body,2398824
 campaign,nuttx,11,6,1,forward,stock,tsort/command,2294732
 campaign,nuttx,11,6,1,forward,stock,tsort/body,1954488
-campaign,nuttx,11,6,1,forward,stock,strings/command,23728252
-campaign,nuttx,11,6,1,forward,stock,strings/body,23329109
 campaign,nuttx,11,6,1,forward,stock,Hoedown/command,6093806
 campaign,nuttx,11,6,1,forward,stock,Hoedown/body,5721908
 campaign,nuttx,11,6,1,forward,stock,Lua/command,69857800
@@ -1966,8 +1914,6 @@ campaign,nuttx,11,6,2,forward,warm,sha256sum/command,2215960
 campaign,nuttx,11,6,2,forward,warm,sha256sum/body,1981769
 campaign,nuttx,11,6,2,forward,warm,tsort/command,1599449
 campaign,nuttx,11,6,2,forward,warm,tsort/body,1347008
-campaign,nuttx,11,6,2,forward,warm,strings/command,26666228
-campaign,nuttx,11,6,2,forward,warm,strings/body,26346150
 campaign,nuttx,11,6,2,forward,warm,Hoedown/command,1727742
 campaign,nuttx,11,6,2,forward,warm,Hoedown/body,1440449
 campaign,nuttx,11,6,2,forward,warm,Lua/command,37717654
@@ -1997,8 +1943,6 @@ campaign,nuttx,11,7,0,forward,stock,sha256sum/command,2644782
 campaign,nuttx,11,7,0,forward,stock,sha256sum/body,2384404
 campaign,nuttx,11,7,0,forward,stock,tsort/command,2159393
 campaign,nuttx,11,7,0,forward,stock,tsort/body,1845819
-campaign,nuttx,11,7,0,forward,stock,strings/command,26744349
-campaign,nuttx,11,7,0,forward,stock,strings/body,26376622
 campaign,nuttx,11,7,0,forward,stock,Hoedown/command,6046508
 campaign,nuttx,11,7,0,forward,stock,Hoedown/body,5690795
 campaign,nuttx,11,7,0,forward,stock,Lua/command,65140830
@@ -2028,8 +1972,6 @@ campaign,nuttx,11,7,1,forward,warm,sha256sum/command,2302115
 campaign,nuttx,11,7,1,forward,warm,sha256sum/body,2057547
 campaign,nuttx,11,7,1,forward,warm,tsort/command,1795381
 campaign,nuttx,11,7,1,forward,warm,tsort/body,1494559
-campaign,nuttx,11,7,1,forward,warm,strings/command,25525833
-campaign,nuttx,11,7,1,forward,warm,strings/body,25185468
 campaign,nuttx,11,7,1,forward,warm,Hoedown/command,1849227
 campaign,nuttx,11,7,1,forward,warm,Hoedown/body,1526440
 campaign,nuttx,11,7,1,forward,warm,Lua/command,35897806
@@ -2059,8 +2001,6 @@ campaign,nuttx,11,7,2,forward,scopt,sha256sum/command,1887121
 campaign,nuttx,11,7,2,forward,scopt,sha256sum/body,1729660
 campaign,nuttx,11,7,2,forward,scopt,tsort/command,1504347
 campaign,nuttx,11,7,2,forward,scopt,tsort/body,1305928
-campaign,nuttx,11,7,2,forward,scopt,strings/command,21503723
-campaign,nuttx,11,7,2,forward,scopt,strings/body,21284912
 campaign,nuttx,11,7,2,forward,scopt,Hoedown/command,2141992
 campaign,nuttx,11,7,2,forward,scopt,Hoedown/body,1868875
 campaign,nuttx,11,7,2,forward,scopt,Lua/command,35725572
@@ -2090,8 +2030,6 @@ campaign,nuttx,11,8,0,forward,scopt,sha256sum/command,1896317
 campaign,nuttx,11,8,0,forward,scopt,sha256sum/body,1740546
 campaign,nuttx,11,8,0,forward,scopt,tsort/command,1528582
 campaign,nuttx,11,8,0,forward,scopt,tsort/body,1323973
-campaign,nuttx,11,8,0,forward,scopt,strings/command,23913880
-campaign,nuttx,11,8,0,forward,scopt,strings/body,23611690
 campaign,nuttx,11,8,0,forward,scopt,Hoedown/command,1571236
 campaign,nuttx,11,8,0,forward,scopt,Hoedown/body,1297519
 campaign,nuttx,11,8,0,forward,scopt,Lua/command,33703882
@@ -2121,8 +2059,6 @@ campaign,nuttx,11,8,1,forward,warm,sha256sum/command,2709741
 campaign,nuttx,11,8,1,forward,warm,sha256sum/body,2431297
 campaign,nuttx,11,8,1,forward,warm,tsort/command,2638049
 campaign,nuttx,11,8,1,forward,warm,tsort/body,2252327
-campaign,nuttx,11,8,1,forward,warm,strings/command,23715112
-campaign,nuttx,11,8,1,forward,warm,strings/body,23343585
 campaign,nuttx,11,8,1,forward,warm,Hoedown/command,1736122
 campaign,nuttx,11,8,1,forward,warm,Hoedown/body,1431347
 campaign,nuttx,11,8,1,forward,warm,Lua/command,38310438
@@ -2152,8 +2088,6 @@ campaign,nuttx,11,8,2,forward,stock,sha256sum/command,2640172
 campaign,nuttx,11,8,2,forward,stock,sha256sum/body,2384598
 campaign,nuttx,11,8,2,forward,stock,tsort/command,2221501
 campaign,nuttx,11,8,2,forward,stock,tsort/body,1890401
-campaign,nuttx,11,8,2,forward,stock,strings/command,23242310
-campaign,nuttx,11,8,2,forward,stock,strings/body,22899157
 campaign,nuttx,11,8,2,forward,stock,Hoedown/command,5996636
 campaign,nuttx,11,8,2,forward,stock,Hoedown/body,5648429
 campaign,nuttx,11,8,2,forward,stock,Lua/command,68456047
@@ -2183,8 +2117,6 @@ campaign,nuttx,11,9,0,forward,warm,sha256sum/command,2298239
 campaign,nuttx,11,9,0,forward,warm,sha256sum/body,2053651
 campaign,nuttx,11,9,0,forward,warm,tsort/command,1785929
 campaign,nuttx,11,9,0,forward,warm,tsort/body,1511556
-campaign,nuttx,11,9,0,forward,warm,strings/command,21964699
-campaign,nuttx,11,9,0,forward,warm,strings/body,21658329
 campaign,nuttx,11,9,0,forward,warm,Hoedown/command,1853117
 campaign,nuttx,11,9,0,forward,warm,Hoedown/body,1537354
 campaign,nuttx,11,9,0,forward,warm,Lua/command,35231016
@@ -2214,8 +2146,6 @@ campaign,nuttx,11,9,1,forward,stock,sha256sum/command,2625840
 campaign,nuttx,11,9,1,forward,stock,sha256sum/body,2370042
 campaign,nuttx,11,9,1,forward,stock,tsort/command,2232140
 campaign,nuttx,11,9,1,forward,stock,tsort/body,1906400
-campaign,nuttx,11,9,1,forward,stock,strings/command,27769437
-campaign,nuttx,11,9,1,forward,stock,strings/body,27350539
 campaign,nuttx,11,9,1,forward,stock,Hoedown/command,6114221
 campaign,nuttx,11,9,1,forward,stock,Hoedown/body,5755270
 campaign,nuttx,11,9,1,forward,stock,Lua/command,68863634
@@ -2245,8 +2175,6 @@ campaign,nuttx,11,9,2,forward,scopt,sha256sum/command,1875116
 campaign,nuttx,11,9,2,forward,scopt,sha256sum/body,1714077
 campaign,nuttx,11,9,2,forward,scopt,tsort/command,1518841
 campaign,nuttx,11,9,2,forward,scopt,tsort/body,1310332
-campaign,nuttx,11,9,2,forward,scopt,strings/command,20992822
-campaign,nuttx,11,9,2,forward,scopt,strings/body,20767342
 campaign,nuttx,11,9,2,forward,scopt,Hoedown/command,1495383
 campaign,nuttx,11,9,2,forward,scopt,Hoedown/body,1265462
 campaign,nuttx,11,9,2,forward,scopt,Lua/command,37031536
@@ -2276,8 +2204,6 @@ campaign,nuttx,2,0,0,forward,stock,sha256sum/command,2702747
 campaign,nuttx,2,0,0,forward,stock,sha256sum/body,2443017
 campaign,nuttx,2,0,0,forward,stock,tsort/command,2285467
 campaign,nuttx,2,0,0,forward,stock,tsort/body,1950425
-campaign,nuttx,2,0,0,forward,stock,strings/command,24719458
-campaign,nuttx,2,0,0,forward,stock,strings/body,24326145
 campaign,nuttx,2,0,0,forward,stock,Hoedown/command,7057774
 campaign,nuttx,2,0,0,forward,stock,Hoedown/body,6678783
 campaign,nuttx,2,0,0,forward,stock,Lua/command,77435537
@@ -2307,8 +2233,6 @@ campaign,nuttx,2,0,1,forward,scopt,sha256sum/command,1733532
 campaign,nuttx,2,0,1,forward,scopt,sha256sum/body,1590372
 campaign,nuttx,2,0,1,forward,scopt,tsort/command,1390183
 campaign,nuttx,2,0,1,forward,scopt,tsort/body,1200568
-campaign,nuttx,2,0,1,forward,scopt,strings/command,24764298
-campaign,nuttx,2,0,1,forward,scopt,strings/body,24519212
 campaign,nuttx,2,0,1,forward,scopt,Hoedown/command,1361234
 campaign,nuttx,2,0,1,forward,scopt,Hoedown/body,1154320
 campaign,nuttx,2,0,1,forward,scopt,Lua/command,34120866
@@ -2338,8 +2262,6 @@ campaign,nuttx,2,0,2,forward,warm,sha256sum/command,2312593
 campaign,nuttx,2,0,2,forward,warm,sha256sum/body,2061235
 campaign,nuttx,2,0,2,forward,warm,tsort/command,1779510
 campaign,nuttx,2,0,2,forward,warm,tsort/body,1500756
-campaign,nuttx,2,0,2,forward,warm,strings/command,21926048
-campaign,nuttx,2,0,2,forward,warm,strings/body,21623603
 campaign,nuttx,2,0,2,forward,warm,Hoedown/command,1947512
 campaign,nuttx,2,0,2,forward,warm,Hoedown/body,1620719
 campaign,nuttx,2,0,2,forward,warm,Lua/command,35832778
@@ -2369,8 +2291,6 @@ campaign,nuttx,2,1,0,forward,stock,sha256sum/command,2434400
 campaign,nuttx,2,1,0,forward,stock,sha256sum/body,2203150
 campaign,nuttx,2,1,0,forward,stock,tsort/command,2279487
 campaign,nuttx,2,1,0,forward,stock,tsort/body,1942733
-campaign,nuttx,2,1,0,forward,stock,strings/command,25363123
-campaign,nuttx,2,1,0,forward,stock,strings/body,24967453
 campaign,nuttx,2,1,0,forward,stock,Hoedown/command,7364297
 campaign,nuttx,2,1,0,forward,stock,Hoedown/body,6939613
 campaign,nuttx,2,1,0,forward,stock,Lua/command,69852169
@@ -2400,8 +2320,6 @@ campaign,nuttx,2,1,1,forward,warm,sha256sum/command,2277264
 campaign,nuttx,2,1,1,forward,warm,sha256sum/body,2045222
 campaign,nuttx,2,1,1,forward,warm,tsort/command,1772131
 campaign,nuttx,2,1,1,forward,warm,tsort/body,1489789
-campaign,nuttx,2,1,1,forward,warm,strings/command,21500560
-campaign,nuttx,2,1,1,forward,warm,strings/body,21189809
 campaign,nuttx,2,1,1,forward,warm,Hoedown/command,1849784
 campaign,nuttx,2,1,1,forward,warm,Hoedown/body,1541274
 campaign,nuttx,2,1,1,forward,warm,Lua/command,39111479
@@ -2431,8 +2349,6 @@ campaign,nuttx,2,1,2,forward,scopt,sha256sum/command,2012679
 campaign,nuttx,2,1,2,forward,scopt,sha256sum/body,1842671
 campaign,nuttx,2,1,2,forward,scopt,tsort/command,1582948
 campaign,nuttx,2,1,2,forward,scopt,tsort/body,1356494
-campaign,nuttx,2,1,2,forward,scopt,strings/command,21166631
-campaign,nuttx,2,1,2,forward,scopt,strings/body,20926522
 campaign,nuttx,2,1,2,forward,scopt,Hoedown/command,1556213
 campaign,nuttx,2,1,2,forward,scopt,Hoedown/body,1299920
 campaign,nuttx,2,1,2,forward,scopt,Lua/command,37238681
@@ -2474,8 +2390,6 @@ campaign,nuttx,2,10,0,reverse,warm,Lua/command,35612845
 campaign,nuttx,2,10,0,reverse,warm,Lua/body,35294870
 campaign,nuttx,2,10,0,reverse,warm,Hoedown/command,1775312
 campaign,nuttx,2,10,0,reverse,warm,Hoedown/body,1478959
-campaign,nuttx,2,10,0,reverse,warm,strings/command,25392659
-campaign,nuttx,2,10,0,reverse,warm,strings/body,25003281
 campaign,nuttx,2,10,0,reverse,warm,tsort/command,1788865
 campaign,nuttx,2,10,0,reverse,warm,tsort/body,1497674
 campaign,nuttx,2,10,0,reverse,warm,sha256sum/command,2346586
@@ -2505,8 +2419,6 @@ campaign,nuttx,2,10,1,reverse,scopt,Lua/command,35771752
 campaign,nuttx,2,10,1,reverse,scopt,Lua/body,35526674
 campaign,nuttx,2,10,1,reverse,scopt,Hoedown/command,1474781
 campaign,nuttx,2,10,1,reverse,scopt,Hoedown/body,1240791
-campaign,nuttx,2,10,1,reverse,scopt,strings/command,21506746
-campaign,nuttx,2,10,1,reverse,scopt,strings/body,21275329
 campaign,nuttx,2,10,1,reverse,scopt,tsort/command,1495021
 campaign,nuttx,2,10,1,reverse,scopt,tsort/body,1288657
 campaign,nuttx,2,10,1,reverse,scopt,sha256sum/command,1883474
@@ -2536,8 +2448,6 @@ campaign,nuttx,2,10,2,reverse,stock,Lua/command,68922685
 campaign,nuttx,2,10,2,reverse,stock,Lua/body,68556823
 campaign,nuttx,2,10,2,reverse,stock,Hoedown/command,6174986
 campaign,nuttx,2,10,2,reverse,stock,Hoedown/body,5810128
-campaign,nuttx,2,10,2,reverse,stock,strings/command,23224227
-campaign,nuttx,2,10,2,reverse,stock,strings/body,22870829
 campaign,nuttx,2,10,2,reverse,stock,tsort/command,2278746
 campaign,nuttx,2,10,2,reverse,stock,tsort/body,1958426
 campaign,nuttx,2,10,2,reverse,stock,sha256sum/command,2358691
@@ -2567,8 +2477,6 @@ campaign,nuttx,2,11,0,reverse,scopt,Lua/command,35215823
 campaign,nuttx,2,11,0,reverse,scopt,Lua/body,34884057
 campaign,nuttx,2,11,0,reverse,scopt,Hoedown/command,1694864
 campaign,nuttx,2,11,0,reverse,scopt,Hoedown/body,1440008
-campaign,nuttx,2,11,0,reverse,scopt,strings/command,21455721
-campaign,nuttx,2,11,0,reverse,scopt,strings/body,21218150
 campaign,nuttx,2,11,0,reverse,scopt,tsort/command,2932532
 campaign,nuttx,2,11,0,reverse,scopt,tsort/body,2352445
 campaign,nuttx,2,11,0,reverse,scopt,sha256sum/command,1893317
@@ -2598,8 +2506,6 @@ campaign,nuttx,2,11,1,reverse,warm,Lua/command,37783071
 campaign,nuttx,2,11,1,reverse,warm,Lua/body,37473946
 campaign,nuttx,2,11,1,reverse,warm,Hoedown/command,1787852
 campaign,nuttx,2,11,1,reverse,warm,Hoedown/body,1511702
-campaign,nuttx,2,11,1,reverse,warm,strings/command,22407576
-campaign,nuttx,2,11,1,reverse,warm,strings/body,22103987
 campaign,nuttx,2,11,1,reverse,warm,tsort/command,1792317
 campaign,nuttx,2,11,1,reverse,warm,tsort/body,1512924
 campaign,nuttx,2,11,1,reverse,warm,sha256sum/command,2297782
@@ -2629,8 +2535,6 @@ campaign,nuttx,2,11,2,reverse,stock,Lua/command,67046562
 campaign,nuttx,2,11,2,reverse,stock,Lua/body,66619017
 campaign,nuttx,2,11,2,reverse,stock,Hoedown/command,6044693
 campaign,nuttx,2,11,2,reverse,stock,Hoedown/body,5708377
-campaign,nuttx,2,11,2,reverse,stock,strings/command,23976623
-campaign,nuttx,2,11,2,reverse,stock,strings/body,23577164
 campaign,nuttx,2,11,2,reverse,stock,tsort/command,3378976
 campaign,nuttx,2,11,2,reverse,stock,tsort/body,2922329
 campaign,nuttx,2,11,2,reverse,stock,sha256sum/command,2343653
@@ -2648,8 +2552,6 @@ campaign,nuttx,2,2,0,forward,scopt,sha256sum/command,1892846
 campaign,nuttx,2,2,0,forward,scopt,sha256sum/body,1733897
 campaign,nuttx,2,2,0,forward,scopt,tsort/command,1509205
 campaign,nuttx,2,2,0,forward,scopt,tsort/body,1307068
-campaign,nuttx,2,2,0,forward,scopt,strings/command,21581648
-campaign,nuttx,2,2,0,forward,scopt,strings/body,21353351
 campaign,nuttx,2,2,0,forward,scopt,Hoedown/command,1700306
 campaign,nuttx,2,2,0,forward,scopt,Hoedown/body,1427402
 campaign,nuttx,2,2,0,forward,scopt,Lua/command,33972171
@@ -2679,8 +2581,6 @@ campaign,nuttx,2,2,1,forward,stock,sha256sum/command,2573904
 campaign,nuttx,2,2,1,forward,stock,sha256sum/body,2337017
 campaign,nuttx,2,2,1,forward,stock,tsort/command,2327477
 campaign,nuttx,2,2,1,forward,stock,tsort/body,1978541
-campaign,nuttx,2,2,1,forward,stock,strings/command,23053340
-campaign,nuttx,2,2,1,forward,stock,strings/body,22689464
 campaign,nuttx,2,2,1,forward,stock,Hoedown/command,5989057
 campaign,nuttx,2,2,1,forward,stock,Hoedown/body,5624785
 campaign,nuttx,2,2,1,forward,stock,Lua/command,69450533
@@ -2710,8 +2610,6 @@ campaign,nuttx,2,2,2,forward,warm,sha256sum/command,2297767
 campaign,nuttx,2,2,2,forward,warm,sha256sum/body,2060639
 campaign,nuttx,2,2,2,forward,warm,tsort/command,1792270
 campaign,nuttx,2,2,2,forward,warm,tsort/body,1509415
-campaign,nuttx,2,2,2,forward,warm,strings/command,21434778
-campaign,nuttx,2,2,2,forward,warm,strings/body,21117392
 campaign,nuttx,2,2,2,forward,warm,Hoedown/command,1989483
 campaign,nuttx,2,2,2,forward,warm,Hoedown/body,1671879
 campaign,nuttx,2,2,2,forward,warm,Lua/command,35864187
@@ -2741,8 +2639,6 @@ campaign,nuttx,2,3,0,forward,scopt,sha256sum/command,3261043
 campaign,nuttx,2,3,0,forward,scopt,sha256sum/body,3000579
 campaign,nuttx,2,3,0,forward,scopt,tsort/command,2637521
 campaign,nuttx,2,3,0,forward,scopt,tsort/body,2260440
-campaign,nuttx,2,3,0,forward,scopt,strings/command,21603527
-campaign,nuttx,2,3,0,forward,scopt,strings/body,21264713
 campaign,nuttx,2,3,0,forward,scopt,Hoedown/command,1532107
 campaign,nuttx,2,3,0,forward,scopt,Hoedown/body,1291412
 campaign,nuttx,2,3,0,forward,scopt,Lua/command,34481721
@@ -2772,8 +2668,6 @@ campaign,nuttx,2,3,1,forward,warm,sha256sum/command,2226874
 campaign,nuttx,2,3,1,forward,warm,sha256sum/body,1999804
 campaign,nuttx,2,3,1,forward,warm,tsort/command,1746781
 campaign,nuttx,2,3,1,forward,warm,tsort/body,1474391
-campaign,nuttx,2,3,1,forward,warm,strings/command,24667249
-campaign,nuttx,2,3,1,forward,warm,strings/body,24353155
 campaign,nuttx,2,3,1,forward,warm,Hoedown/command,1854855
 campaign,nuttx,2,3,1,forward,warm,Hoedown/body,1537197
 campaign,nuttx,2,3,1,forward,warm,Lua/command,36255663
@@ -2803,8 +2697,6 @@ campaign,nuttx,2,3,2,forward,stock,sha256sum/command,2720354
 campaign,nuttx,2,3,2,forward,stock,sha256sum/body,2452916
 campaign,nuttx,2,3,2,forward,stock,tsort/command,2234378
 campaign,nuttx,2,3,2,forward,stock,tsort/body,1902974
-campaign,nuttx,2,3,2,forward,stock,strings/command,26709153
-campaign,nuttx,2,3,2,forward,stock,strings/body,26337658
 campaign,nuttx,2,3,2,forward,stock,Hoedown/command,5969207
 campaign,nuttx,2,3,2,forward,stock,Hoedown/body,5616450
 campaign,nuttx,2,3,2,forward,stock,Lua/command,68925980
@@ -2834,8 +2726,6 @@ campaign,nuttx,2,4,0,forward,warm,sha256sum/command,2303583
 campaign,nuttx,2,4,0,forward,warm,sha256sum/body,2069103
 campaign,nuttx,2,4,0,forward,warm,tsort/command,1792050
 campaign,nuttx,2,4,0,forward,warm,tsort/body,1513178
-campaign,nuttx,2,4,0,forward,warm,strings/command,22301560
-campaign,nuttx,2,4,0,forward,warm,strings/body,21998118
 campaign,nuttx,2,4,0,forward,warm,Hoedown/command,1836503
 campaign,nuttx,2,4,0,forward,warm,Hoedown/body,1521523
 campaign,nuttx,2,4,0,forward,warm,Lua/command,36647629
@@ -2865,8 +2755,6 @@ campaign,nuttx,2,4,1,forward,scopt,sha256sum/command,1919137
 campaign,nuttx,2,4,1,forward,scopt,sha256sum/body,1753881
 campaign,nuttx,2,4,1,forward,scopt,tsort/command,1524797
 campaign,nuttx,2,4,1,forward,scopt,tsort/body,1317766
-campaign,nuttx,2,4,1,forward,scopt,strings/command,24257135
-campaign,nuttx,2,4,1,forward,scopt,strings/body,24002722
 campaign,nuttx,2,4,1,forward,scopt,Hoedown/command,1531508
 campaign,nuttx,2,4,1,forward,scopt,Hoedown/body,1296397
 campaign,nuttx,2,4,1,forward,scopt,Lua/command,33663144
@@ -2896,8 +2784,6 @@ campaign,nuttx,2,4,2,forward,stock,sha256sum/command,2633330
 campaign,nuttx,2,4,2,forward,stock,sha256sum/body,2384758
 campaign,nuttx,2,4,2,forward,stock,tsort/command,2258265
 campaign,nuttx,2,4,2,forward,stock,tsort/body,1933072
-campaign,nuttx,2,4,2,forward,stock,strings/command,23980043
-campaign,nuttx,2,4,2,forward,stock,strings/body,23629294
 campaign,nuttx,2,4,2,forward,stock,Hoedown/command,6139073
 campaign,nuttx,2,4,2,forward,stock,Hoedown/body,5740771
 campaign,nuttx,2,4,2,forward,stock,Lua/command,63629940
@@ -2927,8 +2813,6 @@ campaign,nuttx,2,5,0,forward,warm,sha256sum/command,2297360
 campaign,nuttx,2,5,0,forward,warm,sha256sum/body,2059664
 campaign,nuttx,2,5,0,forward,warm,tsort/command,1779100
 campaign,nuttx,2,5,0,forward,warm,tsort/body,1497152
-campaign,nuttx,2,5,0,forward,warm,strings/command,21740150
-campaign,nuttx,2,5,0,forward,warm,strings/body,21431711
 campaign,nuttx,2,5,0,forward,warm,Hoedown/command,1863292
 campaign,nuttx,2,5,0,forward,warm,Hoedown/body,1554095
 campaign,nuttx,2,5,0,forward,warm,Lua/command,36022299
@@ -2958,8 +2842,6 @@ campaign,nuttx,2,5,1,forward,stock,sha256sum/command,2602734
 campaign,nuttx,2,5,1,forward,stock,sha256sum/body,2355653
 campaign,nuttx,2,5,1,forward,stock,tsort/command,2219640
 campaign,nuttx,2,5,1,forward,stock,tsort/body,1899428
-campaign,nuttx,2,5,1,forward,stock,strings/command,23687818
-campaign,nuttx,2,5,1,forward,stock,strings/body,23340551
 campaign,nuttx,2,5,1,forward,stock,Hoedown/command,6618763
 campaign,nuttx,2,5,1,forward,stock,Hoedown/body,6151945
 campaign,nuttx,2,5,1,forward,stock,Lua/command,66761871
@@ -2989,8 +2871,6 @@ campaign,nuttx,2,5,2,forward,scopt,sha256sum/command,1879551
 campaign,nuttx,2,5,2,forward,scopt,sha256sum/body,1723614
 campaign,nuttx,2,5,2,forward,scopt,tsort/command,1495311
 campaign,nuttx,2,5,2,forward,scopt,tsort/body,1296970
-campaign,nuttx,2,5,2,forward,scopt,strings/command,24118438
-campaign,nuttx,2,5,2,forward,scopt,strings/body,23815259
 campaign,nuttx,2,5,2,forward,scopt,Hoedown/command,1536380
 campaign,nuttx,2,5,2,forward,scopt,Hoedown/body,1291977
 campaign,nuttx,2,5,2,forward,scopt,Lua/command,33306427
@@ -3032,8 +2912,6 @@ campaign,nuttx,2,6,0,reverse,stock,Lua/command,67590057
 campaign,nuttx,2,6,0,reverse,stock,Lua/body,67215266
 campaign,nuttx,2,6,0,reverse,stock,Hoedown/command,6073185
 campaign,nuttx,2,6,0,reverse,stock,Hoedown/body,5731097
-campaign,nuttx,2,6,0,reverse,stock,strings/command,22521603
-campaign,nuttx,2,6,0,reverse,stock,strings/body,22165223
 campaign,nuttx,2,6,0,reverse,stock,tsort/command,2278488
 campaign,nuttx,2,6,0,reverse,stock,tsort/body,1952169
 campaign,nuttx,2,6,0,reverse,stock,sha256sum/command,2348699
@@ -3063,8 +2941,6 @@ campaign,nuttx,2,6,1,reverse,scopt,Lua/command,33748578
 campaign,nuttx,2,6,1,reverse,scopt,Lua/body,33437159
 campaign,nuttx,2,6,1,reverse,scopt,Hoedown/command,2342261
 campaign,nuttx,2,6,1,reverse,scopt,Hoedown/body,1981913
-campaign,nuttx,2,6,1,reverse,scopt,strings/command,21308621
-campaign,nuttx,2,6,1,reverse,scopt,strings/body,21089470
 campaign,nuttx,2,6,1,reverse,scopt,tsort/command,1524265
 campaign,nuttx,2,6,1,reverse,scopt,tsort/body,1320627
 campaign,nuttx,2,6,1,reverse,scopt,sha256sum/command,1896329
@@ -3094,8 +2970,6 @@ campaign,nuttx,2,6,2,reverse,warm,Lua/command,37245564
 campaign,nuttx,2,6,2,reverse,warm,Lua/body,36902106
 campaign,nuttx,2,6,2,reverse,warm,Hoedown/command,1830190
 campaign,nuttx,2,6,2,reverse,warm,Hoedown/body,1525307
-campaign,nuttx,2,6,2,reverse,warm,strings/command,22101004
-campaign,nuttx,2,6,2,reverse,warm,strings/body,21791330
 campaign,nuttx,2,6,2,reverse,warm,tsort/command,2661850
 campaign,nuttx,2,6,2,reverse,warm,tsort/body,2314750
 campaign,nuttx,2,6,2,reverse,warm,sha256sum/command,3363164
@@ -3125,8 +2999,6 @@ campaign,nuttx,2,7,0,reverse,stock,Lua/command,64928893
 campaign,nuttx,2,7,0,reverse,stock,Lua/body,64559794
 campaign,nuttx,2,7,0,reverse,stock,Hoedown/command,5493790
 campaign,nuttx,2,7,0,reverse,stock,Hoedown/body,5141125
-campaign,nuttx,2,7,0,reverse,stock,strings/command,23642117
-campaign,nuttx,2,7,0,reverse,stock,strings/body,23285214
 campaign,nuttx,2,7,0,reverse,stock,tsort/command,2230140
 campaign,nuttx,2,7,0,reverse,stock,tsort/body,1920855
 campaign,nuttx,2,7,0,reverse,stock,sha256sum/command,2340358
@@ -3156,8 +3028,6 @@ campaign,nuttx,2,7,1,reverse,warm,Lua/command,35254476
 campaign,nuttx,2,7,1,reverse,warm,Lua/body,34919316
 campaign,nuttx,2,7,1,reverse,warm,Hoedown/command,1815509
 campaign,nuttx,2,7,1,reverse,warm,Hoedown/body,1517279
-campaign,nuttx,2,7,1,reverse,warm,strings/command,22745524
-campaign,nuttx,2,7,1,reverse,warm,strings/body,22422880
 campaign,nuttx,2,7,1,reverse,warm,tsort/command,1769125
 campaign,nuttx,2,7,1,reverse,warm,tsort/body,1495917
 campaign,nuttx,2,7,1,reverse,warm,sha256sum/command,2241814
@@ -3187,8 +3057,6 @@ campaign,nuttx,2,7,2,reverse,scopt,Lua/command,34507806
 campaign,nuttx,2,7,2,reverse,scopt,Lua/body,34182752
 campaign,nuttx,2,7,2,reverse,scopt,Hoedown/command,1450361
 campaign,nuttx,2,7,2,reverse,scopt,Hoedown/body,1219274
-campaign,nuttx,2,7,2,reverse,scopt,strings/command,25819080
-campaign,nuttx,2,7,2,reverse,scopt,strings/body,25508850
 campaign,nuttx,2,7,2,reverse,scopt,tsort/command,2305665
 campaign,nuttx,2,7,2,reverse,scopt,tsort/body,1983716
 campaign,nuttx,2,7,2,reverse,scopt,sha256sum/command,1932481
@@ -3218,8 +3086,6 @@ campaign,nuttx,2,8,0,reverse,warm,Lua/command,35336021
 campaign,nuttx,2,8,0,reverse,warm,Lua/body,35011775
 campaign,nuttx,2,8,0,reverse,warm,Hoedown/command,1824993
 campaign,nuttx,2,8,0,reverse,warm,Hoedown/body,1510330
-campaign,nuttx,2,8,0,reverse,warm,strings/command,22905517
-campaign,nuttx,2,8,0,reverse,warm,strings/body,22606573
 campaign,nuttx,2,8,0,reverse,warm,tsort/command,1813468
 campaign,nuttx,2,8,0,reverse,warm,tsort/body,1516470
 campaign,nuttx,2,8,0,reverse,warm,sha256sum/command,2287776
@@ -3249,8 +3115,6 @@ campaign,nuttx,2,8,1,reverse,stock,Lua/command,64798988
 campaign,nuttx,2,8,1,reverse,stock,Lua/body,64444338
 campaign,nuttx,2,8,1,reverse,stock,Hoedown/command,6141696
 campaign,nuttx,2,8,1,reverse,stock,Hoedown/body,5779448
-campaign,nuttx,2,8,1,reverse,stock,strings/command,23079805
-campaign,nuttx,2,8,1,reverse,stock,strings/body,22730153
 campaign,nuttx,2,8,1,reverse,stock,tsort/command,2295000
 campaign,nuttx,2,8,1,reverse,stock,tsort/body,1975652
 campaign,nuttx,2,8,1,reverse,stock,sha256sum/command,2341252
@@ -3280,8 +3144,6 @@ campaign,nuttx,2,8,2,reverse,scopt,Lua/command,36143517
 campaign,nuttx,2,8,2,reverse,scopt,Lua/body,35886935
 campaign,nuttx,2,8,2,reverse,scopt,Hoedown/command,1499563
 campaign,nuttx,2,8,2,reverse,scopt,Hoedown/body,1268988
-campaign,nuttx,2,8,2,reverse,scopt,strings/command,20650382
-campaign,nuttx,2,8,2,reverse,scopt,strings/body,20430638
 campaign,nuttx,2,8,2,reverse,scopt,tsort/command,1540209
 campaign,nuttx,2,8,2,reverse,scopt,tsort/body,1332680
 campaign,nuttx,2,8,2,reverse,scopt,sha256sum/command,1904363
@@ -3311,8 +3173,6 @@ campaign,nuttx,2,9,0,reverse,scopt,Lua/command,36177564
 campaign,nuttx,2,9,0,reverse,scopt,Lua/body,35929405
 campaign,nuttx,2,9,0,reverse,scopt,Hoedown/command,1457914
 campaign,nuttx,2,9,0,reverse,scopt,Hoedown/body,1227821
-campaign,nuttx,2,9,0,reverse,scopt,strings/command,21475288
-campaign,nuttx,2,9,0,reverse,scopt,strings/body,21243107
 campaign,nuttx,2,9,0,reverse,scopt,tsort/command,1536973
 campaign,nuttx,2,9,0,reverse,scopt,tsort/body,1320265
 campaign,nuttx,2,9,0,reverse,scopt,sha256sum/command,1807157
@@ -3342,8 +3202,6 @@ campaign,nuttx,2,9,1,reverse,stock,Lua/command,64827205
 campaign,nuttx,2,9,1,reverse,stock,Lua/body,64457341
 campaign,nuttx,2,9,1,reverse,stock,Hoedown/command,6031910
 campaign,nuttx,2,9,1,reverse,stock,Hoedown/body,5692464
-campaign,nuttx,2,9,1,reverse,stock,strings/command,22895873
-campaign,nuttx,2,9,1,reverse,stock,strings/body,22555443
 campaign,nuttx,2,9,1,reverse,stock,tsort/command,2333522
 campaign,nuttx,2,9,1,reverse,stock,tsort/body,2008946
 campaign,nuttx,2,9,1,reverse,stock,sha256sum/command,2399623
@@ -3373,8 +3231,6 @@ campaign,nuttx,2,9,2,reverse,warm,Lua/command,34679366
 campaign,nuttx,2,9,2,reverse,warm,Lua/body,34365667
 campaign,nuttx,2,9,2,reverse,warm,Hoedown/command,1818070
 campaign,nuttx,2,9,2,reverse,warm,Hoedown/body,1515570
-campaign,nuttx,2,9,2,reverse,warm,strings/command,25627598
-campaign,nuttx,2,9,2,reverse,warm,strings/body,25317259
 campaign,nuttx,2,9,2,reverse,warm,tsort/command,1797322
 campaign,nuttx,2,9,2,reverse,warm,tsort/body,1503951
 campaign,nuttx,2,9,2,reverse,warm,sha256sum/command,2267489

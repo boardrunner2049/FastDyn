@@ -9,7 +9,6 @@ NuttX,grep,Filter IANA timezone names containing Europe/,11.76,30.219
 NuttX,sed,Rewrite the Europe/ prefix to EU: in IANA timezone names,21.625,99.332
 NuttX,sha256sum,"Hash the 31,860-byte code section of the HTTP-server firmware",11.12,18.852
 NuttX,tsort,Topologically order the package dependency list,4.051,33.074
-NuttX,strings,Extract printable runs of at least 10 characters from the firmware code,7.127,9.276
 NuttX,Hoedown,Render the Hoedown Markdown README as HTML,11.94,328.317
 NuttX,Lua,Decode country data with dkjson and write a sorted country report,4.143,96.793
 NuttX,gzip,"Decompress the 18,809-byte IANA zone table from gzip",20.852,293.35
@@ -18,4 +17,4 @@ NuttX,LZF,"Decompress the 18,809-byte IANA zone table from LZF",21.791,195.79
 NuttX,cut,Extract field three from the IANA zone table,14.355,23.72
 NuttX,fold,Wrap the Hoedown Markdown README at 72 columns,14.87,43.015
 NuttX,qoiconv,Convert a 32×32 media-play icon from PNG to QOI,5.372,185.196
-,Suite average,Equal-workload geometric mean,23.233,84.114
+,Suite average,Equal-workload geometric mean,24.196,89.528

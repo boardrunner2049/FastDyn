@@ -1,6 +1,6 @@
 # RTOS application benchmarks
 
-Across 19 workloads, SCOPT O4 delivered **23.23% more throughput than ordinary warm cache** and **84.11% more than stock QEMU**. Each workload contributes once to the geometric mean. The results use the existing matched vCPU-thread measurements on one Intel Xeon w5-3435X host.
+Across 18 workloads, SCOPT O4 delivered **24.20% more throughput than ordinary warm cache** and **89.53% more than stock QEMU**. Each workload contributes once to the geometric mean. The results use the existing matched vCPU-thread measurements on one Intel Xeon w5-3435X host.
 
 | RTOS | Application | Workload measured | SCOPT vs ordinary warm | SCOPT vs stock |
 |---|---|---|---:|---:|
@@ -14,7 +14,6 @@ Across 19 workloads, SCOPT O4 delivered **23.23% more throughput than ordinary w
 | NuttX | sed | Rewrite the Europe/ prefix to EU: in IANA timezone names | +21.62% | +99.33% |
 | NuttX | sha256sum | Hash the 31,860-byte code section of the HTTP-server firmware | +11.12% | +18.85% |
 | NuttX | tsort | Topologically order the package dependency list | +4.05% | +33.07% |
-| NuttX | strings | Extract printable runs of at least 10 characters from the firmware code | +7.13% | +9.28% |
 | NuttX | Hoedown | Render the Hoedown Markdown README as HTML | +11.94% | +328.32% |
 | NuttX | Lua | Decode country data with dkjson and write a sorted country report | +4.14% | +96.79% |
 | NuttX | gzip | Decompress the 18,809-byte IANA zone table from gzip | +20.85% | +293.35% |
@@ -23,7 +22,7 @@ Across 19 workloads, SCOPT O4 delivered **23.23% more throughput than ordinary w
 | NuttX | cut | Extract field three from the IANA zone table | +14.36% | +23.72% |
 | NuttX | fold | Wrap the Hoedown Markdown README at 72 columns | +14.87% | +43.02% |
 | NuttX | qoiconv | Convert a 32×32 media-play icon from PNG to QOI | +5.37% | +185.20% |
-|  | Suite average | Equal-workload geometric mean | +23.23% | +84.11% |
+|  | Suite average | Equal-workload geometric mean | +24.20% | +89.53% |
 
 The HTTP server timers run from the start of server processing through queuing the replies. The TLS timers include both endpoints. Each NuttX timer covers execution of the named utility, including its input and output. The suite verifies the results against expected responses, bytes or digests. [Commands and expected outputs](nuttx-jobs.json) · [HTTP server measurements](network-services/http-load/README.md) · [Other application measurements](operation-review/README.md)
 

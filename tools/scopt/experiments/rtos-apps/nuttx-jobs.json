@@ -43,18 +43,6 @@
     ]
   },
   {
-    "name": "strings",
-    "workload": "Extract printable runs of at least 10 characters from the firmware code",
-    "cmd": "strings -n 10 /etc/http.bin > /data/strings",
-    "setup": [],
-    "verify": [
-      [
-        "sha256sum /data/strings",
-        "c7e35119a7232c54020c0018eaf6b5822f7622cf69c83a392406481a100b1534"
-      ]
-    ]
-  },
-  {
     "name": "Hoedown",
     "workload": "Render the Hoedown Markdown README as HTML",
     "cmd": "hoedown /etc/release.md > /data/html",

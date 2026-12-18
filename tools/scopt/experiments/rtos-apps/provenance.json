@@ -129,8 +129,8 @@
   },
   "current_replay_images": {
     "nuttx": {
-      "replay_elf_sha256": "98bf8755a13ec9126a90500c8baf5f87a4f6a4732c39099b93fc67f6ad76551c",
-      "scored_commands": 13
+      "replay_elf_sha256": "be7c4554125b23380924042f4db3ef9fa0c6c4176ebc439111aaa0744afeed87",
+      "scored_commands": 12
     }
   }
 }

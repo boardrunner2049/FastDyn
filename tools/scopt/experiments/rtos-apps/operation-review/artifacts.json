@@ -80,8 +80,8 @@
   },
   "current_replay_images": {
     "nuttx-review": {
-      "replay_elf_sha256": "bb170eee3bdff62a6dba92e531879bcb98f4af421dd8f5fbb61493da10370707",
-      "scored_commands": 13,
+      "replay_elf_sha256": "3a548991556967f817f5debffcc8e5ecae7128380a041df725f7d0faafb7c90a",
+      "scored_commands": 12,
       "redirection_controls": 2
     }
   }
