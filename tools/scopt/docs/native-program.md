@@ -236,4 +236,4 @@ A second comparison used the distribution package QEMU 8.2.2 (Ubuntu `1:8.2.2+ds
 
 Incomplete guest-console attempts retried in the same arm and block numbered 0 in the upstream comparison and 4 in the distribution comparison. All completed measurements are included. The upstream executable SHA-256 was `016af817d3a6e6221971f567ea73e242547e5004d03e7e20e8fffcd836f654a1` and the distribution executable SHA-256 was `e5dc5f9ef15a3f39d65666ae0ff8facc3ae08c97cf642dfa1164531aa91bfdfb`. [Per-run measurements and execution order](native-program-evaluation/nuttx-stock-qemu.csv)
 
-The [21-application RTOS evaluation](../experiments/rtos-apps/README.md) covers three firmware images, includes FreeRTOS lwIP HTTP, Zephyr mbedTLS and FatFs, and publishes the NuttX application commands, per-trial vCPU times and runnable guest images.
+The [24-application RTOS evaluation](../experiments/rtos-apps/README.md) covers six firmware images. The FreeRTOS cases include lwIP HTTP, Mongoose, BearSSL and wolfSSL. The suite includes the Zephyr and NuttX workloads, per-trial vCPU times and replay instructions.

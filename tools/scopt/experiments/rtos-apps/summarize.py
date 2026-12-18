@@ -63,7 +63,7 @@ def report():
     data = load()
     rng = Random(78535)
     draws = {b: [sample(jobs, rng) for _ in range(10000)] for b, jobs in data.items()}
-    print("| RTOS | Application | Stock ms | Warm ms | SCOPT ms | SCOPT vs warm (95% CI) | SCOPT vs stock (95% CI) |")
+    print("| Guest image | Application | Stock ms | Warm ms | SCOPT ms | SCOPT vs warm (95% CI) | SCOPT vs stock (95% CI) |")
     print("|---|---|---:|---:|---:|---:|---:|")
     totals = defaultdict(dict)
     for board, jobs in data.items():
@@ -78,23 +78,27 @@ def report():
                 ratios.append(format_ratio(estimate(logs, draws[board])))
             print(f"| {board} | {name} | " + " | ".join([*(f"{t:.3f}" for t in times), *ratios]) + " |")
     print("\n| Equal application weight | SCOPT vs warm | SCOPT vs stock |\n|---|---:|---:|")
-    total_jobs = sum(len(jobs) - 1 for jobs in data.values())
-    suite = {}
-    for board in [*data, "All"]:
+    # Jobs in one image share a VM. Resample each image's triplets together,
+    # then combine image estimates with one vote per application.
+    rtos_groups = defaultdict(list)
+    for image in data:
+        rtos_groups[image.split("-", 1)[0]].append(image)
+    for group, images in [*rtos_groups.items(), ("All", list(data))]:
         ratios = []
         for baseline in ("warm", "stock"):
-            if board != "All":
-                logs = [mean(row) for row in zip(*totals[board, baseline].values(), strict=True)]
-                n = len(totals[board, baseline])
-                suite[board, baseline] = (sum(logs) / len(logs) * n,
-                    [sum(logs[i] for i in draw) / len(draw) * n for draw in draws[board]])
-                result = estimate(logs, draws[board])
-            else:
-                groups = [suite[b, baseline] for b in data]
-                boot = sorted(exp(sum(row) / total_jobs) for row in zip(*(g[1] for g in groups), strict=True))
-                result = exp(sum(g[0] for g in groups) / total_jobs), boot[249], boot[9749]
-            ratios.append(format_ratio(result))
-        print(f"| {board} | " + " | ".join(ratios) + " |")
+            point = 0.0
+            boot = [0.0] * 10000
+            count = 0
+            for image in images:
+                jobs = totals[image, baseline]
+                logs = [sum(row) for row in zip(*jobs.values(), strict=True)]
+                count += len(jobs)
+                point += mean(logs)
+                for i, draw in enumerate(draws[image]):
+                    boot[i] += sum(logs[j] for j in draw) / len(draw)
+            boot.sort()
+            ratios.append(format_ratio((exp(point/count), exp(boot[249]/count), exp(boot[9749]/count))))
+        print(f"| {group} | " + " | ".join(ratios) + " |")
     print("\n| Empty window, median µs | Stock | Warm | SCOPT |\n|---|---:|---:|---:|")
     for board, jobs in data.items():
         times = [median(row[arm] for row in jobs["empty"].values())/1000 for arm in ("stock","warm","scopt")]

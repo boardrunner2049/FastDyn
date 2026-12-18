@@ -16,6 +16,8 @@ HERE = Path(__file__).resolve().parent
 BOARDS = {
     "zephyr": ("mps2-an385", "cortex-m3", {"mbedTLS": "RESULT t 0", "FatFs": "RESULT f 0"}),
     "freertos": ("mps2-an385", "cortex-m3", {"lwIP-httpd": "RESULT h 0"}),
+    **{name: ("mps2-an385", "cortex-m3", {name: "RESULT service 0"})
+       for name in ("mongoose", "bearssl", "wolfssl")},
     "nuttx": ("mps2-an500", "cortex-m7", {}),
 }
 
@@ -55,9 +57,12 @@ def check_results(board, console):
 
 def run(args, tmp, out):
     machine, cpu, _ = BOARDS[args.board]
-    elf = tmp / "firmware.elf"
-    with gzip.open(HERE / "images" / (args.board + ".elf.gz"), "rb") as src:
-        elf.write_bytes(src.read())
+    if args.firmware:
+        elf = args.firmware.resolve(strict=True)
+    else:
+        elf = tmp / "firmware.elf"
+        with gzip.open(HERE / "images" / (args.board + ".elf.gz"), "rb") as src:
+            elf.write_bytes(src.read())
     observer = args.observer.resolve() if args.observer else tmp / "clock.so"
     if not args.observer:
         subprocess.run(["cc", "-O2", "-shared", "-fPIC", str(HERE / "vcpu-clock.c"),
@@ -133,6 +138,7 @@ def run(args, tmp, out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("board", choices=BOARDS)
+    parser.add_argument("--firmware", type=Path, help="Trusted firmware ELF built for this workload")
     parser.add_argument("--qemu", default="qemu-system-arm")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--cache", type=Path, help="Replay a private copy of an existing cache")
@@ -144,6 +150,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if (args.cache or args.record) and not args.observer:
         parser.error("Cached runs require --observer pointing to the same library used for training")
+    if args.firmware is None and not (HERE / "images" / (args.board + ".elf.gz")).is_file():
+        parser.error("Supply --firmware from network-services/build.py for this workload")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as tmp:

@@ -1,0 +1,25 @@
+diff --git a/FreeRTOS/Demo/CORTEX_MPS2_QEMU_IAR_GCC/build/gcc/mps2_m3.ld b/FreeRTOS/Demo/CORTEX_MPS2_QEMU_IAR_GCC/build/gcc/mps2_m3.ld
+index 5a384db..d208fd8 100644
+--- a/FreeRTOS/Demo/CORTEX_MPS2_QEMU_IAR_GCC/build/gcc/mps2_m3.ld
++++ b/FreeRTOS/Demo/CORTEX_MPS2_QEMU_IAR_GCC/build/gcc/mps2_m3.ld
+@@ -50 +50,5 @@ SECTIONS
+-        *(.text)
++        *(.text*)
++    } > FLASH
++
++    .rodata :
++    {
+@@ -52,0 +57 @@ SECTIONS
++        . = ALIGN(4);
+diff --git a/FreeRTOS/Demo/CORTEX_MPS2_QEMU_IAR_GCC/build/gcc/startup_gcc.c b/FreeRTOS/Demo/CORTEX_MPS2_QEMU_IAR_GCC/build/gcc/startup_gcc.c
+index 3b1f276..81dc339 100644
+--- a/FreeRTOS/Demo/CORTEX_MPS2_QEMU_IAR_GCC/build/gcc/startup_gcc.c
++++ b/FreeRTOS/Demo/CORTEX_MPS2_QEMU_IAR_GCC/build/gcc/startup_gcc.c
+@@ -34,2 +33,0 @@ extern void xPortSysTickHandler( void );
+-extern void TIMER0_Handler( void );
+-extern void TIMER1_Handler( void );
+@@ -72,2 +70,2 @@ const uint32_t* isr_vector[] __attribute__((section(".isr_vector"), used)) =
+-    ( uint32_t * ) TIMER0_Handler,     // Timer 0
+-    ( uint32_t * ) TIMER1_Handler,     // Timer 1
++    ( uint32_t * ) &Default_Handler,   // Timer 0 (fastdyn compute fixture: no IntQueueTimer)
++    ( uint32_t * ) &Default_Handler,   // Timer 1
