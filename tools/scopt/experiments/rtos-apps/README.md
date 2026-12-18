@@ -4,6 +4,8 @@ Across 24 application workloads, SCOPT O4 delivered **1.164×** the throughput o
 
 The [HTTP server follow-up](network-services/http-load/README.md) measures lwIP and Mongoose on established connections and separates backlogged server work from client processing. The HTTP entries in the 24-application aggregate below retain the original single-request definition.
 
+The timing audit of the other 22 workloads compares first and repeated file operations, handshake and established TLS traffic, and whole commands with their application bodies. It also tests command order, serial output and two real input sizes. [Per-workload timing audit](operation-review/README.md)
+
 ## What ran
 
 | RTOS and guest | Application work | Correctness check |

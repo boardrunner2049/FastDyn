@@ -103,3 +103,17 @@ int verify(void) {
          reply_len == (int)strlen(response) &&
          !memcmp(received, response, reply_len);
 }
+
+#ifdef RTOS_OPERATION_REVIEW
+int deliver(int from_client, const unsigned char *src, size_t n, unsigned char *dst) {
+  WOLFSSL *from=from_client?client:server,*to=from_client?server:client;
+  if(wolfSSL_write(from,src,(int)n)!=(int)n)return 0;
+  size_t got=0;
+  while(got<n) {
+    int k=wolfSSL_read(to,dst+got,(int)(n-got));
+    if(k<=0)return 0;
+    got+=(size_t)k;
+  }
+  return 1;
+}
+#endif

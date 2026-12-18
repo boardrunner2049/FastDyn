@@ -31,6 +31,10 @@ int read_entropy(void *buffer, size_t length) {
 }
 static void worker(void *arg) {
   (void)arg;
+#ifdef RTOS_OPERATION_REVIEW
+  extern void review_tls(void);
+  review_tls();
+#else
   int ok = setup();
   gate(1);
   gate(2);
@@ -38,6 +42,7 @@ static void worker(void *arg) {
   ok = ok && exchange();
   gate(4);
   uart_line(ok && verify() ? "RESULT service 0\n" : "RESULT service FAIL\n");
+#endif
   uart_line("ALLDONE\n");
   vTaskSuspend(NULL);
 }

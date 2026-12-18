@@ -1,0 +1,81 @@
+{
+  "host": "Intel Xeon w5-3435X",
+  "stock_sha256": "016af817d3a6e6221971f567ea73e242547e5004d03e7e20e8fffcd836f654a1",
+  "cache_enabled_sha256": "f43dd4458e6e7dd667ff9b55b34b96980614d063a44a8630404a5b2e3995b5e1",
+  "observer_sha256": "351495ff2553ba4e10aa2597e8ef72a645931f130cb2b475c6331a577116b1f8",
+  "firmware": {
+    "zephyr": {
+      "elf": "6727f36ea78c4ab5f56d74ebe3ff357f8e10ba70a80c5b7278f0747a1e06c186",
+      "raw": "712ade9d6f7df064c349515f98d3580c7ec0827facbdae9afc297167338dab9e",
+      "o4": "bc35fda396de22e7575fa7102e7a78daf9dd78dc52451c587e6e0fb1e2abccbe",
+      "snapshot": "ee19fcf5f7869933a55827103c453e2815b44c68f807928623094c31dd2d1ca5",
+      "artifact": "sha256:34962e71c1a4fea0aece1ace19579f4e1a25d5d7d916eb49b94e4ece56a55b16",
+      "retries": 0,
+      "runtime_signature": "0xa5f2649a82731c44",
+      "timing_cores": [
+        5,
+        15
+      ]
+    },
+    "bearssl": {
+      "elf": "3267e1a92aca662402b69ea01df454bf9288e5a57f51e41ebd1c25ad9977d16f",
+      "raw": "9c97ec49986390a09c56d1f132d58f94929f264d6bd4d0d121f30e1eb487422d",
+      "o4": "a16cb7c938fefdeceb0edecdde47c0cce6958100e979d3652d0498afc7689a81",
+      "snapshot": "46a79558f34590f6a1d26b6275f87ad9d341c1406d48f08f862583dcb24a5ef5",
+      "artifact": "sha256:3fa4c0bba082315d0b02c1b822182244251c914976c6507ac19c4c8406365413",
+      "retries": 0,
+      "runtime_signature": "0x6c4c4a5229b6cd66",
+      "timing_cores": [
+        3,
+        13
+      ],
+      "additional_timing_cores": [
+        6,
+        10
+      ]
+    },
+    "wolfssl": {
+      "elf": "fd4f215f8bd2be573ab09243e8c58084998e433170b697655bc524d7d4baa581",
+      "raw": "43a2adb7680f51233d5fefa4df6a5f52b4f0af6b5c05829a2051f74b314fa014",
+      "o4": "ccc9b98675e6d91588c5f528fec7ca7763b4c66bf09afd98fb61ff8f1e5db290",
+      "snapshot": "5008316ddc2eb2baf9d88cae214dedc3740c5d49a970b20401e19431af9ab118",
+      "artifact": "sha256:189cd5ef5bd40cfd8222c5c70e5c58d9c593525bf76b55420fa261a35ddb5215",
+      "retries": 0,
+      "runtime_signature": "0x6c4c4a5229b6cd66",
+      "timing_cores": [
+        4,
+        14
+      ],
+      "additional_timing_cores": [
+        7,
+        9
+      ]
+    },
+    "nuttx": {
+      "elf": "956a2ef1ae1831f04f2ec68c9c80810d7369fcb124a07345a8d0cd697a87078e",
+      "raw": "fc786a35e511bb889a9dc6e13d841703cb9153a001e1d863c9c7f1c0af91deb3",
+      "o4": "0f03689e1b81081a2b6ebbd0d6c40c384a52c766be6f5d26782cd9b7661f8b18",
+      "snapshot": "6b0ae66aeb3f6cd1ec518c6a577e431400173b12606fdb137e0fcde0b13961b4",
+      "artifact": "sha256:4280bebf3c39bda067762b9fa60e9adcea5f23b3796c205db33a094931ca0050",
+      "retries": 0,
+      "runtime_signature": "0x6c4c4a5229b6cd66",
+      "timing_cores": [
+        2,
+        11
+      ]
+    },
+    "nuttx-size": {
+      "elf": "099b6091465387c8fffdaf2579e1c670e35b00cc9b9f3f23fd26bdb08ae4cb17",
+      "raw": "5802f74e7689e0c48fcbde684b8648a5719b23c14e956ec03e628b18199b2e69",
+      "o4": "bbc6429f3956befa77d77b35cd1ce42fde751ea57f648ca189630711dac005f0",
+      "snapshot": "8a5a348289b32d76f2dd82254d5eade7040701ac656733faf3358a4e54e14c1f",
+      "artifact": "sha256:8c9c73ed0c4ebbb936048173a34b6b546d74916aec5f6e1da225d6bb33544914",
+      "retries": 0,
+      "runtime_signature": "0x6c4c4a5229b6cd66",
+      "timing_cores": [
+        3,
+        12
+      ]
+    }
+  }
+}

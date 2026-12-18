@@ -98,3 +98,22 @@ int verify(void) {
          reply_len == strlen(response) &&
          !memcmp(received, response, reply_len);
 }
+
+#ifdef RTOS_OPERATION_REVIEW
+int deliver(int from_client, const unsigned char *src, size_t n, unsigned char *dst) {
+  br_ssl_engine_context *from=from_client?&client.eng:&server.eng;
+  br_ssl_engine_context *to=from_client?&server.eng:&client.eng;
+  size_t sent=0,got=0;
+  for(unsigned i=0;i<4096 && got<n;i++) {
+    size_t cap;
+    unsigned char *buf=br_ssl_engine_sendapp_buf(from,&cap);
+    if(buf && sent<n) {
+      size_t k=n-sent;if(k>cap)k=cap;
+      memcpy(buf,src+sent,k);br_ssl_engine_sendapp_ack(from,k);br_ssl_engine_flush(from,0);sent+=k;
+    }
+    transfer(from,to);transfer(to,from);
+    if(!receive(to,dst,n,&got) || br_ssl_engine_last_error(from) || br_ssl_engine_last_error(to))return 0;
+  }
+  return sent==n && got==n;
+}
+#endif

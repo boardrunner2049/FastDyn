@@ -8,7 +8,7 @@ import subprocess as sp
 
 HERE = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("app", choices=["mongoose", "bearssl", "wolfssl", "mongoose-load", "lwip-load"])
+parser.add_argument("app", choices=["mongoose", "bearssl", "wolfssl", "bearssl-review", "wolfssl-review", "mongoose-load", "lwip-load"])
 parser.add_argument("--freertos", required=True, type=Path)
 parser.add_argument("--source", required=True, type=Path)
 parser.add_argument("--out", required=True, type=Path)
@@ -60,7 +60,7 @@ elif a.app == "lwip-load":
     sources += [src/"src/core"/(name+".c") for name in core.split()]
     sources += [src/"src/core/ipv4"/(name+".c") for name in ipv4.split()]
     sources += [src/"src/apps/http/httpd.c", src/"src/apps/http/fs.c", HERE/"http-load/lwip-load.c"]
-elif a.app == "bearssl":
+elif a.app in ("bearssl", "bearssl-review"):
     includes += [src/"inc", src/"src", src/"samples"]
     sample = (src/"samples/client_basic.c").read_text()
     start = sample.index("static const unsigned char TA0_DN")
@@ -80,12 +80,15 @@ else:
         "static const unsigned char " + name + "[] = {" +
         ",".join(map(str, (src/"certs"/file).read_bytes())) + "};" for name,file in certs.items()))
 
+if a.app.endswith("-review"):
+    flags += ["-DRTOS_OPERATION_REVIEW"]
+    sources += [HERE.parent/"operation-review/tls.c"]
 cc = "arm-none-eabi-gcc"
 def compile_source(source):
     key = hashlib.sha256(str(source).encode()).hexdigest()[:16]
     obj = out/(source.stem+"-"+key+".o")
     # The stock blinky demo traps libc malloc. Network libraries use newlib's heap.
-    board_flags = ["-Dmalloc=blinky_unused_malloc_trap"] if source == out/"main.c" and a.app != "bearssl" else []
+    board_flags = ["-Dmalloc=blinky_unused_malloc_trap"] if source == out/"main.c" and a.app not in ("bearssl", "bearssl-review") else []
     sp.run([cc, *flags, *board_flags, *["-I"+str(p) for p in includes], "-c", source, "-o", obj], check=True)
     return obj
 

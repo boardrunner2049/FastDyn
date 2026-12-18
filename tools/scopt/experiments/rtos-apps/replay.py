@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import time
 
+import operation_review
+
 HERE = Path(__file__).resolve().parent
 BOARDS = {
     "zephyr": ("mps2-an385", "cortex-m3", {"mbedTLS": "RESULT t 0", "FatFs": "RESULT f 0"}),
@@ -22,6 +24,9 @@ BOARDS = {
                                        "sequential": "RESULT sequential 64",
                                        "server": "RESULT server 16"})
        for name in ("mongoose-load", "lwip-load")},
+    **{name: ("mps2-an385", "cortex-m3", {}) for name in operation_review.SERVICES},
+    "nuttx-size-review": ("mps2-an500", "cortex-m7", {}),
+    "nuttx-review": ("mps2-an500", "cortex-m7", {}),
     "nuttx": ("mps2-an500", "cortex-m7", {}),
 }
 
@@ -119,15 +124,19 @@ def run(args, tmp, out):
                     time.sleep(0.02)
                 if (args.cache or args.record) and b"supercache: discarding" in console.read_bytes():
                     raise ValueError("Runtime rejected cache. Check the QEMU and observer identities.")
-                jobs = ["empty", *check_results(args.board, console)]
+                if args.board in operation_review.BOARDS:
+                    spans = operation_review.windows(args.board, console.read_text(errors="replace"))
+                else:
+                    jobs = ["empty", *check_results(args.board, console)]
+                    spans = {job: (2*i, 2*i+1) for i, job in enumerate(jobs)}
                 events = list(struct.iter_unpack("=QQQ", (out / "clock.bin").read_bytes()))
                 markers = list(struct.iter_unpack("<IIII", (out / "markers.bin").read_bytes()))
-                ids = range(1, len(jobs) * 2 + 1)
+                ids = range(1, max(end for _, end in spans.values()) + 2)
                 if markers != [(0x54505041, 0x31454D49, i, 0xA713B99E) for i in ids]:
                     raise ValueError("Guest boundary sequence mismatch")
                 if [(i, thread) for i, thread, ns in events] != [(i, tid) for i in ids]:
                     raise ValueError("Missing timestamp or unexpected vCPU thread")
-                results = {job: events[2*i+1][2] - events[2*i][2] for i, job in enumerate(jobs)}
+                results = {job: events[end][2] - events[start][2] for job, (start, end) in spans.items()}
                 if min(results.values()) <= 0:
                     raise ValueError("Invalid CPU time delta")
                 qmp(io, "quit")
@@ -142,6 +151,7 @@ def run(args, tmp, out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("board", choices=BOARDS)
+    parser.add_argument("--reverse", action="store_true", help="Reverse the NuttX operation-review command order")
     parser.add_argument("--firmware", type=Path, help="Trusted firmware ELF built for this workload")
     parser.add_argument("--qemu", default="qemu-system-arm")
     mode = parser.add_mutually_exclusive_group()
@@ -156,8 +166,12 @@ if __name__ == "__main__":
         parser.error("Cached runs require --observer pointing to the same library used for training")
     if args.firmware is None and not (HERE / "images" / (args.board + ".elf.gz")).is_file():
         parser.error("Supply --firmware from network-services/build.py for this workload")
+    if args.reverse and args.board != "nuttx-review":
+        parser.error("--reverse is supported for the NuttX operation review")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
+    if args.reverse:
+        (out / "reverse.flag").touch()
     with tempfile.TemporaryDirectory() as tmp:
         results = run(args, Path(tmp), out)
     output = json.dumps(results, indent=2)
