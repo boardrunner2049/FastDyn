@@ -8,7 +8,6 @@ nuttx,sha256sum,0,0,0,81
 nuttx,tsort,0,0,0,0
 nuttx,strings,0,0,0,0
 nuttx,comm,0,0,0,0
-nuttx,uudecode,0,0,0,0
 nuttx,Hoedown,0,0,0,0
 nuttx,Lua,0,0,0,0
 nuttx,gzip,0,0,0,0
@@ -27,7 +26,6 @@ nuttx,sha256sum,1,0,0,81
 nuttx,tsort,1,0,0,0
 nuttx,strings,1,0,0,0
 nuttx,comm,1,0,0,0
-nuttx,uudecode,1,0,0,0
 nuttx,Hoedown,1,0,0,0
 nuttx,Lua,1,0,0,0
 nuttx,gzip,1,0,0,0
@@ -46,7 +44,6 @@ nuttx,sha256sum,2,0,0,81
 nuttx,tsort,2,0,0,0
 nuttx,strings,2,0,0,0
 nuttx,comm,2,0,0,0
-nuttx,uudecode,2,0,0,0
 nuttx,Hoedown,2,0,0,0
 nuttx,Lua,2,0,0,0
 nuttx,gzip,2,0,0,0

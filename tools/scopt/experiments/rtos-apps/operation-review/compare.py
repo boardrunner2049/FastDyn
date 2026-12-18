@@ -83,7 +83,7 @@ def report():
             for phase in ('command','body'):
                 ratios=[mean(log(windows[f'{app}/{phase}'][k]['warm']/windows[f'{app}/{phase}'][k]['scopt'])
                              for app in apps) for k in keys]
-                print(f"\nAll 18 NuttX applications, {phase}: {ci(effect(ratios,draws))}")
+                print(f"\nAll {len(apps)} NuttX applications, {phase}: {ci(effect(ratios,draws))}")
             for name in ('sha256sum','MiniUnz'):
                 tty=windows[name+'/command'];file=windows[name+'-file/command']
                 for a in ARMS[1:]:

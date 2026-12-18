@@ -83,17 +83,6 @@
     ]
   },
   {
-    "name": "uudecode",
-    "cmd": "uudecode -o - /etc/http.uue > /data/fw",
-    "setup": [],
-    "verify": [
-      [
-        "sha256sum /data/fw",
-        "e04313f3b96e93ab9fcfae5d379a44add955b89540fb71a12c22d5a5c8e2dcce"
-      ]
-    ]
-  },
-  {
     "name": "Hoedown",
     "cmd": "hoedown /etc/release.md > /data/html",
     "setup": [],

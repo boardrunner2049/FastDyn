@@ -126,5 +126,11 @@
     "E5.der": "e788d14b0436b5120bbee3f15c15badf08c1407fe72568a4f16f9151c380e1e3",
     "ISRG-Root-X2.der": "69729b8e15a86efc177a57afb7171dfc64add28c2fca8cf1507e34453ccb1470",
     "zone.tab": "e2e8e31c4e10f44576c79345e76060591dbb3eef6ce14e006afc8a373caa9593"
+  },
+  "current_replay_images": {
+    "nuttx": {
+      "replay_elf_sha256": "4ceb34e7c5fab4a10d352fb19f342fd005b8d435bc75ac044f5f2df0da7915c5",
+      "scored_commands": 17
+    }
   }
 }

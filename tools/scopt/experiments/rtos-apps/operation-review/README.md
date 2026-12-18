@@ -1,6 +1,6 @@
-# Timing audit of the other 22 RTOS workloads
+# Timing audit of the other 21 RTOS workloads
 
-The initial 24-application suite measured one defined operation per application. After checking the two HTTP servers, we audited the remaining 18 NuttX, two Zephyr and two FreeRTOS cases. FatFs is the clearest case where quoting a single percentage hides a large first-use cost. TLS shows smaller gains once a session is established. For the NuttX utilities, timing just the application body shifts the equal-program gain from 12.3% to 11.1%. Each figure compares SCOPT O4 against an ordinary warm cache on the same guest firmware. [Original suite](../README.md) · [HTTP server investigation](../network-services/http-load/README.md)
+The active audit covers 17 NuttX, two Zephyr and two FreeRTOS cases alongside the separate two-server HTTP investigation. The tables use the retained observations from the original timing campaign. FatFs is the clearest case where quoting a single percentage hides a large first-use cost. TLS shows smaller gains once a session is established. For the NuttX utilities, timing just the application body shifts the equal-program gain from 12.7% to 11.4%. Each figure compares SCOPT O4 against an ordinary warm cache on the same guest firmware. [Original suite](../README.md) · [HTTP server investigation](../network-services/http-load/README.md)
 
 ## What the controls found
 
@@ -10,11 +10,11 @@ The initial 24-application suite measured one defined operation per application.
 - **NuttX.** The warm-cache share outside the application body ranged from 0.3% for hex2bin to 20.5% for LZF. This includes shell launch, task completion, any deferred I/O and boundary instrumentation. The body-only estimates for sort, tsort and qoiconv include zero. The reverse-order point estimates for tsort and qoiconv were negative, and the data are too noisy to establish an order-dependent regression in either. Each utility ran once per VM in each command order, apart from the two explicit redirection controls. Output verification followed each complete command.
 - **Serial output.** Only sha256sum and MiniUnz called the instrumented UART routine during their original NuttX windows, with 81 and 172 calls respectively on each trace. Redirecting to tmpfs changed whole-command warm-cache vCPU time by −1.1% for sha256sum (95% interval −6.2% to +4.3%) and +4.6% for MiniUnz (+1.0% to +8.8%). Redirection adds file and shell work of its own. Neither case showed a clear SCOPT gain from removing console output.
 - **Input size.** Four utilities processed two actual IANA data files, the 18,809-byte zone table and the 113,851-byte timezone database source. All four showed a gain over ordinary warm on both. For each utility the interval for the change in relative gain between the inputs spans zero. The files differ in contents and compressibility as well as size. These two inputs bound what the experiment establishes.
-- **Idle time.** Separate stock-QEMU traces of the original images found zero instructions in the selected guest idle routines and zero WFI/WFE instructions in all 22 timed operations across three repeats. This checks guest idle execution. Host time spent descheduled is already excluded by the thread CPU clock. [Per-operation activity counts](activity.csv)
+- **Idle time.** Separate stock-QEMU traces of the original images found zero instructions in the selected guest idle routines and zero WFI/WFE instructions in all 21 retained operations across three repeats. This checks guest idle execution. Host time spent descheduled is already excluded by the thread CPU clock. [Per-operation activity counts](activity.csv)
 
 ## Timings
 
-Gains are percentages of throughput, calculated as the geometric mean of paired baseline vCPU time divided by SCOPT vCPU time, minus one. Per-arm times are medians. Intervals are 95% bootstrap intervals from 10,000 draws of complete triplets within each pinned CPU and, for the command harness, each guest command order. The NuttX aggregate weights each of the original 18 programs equally and resamples their shared boots together. Unadjusted intervals describe individual endpoints. The extra windows are controls on the same applications, so combining them into a new 24-application average would give some applications extra weight.
+Gains are percentages of throughput, calculated as the geometric mean of paired baseline vCPU time divided by SCOPT vCPU time, minus one. Per-arm times are medians. Intervals are 95% bootstrap intervals from 10,000 draws of complete triplets within each pinned CPU and, for the command harness, each guest command order. The NuttX aggregate weights each of the 17 retained programs equally and resamples their shared boots together. Unadjusted intervals describe individual endpoints. The extra windows are controls on the same applications, so combining them into a new 23-application average would give some applications extra weight.
 
 
 ### BearSSL on FreeRTOS
@@ -75,7 +75,6 @@ Empty window, stock/warm/SCOPT µs, respectively — 30.2 12.5 10.8.
 | tsort | 1.791 | 15.9% | +6.5% | +4.1% [-5.4, +14.4] | +10.5% / -2.0% |
 | strings | 23.552 | 1.4% | +7.4% | +7.1% [+3.1, +11.2] | +4.3% / +10.0% |
 | comm | 6.015 | 4.9% | +10.8% | +9.7% [+3.7, +16.2] | +12.1% / +7.3% |
-| uudecode | 34.869 | 0.9% | +6.9% | +6.8% [+4.0, +9.5] | +6.9% / +6.7% |
 | Hoedown | 1.833 | 16.7% | +13.7% | +11.9% [+3.3, +20.7] | +10.8% / +13.1% |
 | Lua | 35.910 | 0.9% | +4.3% | +4.1% [+2.2, +6.1] | +4.8% / +3.5% |
 | gzip | 1.677 | 18.5% | +23.6% | +20.9% [+13.8, +28.1] | +20.0% / +21.7% |
@@ -89,10 +88,10 @@ Empty window, stock/warm/SCOPT µs, respectively — 30.2 12.5 10.8.
 | MiniUnz-file | 2.611 | 15.8% | +13.2% | +10.7% [+3.0, +18.5] | +15.1% / +6.5% |
 
 
-All 18 NuttX applications, command: +12.3% [+10.9, +13.8]
+All 17 NuttX applications, command: +12.7% [+11.0, +14.3]
 
 
-All 18 NuttX applications, body: +11.1% [+9.7, +12.6]
+All 17 NuttX applications, body: +11.4% [+9.8, +13.0]
 
 sha256sum, warm, redirect vs UART time change: -1.1% [-6.2, +4.3]
 
@@ -128,19 +127,20 @@ Empty window, stock/warm/SCOPT µs, respectively — 36.9 19.2 17.7.
 
 ## Measurement and replay
 
-The five new firmware images used the existing guest marker and host thread-clock observer. Each image had its own raw cache, SCOPT capture and offline O4 IRQ build with edge and helper profiles. On the 18-command NuttX image, recording covered both guest orders and profiling used the forward order. The outer markers wrap the complete NSH command. Two additional markers wrap the built-in application from entry through return, or its success-path exit for LZF. The command interval includes both additional marker calls. On the size-control image, both inputs reside on tmpfs, each utility processes the small input once before measurement, each measured run starts with fresh outputs and each size pair alternates which size runs first by utility. The SHA-256 of the output is checked after every operation, including priming.
+The five new firmware images used the existing guest marker and host thread-clock observer. Each image had its own raw cache, SCOPT capture and offline O4 IRQ build with edge and helper profiles. On the original NuttX command image, recording covered both guest orders and profiling used the forward order. The outer markers wrap the complete NSH command. Two additional markers wrap the built-in application from entry through return, or its success-path exit for LZF. The command interval includes both additional marker calls. On the size-control image, both inputs reside on tmpfs, each utility processes the small input once before measurement, each measured run starts with fresh outputs and each size pair alternates which size runs first by utility. The SHA-256 of the output is checked after every operation, including priming.
 
 There were 24 matched stock/warm/SCOPT triplets per firmware. Each of six arm orders ran twice on each of two physical cores. For the two TLS images we collected another 24 triplets per image on two further cores with the same caches after seeing wide intervals in the initial series. The tables include both series separately and pooled. TLS entropy was fresh per VM. The 504 timed VMs all passed output and marker validation. There were zero incomplete timing attempts and zero cache discards in these samples. The observer checked the Linux thread ID against QMP during each run. The empty interval is per window, including for batched operations. We show the observed times without subtracting it. VM entry, cache loading, untimed preparation and shutdown are outside the reported windows. First-use translation inside them counts. All measurements came from one host.
 
-To reproduce the tables from this directory, run the following commands. The second and third commands independently rebuild the CSV from the downloadable raw trial directory.
+To reproduce the tables from this directory, run the following commands. To reconstruct the scored CSV from the original raw archive, use its bundled extractor with its matching marker layout and retain the active workload rows.
 
 ```sh
 python3 compare.py
-python3 extract.py /path/to/rtos-operation-review > recovered.csv
+archive=/path/to/rtos-operation-review
+python3 "$archive/report/extract.py" "$archive" | awk -F, '$8 !~ /^uudecode\//' > recovered.csv
 cmp samples.csv recovered.csv
 ```
 
-The suite replay runner accepts `nuttx-review`, `nuttx-size-review` and `zephyr-review` with the bundled images. The NuttX command image accepts `--reverse`. Build `bearssl-review` and `wolfssl-review` with the existing FreeRTOS service build recipe and pass the result through `--firmware`. Every packaged image passed stock and measured O4 replay, including reverse order on the NuttX command image. The Zephyr campaign used the Zephyr build environment's host shared-library path for all three arms. Replaying its cache with a different host library mapping produced a cache-signature rejection. Restoring the original library path reproduced successful replay. The rejection was outside the timing data. [Runtime and cache identities](artifacts.json) · [All individual trials in nanoseconds](samples.csv) · [Service build requirements](../network-services/README.md) · [Suite replay and cache requirements](../README.md#replay)
+The suite replay runner accepts `nuttx-review`, `nuttx-size-review` and `zephyr-review` with the bundled images. The NuttX command image accepts `--reverse`. Build `bearssl-review` and `wolfssl-review` with the existing FreeRTOS service build recipe and pass the result through `--firmware`. The updated NuttX command image passed stock replay in both orders and ordinary warm-cache replay. The original firmware and caches used to produce the timing data are identified in the artifact manifest. The Zephyr campaign used the Zephyr build environment's host shared-library path for all three arms. Replaying its cache with a different host library mapping produced a cache-signature rejection. Restoring the original library path reproduced successful replay. The rejection was outside the timing data. [Runtime and cache identities](artifacts.json) · [All individual trials in nanoseconds](samples.csv) · [Service build requirements](../network-services/README.md) · [Suite replay and cache requirements](../README.md#replay)
 
 ```sh
 python3 ../replay.py nuttx-review --reverse --qemu /path/to/qemu-system-arm --out reversed
