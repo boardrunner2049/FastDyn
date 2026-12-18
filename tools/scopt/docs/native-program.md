@@ -219,3 +219,19 @@ The backup used NuttX's `dd` to copy the 77,824-byte database between tmpfs file
 Each operation used 48 matched triplets, 24 on each of two pinned physical cores. All six arm orders appeared four times per core. Speedup is the geometric mean of paired vCPU time ratios. The intervals resample whole triplets within each core, with 10,000 bootstrap draws and no outlier removal. In an earlier independent measurement, compaction improved 1.025× over previous O4 [1.015, 1.036], while import remained inconclusive at 1.015× [0.997, 1.034]. With the block addresses held constant, the new instructions improved compaction 1.048× [1.030, 1.067] and backup 1.173× [1.095, 1.249]. The measurements cover two NuttX programs and one host. [Per-run measurements and arm order](native-program-evaluation/nuttx-packed-icount.csv)
 
 The ordinary warm, previous O4 and new cache SHA-256 values are respectively `e4f6b051b278116a7faa0c3b853833fe3f69d7166f1aad3396da8afe5ac3f214`, `c43ae500ba779332d5cd419f7c5612ccfbd26dd9d8b4e851e3af9c45bec4323a` and `4d1de9b97cbee6f16ae585e9fb8166278048d349d5a0f5bf5b70d5be803fd916`. QEMU SHA-256 was `f43dd4458e6e7dd667ff9b55b34b96980614d063a44a8630404a5b2e3995b5e1`. The image used `mps2-an500`, Cortex-M7, single-threaded TCG and `-icount shift=4,sleep=off`. All three caches had the same logical file size. The new sparse cache occupied about 2.05 MiB more disk space than the previous O4 cache on this filesystem.
+
+### Stock QEMU on the same NuttX image
+
+Clean upstream QEMU 10.0.50 ran the same Cortex-M7 image with the same machine, TCG cache capacity, instruction counting and guest commands. The stock engine started each VM with an empty in-process translation cache. Import was the first SQLite command after boot. For compaction all arms created the database before timing. For backup all arms also completed an untimed copy before timing the next copy. The measured command includes translation work that the vCPU performs on first use. [Upstream source revision](https://github.com/qemu/qemu/commit/3e82ddaa8db260a232dbbbf488d8ac7851d124c5)
+
+| Operation | Stock (ms) | Fork uncached (ms) | Ordinary warm (ms) | SCOPT O4 (ms) | SCOPT speedup over stock, 95% CI |
+|---|---:|---:|---:|---:|---:|
+| SQLite import and index | 201.94 | 201.56 | 123.14 | 114.56 | 1.799× [1.771, 1.828] |
+| SQLite VACUUM | 30.97 | 30.90 | 31.98 | 30.44 | 1.026× [1.015, 1.038] |
+| NuttX dd backup | 2.62 | 2.64 | 2.66 | 2.11 | 1.245× [1.178, 1.315] |
+
+Times are per-arm median vCPU milliseconds. Speedups are paired geometric means. Each operation used 48 four-arm blocks. Each of the 24 arm orders appeared once on each of two pinned cores. The 95% intervals resample complete blocks within each core with 10,000 bootstrap draws. All successful trials passed the integrity check and returned the same 423 rows. Boot, cache loading, verification and shutdown were outside the timed interval.
+
+A second comparison used the distribution package QEMU 8.2.2 (Ubuntu `1:8.2.2+ds-0ubuntu1.18`). The SCOPT speedup over that binary was 1.702× [1.656, 1.760] for import, 0.968× [0.959, 0.978] for compaction, 1.234× [1.173, 1.306] for backup.
+
+Incomplete guest-console attempts retried in the same arm and block numbered 0 in the upstream comparison and 4 in the distribution comparison. All completed measurements are included. The upstream executable SHA-256 was `016af817d3a6e6221971f567ea73e242547e5004d03e7e20e8fffcd836f654a1` and the distribution executable SHA-256 was `e5dc5f9ef15a3f39d65666ae0ff8facc3ae08c97cf642dfa1164531aa91bfdfb`. [Per-run measurements and execution order](native-program-evaluation/nuttx-stock-qemu.csv)
