@@ -13,7 +13,6 @@ nuttx,Lua,0,0,0,0
 nuttx,gzip,0,0,0,0
 nuttx,MiniUnz,0,0,0,172
 nuttx,LZF,0,0,0,0
-nuttx,hex2bin,0,0,0,0
 nuttx,cut,0,0,0,0
 nuttx,fold,0,0,0,0
 nuttx,qoiconv,0,0,0,0
@@ -31,7 +30,6 @@ nuttx,Lua,1,0,0,0
 nuttx,gzip,1,0,0,0
 nuttx,MiniUnz,1,0,0,172
 nuttx,LZF,1,0,0,0
-nuttx,hex2bin,1,0,0,0
 nuttx,cut,1,0,0,0
 nuttx,fold,1,0,0,0
 nuttx,qoiconv,1,0,0,0
@@ -49,7 +47,6 @@ nuttx,Lua,2,0,0,0
 nuttx,gzip,2,0,0,0
 nuttx,MiniUnz,2,0,0,172
 nuttx,LZF,2,0,0,0
-nuttx,hex2bin,2,0,0,0
 nuttx,cut,2,0,0,0
 nuttx,fold,2,0,0,0
 nuttx,qoiconv,2,0,0,0

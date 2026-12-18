@@ -1,20 +1,20 @@
-# Timing audit of the other 21 RTOS workloads
+# Timing audit of the other 20 RTOS workloads
 
-The active audit covers 17 NuttX, two Zephyr and two FreeRTOS cases alongside the separate two-server HTTP investigation. The tables use the retained observations from the original timing campaign. FatFs is the clearest case where quoting a single percentage hides a large first-use cost. TLS shows smaller gains once a session is established. For the NuttX utilities, timing just the application body shifts the equal-program gain from 12.7% to 11.4%. Each figure compares SCOPT O4 against an ordinary warm cache on the same guest firmware. [Original suite](../README.md) · [HTTP server investigation](../network-services/http-load/README.md)
+The active audit covers 16 NuttX, two Zephyr and two FreeRTOS cases alongside the separate two-server HTTP investigation. The tables use the retained observations from the original timing campaign. FatFs is the clearest case where quoting a single percentage hides a large first-use cost. TLS shows smaller gains once a session is established. For the NuttX utilities, timing just the application body shifts the equal-program gain from 12.9% to 11.6%. Each figure compares SCOPT O4 against an ordinary warm cache on the same guest firmware. [Original suite](../README.md) · [HTTP server investigation](../network-services/http-load/README.md)
 
 ## What the controls found
 
 - **FatFs.** The first write/read gained 37.2%. Repeating the full operation on another new file gained 85.6%, even though that operation still mounted, unmounted and remounted. With the volume already mounted, the gain was 88.0%. The large change follows first use. Removing the mount calls accounts for little of the difference between the two repeated cases. Each operation wrote and read all 18,809 bytes on the same 64 KiB RAM volume, checked EOF and compared the recovered file.
 - **mbedTLS.** Parsing and validating the chain gained 71.0% on first use and 69.3% on repetition with fresh certificate contexts. Verification with the same DER inputs already parsed gained 71.9%. On ordinary warm cache, parsing took 0.90 ms per chain and verification took 739.75 ms. The original workload primarily measures certificate verification.
 - **BearSSL and wolfSSL.** Both showed larger point estimates on handshake plus first HTTP exchange than on established-session traffic. The 48-triplet results give BearSSL +17.7% on the first exchange, +11.2% for 32 subsequent exchanges, and +11.4% for an 18,809-byte file. For wolfSSL the figures are +12.9%, +8.2% and +8.5%. The BearSSL short-exchange and wolfSSL file intervals include zero. Both endpoints run on one vCPU over each library's existing in-memory transport. Each exchange validates the request before answering and the recovered reply after timing. The file control checks every recovered byte.
-- **NuttX.** The warm-cache share outside the application body ranged from 0.3% for hex2bin to 20.5% for LZF. This includes shell launch, task completion, any deferred I/O and boundary instrumentation. The body-only estimates for sort, tsort and qoiconv include zero. The reverse-order point estimates for tsort and qoiconv were negative, and the data are too noisy to establish an order-dependent regression in either. Each utility ran once per VM in each command order, apart from the two explicit redirection controls. Output verification followed each complete command.
+- **NuttX.** The warm-cache share outside the application body ranged from 0.9% for Lua to 20.5% for LZF. This includes shell launch, task completion, any deferred I/O and boundary instrumentation. The body-only estimates for sort, tsort and qoiconv include zero. The reverse-order point estimates for tsort and qoiconv were negative, and the data are too noisy to establish an order-dependent regression in either. Each utility ran once per VM in each command order, apart from the two explicit redirection controls. Output verification followed each complete command.
 - **Serial output.** Only sha256sum and MiniUnz called the instrumented UART routine during their original NuttX windows, with 81 and 172 calls respectively on each trace. Redirecting to tmpfs changed whole-command warm-cache vCPU time by −1.1% for sha256sum (95% interval −6.2% to +4.3%) and +4.6% for MiniUnz (+1.0% to +8.8%). Redirection adds file and shell work of its own. Neither case showed a clear SCOPT gain from removing console output.
 - **Input size.** Four utilities processed two actual IANA data files, the 18,809-byte zone table and the 113,851-byte timezone database source. All four showed a gain over ordinary warm on both. For each utility the interval for the change in relative gain between the inputs spans zero. The files differ in contents and compressibility as well as size. These two inputs bound what the experiment establishes.
-- **Idle time.** Separate stock-QEMU traces of the original images found zero instructions in the selected guest idle routines and zero WFI/WFE instructions in all 21 retained operations across three repeats. This checks guest idle execution. Host time spent descheduled is already excluded by the thread CPU clock. [Per-operation activity counts](activity.csv)
+- **Idle time.** Separate stock-QEMU traces of the original images found zero instructions in the selected guest idle routines and zero WFI/WFE instructions in all 20 retained operations across three repeats. This checks guest idle execution. Host time spent descheduled is already excluded by the thread CPU clock. [Per-operation activity counts](activity.csv)
 
 ## Timings
 
-Gains are percentages of throughput, calculated as the geometric mean of paired baseline vCPU time divided by SCOPT vCPU time, minus one. Per-arm times are medians. Intervals are 95% bootstrap intervals from 10,000 draws of complete triplets within each pinned CPU and, for the command harness, each guest command order. The NuttX aggregate weights each of the 17 retained programs equally and resamples their shared boots together. Unadjusted intervals describe individual endpoints. The extra windows are controls on the same applications, so combining them into a new 23-application average would give some applications extra weight.
+Gains are percentages of throughput, calculated as the geometric mean of paired baseline vCPU time divided by SCOPT vCPU time, minus one. Per-arm times are medians. Intervals are 95% bootstrap intervals from 10,000 draws of complete triplets within each pinned CPU and, for the command harness, each guest command order. The NuttX aggregate weights each of the 16 retained programs equally and resamples their shared boots together. Unadjusted intervals describe individual endpoints. The extra windows are controls on the same applications, so combining them into a new 22-application average would give some applications extra weight.
 
 
 ### BearSSL on FreeRTOS
@@ -80,7 +80,6 @@ Empty window, stock/warm/SCOPT µs, respectively — 30.2 12.5 10.8.
 | gzip | 1.677 | 18.5% | +23.6% | +20.9% [+13.8, +28.1] | +20.0% / +21.7% |
 | MiniUnz | 2.263 | 12.3% | +11.4% | +8.6% [+2.3, +14.9] | +7.4% / +9.8% |
 | LZF | 0.926 | 20.5% | +21.1% | +21.8% [+15.0, +27.5] | +21.2% / +22.3% |
-| hex2bin | 67.528 | 0.3% | +8.4% | +8.3% [+6.5, +10.0] | +7.2% / +9.5% |
 | cut | 13.209 | 2.3% | +14.8% | +14.4% [+10.5, +18.1] | +14.7% / +14.0% |
 | fold | 3.492 | 8.5% | +16.3% | +14.9% [+8.8, +21.9] | +12.9% / +16.8% |
 | qoiconv | 1.936 | 13.9% | +8.7% | +5.4% [-3.7, +14.9] | +13.7% / -2.4% |
@@ -88,10 +87,10 @@ Empty window, stock/warm/SCOPT µs, respectively — 30.2 12.5 10.8.
 | MiniUnz-file | 2.611 | 15.8% | +13.2% | +10.7% [+3.0, +18.5] | +15.1% / +6.5% |
 
 
-All 17 NuttX applications, command: +12.7% [+11.0, +14.3]
+All 16 NuttX applications, command: +12.9% [+11.2, +14.7]
 
 
-All 17 NuttX applications, body: +11.4% [+9.8, +13.0]
+All 16 NuttX applications, body: +11.6% [+9.9, +13.4]
 
 sha256sum, warm, redirect vs UART time change: -1.1% [-6.2, +4.3]
 
@@ -136,7 +135,7 @@ To reproduce the tables from this directory, run the following commands. To reco
 ```sh
 python3 compare.py
 archive=/path/to/rtos-operation-review
-python3 "$archive/report/extract.py" "$archive" | awk -F, '$8 !~ /^uudecode\//' > recovered.csv
+python3 "$archive/report/extract.py" "$archive" | awk -F, '$8 !~ /^(uudecode|hex2bin)\//' > recovered.csv
 cmp samples.csv recovered.csv
 ```
 

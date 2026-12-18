@@ -1162,8 +1162,6 @@ campaign,nuttx,11,0,0,reverse,stock,fold/command,5040467
 campaign,nuttx,11,0,0,reverse,stock,fold/body,4668099
 campaign,nuttx,11,0,0,reverse,stock,cut/command,14946949
 campaign,nuttx,11,0,0,reverse,stock,cut/body,14599678
-campaign,nuttx,11,0,0,reverse,stock,hex2bin/command,69589398
-campaign,nuttx,11,0,0,reverse,stock,hex2bin/body,69331869
 campaign,nuttx,11,0,0,reverse,stock,LZF/command,2022072
 campaign,nuttx,11,0,0,reverse,stock,LZF/body,1811106
 campaign,nuttx,11,0,0,reverse,stock,MiniUnz/command,2314150
@@ -1201,8 +1199,6 @@ campaign,nuttx,11,0,1,reverse,scopt,fold/command,3116302
 campaign,nuttx,11,0,1,reverse,scopt,fold/body,2903409
 campaign,nuttx,11,0,1,reverse,scopt,cut/command,11230038
 campaign,nuttx,11,0,1,reverse,scopt,cut/body,11021087
-campaign,nuttx,11,0,1,reverse,scopt,hex2bin/command,63319445
-campaign,nuttx,11,0,1,reverse,scopt,hex2bin/body,63143041
 campaign,nuttx,11,0,1,reverse,scopt,LZF/command,697150
 campaign,nuttx,11,0,1,reverse,scopt,LZF/body,560003
 campaign,nuttx,11,0,1,reverse,scopt,MiniUnz/command,1808867
@@ -1240,8 +1236,6 @@ campaign,nuttx,11,0,2,reverse,warm,fold/command,3350960
 campaign,nuttx,11,0,2,reverse,warm,fold/body,3082141
 campaign,nuttx,11,0,2,reverse,warm,cut/command,13050905
 campaign,nuttx,11,0,2,reverse,warm,cut/body,12761937
-campaign,nuttx,11,0,2,reverse,warm,hex2bin/command,67394741
-campaign,nuttx,11,0,2,reverse,warm,hex2bin/body,67173128
 campaign,nuttx,11,0,2,reverse,warm,LZF/command,901436
 campaign,nuttx,11,0,2,reverse,warm,LZF/body,721926
 campaign,nuttx,11,0,2,reverse,warm,MiniUnz/command,1999252
@@ -1279,8 +1273,6 @@ campaign,nuttx,11,1,0,reverse,warm,fold/command,5532296
 campaign,nuttx,11,1,0,reverse,warm,fold/body,5067345
 campaign,nuttx,11,1,0,reverse,warm,cut/command,13461441
 campaign,nuttx,11,1,0,reverse,warm,cut/body,13095874
-campaign,nuttx,11,1,0,reverse,warm,hex2bin/command,67018773
-campaign,nuttx,11,1,0,reverse,warm,hex2bin/body,66792364
 campaign,nuttx,11,1,0,reverse,warm,LZF/command,903269
 campaign,nuttx,11,1,0,reverse,warm,LZF/body,721445
 campaign,nuttx,11,1,0,reverse,warm,MiniUnz/command,2188190
@@ -1318,8 +1310,6 @@ campaign,nuttx,11,1,1,reverse,stock,fold/command,4911315
 campaign,nuttx,11,1,1,reverse,stock,fold/body,4564836
 campaign,nuttx,11,1,1,reverse,stock,cut/command,13549632
 campaign,nuttx,11,1,1,reverse,stock,cut/body,13225263
-campaign,nuttx,11,1,1,reverse,stock,hex2bin/command,68134116
-campaign,nuttx,11,1,1,reverse,stock,hex2bin/body,67879324
 campaign,nuttx,11,1,1,reverse,stock,LZF/command,1981965
 campaign,nuttx,11,1,1,reverse,stock,LZF/body,1774413
 campaign,nuttx,11,1,1,reverse,stock,MiniUnz/command,2272135
@@ -1357,8 +1347,6 @@ campaign,nuttx,11,1,2,reverse,scopt,fold/command,3112777
 campaign,nuttx,11,1,2,reverse,scopt,fold/body,2898791
 campaign,nuttx,11,1,2,reverse,scopt,cut/command,11663092
 campaign,nuttx,11,1,2,reverse,scopt,cut/body,11412091
-campaign,nuttx,11,1,2,reverse,scopt,hex2bin/command,61829267
-campaign,nuttx,11,1,2,reverse,scopt,hex2bin/body,61572378
 campaign,nuttx,11,1,2,reverse,scopt,LZF/command,1188160
 campaign,nuttx,11,1,2,reverse,scopt,LZF/body,950495
 campaign,nuttx,11,1,2,reverse,scopt,MiniUnz/command,2766852
@@ -1412,8 +1400,6 @@ campaign,nuttx,11,10,0,forward,stock,MiniUnz/command,8122227
 campaign,nuttx,11,10,0,forward,stock,MiniUnz/body,7723165
 campaign,nuttx,11,10,0,forward,stock,LZF/command,1967789
 campaign,nuttx,11,10,0,forward,stock,LZF/body,1747077
-campaign,nuttx,11,10,0,forward,stock,hex2bin/command,64964427
-campaign,nuttx,11,10,0,forward,stock,hex2bin/body,64722371
 campaign,nuttx,11,10,0,forward,stock,cut/command,13692985
 campaign,nuttx,11,10,0,forward,stock,cut/body,13350584
 campaign,nuttx,11,10,0,forward,stock,fold/command,5384540
@@ -1451,8 +1437,6 @@ campaign,nuttx,11,10,1,forward,scopt,MiniUnz/command,2158390
 campaign,nuttx,11,10,1,forward,scopt,MiniUnz/body,1959661
 campaign,nuttx,11,10,1,forward,scopt,LZF/command,738833
 campaign,nuttx,11,10,1,forward,scopt,LZF/body,581753
-campaign,nuttx,11,10,1,forward,scopt,hex2bin/command,64394516
-campaign,nuttx,11,10,1,forward,scopt,hex2bin/body,64209117
 campaign,nuttx,11,10,1,forward,scopt,cut/command,11385876
 campaign,nuttx,11,10,1,forward,scopt,cut/body,11170467
 campaign,nuttx,11,10,1,forward,scopt,fold/command,2994696
@@ -1490,8 +1474,6 @@ campaign,nuttx,11,10,2,forward,warm,MiniUnz/command,2505760
 campaign,nuttx,11,10,2,forward,warm,MiniUnz/body,2215085
 campaign,nuttx,11,10,2,forward,warm,LZF/command,957137
 campaign,nuttx,11,10,2,forward,warm,LZF/body,749425
-campaign,nuttx,11,10,2,forward,warm,hex2bin/command,69542966
-campaign,nuttx,11,10,2,forward,warm,hex2bin/body,69318830
 campaign,nuttx,11,10,2,forward,warm,cut/command,12924546
 campaign,nuttx,11,10,2,forward,warm,cut/body,12625404
 campaign,nuttx,11,10,2,forward,warm,fold/command,3445874
@@ -1529,8 +1511,6 @@ campaign,nuttx,11,11,0,forward,warm,MiniUnz/command,2477862
 campaign,nuttx,11,11,0,forward,warm,MiniUnz/body,2200934
 campaign,nuttx,11,11,0,forward,warm,LZF/command,957094
 campaign,nuttx,11,11,0,forward,warm,LZF/body,761042
-campaign,nuttx,11,11,0,forward,warm,hex2bin/command,67944948
-campaign,nuttx,11,11,0,forward,warm,hex2bin/body,67728804
 campaign,nuttx,11,11,0,forward,warm,cut/command,13187708
 campaign,nuttx,11,11,0,forward,warm,cut/body,12880719
 campaign,nuttx,11,11,0,forward,warm,fold/command,3420628
@@ -1568,8 +1548,6 @@ campaign,nuttx,11,11,1,forward,scopt,MiniUnz/command,2193821
 campaign,nuttx,11,11,1,forward,scopt,MiniUnz/body,1988688
 campaign,nuttx,11,11,1,forward,scopt,LZF/command,714039
 campaign,nuttx,11,11,1,forward,scopt,LZF/body,541205
-campaign,nuttx,11,11,1,forward,scopt,hex2bin/command,60719681
-campaign,nuttx,11,11,1,forward,scopt,hex2bin/body,60551977
 campaign,nuttx,11,11,1,forward,scopt,cut/command,11171595
 campaign,nuttx,11,11,1,forward,scopt,cut/body,10963041
 campaign,nuttx,11,11,1,forward,scopt,fold/command,3006299
@@ -1607,8 +1585,6 @@ campaign,nuttx,11,11,2,forward,stock,MiniUnz/command,7616160
 campaign,nuttx,11,11,2,forward,stock,MiniUnz/body,7254898
 campaign,nuttx,11,11,2,forward,stock,LZF/command,2002224
 campaign,nuttx,11,11,2,forward,stock,LZF/body,1776306
-campaign,nuttx,11,11,2,forward,stock,hex2bin/command,64473523
-campaign,nuttx,11,11,2,forward,stock,hex2bin/body,64231517
 campaign,nuttx,11,11,2,forward,stock,cut/command,13983040
 campaign,nuttx,11,11,2,forward,stock,cut/body,13658884
 campaign,nuttx,11,11,2,forward,stock,fold/command,3997025
@@ -1630,8 +1606,6 @@ campaign,nuttx,11,2,0,reverse,scopt,fold/command,3725049
 campaign,nuttx,11,2,0,reverse,scopt,fold/body,3405721
 campaign,nuttx,11,2,0,reverse,scopt,cut/command,11431133
 campaign,nuttx,11,2,0,reverse,scopt,cut/body,11220328
-campaign,nuttx,11,2,0,reverse,scopt,hex2bin/command,64508018
-campaign,nuttx,11,2,0,reverse,scopt,hex2bin/body,64326914
 campaign,nuttx,11,2,0,reverse,scopt,LZF/command,711725
 campaign,nuttx,11,2,0,reverse,scopt,LZF/body,569956
 campaign,nuttx,11,2,0,reverse,scopt,MiniUnz/command,1898843
@@ -1669,8 +1643,6 @@ campaign,nuttx,11,2,1,reverse,warm,fold/command,3650987
 campaign,nuttx,11,2,1,reverse,warm,fold/body,3332447
 campaign,nuttx,11,2,1,reverse,warm,cut/command,12906684
 campaign,nuttx,11,2,1,reverse,warm,cut/body,12599038
-campaign,nuttx,11,2,1,reverse,warm,hex2bin/command,67180252
-campaign,nuttx,11,2,1,reverse,warm,hex2bin/body,66978006
 campaign,nuttx,11,2,1,reverse,warm,LZF/command,898702
 campaign,nuttx,11,2,1,reverse,warm,LZF/body,716522
 campaign,nuttx,11,2,1,reverse,warm,MiniUnz/command,2142437
@@ -1708,8 +1680,6 @@ campaign,nuttx,11,2,2,reverse,stock,fold/command,4760555
 campaign,nuttx,11,2,2,reverse,stock,fold/body,4437398
 campaign,nuttx,11,2,2,reverse,stock,cut/command,14826960
 campaign,nuttx,11,2,2,reverse,stock,cut/body,14498773
-campaign,nuttx,11,2,2,reverse,stock,hex2bin/command,69330750
-campaign,nuttx,11,2,2,reverse,stock,hex2bin/body,69085930
 campaign,nuttx,11,2,2,reverse,stock,LZF/command,1795078
 campaign,nuttx,11,2,2,reverse,stock,LZF/body,1604440
 campaign,nuttx,11,2,2,reverse,stock,MiniUnz/command,2009204
@@ -1747,8 +1717,6 @@ campaign,nuttx,11,3,0,reverse,warm,fold/command,3566164
 campaign,nuttx,11,3,0,reverse,warm,fold/body,3263148
 campaign,nuttx,11,3,0,reverse,warm,cut/command,13683779
 campaign,nuttx,11,3,0,reverse,warm,cut/body,13373048
-campaign,nuttx,11,3,0,reverse,warm,hex2bin/command,66709148
-campaign,nuttx,11,3,0,reverse,warm,hex2bin/body,66493369
 campaign,nuttx,11,3,0,reverse,warm,LZF/command,968942
 campaign,nuttx,11,3,0,reverse,warm,LZF/body,763758
 campaign,nuttx,11,3,0,reverse,warm,MiniUnz/command,3097547
@@ -1786,8 +1754,6 @@ campaign,nuttx,11,3,1,reverse,scopt,fold/command,3116918
 campaign,nuttx,11,3,1,reverse,scopt,fold/body,2895176
 campaign,nuttx,11,3,1,reverse,scopt,cut/command,11301849
 campaign,nuttx,11,3,1,reverse,scopt,cut/body,11096073
-campaign,nuttx,11,3,1,reverse,scopt,hex2bin/command,59476029
-campaign,nuttx,11,3,1,reverse,scopt,hex2bin/body,59291540
 campaign,nuttx,11,3,1,reverse,scopt,LZF/command,701481
 campaign,nuttx,11,3,1,reverse,scopt,LZF/body,565509
 campaign,nuttx,11,3,1,reverse,scopt,MiniUnz/command,1970926
@@ -1825,8 +1791,6 @@ campaign,nuttx,11,3,2,reverse,stock,fold/command,4929903
 campaign,nuttx,11,3,2,reverse,stock,fold/body,4568328
 campaign,nuttx,11,3,2,reverse,stock,cut/command,14120403
 campaign,nuttx,11,3,2,reverse,stock,cut/body,13798203
-campaign,nuttx,11,3,2,reverse,stock,hex2bin/command,67932343
-campaign,nuttx,11,3,2,reverse,stock,hex2bin/body,67685598
 campaign,nuttx,11,3,2,reverse,stock,LZF/command,2048066
 campaign,nuttx,11,3,2,reverse,stock,LZF/body,1816357
 campaign,nuttx,11,3,2,reverse,stock,MiniUnz/command,2313606
@@ -1864,8 +1828,6 @@ campaign,nuttx,11,4,0,reverse,scopt,fold/command,3114845
 campaign,nuttx,11,4,0,reverse,scopt,fold/body,2899286
 campaign,nuttx,11,4,0,reverse,scopt,cut/command,11285927
 campaign,nuttx,11,4,0,reverse,scopt,cut/body,11078778
-campaign,nuttx,11,4,0,reverse,scopt,hex2bin/command,63305080
-campaign,nuttx,11,4,0,reverse,scopt,hex2bin/body,63123699
 campaign,nuttx,11,4,0,reverse,scopt,LZF/command,714413
 campaign,nuttx,11,4,0,reverse,scopt,LZF/body,574461
 campaign,nuttx,11,4,0,reverse,scopt,MiniUnz/command,1846176
@@ -1903,8 +1865,6 @@ campaign,nuttx,11,4,1,reverse,stock,fold/command,4924006
 campaign,nuttx,11,4,1,reverse,stock,fold/body,4567010
 campaign,nuttx,11,4,1,reverse,stock,cut/command,16867037
 campaign,nuttx,11,4,1,reverse,stock,cut/body,16455686
-campaign,nuttx,11,4,1,reverse,stock,hex2bin/command,65601221
-campaign,nuttx,11,4,1,reverse,stock,hex2bin/body,65355623
 campaign,nuttx,11,4,1,reverse,stock,LZF/command,1964981
 campaign,nuttx,11,4,1,reverse,stock,LZF/body,1758237
 campaign,nuttx,11,4,1,reverse,stock,MiniUnz/command,2252080
@@ -1942,8 +1902,6 @@ campaign,nuttx,11,4,2,reverse,warm,fold/command,5339471
 campaign,nuttx,11,4,2,reverse,warm,fold/body,4994270
 campaign,nuttx,11,4,2,reverse,warm,cut/command,13717387
 campaign,nuttx,11,4,2,reverse,warm,cut/body,13359687
-campaign,nuttx,11,4,2,reverse,warm,hex2bin/command,68572215
-campaign,nuttx,11,4,2,reverse,warm,hex2bin/body,68356277
 campaign,nuttx,11,4,2,reverse,warm,LZF/command,854031
 campaign,nuttx,11,4,2,reverse,warm,LZF/body,689952
 campaign,nuttx,11,4,2,reverse,warm,MiniUnz/command,1936857
@@ -1981,8 +1939,6 @@ campaign,nuttx,11,5,0,reverse,stock,fold/command,5394253
 campaign,nuttx,11,5,0,reverse,stock,fold/body,5013172
 campaign,nuttx,11,5,0,reverse,stock,cut/command,14176943
 campaign,nuttx,11,5,0,reverse,stock,cut/body,13708494
-campaign,nuttx,11,5,0,reverse,stock,hex2bin/command,69928220
-campaign,nuttx,11,5,0,reverse,stock,hex2bin/body,69691781
 campaign,nuttx,11,5,0,reverse,stock,LZF/command,1946053
 campaign,nuttx,11,5,0,reverse,stock,LZF/body,1744331
 campaign,nuttx,11,5,0,reverse,stock,MiniUnz/command,2261893
@@ -2020,8 +1976,6 @@ campaign,nuttx,11,5,1,reverse,warm,fold/command,3669973
 campaign,nuttx,11,5,1,reverse,warm,fold/body,3378763
 campaign,nuttx,11,5,1,reverse,warm,cut/command,14498427
 campaign,nuttx,11,5,1,reverse,warm,cut/body,14194273
-campaign,nuttx,11,5,1,reverse,warm,hex2bin/command,70448368
-campaign,nuttx,11,5,1,reverse,warm,hex2bin/body,70240818
 campaign,nuttx,11,5,1,reverse,warm,LZF/command,904519
 campaign,nuttx,11,5,1,reverse,warm,LZF/body,725759
 campaign,nuttx,11,5,1,reverse,warm,MiniUnz/command,2148941
@@ -2059,8 +2013,6 @@ campaign,nuttx,11,5,2,reverse,scopt,fold/command,4269600
 campaign,nuttx,11,5,2,reverse,scopt,fold/body,3947406
 campaign,nuttx,11,5,2,reverse,scopt,cut/command,11225192
 campaign,nuttx,11,5,2,reverse,scopt,cut/body,11019182
-campaign,nuttx,11,5,2,reverse,scopt,hex2bin/command,64370045
-campaign,nuttx,11,5,2,reverse,scopt,hex2bin/body,64187857
 campaign,nuttx,11,5,2,reverse,scopt,LZF/command,729142
 campaign,nuttx,11,5,2,reverse,scopt,LZF/body,585340
 campaign,nuttx,11,5,2,reverse,scopt,MiniUnz/command,1865850
@@ -2114,8 +2066,6 @@ campaign,nuttx,11,6,0,forward,scopt,MiniUnz/command,2192441
 campaign,nuttx,11,6,0,forward,scopt,MiniUnz/body,1977155
 campaign,nuttx,11,6,0,forward,scopt,LZF/command,774044
 campaign,nuttx,11,6,0,forward,scopt,LZF/body,591781
-campaign,nuttx,11,6,0,forward,scopt,hex2bin/command,65517008
-campaign,nuttx,11,6,0,forward,scopt,hex2bin/body,65321417
 campaign,nuttx,11,6,0,forward,scopt,cut/command,11158003
 campaign,nuttx,11,6,0,forward,scopt,cut/body,10936975
 campaign,nuttx,11,6,0,forward,scopt,fold/command,2976738
@@ -2153,8 +2103,6 @@ campaign,nuttx,11,6,1,forward,stock,MiniUnz/command,5962533
 campaign,nuttx,11,6,1,forward,stock,MiniUnz/body,5642054
 campaign,nuttx,11,6,1,forward,stock,LZF/command,1962928
 campaign,nuttx,11,6,1,forward,stock,LZF/body,1747412
-campaign,nuttx,11,6,1,forward,stock,hex2bin/command,70061300
-campaign,nuttx,11,6,1,forward,stock,hex2bin/body,69806642
 campaign,nuttx,11,6,1,forward,stock,cut/command,13910430
 campaign,nuttx,11,6,1,forward,stock,cut/body,13573656
 campaign,nuttx,11,6,1,forward,stock,fold/command,3873648
@@ -2192,8 +2140,6 @@ campaign,nuttx,11,6,2,forward,warm,MiniUnz/command,2573885
 campaign,nuttx,11,6,2,forward,warm,MiniUnz/body,2279413
 campaign,nuttx,11,6,2,forward,warm,LZF/command,987101
 campaign,nuttx,11,6,2,forward,warm,LZF/body,762680
-campaign,nuttx,11,6,2,forward,warm,hex2bin/command,68468142
-campaign,nuttx,11,6,2,forward,warm,hex2bin/body,68241520
 campaign,nuttx,11,6,2,forward,warm,cut/command,13239291
 campaign,nuttx,11,6,2,forward,warm,cut/body,12943136
 campaign,nuttx,11,6,2,forward,warm,fold/command,3474102
@@ -2231,8 +2177,6 @@ campaign,nuttx,11,7,0,forward,stock,MiniUnz/command,7885483
 campaign,nuttx,11,7,0,forward,stock,MiniUnz/body,7498274
 campaign,nuttx,11,7,0,forward,stock,LZF/command,1970420
 campaign,nuttx,11,7,0,forward,stock,LZF/body,1749286
-campaign,nuttx,11,7,0,forward,stock,hex2bin/command,65883541
-campaign,nuttx,11,7,0,forward,stock,hex2bin/body,65655252
 campaign,nuttx,11,7,0,forward,stock,cut/command,15231497
 campaign,nuttx,11,7,0,forward,stock,cut/body,14830221
 campaign,nuttx,11,7,0,forward,stock,fold/command,5141523
@@ -2270,8 +2214,6 @@ campaign,nuttx,11,7,1,forward,warm,MiniUnz/command,3128625
 campaign,nuttx,11,7,1,forward,warm,MiniUnz/body,2740677
 campaign,nuttx,11,7,1,forward,warm,LZF/command,1145307
 campaign,nuttx,11,7,1,forward,warm,LZF/body,890270
-campaign,nuttx,11,7,1,forward,warm,hex2bin/command,66020259
-campaign,nuttx,11,7,1,forward,warm,hex2bin/body,65809420
 campaign,nuttx,11,7,1,forward,warm,cut/command,13413082
 campaign,nuttx,11,7,1,forward,warm,cut/body,13099882
 campaign,nuttx,11,7,1,forward,warm,fold/command,3504708
@@ -2309,8 +2251,6 @@ campaign,nuttx,11,7,2,forward,scopt,MiniUnz/command,2205006
 campaign,nuttx,11,7,2,forward,scopt,MiniUnz/body,2000098
 campaign,nuttx,11,7,2,forward,scopt,LZF/command,876733
 campaign,nuttx,11,7,2,forward,scopt,LZF/body,688062
-campaign,nuttx,11,7,2,forward,scopt,hex2bin/command,70883608
-campaign,nuttx,11,7,2,forward,scopt,hex2bin/body,70696930
 campaign,nuttx,11,7,2,forward,scopt,cut/command,11486710
 campaign,nuttx,11,7,2,forward,scopt,cut/body,11264728
 campaign,nuttx,11,7,2,forward,scopt,fold/command,3012258
@@ -2348,8 +2288,6 @@ campaign,nuttx,11,8,0,forward,scopt,MiniUnz/command,2240883
 campaign,nuttx,11,8,0,forward,scopt,MiniUnz/body,2032349
 campaign,nuttx,11,8,0,forward,scopt,LZF/command,745405
 campaign,nuttx,11,8,0,forward,scopt,LZF/body,583519
-campaign,nuttx,11,8,0,forward,scopt,hex2bin/command,64458240
-campaign,nuttx,11,8,0,forward,scopt,hex2bin/body,64273285
 campaign,nuttx,11,8,0,forward,scopt,cut/command,10772193
 campaign,nuttx,11,8,0,forward,scopt,cut/body,10560427
 campaign,nuttx,11,8,0,forward,scopt,fold/command,2985975
@@ -2387,8 +2325,6 @@ campaign,nuttx,11,8,1,forward,warm,MiniUnz/command,2460965
 campaign,nuttx,11,8,1,forward,warm,MiniUnz/body,2163454
 campaign,nuttx,11,8,1,forward,warm,LZF/command,938663
 campaign,nuttx,11,8,1,forward,warm,LZF/body,740361
-campaign,nuttx,11,8,1,forward,warm,hex2bin/command,64580123
-campaign,nuttx,11,8,1,forward,warm,hex2bin/body,64366551
 campaign,nuttx,11,8,1,forward,warm,cut/command,15782783
 campaign,nuttx,11,8,1,forward,warm,cut/body,15456994
 campaign,nuttx,11,8,1,forward,warm,fold/command,3448677
@@ -2426,8 +2362,6 @@ campaign,nuttx,11,8,2,forward,stock,MiniUnz/command,6085649
 campaign,nuttx,11,8,2,forward,stock,MiniUnz/body,5753614
 campaign,nuttx,11,8,2,forward,stock,LZF/command,1943284
 campaign,nuttx,11,8,2,forward,stock,LZF/body,1726748
-campaign,nuttx,11,8,2,forward,stock,hex2bin/command,64637060
-campaign,nuttx,11,8,2,forward,stock,hex2bin/body,64395839
 campaign,nuttx,11,8,2,forward,stock,cut/command,16765045
 campaign,nuttx,11,8,2,forward,stock,cut/body,16403907
 campaign,nuttx,11,8,2,forward,stock,fold/command,3948654
@@ -2465,8 +2399,6 @@ campaign,nuttx,11,9,0,forward,warm,MiniUnz/command,2433813
 campaign,nuttx,11,9,0,forward,warm,MiniUnz/body,2154232
 campaign,nuttx,11,9,0,forward,warm,LZF/command,931721
 campaign,nuttx,11,9,0,forward,warm,LZF/body,735959
-campaign,nuttx,11,9,0,forward,warm,hex2bin/command,68848391
-campaign,nuttx,11,9,0,forward,warm,hex2bin/body,68626404
 campaign,nuttx,11,9,0,forward,warm,cut/command,13229902
 campaign,nuttx,11,9,0,forward,warm,cut/body,12930763
 campaign,nuttx,11,9,0,forward,warm,fold/command,3435966
@@ -2504,8 +2436,6 @@ campaign,nuttx,11,9,1,forward,stock,MiniUnz/command,5968835
 campaign,nuttx,11,9,1,forward,stock,MiniUnz/body,5653072
 campaign,nuttx,11,9,1,forward,stock,LZF/command,2013563
 campaign,nuttx,11,9,1,forward,stock,LZF/body,1792197
-campaign,nuttx,11,9,1,forward,stock,hex2bin/command,67607982
-campaign,nuttx,11,9,1,forward,stock,hex2bin/body,67352665
 campaign,nuttx,11,9,1,forward,stock,cut/command,13791562
 campaign,nuttx,11,9,1,forward,stock,cut/body,13468377
 campaign,nuttx,11,9,1,forward,stock,fold/command,3930021
@@ -2543,8 +2473,6 @@ campaign,nuttx,11,9,2,forward,scopt,MiniUnz/command,2238094
 campaign,nuttx,11,9,2,forward,scopt,MiniUnz/body,2036253
 campaign,nuttx,11,9,2,forward,scopt,LZF/command,768151
 campaign,nuttx,11,9,2,forward,scopt,LZF/body,603218
-campaign,nuttx,11,9,2,forward,scopt,hex2bin/command,60064619
-campaign,nuttx,11,9,2,forward,scopt,hex2bin/body,59886160
 campaign,nuttx,11,9,2,forward,scopt,cut/command,11735755
 campaign,nuttx,11,9,2,forward,scopt,cut/body,11496433
 campaign,nuttx,11,9,2,forward,scopt,fold/command,2978259
@@ -2582,8 +2510,6 @@ campaign,nuttx,2,0,0,forward,stock,MiniUnz/command,6104343
 campaign,nuttx,2,0,0,forward,stock,MiniUnz/body,5774724
 campaign,nuttx,2,0,0,forward,stock,LZF/command,1941618
 campaign,nuttx,2,0,0,forward,stock,LZF/body,1720527
-campaign,nuttx,2,0,0,forward,stock,hex2bin/command,70018163
-campaign,nuttx,2,0,0,forward,stock,hex2bin/body,69762249
 campaign,nuttx,2,0,0,forward,stock,cut/command,13812801
 campaign,nuttx,2,0,0,forward,stock,cut/body,13477402
 campaign,nuttx,2,0,0,forward,stock,fold/command,3814915
@@ -2621,8 +2547,6 @@ campaign,nuttx,2,0,1,forward,scopt,MiniUnz/command,2206549
 campaign,nuttx,2,0,1,forward,scopt,MiniUnz/body,2001129
 campaign,nuttx,2,0,1,forward,scopt,LZF/command,762110
 campaign,nuttx,2,0,1,forward,scopt,LZF/body,593213
-campaign,nuttx,2,0,1,forward,scopt,hex2bin/command,63230368
-campaign,nuttx,2,0,1,forward,scopt,hex2bin/body,63046774
 campaign,nuttx,2,0,1,forward,scopt,cut/command,11815885
 campaign,nuttx,2,0,1,forward,scopt,cut/body,11575111
 campaign,nuttx,2,0,1,forward,scopt,fold/command,3037302
@@ -2660,8 +2584,6 @@ campaign,nuttx,2,0,2,forward,warm,MiniUnz/command,2337276
 campaign,nuttx,2,0,2,forward,warm,MiniUnz/body,2062382
 campaign,nuttx,2,0,2,forward,warm,LZF/command,922636
 campaign,nuttx,2,0,2,forward,warm,LZF/body,725944
-campaign,nuttx,2,0,2,forward,warm,hex2bin/command,69453623
-campaign,nuttx,2,0,2,forward,warm,hex2bin/body,69195598
 campaign,nuttx,2,0,2,forward,warm,cut/command,13343552
 campaign,nuttx,2,0,2,forward,warm,cut/body,13019882
 campaign,nuttx,2,0,2,forward,warm,fold/command,3365769
@@ -2699,8 +2621,6 @@ campaign,nuttx,2,1,0,forward,stock,MiniUnz/command,6015533
 campaign,nuttx,2,1,0,forward,stock,MiniUnz/body,5687902
 campaign,nuttx,2,1,0,forward,stock,LZF/command,1968474
 campaign,nuttx,2,1,0,forward,stock,LZF/body,1747673
-campaign,nuttx,2,1,0,forward,stock,hex2bin/command,68532565
-campaign,nuttx,2,1,0,forward,stock,hex2bin/body,68281052
 campaign,nuttx,2,1,0,forward,stock,cut/command,13034672
 campaign,nuttx,2,1,0,forward,stock,cut/body,12718941
 campaign,nuttx,2,1,0,forward,stock,fold/command,3964649
@@ -2738,8 +2658,6 @@ campaign,nuttx,2,1,1,forward,warm,MiniUnz/command,2185892
 campaign,nuttx,2,1,1,forward,warm,MiniUnz/body,1932094
 campaign,nuttx,2,1,1,forward,warm,LZF/command,844893
 campaign,nuttx,2,1,1,forward,warm,LZF/body,669098
-campaign,nuttx,2,1,1,forward,warm,hex2bin/command,67404451
-campaign,nuttx,2,1,1,forward,warm,hex2bin/body,67155346
 campaign,nuttx,2,1,1,forward,warm,cut/command,13447772
 campaign,nuttx,2,1,1,forward,warm,cut/body,13103875
 campaign,nuttx,2,1,1,forward,warm,fold/command,3434470
@@ -2777,8 +2695,6 @@ campaign,nuttx,2,1,2,forward,scopt,MiniUnz/command,2180537
 campaign,nuttx,2,1,2,forward,scopt,MiniUnz/body,1978963
 campaign,nuttx,2,1,2,forward,scopt,LZF/command,759688
 campaign,nuttx,2,1,2,forward,scopt,LZF/body,591293
-campaign,nuttx,2,1,2,forward,scopt,hex2bin/command,60476723
-campaign,nuttx,2,1,2,forward,scopt,hex2bin/body,60292060
 campaign,nuttx,2,1,2,forward,scopt,cut/command,14688105
 campaign,nuttx,2,1,2,forward,scopt,cut/body,14439922
 campaign,nuttx,2,1,2,forward,scopt,fold/command,3034609
@@ -2800,8 +2716,6 @@ campaign,nuttx,2,10,0,reverse,warm,fold/command,3502212
 campaign,nuttx,2,10,0,reverse,warm,fold/body,3200657
 campaign,nuttx,2,10,0,reverse,warm,cut/command,12777024
 campaign,nuttx,2,10,0,reverse,warm,cut/body,12477905
-campaign,nuttx,2,10,0,reverse,warm,hex2bin/command,67107875
-campaign,nuttx,2,10,0,reverse,warm,hex2bin/body,66841871
 campaign,nuttx,2,10,0,reverse,warm,LZF/command,968235
 campaign,nuttx,2,10,0,reverse,warm,LZF/body,768662
 campaign,nuttx,2,10,0,reverse,warm,MiniUnz/command,2129929
@@ -2839,8 +2753,6 @@ campaign,nuttx,2,10,1,reverse,scopt,fold/command,3179805
 campaign,nuttx,2,10,1,reverse,scopt,fold/body,2940700
 campaign,nuttx,2,10,1,reverse,scopt,cut/command,11295611
 campaign,nuttx,2,10,1,reverse,scopt,cut/body,11086140
-campaign,nuttx,2,10,1,reverse,scopt,hex2bin/command,60162470
-campaign,nuttx,2,10,1,reverse,scopt,hex2bin/body,59979663
 campaign,nuttx,2,10,1,reverse,scopt,LZF/command,716124
 campaign,nuttx,2,10,1,reverse,scopt,LZF/body,575151
 campaign,nuttx,2,10,1,reverse,scopt,MiniUnz/command,1813195
@@ -2878,8 +2790,6 @@ campaign,nuttx,2,10,2,reverse,stock,fold/command,4865265
 campaign,nuttx,2,10,2,reverse,stock,fold/body,4526038
 campaign,nuttx,2,10,2,reverse,stock,cut/command,14095519
 campaign,nuttx,2,10,2,reverse,stock,cut/body,13736848
-campaign,nuttx,2,10,2,reverse,stock,hex2bin/command,68207096
-campaign,nuttx,2,10,2,reverse,stock,hex2bin/body,67960610
 campaign,nuttx,2,10,2,reverse,stock,LZF/command,1985858
 campaign,nuttx,2,10,2,reverse,stock,LZF/body,1783986
 campaign,nuttx,2,10,2,reverse,stock,MiniUnz/command,2276376
@@ -2917,8 +2827,6 @@ campaign,nuttx,2,11,0,reverse,scopt,fold/command,3140493
 campaign,nuttx,2,11,0,reverse,scopt,fold/body,2924398
 campaign,nuttx,2,11,0,reverse,scopt,cut/command,11418612
 campaign,nuttx,2,11,0,reverse,scopt,cut/body,11196069
-campaign,nuttx,2,11,0,reverse,scopt,hex2bin/command,60284387
-campaign,nuttx,2,11,0,reverse,scopt,hex2bin/body,60086815
 campaign,nuttx,2,11,0,reverse,scopt,LZF/command,724456
 campaign,nuttx,2,11,0,reverse,scopt,LZF/body,580963
 campaign,nuttx,2,11,0,reverse,scopt,MiniUnz/command,1889954
@@ -2956,8 +2864,6 @@ campaign,nuttx,2,11,1,reverse,warm,fold/command,3480958
 campaign,nuttx,2,11,1,reverse,warm,fold/body,3186219
 campaign,nuttx,2,11,1,reverse,warm,cut/command,13175207
 campaign,nuttx,2,11,1,reverse,warm,cut/body,12871087
-campaign,nuttx,2,11,1,reverse,warm,hex2bin/command,67780572
-campaign,nuttx,2,11,1,reverse,warm,hex2bin/body,67556467
 campaign,nuttx,2,11,1,reverse,warm,LZF/command,891818
 campaign,nuttx,2,11,1,reverse,warm,LZF/body,721273
 campaign,nuttx,2,11,1,reverse,warm,MiniUnz/command,2126863
@@ -2995,8 +2901,6 @@ campaign,nuttx,2,11,2,reverse,stock,fold/command,4617767
 campaign,nuttx,2,11,2,reverse,stock,fold/body,4289972
 campaign,nuttx,2,11,2,reverse,stock,cut/command,16762128
 campaign,nuttx,2,11,2,reverse,stock,cut/body,16336281
-campaign,nuttx,2,11,2,reverse,stock,hex2bin/command,64874722
-campaign,nuttx,2,11,2,reverse,stock,hex2bin/body,64620432
 campaign,nuttx,2,11,2,reverse,stock,LZF/command,2069050
 campaign,nuttx,2,11,2,reverse,stock,LZF/body,1845847
 campaign,nuttx,2,11,2,reverse,stock,MiniUnz/command,2322872
@@ -3050,8 +2954,6 @@ campaign,nuttx,2,2,0,forward,scopt,MiniUnz/command,3535993
 campaign,nuttx,2,2,0,forward,scopt,MiniUnz/body,3224374
 campaign,nuttx,2,2,0,forward,scopt,LZF/command,767540
 campaign,nuttx,2,2,0,forward,scopt,LZF/body,596843
-campaign,nuttx,2,2,0,forward,scopt,hex2bin/command,60165065
-campaign,nuttx,2,2,0,forward,scopt,hex2bin/body,59979549
 campaign,nuttx,2,2,0,forward,scopt,cut/command,11512972
 campaign,nuttx,2,2,0,forward,scopt,cut/body,11284555
 campaign,nuttx,2,2,0,forward,scopt,fold/command,3007602
@@ -3089,8 +2991,6 @@ campaign,nuttx,2,2,1,forward,stock,MiniUnz/command,6049192
 campaign,nuttx,2,2,1,forward,stock,MiniUnz/body,5717907
 campaign,nuttx,2,2,1,forward,stock,LZF/command,2117232
 campaign,nuttx,2,2,1,forward,stock,LZF/body,1857869
-campaign,nuttx,2,2,1,forward,stock,hex2bin/command,69753405
-campaign,nuttx,2,2,1,forward,stock,hex2bin/body,69445830
 campaign,nuttx,2,2,1,forward,stock,cut/command,13910337
 campaign,nuttx,2,2,1,forward,stock,cut/body,13584363
 campaign,nuttx,2,2,1,forward,stock,fold/command,3927688
@@ -3128,8 +3028,6 @@ campaign,nuttx,2,2,2,forward,warm,MiniUnz/command,2537576
 campaign,nuttx,2,2,2,forward,warm,MiniUnz/body,2237046
 campaign,nuttx,2,2,2,forward,warm,LZF/command,917092
 campaign,nuttx,2,2,2,forward,warm,LZF/body,727223
-campaign,nuttx,2,2,2,forward,warm,hex2bin/command,67651533
-campaign,nuttx,2,2,2,forward,warm,hex2bin/body,67436293
 campaign,nuttx,2,2,2,forward,warm,cut/command,13252465
 campaign,nuttx,2,2,2,forward,warm,cut/body,12965381
 campaign,nuttx,2,2,2,forward,warm,fold/command,3400568
@@ -3167,8 +3065,6 @@ campaign,nuttx,2,3,0,forward,scopt,MiniUnz/command,2160508
 campaign,nuttx,2,3,0,forward,scopt,MiniUnz/body,1957016
 campaign,nuttx,2,3,0,forward,scopt,LZF/command,716463
 campaign,nuttx,2,3,0,forward,scopt,LZF/body,562599
-campaign,nuttx,2,3,0,forward,scopt,hex2bin/command,60363554
-campaign,nuttx,2,3,0,forward,scopt,hex2bin/body,60193371
 campaign,nuttx,2,3,0,forward,scopt,cut/command,11003732
 campaign,nuttx,2,3,0,forward,scopt,cut/body,10804884
 campaign,nuttx,2,3,0,forward,scopt,fold/command,3150092
@@ -3206,8 +3102,6 @@ campaign,nuttx,2,3,1,forward,warm,MiniUnz/command,2604269
 campaign,nuttx,2,3,1,forward,warm,MiniUnz/body,2290653
 campaign,nuttx,2,3,1,forward,warm,LZF/command,938360
 campaign,nuttx,2,3,1,forward,warm,LZF/body,744825
-campaign,nuttx,2,3,1,forward,warm,hex2bin/command,64769221
-campaign,nuttx,2,3,1,forward,warm,hex2bin/body,64559248
 campaign,nuttx,2,3,1,forward,warm,cut/command,13159108
 campaign,nuttx,2,3,1,forward,warm,cut/body,12866834
 campaign,nuttx,2,3,1,forward,warm,fold/command,3731806
@@ -3245,8 +3139,6 @@ campaign,nuttx,2,3,2,forward,stock,MiniUnz/command,6121643
 campaign,nuttx,2,3,2,forward,stock,MiniUnz/body,5792023
 campaign,nuttx,2,3,2,forward,stock,LZF/command,1823409
 campaign,nuttx,2,3,2,forward,stock,LZF/body,1623168
-campaign,nuttx,2,3,2,forward,stock,hex2bin/command,68308846
-campaign,nuttx,2,3,2,forward,stock,hex2bin/body,68052884
 campaign,nuttx,2,3,2,forward,stock,cut/command,14171795
 campaign,nuttx,2,3,2,forward,stock,cut/body,13817769
 campaign,nuttx,2,3,2,forward,stock,fold/command,3938678
@@ -3284,8 +3176,6 @@ campaign,nuttx,2,4,0,forward,warm,MiniUnz/command,2553638
 campaign,nuttx,2,4,0,forward,warm,MiniUnz/body,2261366
 campaign,nuttx,2,4,0,forward,warm,LZF/command,930205
 campaign,nuttx,2,4,0,forward,warm,LZF/body,740528
-campaign,nuttx,2,4,0,forward,warm,hex2bin/command,68222984
-campaign,nuttx,2,4,0,forward,warm,hex2bin/body,67976394
 campaign,nuttx,2,4,0,forward,warm,cut/command,13185787
 campaign,nuttx,2,4,0,forward,warm,cut/body,12884713
 campaign,nuttx,2,4,0,forward,warm,fold/command,3387478
@@ -3323,8 +3213,6 @@ campaign,nuttx,2,4,1,forward,scopt,MiniUnz/command,2190925
 campaign,nuttx,2,4,1,forward,scopt,MiniUnz/body,1987033
 campaign,nuttx,2,4,1,forward,scopt,LZF/command,1209123
 campaign,nuttx,2,4,1,forward,scopt,LZF/body,939999
-campaign,nuttx,2,4,1,forward,scopt,hex2bin/command,61636846
-campaign,nuttx,2,4,1,forward,scopt,hex2bin/body,61394697
 campaign,nuttx,2,4,1,forward,scopt,cut/command,11367374
 campaign,nuttx,2,4,1,forward,scopt,cut/body,11159454
 campaign,nuttx,2,4,1,forward,scopt,fold/command,2985213
@@ -3362,8 +3250,6 @@ campaign,nuttx,2,4,2,forward,stock,MiniUnz/command,5877760
 campaign,nuttx,2,4,2,forward,stock,MiniUnz/body,5546797
 campaign,nuttx,2,4,2,forward,stock,LZF/command,1955155
 campaign,nuttx,2,4,2,forward,stock,LZF/body,1713603
-campaign,nuttx,2,4,2,forward,stock,hex2bin/command,66010444
-campaign,nuttx,2,4,2,forward,stock,hex2bin/body,65718683
 campaign,nuttx,2,4,2,forward,stock,cut/command,13905386
 campaign,nuttx,2,4,2,forward,stock,cut/body,13562853
 campaign,nuttx,2,4,2,forward,stock,fold/command,3868865
@@ -3401,8 +3287,6 @@ campaign,nuttx,2,5,0,forward,warm,MiniUnz/command,2365012
 campaign,nuttx,2,5,0,forward,warm,MiniUnz/body,2096656
 campaign,nuttx,2,5,0,forward,warm,LZF/command,829339
 campaign,nuttx,2,5,0,forward,warm,LZF/body,656728
-campaign,nuttx,2,5,0,forward,warm,hex2bin/command,66700347
-campaign,nuttx,2,5,0,forward,warm,hex2bin/body,66440620
 campaign,nuttx,2,5,0,forward,warm,cut/command,13182105
 campaign,nuttx,2,5,0,forward,warm,cut/body,12896209
 campaign,nuttx,2,5,0,forward,warm,fold/command,3437399
@@ -3440,8 +3324,6 @@ campaign,nuttx,2,5,1,forward,stock,MiniUnz/command,6055044
 campaign,nuttx,2,5,1,forward,stock,MiniUnz/body,5736675
 campaign,nuttx,2,5,1,forward,stock,LZF/command,2533754
 campaign,nuttx,2,5,1,forward,stock,LZF/body,2274841
-campaign,nuttx,2,5,1,forward,stock,hex2bin/command,66487927
-campaign,nuttx,2,5,1,forward,stock,hex2bin/body,66189173
 campaign,nuttx,2,5,1,forward,stock,cut/command,13569972
 campaign,nuttx,2,5,1,forward,stock,cut/body,13251178
 campaign,nuttx,2,5,1,forward,stock,fold/command,3461219
@@ -3479,8 +3361,6 @@ campaign,nuttx,2,5,2,forward,scopt,MiniUnz/command,2024160
 campaign,nuttx,2,5,2,forward,scopt,MiniUnz/body,1835097
 campaign,nuttx,2,5,2,forward,scopt,LZF/command,687503
 campaign,nuttx,2,5,2,forward,scopt,LZF/body,535982
-campaign,nuttx,2,5,2,forward,scopt,hex2bin/command,63980265
-campaign,nuttx,2,5,2,forward,scopt,hex2bin/body,63796656
 campaign,nuttx,2,5,2,forward,scopt,cut/command,12274562
 campaign,nuttx,2,5,2,forward,scopt,cut/body,12046341
 campaign,nuttx,2,5,2,forward,scopt,fold/command,2995185
@@ -3502,8 +3382,6 @@ campaign,nuttx,2,6,0,reverse,stock,fold/command,4389712
 campaign,nuttx,2,6,0,reverse,stock,fold/body,4079877
 campaign,nuttx,2,6,0,reverse,stock,cut/command,16818702
 campaign,nuttx,2,6,0,reverse,stock,cut/body,16478596
-campaign,nuttx,2,6,0,reverse,stock,hex2bin/command,64717385
-campaign,nuttx,2,6,0,reverse,stock,hex2bin/body,64473609
 campaign,nuttx,2,6,0,reverse,stock,LZF/command,1989773
 campaign,nuttx,2,6,0,reverse,stock,LZF/body,1780452
 campaign,nuttx,2,6,0,reverse,stock,MiniUnz/command,2310356
@@ -3541,8 +3419,6 @@ campaign,nuttx,2,6,1,reverse,scopt,fold/command,3114472
 campaign,nuttx,2,6,1,reverse,scopt,fold/body,2900750
 campaign,nuttx,2,6,1,reverse,scopt,cut/command,11460093
 campaign,nuttx,2,6,1,reverse,scopt,cut/body,11234625
-campaign,nuttx,2,6,1,reverse,scopt,hex2bin/command,62814247
-campaign,nuttx,2,6,1,reverse,scopt,hex2bin/body,62621021
 campaign,nuttx,2,6,1,reverse,scopt,LZF/command,727558
 campaign,nuttx,2,6,1,reverse,scopt,LZF/body,583435
 campaign,nuttx,2,6,1,reverse,scopt,MiniUnz/command,1778768
@@ -3580,8 +3456,6 @@ campaign,nuttx,2,6,2,reverse,warm,fold/command,4352220
 campaign,nuttx,2,6,2,reverse,warm,fold/body,3973925
 campaign,nuttx,2,6,2,reverse,warm,cut/command,13282140
 campaign,nuttx,2,6,2,reverse,warm,cut/body,12990984
-campaign,nuttx,2,6,2,reverse,warm,hex2bin/command,66769074
-campaign,nuttx,2,6,2,reverse,warm,hex2bin/body,66541226
 campaign,nuttx,2,6,2,reverse,warm,LZF/command,931122
 campaign,nuttx,2,6,2,reverse,warm,LZF/body,746027
 campaign,nuttx,2,6,2,reverse,warm,MiniUnz/command,1970148
@@ -3619,8 +3493,6 @@ campaign,nuttx,2,7,0,reverse,stock,fold/command,5141690
 campaign,nuttx,2,7,0,reverse,stock,fold/body,4761805
 campaign,nuttx,2,7,0,reverse,stock,cut/command,14170372
 campaign,nuttx,2,7,0,reverse,stock,cut/body,13836370
-campaign,nuttx,2,7,0,reverse,stock,hex2bin/command,67543568
-campaign,nuttx,2,7,0,reverse,stock,hex2bin/body,67297699
 campaign,nuttx,2,7,0,reverse,stock,LZF/command,2471593
 campaign,nuttx,2,7,0,reverse,stock,LZF/body,2126815
 campaign,nuttx,2,7,0,reverse,stock,MiniUnz/command,2456987
@@ -3658,8 +3530,6 @@ campaign,nuttx,2,7,1,reverse,warm,fold/command,3565893
 campaign,nuttx,2,7,1,reverse,warm,fold/body,3272809
 campaign,nuttx,2,7,1,reverse,warm,cut/command,13175187
 campaign,nuttx,2,7,1,reverse,warm,cut/body,12882780
-campaign,nuttx,2,7,1,reverse,warm,hex2bin/command,68030545
-campaign,nuttx,2,7,1,reverse,warm,hex2bin/body,67783941
 campaign,nuttx,2,7,1,reverse,warm,LZF/command,912412
 campaign,nuttx,2,7,1,reverse,warm,LZF/body,730268
 campaign,nuttx,2,7,1,reverse,warm,MiniUnz/command,2189715
@@ -3697,8 +3567,6 @@ campaign,nuttx,2,7,2,reverse,scopt,fold/command,3133620
 campaign,nuttx,2,7,2,reverse,scopt,fold/body,2912719
 campaign,nuttx,2,7,2,reverse,scopt,cut/command,11378986
 campaign,nuttx,2,7,2,reverse,scopt,cut/body,11168450
-campaign,nuttx,2,7,2,reverse,scopt,hex2bin/command,60806840
-campaign,nuttx,2,7,2,reverse,scopt,hex2bin/body,60626065
 campaign,nuttx,2,7,2,reverse,scopt,LZF/command,717585
 campaign,nuttx,2,7,2,reverse,scopt,LZF/body,568694
 campaign,nuttx,2,7,2,reverse,scopt,MiniUnz/command,1875791
@@ -3736,8 +3604,6 @@ campaign,nuttx,2,8,0,reverse,warm,fold/command,3771118
 campaign,nuttx,2,8,0,reverse,warm,fold/body,3464223
 campaign,nuttx,2,8,0,reverse,warm,cut/command,13035319
 campaign,nuttx,2,8,0,reverse,warm,cut/body,12721814
-campaign,nuttx,2,8,0,reverse,warm,hex2bin/command,67763447
-campaign,nuttx,2,8,0,reverse,warm,hex2bin/body,67549070
 campaign,nuttx,2,8,0,reverse,warm,LZF/command,906399
 campaign,nuttx,2,8,0,reverse,warm,LZF/body,724352
 campaign,nuttx,2,8,0,reverse,warm,MiniUnz/command,2137010
@@ -3775,8 +3641,6 @@ campaign,nuttx,2,8,1,reverse,stock,fold/command,7012775
 campaign,nuttx,2,8,1,reverse,stock,fold/body,6567189
 campaign,nuttx,2,8,1,reverse,stock,cut/command,14150104
 campaign,nuttx,2,8,1,reverse,stock,cut/body,13820497
-campaign,nuttx,2,8,1,reverse,stock,hex2bin/command,64817008
-campaign,nuttx,2,8,1,reverse,stock,hex2bin/body,64583580
 campaign,nuttx,2,8,1,reverse,stock,LZF/command,1919792
 campaign,nuttx,2,8,1,reverse,stock,LZF/body,1727881
 campaign,nuttx,2,8,1,reverse,stock,MiniUnz/command,3238619
@@ -3814,8 +3678,6 @@ campaign,nuttx,2,8,2,reverse,scopt,fold/command,3388713
 campaign,nuttx,2,8,2,reverse,scopt,fold/body,3124148
 campaign,nuttx,2,8,2,reverse,scopt,cut/command,14708516
 campaign,nuttx,2,8,2,reverse,scopt,cut/body,14400190
-campaign,nuttx,2,8,2,reverse,scopt,hex2bin/command,59949336
-campaign,nuttx,2,8,2,reverse,scopt,hex2bin/body,59771601
 campaign,nuttx,2,8,2,reverse,scopt,LZF/command,713985
 campaign,nuttx,2,8,2,reverse,scopt,LZF/body,572796
 campaign,nuttx,2,8,2,reverse,scopt,MiniUnz/command,1857311
@@ -3853,8 +3715,6 @@ campaign,nuttx,2,9,0,reverse,scopt,fold/command,3395619
 campaign,nuttx,2,9,0,reverse,scopt,fold/body,3073121
 campaign,nuttx,2,9,0,reverse,scopt,cut/command,11399419
 campaign,nuttx,2,9,0,reverse,scopt,cut/body,11182843
-campaign,nuttx,2,9,0,reverse,scopt,hex2bin/command,59380203
-campaign,nuttx,2,9,0,reverse,scopt,hex2bin/body,59192554
 campaign,nuttx,2,9,0,reverse,scopt,LZF/command,737032
 campaign,nuttx,2,9,0,reverse,scopt,LZF/body,587107
 campaign,nuttx,2,9,0,reverse,scopt,MiniUnz/command,1867469
@@ -3892,8 +3752,6 @@ campaign,nuttx,2,9,1,reverse,stock,fold/command,4861168
 campaign,nuttx,2,9,1,reverse,stock,fold/body,4533843
 campaign,nuttx,2,9,1,reverse,stock,cut/command,14094706
 campaign,nuttx,2,9,1,reverse,stock,cut/body,13771655
-campaign,nuttx,2,9,1,reverse,stock,hex2bin/command,64885017
-campaign,nuttx,2,9,1,reverse,stock,hex2bin/body,64636534
 campaign,nuttx,2,9,1,reverse,stock,LZF/command,2013147
 campaign,nuttx,2,9,1,reverse,stock,LZF/body,1804418
 campaign,nuttx,2,9,1,reverse,stock,MiniUnz/command,2573833
@@ -3931,8 +3789,6 @@ campaign,nuttx,2,9,2,reverse,warm,fold/command,3567638
 campaign,nuttx,2,9,2,reverse,warm,fold/body,3256002
 campaign,nuttx,2,9,2,reverse,warm,cut/command,12923972
 campaign,nuttx,2,9,2,reverse,warm,cut/body,12643039
-campaign,nuttx,2,9,2,reverse,warm,hex2bin/command,65730731
-campaign,nuttx,2,9,2,reverse,warm,hex2bin/body,65470813
 campaign,nuttx,2,9,2,reverse,warm,LZF/command,968412
 campaign,nuttx,2,9,2,reverse,warm,LZF/body,774929
 campaign,nuttx,2,9,2,reverse,warm,MiniUnz/command,2091813

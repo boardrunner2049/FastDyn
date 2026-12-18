@@ -1,12 +1,12 @@
 # RTOS application benchmarks
 
-Across 23 application workloads, SCOPT O4 delivered **1.167×** the throughput of the ordinary warm cache and **2.197×** the throughput of stock QEMU. These are equal-application geometric means. Four workloads run on FreeRTOS, two on Zephyr and seventeen on NuttX, including ten from sbase. Each RTOS has a separate result in the table below.
+Across 22 application workloads, SCOPT O4 delivered **1.172×** the throughput of the ordinary warm cache and **2.271×** the throughput of stock QEMU. These are equal-application geometric means. Four workloads run on FreeRTOS, two on Zephyr and sixteen on NuttX, including ten from sbase. Each RTOS has a separate result in the table below.
 
-The [HTTP server follow-up](network-services/http-load/README.md) measures lwIP and Mongoose on established connections and separates backlogged server work from client processing. The HTTP entries in the 23-application aggregate below retain the original single-request definition.
+The [HTTP server follow-up](network-services/http-load/README.md) measures lwIP and Mongoose on established connections and separates backlogged server work from client processing. The HTTP entries in the 22-application aggregate below retain the original single-request definition.
 
-The timing audit of the other 21 workloads compares first and repeated file operations, handshake and established TLS traffic, and whole commands with their application bodies. It also tests command order, serial output and two real input sizes. [Per-workload timing audit](operation-review/README.md)
+The timing audit of the other 20 workloads compares first and repeated file operations, handshake and established TLS traffic, and whole commands with their application bodies. It also tests command order, serial output and two real input sizes. [Per-workload timing audit](operation-review/README.md)
 
-Across the same 23 applications in the audited runs, the equal-workload throughput gains were **20.75% over ordinary warm and 69.75% over stock** for the body or established operation, and **14.62% and 99.26%**, respectively, for the first operation or whole command. These are recalculations of the recorded paired vCPU times after retiring the decoder workload. The bundled NuttX command images also omit that job from execution. [Audited per-workload percentages](audited-speedups.csv) · [Firmware used for the original timings](https://github.com/boardrunner2049/FastDyn/tree/629e0bff383fe3625f99e0cf427b9ae05869432c/tools/scopt/experiments/rtos-apps)
+Across the same 22 applications in the audited runs, the equal-workload throughput gains were **21.35% over ordinary warm and 73.29% over stock** for the body or established operation, and **14.9% and 104.9%**, respectively, for the first operation or whole command. These are recalculations of the recorded paired vCPU times for the active suite. The NuttX command images omit the retired decoding jobs. The HEX conversion fixture represented desktop firmware preparation and had no on-device consumer. [Audited per-workload percentages](audited-speedups.csv) · [Firmware used for the original timings](https://github.com/boardrunner2049/FastDyn/tree/629e0bff383fe3625f99e0cf427b9ae05869432c/tools/scopt/experiments/rtos-apps)
 
 ## What ran
 
@@ -19,9 +19,9 @@ Across the same 23 applications in the audited runs, the equal-workload throughp
 | Zephyr, Cortex-M3 | mbedTLS parses the Let's Encrypt E5 intermediate and ISRG Root X2 DER certificates and verifies the certificate chain. | The X.509 verifier must return success. This workload exercises certificate verification only. |
 | Zephyr, Cortex-M3 | ChaN FatFs mounts a 64 KiB RAM disk, writes the IANA zone table, closes the file, unmounts, remounts, reads to EOF, closes and unmounts. Volume initialization precedes the timed operation. | Check file-system calls, length and EOF, then compare the recovered bytes with the input after timing. |
 | NuttX, Cortex-M7 | sort, join, grep, sed, sha256sum, tsort, strings, comm, cut and fold process IANA zone and country data, package dependencies, Markdown and ARM firmware. | Check application exit status and host-derived output digests. |
-| NuttX, Cortex-M7 | Hoedown renders its README. Lua runs a dkjson script to make a country report. gzip, MiniUnz and LZF recover zone data. hex2bin reconstructs a firmware image. qoiconv converts an application icon from PNG to QOI. | Check application exit status and the digest of each generated file. |
+| NuttX, Cortex-M7 | Hoedown renders its README. Lua runs a dkjson script to make a country report. gzip, MiniUnz and LZF recover zone data. qoiconv converts an application icon from PNG to QOI. | Check application exit status and the digest of each generated file. |
 
-These are 23 application cases in six firmware images. The three new FreeRTOS images each run one application. [Network applications, build and validation](network-services/README.md) Programs within an image run in a fixed order, so later jobs can reuse translations from earlier jobs. NuttX timings include launching the actual NSH command and writing its output. The network and disk workloads exercise guest software using guest loopback, in-guest Ethernet, in-memory TLS streams and RAM storage. Physical NIC and storage latency are outside their scope. The images and per-command inputs are fixed. [NuttX commands and expected digests](nuttx-jobs.json) · [Guest measurement code](guest) · [Image hashes, source revisions and inputs](provenance.json)
+These are 22 application cases in six firmware images. The three new FreeRTOS images each run one application. [Network applications, build and validation](network-services/README.md) Programs within an image run in a fixed order, so later jobs can reuse translations from earlier jobs. NuttX timings include launching the actual NSH command and writing its output. The network and disk workloads exercise guest software using guest loopback, in-guest Ethernet, in-memory TLS streams and RAM storage. Physical NIC and storage latency are outside their scope. The images and per-command inputs are fixed. [NuttX commands and expected digests](nuttx-jobs.json) · [Guest measurement code](guest) · [Image hashes, source revisions and inputs](provenance.json)
 
 ## Timing
 
@@ -29,7 +29,7 @@ Each comparison starts a fresh VM. Stock is upstream QEMU 10.0.50 with its norma
 
 Guest markers bracket each operation. A host observer takes timestamps on the executing thread using CLOCK_THREAD_CPUTIME_ID. The runner verifies its Linux TID against QMP and verifies the order of every guest marker. Boot, cache loading, post-operation checks and shutdown fall outside the intervals. Translation and dispatch that occur during an operation count. Each boot also measures an empty pair of markers. The tables report the observed deltas without subtracting this calibration.
 
-One host (Intel Xeon w5-3435X), two pinned physical cores per image, two rounds of all six arm orders on each core, 24 matched triplets per application. lwIP, BearSSL and Zephyr used cores 3 and 13, NuttX used 2 and 11, Mongoose used 5 and 15, and wolfSSL used 4 and 14. All 432 timed VMs passed, with zero incomplete attempts. The CSV contains 1,656 application measurements and 432 empty intervals. Times are per-arm medians in milliseconds. Speedup is the geometric mean of paired baseline time divided by SCOPT time. Ratios above 1 favor SCOPT. The 95% bootstrap intervals use 10,000 draws of complete blocks within each core and preserve shared boots for applications in the same image. These intervals describe repeated runs with these inputs on this host.
+One host (Intel Xeon w5-3435X), two pinned physical cores per image, two rounds of all six arm orders on each core, 24 matched triplets per application. lwIP, BearSSL and Zephyr used cores 3 and 13, NuttX used 2 and 11, Mongoose used 5 and 15, and wolfSSL used 4 and 14. All 432 timed VMs passed, with zero incomplete attempts. The CSV contains 1,584 application measurements and 432 empty intervals. Times are per-arm medians in milliseconds. Speedup is the geometric mean of paired baseline time divided by SCOPT time. Ratios above 1 favor SCOPT. The 95% bootstrap intervals use 10,000 draws of complete blocks within each core and preserve shared boots for applications in the same image. These intervals describe repeated runs with these inputs on this host.
 
 | Guest image | Application | Stock ms | Warm ms | SCOPT ms | SCOPT vs warm (95% CI) | SCOPT vs stock (95% CI) |
 |---|---|---:|---:|---:|---:|---:|
@@ -49,7 +49,6 @@ One host (Intel Xeon w5-3435X), two pinned physical cores per image, two rounds 
 | nuttx | gzip | 5.718 | 1.610 | 1.330 | 1.199× [1.176, 1.223] | 4.309× [4.239, 4.379] |
 | nuttx | MiniUnz | 8.353 | 2.280 | 1.890 | 1.197× [1.168, 1.223] | 5.061× [4.086, 6.645] |
 | nuttx | LZF | 2.340 | 0.898 | 0.698 | 1.286× [1.259, 1.313] | 3.358× [3.283, 3.436] |
-| nuttx | hex2bin | 61.695 | 61.217 | 57.921 | 1.065× [1.057, 1.073] | 1.069× [1.062, 1.077] |
 | nuttx | cut | 13.276 | 12.597 | 10.967 | 1.136× [1.119, 1.153] | 1.214× [1.199, 1.229] |
 | nuttx | fold | 3.797 | 3.243 | 2.789 | 1.155× [1.131, 1.178] | 1.363× [1.340, 1.388] |
 | nuttx | qoiconv | 5.059 | 1.963 | 1.760 | 1.114× [1.095, 1.133] | 2.869× [2.793, 2.941] |
@@ -61,8 +60,8 @@ One host (Intel Xeon w5-3435X), two pinned physical cores per image, two rounds 
 |---|---:|---:|
 | freertos | 1.070× [1.046, 1.094] | 3.780× [3.716, 3.845] |
 | zephyr | 1.633× [1.615, 1.653] | 2.974× [2.949, 2.997] |
-| nuttx | 1.145× [1.137, 1.154] | 1.866× [1.826, 1.915] |
-| All | 1.167× [1.159, 1.175] | 2.197× [2.161, 2.239] |
+| nuttx | 1.150× [1.141, 1.160] | 1.933× [1.889, 1.986] |
+| All | 1.172× [1.164, 1.181] | 2.271× [2.232, 2.316] |
 
 | Empty window, median µs | Stock | Warm | SCOPT |
 |---|---:|---:|---:|

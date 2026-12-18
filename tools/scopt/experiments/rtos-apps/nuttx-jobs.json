@@ -142,17 +142,6 @@
     ]
   },
   {
-    "name": "hex2bin",
-    "cmd": "hex2bin /etc/http.hex /data/hex",
-    "setup": [],
-    "verify": [
-      [
-        "sha256sum /data/hex",
-        "e04313f3b96e93ab9fcfae5d379a44add955b89540fb71a12c22d5a5c8e2dcce"
-      ]
-    ]
-  },
-  {
     "name": "cut",
     "cmd": "cut -f3 /etc/iana > /data/cut",
     "setup": [],

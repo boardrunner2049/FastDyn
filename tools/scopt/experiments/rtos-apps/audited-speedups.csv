@@ -18,8 +18,7 @@ Lua,Lua/command,Lua/body,4.312,96.35,4.143,96.793
 gzip,gzip/command,gzip/body,23.648,256.825,20.852,293.35
 MiniUnz,MiniUnz/command,MiniUnz/body,11.441,86.959,8.62,89.101
 LZF,LZF/command,LZF/body,21.114,162.552,21.791,195.79
-hex2bin,hex2bin/command,hex2bin/body,8.357,7.81,8.319,7.73
 cut,cut/command,cut/body,14.815,24.358,14.355,23.72
 fold,fold/command,fold/body,16.255,43.593,14.87,43.015
 qoiconv,qoiconv/command,qoiconv/body,8.704,170.062,5.372,185.196
-Equal-application geometric mean,,,14.622,99.261,20.749,69.746
+Equal-application geometric mean,,,14.915,104.903,21.347,73.29
