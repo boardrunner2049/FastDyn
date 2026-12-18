@@ -1,6 +1,7 @@
 [
   {
     "name": "grep",
+    "workload": "Filter IANA timezone names containing Europe/",
     "cmd": "grep -F -f /etc/pattern /etc/names > /data/grep",
     "setup": [],
     "verify": [
@@ -12,6 +13,7 @@
   },
   {
     "name": "sed",
+    "workload": "Rewrite the Europe/ prefix to EU: in IANA timezone names",
     "cmd": "sed -f /etc/rules /etc/names > /data/sed",
     "setup": [],
     "verify": [
@@ -23,12 +25,14 @@
   },
   {
     "name": "sha256sum",
+    "workload": "Hash the 31,860-byte code section of the HTTP-server firmware",
     "cmd": "sha256sum /etc/http.bin",
     "setup": [],
     "expect": "e04313f3b96e93ab9fcfae5d379a44add955b89540fb71a12c22d5a5c8e2dcce"
   },
   {
     "name": "tsort",
+    "workload": "Topologically order the package dependency list",
     "cmd": "tsort /etc/deps > /data/tsort",
     "setup": [],
     "verify": [
@@ -40,6 +44,7 @@
   },
   {
     "name": "strings",
+    "workload": "Extract printable runs of at least 10 characters from the firmware code",
     "cmd": "strings -n 10 /etc/http.bin > /data/strings",
     "setup": [],
     "verify": [
@@ -51,6 +56,7 @@
   },
   {
     "name": "Hoedown",
+    "workload": "Render the Hoedown Markdown README as HTML",
     "cmd": "hoedown /etc/release.md > /data/html",
     "setup": [],
     "verify": [
@@ -62,6 +68,7 @@
   },
   {
     "name": "Lua",
+    "workload": "Decode country data with dkjson and write a sorted country report",
     "cmd": "lua /etc/report.lua > /data/countries",
     "setup": [],
     "verify": [
@@ -73,6 +80,7 @@
   },
   {
     "name": "gzip",
+    "workload": "Decompress the 18,809-byte IANA zone table from gzip",
     "cmd": "gzip -d -c /etc/iana.gz > /data/gz",
     "setup": [],
     "verify": [
@@ -84,6 +92,7 @@
   },
   {
     "name": "MiniUnz",
+    "workload": "Extract the 18,809-byte IANA zone table from a ZIP archive",
     "cmd": "unzip -o /etc/zones.zip -d /data",
     "setup": [],
     "verify": [
@@ -95,6 +104,7 @@
   },
   {
     "name": "LZF",
+    "workload": "Decompress the 18,809-byte IANA zone table from LZF",
     "cmd": "lzf -d /data/archive.lzf",
     "setup": [
       "cp /etc/iana /data/archive",
@@ -110,6 +120,7 @@
   },
   {
     "name": "cut",
+    "workload": "Extract field three from the IANA zone table",
     "cmd": "cut -f3 /etc/iana > /data/cut",
     "setup": [],
     "verify": [
@@ -121,6 +132,7 @@
   },
   {
     "name": "fold",
+    "workload": "Wrap the Hoedown Markdown README at 72 columns",
     "cmd": "fold -s -w 72 /etc/release.md > /data/fold",
     "setup": [],
     "verify": [
@@ -132,6 +144,7 @@
   },
   {
     "name": "qoiconv",
+    "workload": "Convert a 32×32 media-play icon from PNG to QOI",
     "cmd": "qoiconv /etc/play.png /data/icon.qoi",
     "setup": [],
     "verify": [

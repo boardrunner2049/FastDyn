@@ -1,21 +1,21 @@
-application,first_or_whole_window,active_window,first_vs_warm_pct,first_vs_stock_pct,active_vs_warm_pct,active_vs_stock_pct
-lwIP HTTP,first,server,-3.073,761.133,97.317,105.768
-Mongoose,first,server,0.544,667.696,58.939,79.443
-BearSSL,first,session32,17.704,79.623,11.207,38.762
-wolfSSL,first,session32,12.894,51.449,8.164,46.778
-mbedTLS,cert-first,cert-verify,71.02,72.207,71.865,69.706
-FatFs,fs-first,fs-mounted,37.244,347.776,88.011,103.073
-grep,grep/command,grep/body,13.459,32.015,11.76,30.219
-sed,sed/command,sed/body,21.908,98.216,21.625,99.332
-sha256sum,sha256sum/command,sha256sum/body,13.627,21.223,11.12,18.852
-tsort,tsort/command,tsort/body,6.468,33.867,4.051,33.074
-strings,strings/command,strings/body,7.403,9.717,7.127,9.276
-Hoedown,Hoedown/command,Hoedown/body,13.747,284.578,11.94,328.317
-Lua,Lua/command,Lua/body,4.312,96.35,4.143,96.793
-gzip,gzip/command,gzip/body,23.648,256.825,20.852,293.35
-MiniUnz,MiniUnz/command,MiniUnz/body,11.441,86.959,8.62,89.101
-LZF,LZF/command,LZF/body,21.114,162.552,21.791,195.79
-cut,cut/command,cut/body,14.815,24.358,14.355,23.72
-fold,fold/command,fold/body,16.255,43.593,14.87,43.015
-qoiconv,qoiconv/command,qoiconv/body,8.704,170.062,5.372,185.196
-Equal-application geometric mean,,,15.594,122.924,23.233,84.114
+rtos,application,workload,scopt_vs_warm_pct,scopt_vs_stock_pct
+FreeRTOS,lwIP HTTP,Serve the index page to 16 backlogged HTTP clients,97.317,105.768
+FreeRTOS,Mongoose,Serve the device dashboard to 16 backlogged HTTP clients,58.939,79.443
+FreeRTOS,BearSSL,Exchange 32 HTTP requests and replies over an established TLS 1.2 session,11.207,38.762
+FreeRTOS,wolfSSL,Exchange 32 HTTP requests and replies over an established TLS 1.3 session,8.164,46.778
+Zephyr,mbedTLS,Verify the pre-parsed E5 certificate chain twice against ISRG Root X2,71.865,69.706
+Zephyr,FatFs,"Write and read back an 18,809-byte file on a mounted RAM volume",88.011,103.073
+NuttX,grep,Filter IANA timezone names containing Europe/,11.76,30.219
+NuttX,sed,Rewrite the Europe/ prefix to EU: in IANA timezone names,21.625,99.332
+NuttX,sha256sum,"Hash the 31,860-byte code section of the HTTP-server firmware",11.12,18.852
+NuttX,tsort,Topologically order the package dependency list,4.051,33.074
+NuttX,strings,Extract printable runs of at least 10 characters from the firmware code,7.127,9.276
+NuttX,Hoedown,Render the Hoedown Markdown README as HTML,11.94,328.317
+NuttX,Lua,Decode country data with dkjson and write a sorted country report,4.143,96.793
+NuttX,gzip,"Decompress the 18,809-byte IANA zone table from gzip",20.852,293.35
+NuttX,MiniUnz,"Extract the 18,809-byte IANA zone table from a ZIP archive",8.62,89.101
+NuttX,LZF,"Decompress the 18,809-byte IANA zone table from LZF",21.791,195.79
+NuttX,cut,Extract field three from the IANA zone table,14.355,23.72
+NuttX,fold,Wrap the Hoedown Markdown README at 72 columns,14.87,43.015
+NuttX,qoiconv,Convert a 32×32 media-play icon from PNG to QOI,5.372,185.196
+,Suite average,Equal-workload geometric mean,23.233,84.114
