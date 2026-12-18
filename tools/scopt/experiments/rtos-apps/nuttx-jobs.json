@@ -1,0 +1,199 @@
+[
+  {
+    "name": "sort",
+    "cmd": "sort /etc/names > /data/sort",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/sort",
+        "f0f11bb27046b982a373f0ad0045ccce7adac78ec5ba7a6bcbeb30434eadc56d"
+      ]
+    ]
+  },
+  {
+    "name": "join",
+    "cmd": "join /etc/cc /etc/cz > /data/join",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/join",
+        "2ec458dff71eebf2d773e87b9a815ccdf55c2862849ada4eb706e08d29872d07"
+      ]
+    ]
+  },
+  {
+    "name": "grep",
+    "cmd": "grep -F -f /etc/pattern /etc/names > /data/grep",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/grep",
+        "31527eb2dbcf414ee9887d49fda7b0373c4851bfe5c72df2c53257910e40de0e"
+      ]
+    ]
+  },
+  {
+    "name": "sed",
+    "cmd": "sed -f /etc/rules /etc/names > /data/sed",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/sed",
+        "ccb8ba3a1fdb6e2eeb3af66b1291057a1757e753488729bb585527b8ada8ea46"
+      ]
+    ]
+  },
+  {
+    "name": "sha256sum",
+    "cmd": "sha256sum /etc/http.bin",
+    "setup": [],
+    "expect": "e04313f3b96e93ab9fcfae5d379a44add955b89540fb71a12c22d5a5c8e2dcce"
+  },
+  {
+    "name": "tsort",
+    "cmd": "tsort /etc/deps > /data/tsort",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/tsort",
+        "0f15c4a8dc2e115f0b012e7aca5392e8301a96130d3c6e962f123e98549fbac5"
+      ]
+    ]
+  },
+  {
+    "name": "strings",
+    "cmd": "strings -n 10 /etc/http.bin > /data/strings",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/strings",
+        "c7e35119a7232c54020c0018eaf6b5822f7622cf69c83a392406481a100b1534"
+      ]
+    ]
+  },
+  {
+    "name": "comm",
+    "cmd": "comm -23 /etc/old /etc/new > /data/comm",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/comm",
+        "a101158314f3d1996936e50334225f3157db1bea0148d55c0583bfb722029b75"
+      ]
+    ]
+  },
+  {
+    "name": "uudecode",
+    "cmd": "uudecode -o - /etc/http.uue > /data/fw",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/fw",
+        "e04313f3b96e93ab9fcfae5d379a44add955b89540fb71a12c22d5a5c8e2dcce"
+      ]
+    ]
+  },
+  {
+    "name": "Hoedown",
+    "cmd": "hoedown /etc/release.md > /data/html",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/html",
+        "bd19d55733e96a70537f9f38f00ba008af26fba9f7e04c3a8cb936dd4650e364"
+      ]
+    ]
+  },
+  {
+    "name": "Lua",
+    "cmd": "lua /etc/report.lua > /data/countries",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/countries",
+        "9670fa68100055287bc6983cf8ec06afeb9aca190e099d11b34132c7b2d0b9c1"
+      ]
+    ]
+  },
+  {
+    "name": "gzip",
+    "cmd": "gzip -d -c /etc/iana.gz > /data/gz",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/gz",
+        "e2e8e31c4e10f44576c79345e76060591dbb3eef6ce14e006afc8a373caa9593"
+      ]
+    ]
+  },
+  {
+    "name": "MiniUnz",
+    "cmd": "unzip -o /etc/zones.zip -d /data",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/zonedata",
+        "e2e8e31c4e10f44576c79345e76060591dbb3eef6ce14e006afc8a373caa9593"
+      ]
+    ]
+  },
+  {
+    "name": "LZF",
+    "cmd": "lzf -d /data/archive.lzf",
+    "setup": [
+      "cp /etc/iana /data/archive",
+      "lzf /data/archive",
+      "rm -f /data/archive"
+    ],
+    "verify": [
+      [
+        "sha256sum /data/archive",
+        "e2e8e31c4e10f44576c79345e76060591dbb3eef6ce14e006afc8a373caa9593"
+      ]
+    ]
+  },
+  {
+    "name": "hex2bin",
+    "cmd": "hex2bin /etc/http.hex /data/hex",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/hex",
+        "e04313f3b96e93ab9fcfae5d379a44add955b89540fb71a12c22d5a5c8e2dcce"
+      ]
+    ]
+  },
+  {
+    "name": "cut",
+    "cmd": "cut -f3 /etc/iana > /data/cut",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/cut",
+        "98ddfae131d46192cd0a9e45a3a4455e5741384c9b3601ad9dbce14bd1079623"
+      ]
+    ]
+  },
+  {
+    "name": "fold",
+    "cmd": "fold -s -w 72 /etc/release.md > /data/fold",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/fold",
+        "56ddd8fd013867e9d1e6e373b0821b67f25a295e7a7dea64d0bc242668a83f6f"
+      ]
+    ]
+  },
+  {
+    "name": "qoiconv",
+    "cmd": "qoiconv /etc/play.png /data/icon.qoi",
+    "setup": [],
+    "verify": [
+      [
+        "sha256sum /data/icon.qoi",
+        "4e7cccd2ecce5942423379d0a2a959187b695f342f8cd6f1ac2845fa3358f09c"
+      ]
+    ]
+  }
+]

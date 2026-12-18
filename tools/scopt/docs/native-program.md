@@ -235,3 +235,5 @@ Times are per-arm median vCPU milliseconds. Speedups are paired geometric means.
 A second comparison used the distribution package QEMU 8.2.2 (Ubuntu `1:8.2.2+ds-0ubuntu1.18`). The SCOPT speedup over that binary was 1.702× [1.656, 1.760] for import, 0.968× [0.959, 0.978] for compaction, 1.234× [1.173, 1.306] for backup.
 
 Incomplete guest-console attempts retried in the same arm and block numbered 0 in the upstream comparison and 4 in the distribution comparison. All completed measurements are included. The upstream executable SHA-256 was `016af817d3a6e6221971f567ea73e242547e5004d03e7e20e8fffcd836f654a1` and the distribution executable SHA-256 was `e5dc5f9ef15a3f39d65666ae0ff8facc3ae08c97cf642dfa1164531aa91bfdfb`. [Per-run measurements and execution order](native-program-evaluation/nuttx-stock-qemu.csv)
+
+The [21-application RTOS evaluation](../experiments/rtos-apps/README.md) covers three firmware images, includes FreeRTOS lwIP HTTP, Zephyr mbedTLS and FatFs, and publishes the NuttX application commands, per-trial vCPU times and runnable guest images.

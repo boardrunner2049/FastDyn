@@ -1,0 +1,130 @@
+{
+  "revision": "4fb4f85cde82a5f6cfbfdf948a2512b5aec47d85",
+  "qemu_stock_sha256": "016af817d3a6e6221971f567ea73e242547e5004d03e7e20e8fffcd836f654a1",
+  "qemu_cached_sha256": "f43dd4458e6e7dd667ff9b55b34b96980614d063a44a8630404a5b2e3995b5e1",
+  "observer_sha256": "351495ff2553ba4e10aa2597e8ef72a645931f130cb2b475c6331a577116b1f8",
+  "sources": {
+    "nuttx": {
+      "url": "https://github.com/apache/nuttx",
+      "revision": "a00ac581c5fcde6162db21029ffe422110ebe7d3"
+    },
+    "nuttx-apps": {
+      "url": "https://github.com/apache/nuttx-apps",
+      "revision": "61e82925dc8dd8e9cb9544ef8b0b0f218a6d68c7"
+    },
+    "FreeRTOS": {
+      "url": "https://github.com/FreeRTOS/FreeRTOS",
+      "revision": "48d4714c71da903b39baa4615b623525a0c0e2a3"
+    },
+    "FreeRTOS-Kernel": {
+      "url": "https://github.com/FreeRTOS/FreeRTOS-Kernel",
+      "revision": "89592801dd8b73329a7583719b7e3567b50910e5"
+    },
+    "zephyr": {
+      "url": "https://github.com/zephyrproject-rtos/zephyr",
+      "revision": "36940db938a8f4a1e919496793ed439850a221c2"
+    },
+    "cmsis": {
+      "url": "https://github.com/zephyrproject-rtos/cmsis",
+      "revision": "4b96cbb174678dcd3ca86e11e1f24bc5f8726da0"
+    },
+    "mbedtls": {
+      "url": "https://github.com/zephyrproject-rtos/mbedtls",
+      "revision": "2f24831ee13d399ce019c4632b0bcd440a713f7c"
+    },
+    "fatfs": {
+      "url": "https://github.com/zephyrproject-rtos/fatfs",
+      "revision": "427159bf95ea49b7680facffaa29ad506b42709b"
+    },
+    "lwip": {
+      "url": "https://github.com/lwip-tcpip/lwip",
+      "revision": "0a0452b2c39bdd91e252aef045c115f88f6ca773"
+    },
+    "sbase": {
+      "url": "https://github.com/michaelforney/sbase",
+      "revision": "b30fb56804bfed69b45ef0e944d2e029e4d26258"
+    },
+    "hoedown": {
+      "url": "https://github.com/hoedown/hoedown",
+      "revision": "980b9c549b4348d50b683ecee6abee470b98acda"
+    },
+    "qoi": {
+      "url": "https://github.com/phoboslab/qoi",
+      "revision": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1"
+    },
+    "stb": {
+      "url": "https://github.com/nothings/stb",
+      "revision": "21866938dc8288aec83f31bb02e655a0d3847cd7"
+    },
+    "dkjson": {
+      "url": "https://github.com/LuaDist/dkjson",
+      "revision": "e72ba0c9f5d8b8746fc306f6189a819dbb5cd0be"
+    },
+    "lua": {
+      "url": "https://github.com/lua/lua",
+      "revision": "1ab3208a1fceb12fca8f24ba57d6e13c5bff15e3"
+    },
+    "zlib": {
+      "url": "https://github.com/madler/zlib",
+      "revision": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf"
+    }
+  },
+  "guest_images": {
+    "nuttx": {
+      "full_elf_sha256": "3337876047e11a2fd87c7966e7a8ab2c64d3fa56f48fed4bf039e85a0641cefc",
+      "replay_elf_sha256": "57d38cb23ff5a65703a9caeef279acb0485ad036c7abc36b68b45f227917b4ca",
+      "raw_sha256": "d93888880197169ed9089599613b76d9957940f3a7cf1bdb515a577cb98e461a",
+      "o4_sha256": "c7a08410ccffbf78064e93cc85ca466602548424fca196e12155cdf3dcc3125c",
+      "artifact_id": "sha256:2524243aa6ab435fd8f1e4c32afb983ce45f5c92232c6ee9b2bb3b88ea12de38",
+      "snapshot": "d416cbd71b3072dede37ab3aa42da2119a906898a494b31a3d9a92a936ff490a",
+      "runtime_identity": "sha256:ab6d628f09086baaeeb5d4a2048b1fdcda27c1ace86be6ef11cbeb2b6e31212f"
+    },
+    "zephyr": {
+      "full_elf_sha256": "987e4e9c485edda3fcd003756379be26e9f8911eb505dbc4bb14a169b548530f",
+      "replay_elf_sha256": "3bb5641928fb8b8c15f1c1eaba38c47ada74b37af4a0de4ce62bb83680eebf72",
+      "raw_sha256": "77b3cf26dafab09c4ccf6fa8d6d447e941bb62a33d7b36f457e257795e7a604d",
+      "o4_sha256": "b8afe0cb7f1101084aab90f5688c9001502a38ea65203f1391f90a9af5c95db0",
+      "artifact_id": "sha256:4ce7f5f53dfc35aa648fcdeac90945c912024dc3b84bdf1ff22d19437ed3341f",
+      "snapshot": "dd01ded5cd177b135fee8f4806656e4b0a7511a6c2aad97d92504d3edf5c9651",
+      "runtime_identity": "sha256:a46bba2fdb47abef8eaf3ad67973395d20447461a5eb0b46e1769ad581e86288"
+    },
+    "freertos": {
+      "full_elf_sha256": "4f961ac90378fb8993dcfca8d1a19ea5eb2da0da0ac5a9522ce209dd11cdf2eb",
+      "replay_elf_sha256": "b9e00e9a044293d6c0a70e28b8534997890f1a24697c811569382081f44c6a25",
+      "raw_sha256": "1cdf11443b686c35f2efec0891449d2c627f76bde0b764804bbe449e462bc25d",
+      "o4_sha256": "1d91ae30894b178850b1126e7d4bb8ef21aedbf9d5a6e7cb632a1e7f36bc794c",
+      "artifact_id": "sha256:3976019cf9295ba077771705a9344e5ba8f43f138990937558ac1f30697e92ba",
+      "snapshot": "3f46061d986179e6fe6777a58e1ad55e2ecf852699ee0cd5712231984dcd9e6a",
+      "runtime_identity": "sha256:a230f12c828614ca65b5e664aaa3d1883804f99d5de22ab569a004828e6cb3f1"
+    }
+  },
+  "inputs": {
+    "apps.rc": "663877cd31f0cf8de2138b8457f9e1118ae5081e99e509bc0e526c978717a184",
+    "cc": "8c459da3e709ca29b69a7e536c1f1a3c0b573e07ba5d56ee262a3f5c027630f2",
+    "country.json": "e1039f6af4434f7e55eaf7915278b1b0f668fc22c2f159efc7ef635a9a708628",
+    "cz": "dda00399ac4182d9a2192cffbc36b960b965603a84911ddbf2fd5b63819d3dea",
+    "deps": "516fccfef8e58361806f8aa4cf73115b315389315e702458d246ac401092eded",
+    "dkjson.lua": "9d3e5c82dcd572a6a4b764d705f72b948094124b0e338cec0d6dfefea59693b7",
+    "http.bin": "e04313f3b96e93ab9fcfae5d379a44add955b89540fb71a12c22d5a5c8e2dcce",
+    "http.hex": "b43acd03aa723f3e49b398ec6dc54972c5abbeec945a4a3978375d11a7f8749c",
+    "http.uue": "dee6b16957322076594fcf7694c23c95db94f53d9c50ef2d00c7d9589cb0c34d",
+    "iana": "e2e8e31c4e10f44576c79345e76060591dbb3eef6ce14e006afc8a373caa9593",
+    "iana.gz": "f79b0985354f0963a02a3221506c332a473175f22128f04921a2dad94061273f",
+    "names": "09e7cfd874b3c6130fa77e2ccde9f4984bb50ba326bb557797bd4741a6b010a8",
+    "new": "ec9a80be2ba5f2757260846b0dbf9b5185c1aeb08eb9bc8489f73ea948cb7b80",
+    "old": "f0f11bb27046b982a373f0ad0045ccce7adac78ec5ba7a6bcbeb30434eadc56d",
+    "pattern": "f085c3fe12afb1d9d788973b55ff3520fe5c55bd866d1bb0924059d17d374afd",
+    "play.png": "c0bcfa85711db31ab02c0eaa03d05436f3599d80c8a644885a7c05599c780834",
+    "query.sql": "b226ca1a3bf5ff2621d4920844825c3729bf258ce28a810a91831a6f7dbe5920",
+    "release.md": "6910c37a33dfb1c505c4e7b69ffa719223994b3b75001d8f8bceed27a8bdc4bb",
+    "report.lua": "df29ae3ff5b57bd267785a867f821a43caf95e4f5a676de66a8e1bae0d207ad3",
+    "rules": "c23ffbe48e9af12ad59b64e5d2ff893669ebcb0e662b485237a2ba623e5ea113",
+    "setup.sql": "55d9a78f1c80f111396ac11f04d685262395af9b531b65f955dd6fbe97211f8c",
+    "zones.zip": "d2b08c8b46f2d8de703c7e2126b382d31f25ee15d6fcb7d2b4361f64f38204a4"
+  },
+  "zephyr_inputs": {
+    "E5.der": "e788d14b0436b5120bbee3f15c15badf08c1407fe72568a4f16f9151c380e1e3",
+    "ISRG-Root-X2.der": "69729b8e15a86efc177a57afb7171dfc64add28c2fca8cf1507e34453ccb1470",
+    "zone.tab": "e2e8e31c4e10f44576c79345e76060591dbb3eef6ce14e006afc8a373caa9593"
+  }
+}
