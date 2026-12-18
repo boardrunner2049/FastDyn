@@ -7,7 +7,7 @@ from scopt.decode.search import decode_search, encode_search
 from scopt.formats.sc_records import ScRecord
 from scopt.formats.sc_semantic import ExtTable
 from scopt.ids import TBKey
-from scopt.link import LinkResultV2, UnitLink
+from scopt.link import LinkFailure, LinkResultV2, UnitLink
 from scopt.model.cache_snapshot import CacheSnapshot
 from scopt.model.unit import Fixup
 from scopt.o4_icount import PublicIcount, prepare_public_icount, rewrite_public_icount
@@ -17,12 +17,14 @@ from tests.synth.fake_snapshot import fake_snapshot
 from tests.unit.test_icount_entry_sfb import _old_entry
 
 
-def fixture(flags=(CF_USE_ICOUNT, CF_USE_ICOUNT), *, bad_instruction=False, helper_slot=False):
+def fixture(flags=(CF_USE_ICOUNT, CF_USE_ICOUNT), *, bad_instruction=False, helper_slot=False, packed=False):
     sources = []
     for index, bits in enumerate(flags):
         pc = 0x804000 + 8 * index
         entry = _old_entry("ebx", 1)
         code = entry + bytes.fromhex("90 90 90 90 c3")
+        if index == 0 and packed:
+            code += b"\x90" * 32
         if index == 0 and bad_instruction:
             code = bytes.fromhex("90") + code[1:]
         meta = {"insn0_start": len(entry)}
@@ -151,3 +153,41 @@ def test_signed_remaining_budget_matches_combined_word():
     solver = z3.Solver()
     solver.add(low == 65535, high == 65535, debit == 0, old != new)
     assert solver.check() == z3.sat
+
+
+@pytest.mark.parametrize("case", ["move", "cold", "full", "descriptor", "code", "destination",
+                                  "untracked_edit", "private_layout", "rolled_back"])
+def test_packed_relocation_preserves_public_entries(case):
+    from scopt.link import TB_ALIGN, relocate_unit, round_up
+    from scopt.passes.icount_entry_sfb import sfb_rebuild
+
+    binding, link = fixture((CF_USE_ICOUNT, 0), packed=True)
+    first, second = link.units
+    source = binding.source
+    u, v = source.units()
+    assert u.end_offset == v.tb_offset
+    tail = round_up(v.end_offset, TB_ALIGN)
+    if case in ("descriptor", "code", "destination"):
+        target = {"descriptor": u.tb_offset, "code": u.tc_offset, "destination": tail}[case]
+        ref = SimpleNamespace(value=source.header.code_address + target)
+        source = replace(source, _units=(u, replace(v, sites=(ref,))))
+    elif case == "full":
+        source = replace(source, run_info=SimpleNamespace(highwater_off=tail + 16))
+    elif case == "rolled_back":
+        link.rollbacks = (LinkFailure(u.uid, "placement", "kept at the captured address"),)
+    elif case == "private_layout":
+        link.ext = ExtTable()
+    elif case == "untracked_edit":
+        second = replace(second, body=b"X" + second.body[1:])
+        link.units = (first, second)
+    selected = frozenset() if case == "cold" else frozenset([u.uid])
+    stats = rewrite_public_icount(link, PublicIcount(source, selected))
+    if case == "move":
+        rebuilt = sfb_rebuild(u, source.header.code_address).unit
+        assert link.units[0] == relocate_unit(rebuilt, tail)
+        assert stats["relocated_sites"] == 1
+        assert link.move_map()[u.uid]["slot"] == first.slot
+    else:
+        assert link.units[0] == first
+        assert stats["relocated_sites"] == 0
+    assert link.units[1] == second

@@ -701,7 +701,7 @@ def optimize_cmd(snapshot, pipeline, store, profiles, disable, enable, only, par
         reason = "disabled_by_user"
         if icount_entry_sfb is not False:
             try:
-                icount_entries = prepare_public_icount(snap, target)
+                icount_entries = prepare_public_icount(snap, target, profiles=views)
                 reason = "verified_icount_layout"
             except IcountEntryUnavailable as exc:
                 if icount_entry_sfb:

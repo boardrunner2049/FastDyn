@@ -3865,6 +3865,9 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
         plan, link, private_frontier = link_private_frontier(plan, link, memory_bl, relink, multi_bl)
     if region_calls is not None and region_calls is not helper_calls:
         raise ValueError("private helper calls require the active public helper-call binding")
+    if icount_entries is not None and placement is not None and icount_entries.observed:
+        pinned = {uid for uid, _ in placement.pinned()}
+        icount_entries = replace(icount_entries, observed=icount_entries.observed - pinned)
     public_rows = {}
     if any(binding is not None for binding in (lookup_bindings, multi_bl, pure_static, ram_bl, memory_bl, helper_tails, helper_calls, offline_helpers, ram_returns, multi_ram_returns, grouped_loads, icount_entries)):
         from .o4_icount import rewrite_public_icount
@@ -3926,6 +3929,8 @@ def package_b3(snapshot: Any, plan: Any, store: str | os.PathLike, *, candidate_
             params = {"relocate_packed_bl": True} if name == "chain-multi-bl" and binding.append_packed else {}
             if name == "chain-memory-bl" and binding.preserve_layout:
                 params["preserve_memory_bl_layout"] = True
+            if name == "icount-entry-sfb":
+                params.update(binding.placement_parameters)
             if name == "group-stack-loads":
                 params["live_thumb"] = binding.live_thumb
             if name == "specialize-helper-calls" and "proved_callers" in stats:

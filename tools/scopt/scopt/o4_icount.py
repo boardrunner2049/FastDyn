@@ -9,26 +9,35 @@ from elftools.common.exceptions import ELFError
 from elftools.elf.elffile import ELFFile
 
 from .analysis.envlayout import envlayout_for_runtime
+from .analysis.helper_hot_loop import exact_loop_profile
 from .canon import canonical_json, sha256_id
 from .decode.x86 import DecodeMemo
 from .formats.enums import RunInfoFlag
-from .link import _artifact_id8, arena_limit
-from .run.launcher import file_sha256
+from .formats.sc_records import ScRecord
+from .link import TB_ALIGN, LinkError, _artifact_id8, arena_limit, relocate_unit, round_up
 from .lookup_state_reuse import _external_arena_targets, _private_sources
 from .model.cache_snapshot import CacheSnapshot
 from .passes.icount_entry_sfb import CF_NOIRQ, CF_USE_ICOUNT, SfbError, sfb_rebuild
+from .run.launcher import file_sha256
 
 
 @dataclass(frozen=True)
 class PublicIcount:
     source: CacheSnapshot
+    observed: frozenset[str] = frozenset()
+
+    @property
+    def placement_parameters(self):
+        if not self.observed:
+            return {}
+        return {"packed_icount_profile_units_sha256": sha256_id(canonical_json(sorted(self.observed)))}
 
 
 class IcountEntryUnavailable(ValueError):
     """The capture lacks a supported executable or CPU layout for the rewrite."""
 
 
-def prepare_public_icount(snapshot, qemu=None):
+def prepare_public_icount(snapshot, qemu=None, *, profiles=()):
     if snapshot.run_info is None or not snapshot.run_info.flags & RunInfoFlag.ICOUNT_ENABLED:
         raise ValueError("--icount-entry-sfb requires an instruction-counted capture")
     identity = snapshot.runtime or {}
@@ -53,11 +62,35 @@ def prepare_public_icount(snapshot, qemu=None):
         field = layout.classify(disp, width)
         if field is None or not field.exact or field.name != name:
             raise IcountEntryUnavailable("--icount-entry-sfb requires the x86 TCG icount entry layout")
-    return PublicIcount(snapshot)
+    observed = set()
+    for view in profiles:
+        if exact_loop_profile(view, snapshot.snapshot_id, "steady"):
+            for uid in snapshot.unit_ids():
+                count = view.count(uid, "steady", "entries")
+                if count.exact and count.value:
+                    observed.add(uid)
+    return PublicIcount(snapshot, frozenset(observed))
+
+
+def _public_layout_can_move(link, source):
+    # Only captured references and verified non-arena helper rebindings may
+    # survive in the final image. Private edges have other address owners.
+    if (link.ext is not None or link.variants or link.firmware_regions or link.firmware_table_offset
+            or link.grown or link.rewritten or source.header.reserved or link.memory_specialization):
+        return False
+    base = source.header.code_address
+    for linked in link.units:
+        unit = link.effective.get(linked.uid) or source.unit(linked.uid)
+        if (linked.moved or not unit.reloc.relocatable or unit.meta_status != "ok"
+                or linked.record != unit.record or not linked.matches_rebound_body(unit, unit.code + unit.search)
+                or any(base <= value < base + source.header.code_size
+                       for _, old, new in linked.rebound_helper_slots for value in (old, new))):
+            return False
+    return True
 
 
 def rewrite_public_icount(link, binding):
-    """Keep all published entry addresses and reject references into a shifted body."""
+    """Expand verified entry polls in place or relocate observed unreferenced public TBs."""
     source = binding.source
     base = source.header.code_address
     protected = _private_sources(link) | set(link.grown) | set(link.rewritten)
@@ -85,6 +118,8 @@ def rewrite_public_icount(link, binding):
     outputs = list(link.units)
     reasons = Counter()
     rows = []
+    rolled_back = {failure.uid for failure in link.rollbacks}
+    pending = []
     memo = DecodeMemo()
     for i, linked in enumerate(outputs):
         u = source.unit(linked.uid)
@@ -125,6 +160,9 @@ def rewrite_public_icount(link, binding):
             limit = min(limit, external[next_ref] - base)
         new = rebuilt.unit
         if new.end_offset > limit:
+            if (u.uid in binding.observed and u.uid not in rolled_back and not linked.rebound_helper_slots
+                    and bisect_left(external, base + u.tb_offset) == bisect_left(external, base + u.end_offset)):
+                pending.append((u.tb_offset, i, rebuilt))
             reasons["no_in_place_space"] += 1
             continue
         shifted_slots = tuple((slot + rebuilt.shift, before, after)
@@ -138,9 +176,31 @@ def rewrite_public_icount(link, binding):
         outputs[i] = replace(linked, record=new.record, body=body,
                              rebound_helper_slots=shifted_slots)
         rows.append((u.uid, u.tb_offset, rebuilt.prefix.hex()))
+    moved = 0
+    if pending and _public_layout_can_move(link, source):
+        limit = min(arena_limit(source.header), source.run_info.highwater_off)
+        final_end = max(ScRecord.from_bytes(o.record).end_offset for o in outputs)
+        capture_end = max(u.end_offset for u in source.units())
+        cursor = round_up(max(capture_end, final_end), TB_ALIGN)
+        for _, i, rebuilt in sorted(pending):
+            u = rebuilt.unit
+            end = cursor + u.end_offset - u.tb_offset
+            if end >= limit or bisect_left(external, base + cursor) != bisect_left(external, base + end):
+                continue
+            try:
+                placed = relocate_unit(u, cursor)
+            except LinkError:
+                continue
+            outputs[i] = replace(placed, slot=outputs[i].slot, input_slot=outputs[i].input_slot)
+            rows.append((u.uid, cursor, rebuilt.prefix.hex()))
+            cursor = round_up(end, TB_ALIGN)
+            moved += 1
+        reasons["no_in_place_space"] -= moved
+        if not reasons["no_in_place_space"]:
+            del reasons["no_in_place_space"]
     link.units = tuple(outputs)
     link.icount_entry_sites = len(rows)
     if rows and link.ext:
         link.ext = replace(link.ext, checksum=None, artifact_id8=_artifact_id8(link.ext, link.units, link.variants))
-    return {"public_sites": len(rows), "affected": [uid for uid, _, _ in rows],
+    return {"public_sites": len(rows), "relocated_sites": moved, "affected": [uid for uid, _, _ in rows],
             "refusals": dict(sorted(reasons.items())), "edit_digest": sha256_id(canonical_json(rows))}

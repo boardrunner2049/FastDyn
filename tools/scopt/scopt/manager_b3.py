@@ -1114,6 +1114,8 @@ def optimize_b3(snapshot: Any, pipeline: Any, store: Any, *, env: B3Env,
                 cid = sha256_id(canonical_json([cid, "preserve-memory-bl-layout", 1]))
         if getattr(offline_helpers, "verifier", None) is not None:
             cid = sha256_id(canonical_json([cid, "prove-helper-calls", 1]))
+        if icount_entries is not None and icount_entries.observed:
+            cid = sha256_id(canonical_json([cid, "relocate-packed-icount", 1, icount_entries.placement_parameters]))
         if multi_bl is not None and multi_bl.append_packed:
             cid = sha256_id(canonical_json([cid, "relocate-packed-bl", 1]))
         if memory_bl is not None and memory_bl.chain_branches:

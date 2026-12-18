@@ -234,7 +234,8 @@ def test_counted_o4_entry_default_and_override(o4, monkeypatch, switches, expect
 
     binding = object()
 
-    def prepare(snap, exe):
+    def prepare(snap, exe, *, profiles):
+        assert [view.profile for view in profiles] == [o4.profile]
         assert expected and snap is o4.snap
         return binding
 
@@ -260,7 +261,7 @@ def test_automatic_entry_falls_back_only_for_unavailable_proof(o4, monkeypatch):
     result = o4.invoke("-O4", "--o4-runtime", "irq", "--icount-entry-sfb")
     assert result.exit_code == 2 and policy["reason"] in result.output
 
-    def mismatch(*args):
+    def mismatch(snap, exe, *, profiles):
         raise ValueError("wrong executable digest")
 
     monkeypatch.setattr(o4_icount, "prepare_public_icount", mismatch)
