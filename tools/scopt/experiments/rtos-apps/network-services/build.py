@@ -8,7 +8,7 @@ import subprocess as sp
 
 HERE = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("app", choices=["mongoose", "bearssl", "wolfssl"])
+parser.add_argument("app", choices=["mongoose", "bearssl", "wolfssl", "mongoose-load", "lwip-load"])
 parser.add_argument("--freertos", required=True, type=Path)
 parser.add_argument("--source", required=True, type=Path)
 parser.add_argument("--out", required=True, type=Path)
@@ -25,6 +25,10 @@ for name in ["main.c", "FreeRTOSConfig.h"]:
     if name.endswith(".h"):
         content, count = re.subn(r"(#define configUSE_TRACE_FACILITY\s+)1", r"\g<1>0", content)
         assert count == 1
+        if a.app == "mongoose-load":
+            # Storage for the sixteen established clients, servers and their frame queues.
+            content, count = re.subn(r"(#define configTOTAL_HEAP_SIZE\s+.*)100 \* 1024", r"\g<1>768 * 1024", content)
+            assert count == 1
         # MPS2 implements high priority bits. The port consumes an encoded BASEPRI.
         content, count = re.subn(r"(#define configMAX_SYSCALL_INTERRUPT_PRIORITY\s+)\( 4 \)",
                                  r"\g<1>( 0x80 )", content)
@@ -41,12 +45,21 @@ includes += [demo/"TraceRecorderConfig", trace/"include", trace/"kernelports/Fre
 sources = [kernel/(n+".c") for n in ("tasks","list","queue","timers","event_groups","stream_buffer")]
 sources += [port/"port.c", kernel/"portable/MemMang/heap_4.c", out/"main.c",
             out/"startup_gcc.c", demo/"build/gcc/printf-stdarg.c", HERE/"board.c"]
-if a.app == "mongoose":
+if a.app.endswith("-load"):
+    sources[-1] = HERE/"http-load/load.c"
+if a.app in ("mongoose", "mongoose-load"):
     dashboard = src/"tutorials/http/device-dashboard"
     includes += [src, dashboard]
     flags += ["-DMG_ARCH=MG_ARCH_ARMGCC", "-DMG_ENABLE_FREERTOS=1", "-DMG_ENABLE_TCPIP=1",
               "-DMG_ENABLE_PACKED_FS=1", "-DMG_ENABLE_POSIX_FS=0", "-DMG_ENABLE_LOG=0"]
-    sources += [src/"mongoose.c", dashboard/"packed_fs.c", dashboard/"net.c", HERE/"dashboard.c"]
+    sources += [src/"mongoose.c", dashboard/"packed_fs.c", dashboard/"net.c", (HERE/"dashboard.c" if a.app == "mongoose" else HERE/"http-load/mongoose-load.c")]
+elif a.app == "lwip-load":
+    includes += [HERE/"http-load", src/"src/include"]
+    core = "altcp tcp dns init netif inet_chksum timeouts def ip stats sys memp mem tcp_in tcp_out altcp_tcp altcp_alloc udp raw pbuf"
+    ipv4 = "dhcp igmp ip4 ip4_addr autoip icmp ip4_frag acd etharp"
+    sources += [src/"src/core"/(name+".c") for name in core.split()]
+    sources += [src/"src/core/ipv4"/(name+".c") for name in ipv4.split()]
+    sources += [src/"src/apps/http/httpd.c", src/"src/apps/http/fs.c", HERE/"http-load/lwip-load.c"]
 elif a.app == "bearssl":
     includes += [src/"inc", src/"src", src/"samples"]
     sample = (src/"samples/client_basic.c").read_text()
@@ -78,5 +91,6 @@ def compile_source(source):
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
     objs = list(pool.map(compile_source, sources))
-sp.run([cc,*flags, "-T"+str(out/"mps2_m3.ld"), "-nostartfiles", "--specs=nano.specs",
+link_flags = ["-Wl,--wrap=netif_loop_output"] if a.app == "lwip-load" else []
+sp.run([cc,*flags, *link_flags, "-T"+str(out/"mps2_m3.ld"), "-nostartfiles", "--specs=nano.specs",
         "--specs=nosys.specs", "-Wl,--gc-sections", *objs, "-lm", "-o", out/"service.elf"], check=True)

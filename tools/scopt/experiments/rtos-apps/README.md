@@ -2,6 +2,8 @@
 
 Across 24 application workloads, SCOPT O4 delivered **1.164×** the throughput of the ordinary warm cache and **2.137×** the throughput of stock QEMU. These are equal-application geometric means. Four workloads run on FreeRTOS, two on Zephyr and eighteen on NuttX, including eleven from sbase. Each RTOS has a separate result in the table below.
 
+The [HTTP server follow-up](network-services/http-load/README.md) measures lwIP and Mongoose on established connections and separates backlogged server work from client processing. The HTTP entries in the 24-application aggregate below retain the original single-request definition.
+
 ## What ran
 
 | RTOS and guest | Application work | Correctness check |

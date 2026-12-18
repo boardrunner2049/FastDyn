@@ -18,6 +18,10 @@ BOARDS = {
     "freertos": ("mps2-an385", "cortex-m3", {"lwIP-httpd": "RESULT h 0"}),
     **{name: ("mps2-an385", "cortex-m3", {name: "RESULT service 0"})
        for name in ("mongoose", "bearssl", "wolfssl")},
+    **{name: ("mps2-an385", "cortex-m3", {"first": "RESULT first 1",
+                                       "sequential": "RESULT sequential 64",
+                                       "server": "RESULT server 16"})
+       for name in ("mongoose-load", "lwip-load")},
     "nuttx": ("mps2-an500", "cortex-m7", {}),
 }
 
