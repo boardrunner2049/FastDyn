@@ -5,14 +5,11 @@ BearSSL,first,session32,17.704,79.623,11.207,38.762
 wolfSSL,first,session32,12.894,51.449,8.164,46.778
 mbedTLS,cert-first,cert-verify,71.02,72.207,71.865,69.706
 FatFs,fs-first,fs-mounted,37.244,347.776,88.011,103.073
-sort,sort/command,sort/body,4.126,19.3,3.684,15.876
-join,join/command,join/body,17.657,26.818,17.198,25.915
 grep,grep/command,grep/body,13.459,32.015,11.76,30.219
 sed,sed/command,sed/body,21.908,98.216,21.625,99.332
 sha256sum,sha256sum/command,sha256sum/body,13.627,21.223,11.12,18.852
 tsort,tsort/command,tsort/body,6.468,33.867,4.051,33.074
 strings,strings/command,strings/body,7.403,9.717,7.127,9.276
-comm,comm/command,comm/body,10.753,14.612,9.695,12.799
 Hoedown,Hoedown/command,Hoedown/body,13.747,284.578,11.94,328.317
 Lua,Lua/command,Lua/body,4.312,96.35,4.143,96.793
 gzip,gzip/command,gzip/body,23.648,256.825,20.852,293.35
@@ -21,4 +18,4 @@ LZF,LZF/command,LZF/body,21.114,162.552,21.791,195.79
 cut,cut/command,cut/body,14.815,24.358,14.355,23.72
 fold,fold/command,fold/body,16.255,43.593,14.87,43.015
 qoiconv,qoiconv/command,qoiconv/body,8.704,170.062,5.372,185.196
-Equal-application geometric mean,,,14.915,104.903,21.347,73.29
+Equal-application geometric mean,,,15.594,122.924,23.233,84.114

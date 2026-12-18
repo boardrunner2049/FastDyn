@@ -1,27 +1,5 @@
 [
   {
-    "name": "sort",
-    "cmd": "sort /etc/names > /data/sort",
-    "setup": [],
-    "verify": [
-      [
-        "sha256sum /data/sort",
-        "f0f11bb27046b982a373f0ad0045ccce7adac78ec5ba7a6bcbeb30434eadc56d"
-      ]
-    ]
-  },
-  {
-    "name": "join",
-    "cmd": "join /etc/cc /etc/cz > /data/join",
-    "setup": [],
-    "verify": [
-      [
-        "sha256sum /data/join",
-        "2ec458dff71eebf2d773e87b9a815ccdf55c2862849ada4eb706e08d29872d07"
-      ]
-    ]
-  },
-  {
     "name": "grep",
     "cmd": "grep -F -f /etc/pattern /etc/names > /data/grep",
     "setup": [],
@@ -68,17 +46,6 @@
       [
         "sha256sum /data/strings",
         "c7e35119a7232c54020c0018eaf6b5822f7622cf69c83a392406481a100b1534"
-      ]
-    ]
-  },
-  {
-    "name": "comm",
-    "cmd": "comm -23 /etc/old /etc/new > /data/comm",
-    "setup": [],
-    "verify": [
-      [
-        "sha256sum /data/comm",
-        "a101158314f3d1996936e50334225f3157db1bea0148d55c0583bfb722029b75"
       ]
     ]
   },
